@@ -1,6 +1,6 @@
 # Getting started
 
-The harness sits alongside your coding agent (Claude Code or Kiro) and checks its work as it goes. You do not need to change how you work: set it up once, then use your agent as normal.
+The harness sits alongside your coding agent (Claude Code, GitHub Copilot or Kiro) and checks its work as it goes. You do not need to change how you work: set it up once, then use your agent as normal.
 
 You need Python 3.11 or newer and git.
 
@@ -56,6 +56,7 @@ Large audits are summarised by rule. Add `--full` to see every finding.
 | Understand why something was blocked | `harness explain <rule>` (or `harness explain` to list rules) |
 | See what is set up | `harness doctor` |
 | Save progress for the next session | `harness task start PAY-12 "Refund flow"` then `harness task log PAY-12 "what changed, what is next"` |
+| Track what is done | `harness task feature PAY-12 add "refund API"`, then `harness task feature PAY-12 done 1` when its tests pass |
 
 Commits run the checks automatically. If something blocks, the message says what, where and how to fix it.
 

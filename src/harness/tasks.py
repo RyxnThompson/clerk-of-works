@@ -65,3 +65,46 @@ def status(root: Path) -> list[str]:
         passing = sum(1 for f in features if f.get("passes"))
         lines.append(f"{folder.name}: {title} ({passing}/{len(features)} features passing)")
     return lines
+
+
+def _features_file(root: Path, task_id: str) -> Path:
+    folder = _dir(root, task_id)
+    if not folder.exists():
+        raise TaskError(f'no task {task_id}; run `harness task start {task_id} "<title>"`')
+    return folder / "feature-list.json"
+
+
+def _load(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise TaskError(f"cannot read {path.name}: {exc}") from exc
+
+
+def add_feature(root: Path, task_id: str, description: str) -> int:
+    path = _features_file(root, task_id)
+    data = _load(path)
+    features = data.setdefault("features", [])
+    number = max((f.get("id", 0) for f in features), default=0) + 1
+    features.append({"id": number, "description": description.strip(), "passes": False})
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return number
+
+
+def set_passing(root: Path, task_id: str, number: int, passes: bool = True) -> str:
+    path = _features_file(root, task_id)
+    data = _load(path)
+    for feature in data.get("features", []):
+        if feature.get("id") == number:
+            feature["passes"] = passes
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            return feature.get("description", "")
+    raise TaskError(f"task {task_id} has no feature {number}")
+
+
+def list_features(root: Path, task_id: str) -> list[str]:
+    data = _load(_features_file(root, task_id))
+    return [
+        f"{'[x]' if f.get('passes') else '[ ]'} {f.get('id')}. {f.get('description', '')}"
+        for f in data.get("features", [])
+    ]

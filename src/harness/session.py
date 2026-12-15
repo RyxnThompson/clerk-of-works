@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from typing import Any
 SESSIONS_DIR = Path(".harness") / "local" / "sessions"
 CHARS_PER_TOKEN = 4
 BASELINE_TOKENS = 15_000  # system prompt, tool definitions and project context
+DUPLICATE_WINDOW_SECONDS = 3.0
 _SAFE_ID = re.compile(r"[^A-Za-z0-9_.-]")
 
 
@@ -26,6 +28,23 @@ class SessionState:
     levels_fired: list[str] = field(default_factory=list)
     stop_blocks: int = 0
     risk_files_noted: list[str] = field(default_factory=list)
+    last_key: str = ""
+    last_time: float = 0.0
+    last_block: str = ""
+    last_agent: str = ""
+
+    def is_duplicate(self, key: str, agent: str, window: float = DUPLICATE_WINDOW_SECONDS) -> bool:
+        """The same event delivered again through another agent's hook config.
+
+        A real repeated call comes from the same agent, so it is never treated
+        as a duplicate and loop detection still sees it.
+        """
+        recent = time.time() - self.last_time < window
+        return key == self.last_key and agent != self.last_agent and recent
+
+    def remember(self, key: str, agent: str, block_reason: str) -> None:
+        self.last_key, self.last_agent = key, agent
+        self.last_time, self.last_block = time.time(), block_reason
 
     @classmethod
     def load(cls, root: Path, session_id: str) -> SessionState:
@@ -40,6 +59,10 @@ class SessionState:
             for key in ("recent_calls", "levels_fired", "risk_files_noted"):
                 setattr(state, key, list(data.get(key, [])))
             state.estimated_chars = int(data.get("estimated_chars", 0))
+            state.last_key = str(data.get("last_key", ""))
+            state.last_time = float(data.get("last_time", 0.0))
+            state.last_block = str(data.get("last_block", ""))
+            state.last_agent = str(data.get("last_agent", ""))
             state.stop_blocks = int(data.get("stop_blocks", 0))
         return state
 
@@ -51,6 +74,10 @@ class SessionState:
             "levels_fired": self.levels_fired,
             "stop_blocks": self.stop_blocks,
             "risk_files_noted": self.risk_files_noted,
+            "last_key": self.last_key,
+            "last_time": self.last_time,
+            "last_block": self.last_block,
+            "last_agent": self.last_agent,
         }
         self.path.write_text(json.dumps(data), encoding="utf-8")
 

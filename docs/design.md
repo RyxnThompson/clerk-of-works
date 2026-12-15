@@ -16,7 +16,7 @@ The full research and architecture document lives outside this repository. This 
 | Layer | Phase 1 contents |
 | --- | --- |
 | Core | `checks/` (deterministic checks), `hooks.py` (runtime guardrails), `session.py` (per-session state), `tasks.py` (task state) |
-| Adapters | `adapters.py`: Claude Code (`.claude/settings.json`, `CLAUDE.md`, skill copy) and Kiro (`.kiro/hooks/harness.json`, steering file) |
+| Adapters | `adapters.py`: Claude Code (`.claude/settings.json`, `CLAUDE.md`, skill copy), GitHub Copilot (`.github/hooks/harness.json`) and Kiro (`.kiro/hooks/harness.json`, steering file) |
 | Enforcement | Agent hooks, then git pre-commit hook, then CI workflow |
 
 ## Runtime guardrails
@@ -44,6 +44,7 @@ Context usage comes from the agent's transcript when it reports token usage (Cla
 
 - **Claude Code:** blocking uses exit code 2; advice after a tool call is returned as `additionalContext`. `CLAUDE.md` imports `AGENTS.md`.
 - **Kiro:** reads `AGENTS.md` natively. Hooks use the documented `version`/`hooks`/`trigger`/`action` schema. Kiro documents that any non-zero exit from a pre-tool command blocks the tool, and that stdout from a successful command is added to the agent's context. Kiro does not document its stdin payload fields, so `hooks.normalise` accepts several common field names. **To verify in a live Kiro session before pilots.**
+- **GitHub Copilot:** uses camelCase repository hooks (`preToolUse`, `postToolUse`, `agentStop`). Decisions go back as JSON on stdout: `permissionDecision: "deny"` with a reason, `additionalContext`, and `decision: "block"` for stop. Copilot also runs hooks from `.claude/settings.json`, so the Claude hook command falls back to the current directory when `CLAUDE_PROJECT_DIR` is not set, and the hook handler recognises the same tool call arriving through both configs and counts it once. The launcher prints `{}` for Copilot when the harness is missing, so a missing install never blocks every tool. PowerShell commands are provided for Windows but are untested.
 - **Agents without hooks:** covered by the git pre-commit hook and CI.
 
 ## Token efficiency
@@ -58,4 +59,4 @@ Context usage comes from the agent's transcript when it reports token usage (Cla
 
 ## Not yet built
 
-Phase 2 onwards: public sector standards packs, mutation and coverage gates, dependency provenance, SARIF output, team mode (worktree slots, overlap checks, merge gate), merge-aware task claims, evals for the harness itself, more adapters (Copilot, Codex, Gemini), and legacy mode.
+Phase 2 onwards: live verification of the Copilot and Kiro adapters, public sector standards packs, mutation and coverage gates, dependency provenance, SARIF output, team mode (worktree slots, overlap checks, merge gate), evals for the harness itself, more adapters (Codex, Gemini), and legacy mode.

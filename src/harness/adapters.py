@@ -30,7 +30,8 @@ if python3 -c "import harness" >/dev/null 2>&1; then
   exec python3 -m harness hook "$1" --agent "$2"
 fi
 cat >/dev/null
-echo "engineering-harness is not installed, so its guardrails are off. Tell the user."
+MESSAGE="engineering-harness is not installed, so its guardrails are off. Tell the user."
+if [ "$2" = "copilot" ]; then echo '{}'; echo "$MESSAGE" >&2; else echo "$MESSAGE"; fi
 exit 0
 """
 
@@ -40,7 +41,9 @@ def is_harness_command(command: str) -> bool:
 
 
 def claude_command(event: str) -> str:
-    return f'sh "$CLAUDE_PROJECT_DIR/{LAUNCHER_PATH}" {event} claude'
+    # GitHub Copilot also runs these hooks and does not set CLAUDE_PROJECT_DIR,
+    # so fall back to the current directory rather than an absolute "/" path.
+    return f'sh "${{CLAUDE_PROJECT_DIR:-.}}/{LAUNCHER_PATH}" {event} claude'
 
 
 def kiro_command(event: str) -> str:
@@ -94,6 +97,30 @@ def kiro_hooks() -> dict[str, Any]:
             hook["matcher"] = "*"
         hooks.append(hook)
     return {"version": "v1", "hooks": hooks}
+
+
+COPILOT_HOOKS_PATH = ".github/hooks/harness.json"
+COPILOT_EVENTS = {"preToolUse": "pre-tool", "postToolUse": "post-tool", "agentStop": "stop"}
+_POWERSHELL = (
+    "if (Get-Command harness -ErrorAction SilentlyContinue) "
+    "{{ $input | harness hook {event} --agent copilot }} else {{ Write-Output '{{}}' }}"
+)
+
+
+def copilot_hooks() -> dict[str, Any]:
+    """GitHub Copilot repository hooks (CLI, cloud agent and VS Code Copilot harness)."""
+    hooks: dict[str, list[dict[str, Any]]] = {}
+    for copilot_event, event in COPILOT_EVENTS.items():
+        hooks[copilot_event] = [
+            {
+                "type": "command",
+                "bash": f"sh {LAUNCHER_PATH} {event} copilot",
+                "powershell": _POWERSHELL.format(event=event),
+                "cwd": ".",
+                "timeoutSec": 60 if event == "stop" else 15,
+            }
+        ]
+    return {"version": 1, "hooks": hooks}
 
 
 KIRO_STEERING = f"""---

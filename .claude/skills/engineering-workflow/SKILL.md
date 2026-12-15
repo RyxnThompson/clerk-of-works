@@ -7,7 +7,7 @@ description: Spec, test-first, small-change delivery loop with harness checks an
 
 ## Start or resume
 
-1. Run `harness task status` and read the task's `progress.md` and `feature-list.json`.
+1. Run `harness task status`, then `harness task feature <id> list`, and read the task's `progress.md`.
 2. Run the project's tests once to confirm the starting point is green.
 3. Pick the highest-priority failing feature. Work on one at a time.
 
@@ -18,7 +18,7 @@ description: Spec, test-first, small-change delivery loop with harness checks an
 3. Make the smallest change that passes it. No speculative abstraction.
 4. Run the tests, then `harness check --worktree`. Fix blocking findings.
 5. Commit with a message that says why. Keep changes under 400 lines.
-6. Mark the feature as passing in `feature-list.json` only when its tests pass.
+6. Mark it passing with `harness task feature <id> done <n>` only when its tests pass.
 
 ## Before stopping
 
