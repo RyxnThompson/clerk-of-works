@@ -57,6 +57,7 @@ Large audits are summarised by rule. Add `--full` to see every finding.
 | See what is set up | `harness doctor` |
 | Save progress for the next session | `harness task start PAY-12 "Refund flow"` then `harness task log PAY-12 "what changed, what is next"` |
 | Check your new code is tested | Run your tests with coverage (for example `coverage run -m pytest && coverage xml`, or `jest --coverage`), then `harness coverage`. It only judges the lines you changed |
+| Check your tests would catch a bug | `harness mutate` makes up to 10 small deliberate bugs in your committed changes, in a throwaway copy, and lists any your tests miss. It runs your test suite once per mutant, so use it before review rather than on every commit |
 | Track what is done | `harness task feature PAY-12 add "refund API"`, then `harness task feature PAY-12 done 1` when its tests pass |
 
 Commits run the checks automatically. If something blocks, the message says what, where and how to fix it.
