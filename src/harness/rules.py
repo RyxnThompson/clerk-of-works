@@ -142,6 +142,39 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Check it is the package you meant, who publishes it and why it is so new. "
         "Set [deps] min_age_days to tune.",
     },
+    "a11y-img-alt": {
+        "what": "An <img> tag without an alt attribute.",
+        "why": "Screen reader users get no description, or hear the file name. WCAG 2.2 "
+        "success criterion 1.1.1, the standard under the Public Sector Bodies Accessibility "
+        "Regulations 2018.",
+        "fix": 'Describe what the image shows in alt="...". If it is purely decorative, use '
+        'alt="" so assistive technology skips it.',
+    },
+    "a11y-html-lang": {
+        "what": "An <html> element without a lang attribute.",
+        "why": "Screen readers pick pronunciation from the page language (WCAG 2.2, 3.1.1).",
+        "fix": 'Add lang="en", or lang="cy" for Welsh pages.',
+    },
+    "a11y-positive-tabindex": {
+        "what": "A tabindex greater than 0.",
+        "why": "It forces a focus order that rarely matches the visual order, which confuses "
+        "keyboard and screen reader users (WCAG 2.2, 2.4.3).",
+        "fix": "Put elements in a logical order in the page. Use tabindex 0 or -1 only.",
+    },
+    "tracking-consent": {
+        "what": "Code that loads analytics or tracking, such as Google Tag Manager or Hotjar.",
+        "why": "Under PECR and UK GDPR, non-essential cookies and similar tracking need the "
+        "user's consent before they are set.",
+        "fix": "Load the script only after the user accepts analytics cookies, for example "
+        "with the GOV.UK Design System cookie banner pattern. Check with your data protection "
+        "officer.",
+    },
+    "insecure-http": {
+        "what": "An http:// link to a real host in code or configuration.",
+        "why": "Unencrypted traffic can be read or changed in transit. Government Secure by "
+        "Design and NCSC guidance expect data in transit to be encrypted.",
+        "fix": "Use https://. Local addresses, example domains and XML namespaces are ignored.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",

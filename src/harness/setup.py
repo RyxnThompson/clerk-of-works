@@ -16,7 +16,7 @@ from importlib import resources
 from pathlib import Path
 
 from harness import adapters, git, stacks, team
-from harness.config import CONFIG_PATH, load
+from harness.config import CONFIG_PATH, available_packs, load
 
 START, END = "<!-- engineering-harness:start -->", "<!-- engineering-harness:end -->"
 AGENTS_SECTION = f"""
@@ -272,7 +272,58 @@ def _agent_actions(root: Path, agents: list[str]) -> list[Action]:
     return actions
 
 
-def plan(root: Path, agents: list[str], ci: str | None, init_git: bool) -> list[Action]:
+def _pack_skill(name: str) -> str:
+    return (resources.files("harness") / "packs" / name / "SKILL.md").read_text(encoding="utf-8")
+
+
+def _pack_pointer(name: str) -> str:
+    return f"- Standards pack: `.agents/skills/{name}/SKILL.md` (load when it applies to the task)."
+
+
+def _with_pointer(text: str, line: str) -> str:
+    if line in text:
+        return text
+    if END in text:
+        return text.replace(END, f"{line}\n{END}", 1)
+    return text.rstrip("\n") + f"\n{line}\n"  # a new AGENTS.md ends with "Detail on demand"
+
+
+def _pack_skills(root: Path, name: str, agents: list[str]) -> list[Action]:
+    skill = _pack_skill(name)
+    actions = [_owned(root, f".agents/skills/{name}/SKILL.md", skill)]
+    if "claude" in agents:
+        actions.append(_owned(root, f".claude/skills/{name}/SKILL.md", skill))
+    elif "copilot" in agents:
+        actions.append(_owned(root, f".github/skills/{name}/SKILL.md", skill))
+    return actions
+
+
+def _pack_actions(root: Path, packs: list[str], agents: list[str], actions: list[Action]):
+    """Skill files, the config line and an AGENTS.md pointer for each standards pack."""
+    extra = [a for name in packs for a in _pack_skills(root, name, agents)]
+    pointers = [_pack_pointer(name) for name in packs]
+    listed = "packs = [" + ", ".join(f'"{p}"' for p in packs) + "]"
+    for action in actions:  # files this run is about to create
+        if action.path == str(CONFIG_PATH) and action.kind == "create":
+            action.content = f"{listed}\n\n{action.content}"
+        elif action.path == "AGENTS.md" and action.kind in ("create", "append"):
+            for line in pointers:
+                action.content = _with_pointer(action.content, line)
+    current_md = _read(root, "AGENTS.md") or ""
+    updated = current_md
+    for line in pointers:
+        updated = _with_pointer(updated, line)
+    if START in current_md and updated != current_md:
+        extra.append(Action("AGENTS.md", "update", "standards pack listed", updated))
+    current_config = _read(root, str(CONFIG_PATH))
+    if current_config is not None and not all(f'"{p}"' in current_config for p in packs):
+        extra.append(Action(str(CONFIG_PATH), "skip", f"add `{listed}` at the top to turn it on"))
+    return extra
+
+
+def plan(
+    root: Path, agents: list[str], ci: str | None, init_git: bool, packs: list[str] | None = None
+) -> list[Action]:
     actions: list[Action] = []
     if not git.is_repo(root):
         if not init_git:
@@ -316,6 +367,8 @@ def plan(root: Path, agents: list[str], ci: str | None, init_git: bool) -> list[
     actions.extend(_git_hooks(root))
     if ci:
         actions.extend(_ci(root, ci))
+    if packs:
+        actions.extend(_pack_actions(root, packs, agents, actions))
     return actions
 
 
@@ -395,11 +448,11 @@ def uninstall(root: Path) -> list[str]:
         if (root / rel).exists():
             (root / rel).unlink()
             report.append(f"removed {rel}")
-    skill_dirs = (
-        ".claude/skills/engineering-workflow",
-        ".github/skills/engineering-workflow",
-        ".agents/skills/engineering-workflow",
-    )
+    skill_dirs = [
+        f"{base}/{name}"
+        for base in (".claude/skills", ".github/skills", ".agents/skills")
+        for name in ["engineering-workflow", *available_packs()]
+    ]
     for rel in skill_dirs:
         if (root / rel).exists():
             shutil.rmtree(root / rel)

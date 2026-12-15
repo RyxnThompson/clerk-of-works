@@ -23,6 +23,10 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `lockfile-drift` | warn | A manifest gained dependencies but its lockfile did not change |
 | `dependency-missing` | block | `harness deps`: a new dependency does not exist on its registry |
 | `dependency-new` | warn | `harness deps`: a new dependency was first published under `min_age_days` ago |
+| `a11y-img-alt`, `a11y-html-lang` | off (block in uk-public-sector) | An `<img>` without alt text, or `<html>` without `lang` (WCAG 2.2) |
+| `a11y-positive-tabindex` | off (warn in uk-public-sector) | A tabindex above 0 |
+| `tracking-consent` | off (warn in uk-public-sector) | Code loading analytics or tracking, which needs consent first (PECR) |
+| `insecure-http` | off (warn in uk-public-sector) | An `http://` link to a real host (local, example and namespace URLs are ignored) |
 | `overlap` | warn | `harness overlap`: another unmerged branch changes the same files |
 
 Red lines always block and ignore config: `secrets`, `forbidden-files`, `protected-paths`, `hook-bypass`.
@@ -35,6 +39,7 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 | `[context]` | `window_tokens` (200000), `advisory` (0.50), `warning` (0.70), `stop` (0.85), `agents_md_max_lines` (100) |
 | `[loops]` | `repeat_limit` (3), `window` (20), `stop_retries` (3) |
 | `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `debug_allow` exempts files whose job is console output, such as CLIs. `shared_core` and `lockfiles` drive team-mode guards |
+| `packs` (top-level) | Standards packs to apply, for example `packs = ["uk-public-sector"]`. It must come before any `[section]`. Settings apply in order: defaults, then packs, then this file |
 | `[coverage]` | `report` ("" = look for coverage.xml, lcov.info, coverage/lcov.info, coverage/cobertura-coverage.xml and the usual JaCoCo paths), `warn_below` (75), `block_below` (60), `min_lines` (5: smaller changes are not judged) |
 | `[mutation]` | `test_command` ("" = detected test command), `max_mutants` (10) |
 | `[deps]` | `pypi_url`, `npm_url`, `crates_url`, `go_proxy` (public registries by default; point them at your mirror), `min_age_days` (30) |

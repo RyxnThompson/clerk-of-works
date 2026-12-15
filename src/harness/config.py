@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import tomllib
 from dataclasses import dataclass, field
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -169,6 +170,12 @@ DEFAULTS: dict[str, Any] = {
         "lockfile-drift": "warn",
         "dependency-missing": "block",
         "dependency-new": "warn",
+        # Off unless a standards pack (or you) turns them on.
+        "a11y-img-alt": "off",
+        "a11y-html-lang": "off",
+        "a11y-positive-tabindex": "off",
+        "tracking-consent": "off",
+        "insecure-http": "off",
         "ticket_pattern": r"([A-Z][A-Z0-9]+-\d+|#\d+|https?://\S+)",
     },
 }
@@ -203,16 +210,40 @@ class Config:
         return value if value in SEVERITIES else "warn"
 
 
+def available_packs() -> list[str]:
+    folder = resources.files("harness") / "packs"
+    return sorted(p.name for p in folder.iterdir() if (p / "pack.toml").is_file())
+
+
+def pack_settings(name: str) -> dict[str, Any] | None:
+    pack = resources.files("harness") / "packs" / name / "pack.toml"
+    if not pack.is_file():
+        return None
+    settings = tomllib.loads(pack.read_text(encoding="utf-8"))
+    settings.pop("description", None)
+    return settings
+
+
 def load(root: Path | str = ".") -> Config:
+    """Defaults, then standards packs, then the project's own config (which wins)."""
     root = Path(root).resolve()
     path = root / CONFIG_PATH
     data = copy.deepcopy(DEFAULTS)
     warnings: list[str] = []
     if path.exists():
         try:
-            data = _merge(DEFAULTS, tomllib.loads(path.read_text(encoding="utf-8")))
+            user = tomllib.loads(path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as exc:
+            user = {}
             warnings.append(f"{CONFIG_PATH}: invalid TOML ({exc}); using defaults")
+        for name in user.get("packs", []):
+            settings = pack_settings(str(name))
+            if settings is None:
+                choices = ", ".join(available_packs())
+                warnings.append(f"unknown pack '{name}' (available: {choices})")
+                continue
+            data = _merge(data, settings)
+        data = _merge(data, user)
     for rule in RED_LINES:
         if data["checks"].get(rule, "block") != "block":
             warnings.append(f"{rule} is a red line and cannot be changed; it stays 'block'")

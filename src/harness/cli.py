@@ -24,7 +24,7 @@ from harness import (
     trailers,
 )
 from harness.checks import files
-from harness.config import load
+from harness.config import available_packs, load
 from harness.findings import (
     has_blocking,
     render_codequality,
@@ -62,6 +62,9 @@ def _parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="show what would change, change nothing"
     )
     init.add_argument("--init-git", action="store_true", help="create a git repository if needed")
+    init.add_argument(
+        "--pack", action="append", default=[], help="add a standards pack, e.g. uk-public-sector"
+    )
 
     check = sub.add_parser("check", help="check your changes")
     scope = check.add_mutually_exclusive_group()
@@ -209,7 +212,12 @@ def _init(args: argparse.Namespace, root: Path) -> int:
             print("harness: this folder is not a git repository yet.")
             print("Run `harness init --init-git` (or `git init`) so every change can be undone.")
             return 2
-    actions = setup.plan(root, agents, args.ci, init_git)
+    unknown_packs = [p for p in args.pack if p not in available_packs()]
+    if unknown_packs:
+        choices = ", ".join(available_packs())
+        print(f"harness: unknown pack(s): {', '.join(unknown_packs)}. Available: {choices}.")
+        return 2
+    actions = setup.plan(root, agents, args.ci, init_git, args.pack)
     names = _join([AGENT_NAMES[a] for a in agents]) or "git hooks only"
     print(f"Setting up for {names}. Project: {reason}.")
     if not args.agents and len(agents) < len(AGENTS):
