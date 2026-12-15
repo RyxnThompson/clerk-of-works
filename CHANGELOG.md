@@ -2,26 +2,13 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/). Until 1.0, minor versions may change interfaces.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-15
+
+Phase 2: teams, quality gates, supply chain, platforms and standards packs.
 
 ### Security
 
 - Protected and forbidden file checks now ignore case. Windows and macOS disks usually ignore case, so an agent writing `.Harness/Config.toml` or `AGENTS.MD` changed the protected file without the red line catching it.
-
-### Fixed
-
-- Kiro hooks now work on Windows, where Kiro runs hook commands with cmd.exe, which has no `sh`.
-- `harness merge-check` no longer fails on Windows when it cannot create a symlink for `node_modules`.
-
-### Added
-
-- `harness doctor` checks for Git Bash on Windows, which Claude Code needs to run hooks.
-- Install over SSH, using your GitHub key, so the private repository needs no token: `pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"`.
-- Pipelines from `init --ci` install over SSH when a `HARNESS_SSH_KEY` secret (a read-only deploy key) is set, trusting only GitHub's published host keys.
-
-## [0.2.0] - 2026-12-15
-
-Phase 2: teams, quality gates, supply chain, platforms and standards packs.
 
 ### Added
 
@@ -32,11 +19,20 @@ Phase 2: teams, quality gates, supply chain, platforms and standards packs.
 - **Platforms:** `--format sarif` and `--format codequality`; `init --ci gitlab` and `init --ci azure`, which never edit an existing pipeline.
 - **Standards packs:** `packs = [...]` in config and `init --pack`. The first pack, `uk-public-sector`, adds a guidance skill and accessibility, consent and transport security checks.
 - `SECURITY.md`, `CONTRIBUTING.md` and this changelog.
+- A guide for testers, and issue forms for wrong findings, missed problems and bugs. The check output links to the wrong-finding form.
+- `harness doctor` checks for Git Bash on Windows, which Claude Code needs to run hooks.
+- Install over SSH, using your GitHub key, so the private repository needs no token: `pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"`.
+- Pipelines from `init --ci` install over SSH when a `HARNESS_SSH_KEY` secret (a read-only deploy key) is set, trusting only GitHub's published host keys.
 
 ### Changed
 
 - Agent hooks fail open if the harness itself errors, so a harness bug cannot stop an agent; git hooks and CI still apply. Previously an unexpected error made Copilot deny every tool call.
 - The CLI reports every user-fixable error as one line with exit code 2.
+
+### Fixed
+
+- Kiro hooks now work on Windows, where Kiro runs hook commands with cmd.exe, which has no `sh`.
+- `harness merge-check` no longer fails on Windows when it cannot create a symlink for `node_modules`.
 
 ## [0.1.0] - 2026-12-15
 
@@ -50,5 +46,5 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `harness init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
-[0.2.0]: https://github.com/RyxnThompson/engineering-harness/compare/4c69eee...main
+[0.2.0]: https://github.com/RyxnThompson/engineering-harness/releases/tag/v0.2.0
 [0.1.0]: https://github.com/RyxnThompson/engineering-harness/commit/4c69eee

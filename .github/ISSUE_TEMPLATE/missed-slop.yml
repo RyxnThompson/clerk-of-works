@@ -1,0 +1,38 @@
+name: Missed problem
+description: An agent produced poor or unsafe code and the harness did not notice.
+title: "Missed: "
+labels: ["missed detection"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Missed problems tell us which guardrails to build next.
+        **Never paste real secrets, personal data or code you are not allowed to share.** Replace them with made-up values.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong
+      description: For example an invented function, a deleted test, a hard-coded password, copy-pasted code.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Example
+      description: A small, made-up example that shows the problem.
+      render: text
+  - type: textarea
+    id: check
+    attributes:
+      label: How could it be caught?
+      description: Optional. A pattern or rule you think would catch it without flagging good code.
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and model
+      placeholder: Claude Code with Claude Opus 5.5, GitHub Copilot, Kiro...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `harness --version`.

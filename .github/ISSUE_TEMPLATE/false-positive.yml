@@ -1,0 +1,58 @@
+name: Wrong finding
+description: The harness blocked or warned about something that was fine.
+title: "Wrong finding: "
+labels: ["false positive"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Wrong findings are the most useful thing to report early on: a guardrail that cries wolf gets switched off.
+        **Never paste real secrets, personal data or code you are not allowed to share.** Replace them with made-up values.
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      description: The rule name in the finding, for example `debug-statements` or `dependency-source`.
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: The finding
+      description: Paste the line the harness printed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The code or file it flagged
+      description: A few lines are enough. Change names and values if you need to.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is wrong
+      description: What the code actually does, and what you expected the harness to do.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `harness --version`.
+      placeholder: harness 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - git commit (pre-commit hook)
+        - git push (pre-push hook)
+        - while an agent was working
+        - CI pipeline
+        - running a harness command myself
