@@ -34,6 +34,8 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `complexity` | warn | A new or changed function, in any common language, with more paths than `[limits] complexity` (10). Python scores match ruff's C901 |
 | `long-function` | warn | A new or changed function with more lines of code than `[limits] function_lines` (60) |
 | `deep-nesting` | warn | A new or changed function with control blocks nested deeper than `[limits] nesting` (4) |
+| `untested-change` | warn | A change adds `[limits] untested_lines` (20) or more lines of code outside tests and changes no test file. Paths under `[paths] tests_optional` (migrations, scripts, examples, docs, generated code) do not count. Changes only, not audits |
+| `commented-out-code` | warn | Two or more added comment lines in a row that read as code, in any common language. Prose, doc comments, links, examples introduced by a line ending in `:` and examples indented inside the comment are left alone |
 | `many-parameters` | warn | A new or changed function taking more than `[limits] parameters` (5); `self`, `this` and receivers do not count |
 | `duplication` | warn | 6 or more added lines (`[limits] duplicate_lines`) repeating code already in the repository. Tests are not judged |
 | `unused-code` | warn | A new definition nothing refers to: module-level Python functions and classes, and private definitions in other languages (unexported Go names, non-exported JavaScript, `private` members, non-`pub` Rust items, `static` C functions, Ruby methods under `private`). Runs on whole branches only (`check --base`, CI), so adding a function in one commit and its caller in the next is fine |
@@ -41,7 +43,7 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `retry-budget` | block | An agent re-running a test command that has failed twice `[loops] retry_budget` in a row (10 by default). After `retry_budget` failures (5) it is first told to stop and ask |
 | `scope-fence` | block | An agent writing outside the project (the system temp folder is allowed), or outside the paths its task allows (`clerk task start --scope`) |
 
-**What fails a check.** `[checks] fail_on` is `"block"` by default: only blocking findings fail a commit, CI or the stop guard, and warnings are shown but let work through. Set `fail_on = "warn"` (strict) and warnings fail too. `clerk check --strict` does the same for one run. A good path: start with the default while the team learns the checks, then switch CI to `--strict` once the warnings you see are ones you would fix.
+**What fails a check.** `[checks] fail_on` is `"block"` by default: only blocking findings fail a commit, CI or the stop guard, and warnings are shown but let work through. Set `fail_on = "warn"` (strict) and warnings fail too. `clerk check --strict` does the same for one run. `[checks] ci_fail_on = "warn"` makes warnings fail only in CI on a branch, for the lines it adds, so commits stay gentle while pull requests stay clean. New projects get it from `clerk init`; set it to `"block"` to turn it off. The clerk recognises CI from `CI`, `TF_BUILD` (Azure Pipelines), `JENKINS_URL` and `TEAMCITY_VERSION`.
 
 **Packs can add red lines.** A pack lists rules in `red_lines` that projects using it cannot switch off or turn down. The `uk-public-sector` pack makes `a11y-img-alt` and `a11y-html-lang` red lines, because the accessibility regulations are a legal duty.
 
@@ -53,10 +55,10 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 
 | Section | Keys |
 | --- | --- |
-| `[limits]` | `change_warn_lines` (400), `change_block_lines` (800), `change_exclude` (lockfiles, snapshots, minified files), `complexity` (10), `function_lines` (60), `nesting` (4), `parameters` (5), `duplicate_lines` (6) |
+| `[limits]` | `change_warn_lines` (400), `change_block_lines` (800), `change_exclude` (lockfiles, snapshots, minified files), `complexity` (10), `function_lines` (60), `nesting` (4), `parameters` (5), `untested_lines` (20), `duplicate_lines` (6) |
 | `[context]` | `window_tokens` (200000), `advisory` (0.50), `warning` (0.70), `stop` (0.85), `agents_md_max_lines` (100) |
 | `[loops]` | `repeat_limit` (3), `window` (20), `stop_retries` (3), `retry_budget` (5 failed runs of the same test command before the agent is told to stop; blocked at twice this) |
-| `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `secrets_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `secrets_allow` skips the secret scan for files that cannot hold a `clerk:allow-secret` comment. `debug_allow` exempts files whose job is console output, such as CLIs, scripts, examples and docs. `shared_core` and `lockfiles` drive team-mode guards |
+| `[paths]` | `protected`, `tests` (test files in every common language and build layout), `tests_optional`, `forbidden`, `forbidden_allow`, `secrets_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `secrets_allow` skips the secret scan for files that cannot hold a `clerk:allow-secret` comment. `debug_allow` exempts files whose job is console output, such as CLIs, scripts, examples and docs. `shared_core` and `lockfiles` drive team-mode guards |
 | `packs` (top-level) | Standards packs to apply, for example `packs = ["uk-public-sector"]`. It must come before any `[section]`. Settings apply in order: defaults, then packs, then this file |
 | `[coverage]` | `report` ("" = look for coverage.xml, lcov.info, coverage/lcov.info, coverage/cobertura-coverage.xml and the usual JaCoCo paths), `warn_below` (75), `block_below` (60), `min_lines` (5: smaller changes are not judged) |
 | `[mutation]` | `test_command` ("" = detected test command), `max_mutants` (10) |

@@ -163,9 +163,11 @@ steps:
 
 Keep the plain `clerk check` step as well, so blocking findings still fail the build.
 
-**Jenkins and other CI.** `clerk check --base origin/main --format junit > clerk.xml` writes JUnit XML, which Jenkins (`junit 'clerk_of_works.xml'`), GitLab and Azure DevOps display as test results.
+**Jenkins and other CI.** `clerk check --base origin/main --format junit > clerk.xml` writes JUnit XML, which Jenkins (`junit 'clerk.xml'`), GitLab and Azure DevOps display as test results.
 
-**Making warnings fail.** Once your team is used to the checks, change the pipeline's check step to `clerk check --strict --base ...`, or set `fail_on = "warn"` in `.clerk/config.toml` to apply it everywhere, including commits and the agent's stop guard.
+**Making warnings fail.** New projects get `ci_fail_on = "warn"` under `[checks]`: in CI, warnings fail a pull request too, but only for lines the change adds, so existing code never blocks anyone, while local commits stay gentle. The clerk knows it is in CI from the variables GitHub, GitLab, Bitbucket, CircleCI (`CI`), Azure Pipelines (`TF_BUILD`), Jenkins and TeamCity set. Set it to `"block"` if only blocking findings should fail, or set `fail_on = "warn"` to apply it everywhere, including commits and the agent's stop guard.
+
+**Your own linters.** The clerk does not replace your linter or type checker, which catch what it cannot, such as type errors. `clerk init --ci` writes your project's detected lint command into the pipeline, ready to switch on once the job installs your tools, and `clerk doctor` warns if none of your pipelines runs a linter or type checker.
 
 ## Security analysis on a locked-down network
 
@@ -177,6 +179,19 @@ semgrep_configs = [".clerk/semgrep/rules.yml"]
 ```
 
 If the rules cannot be fetched, the scan says so as a warning rather than passing silently. Telemetry is always off.
+
+## Behind a proxy or TLS inspection
+
+Many government networks send traffic through a proxy that inspects TLS with the department's own root certificate. Point each tool at your proxy and at a certificate bundle that includes that root (ask your network team for the file):
+
+| What | Used by | Setting |
+| --- | --- | --- |
+| Registry lookups | `clerk deps` and the agent's install check | `HTTPS_PROXY` and `NO_PROXY`, and `SSL_CERT_FILE` for the bundle. These are Python's standard settings |
+| Update check | `clerk doctor` and the daily check, which ask git for release tags | git's own settings: `git config --global http.proxy ...` and `http.sslCAInfo`, or `GIT_SSL_CAINFO` |
+| Installing the clerk | `pip install` | `pip config set global.cert /path/to/bundle.pem` and `global.proxy`, or `PIP_CERT` |
+| Security scan | `clerk scan` (Semgrep) | If it still cannot reach semgrep.dev, use local rule files, as above |
+
+Never turn certificate checking off to make a tool work: that hides the inspection proxy and anything pretending to be it. Offline, registry lookups and the update check give up quietly after a short wait, and say so.
 
 ## Removing it
 

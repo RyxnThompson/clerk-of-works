@@ -7,9 +7,9 @@ python -m evals
 ```
 
 ```
-Caught 53 of 53 problems.
-Stayed quiet on 24 of 24 clean changes.
-Known gaps: 1 (not caught yet; see each case's known_gap note).
+Caught 56 of 56 problems.
+Stayed quiet on 26 of 26 clean changes.
+Known gaps: 0 (not caught yet; see each case's known_gap note).
 ```
 
 The numbers grow as cases are added; any miss or false alarm fails the run.
