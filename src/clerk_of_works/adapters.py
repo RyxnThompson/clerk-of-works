@@ -99,7 +99,7 @@ def kiro_hooks() -> dict[str, Any]:
     for kiro_event, event in EVENTS.items():
         hook: dict[str, Any] = {
             "name": f"clerk {event}",
-            "description": "Engineering clerk guardrail (generated; configure in .clerk/)",
+            "description": "Clerk of Works guardrail (generated; configure in .clerk/)",
             "trigger": kiro_event,
             "action": {"type": "command", "command": kiro_command(event)},
             "timeout": 60 if event == "stop" else 15,

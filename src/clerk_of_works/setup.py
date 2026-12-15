@@ -22,7 +22,7 @@ from clerk_of_works.config import CONFIG_PATH, available_packs, load
 START, END = "<!-- clerk-of-works:start -->", "<!-- clerk-of-works:end -->"
 AGENTS_SECTION = f"""
 {START}
-## Engineering clerk
+## Clerk of Works
 
 - Never commit secrets, `.env` files, keys or state files.
 - Never edit `AGENTS.md`, `.clerk/config.toml`, agent hook settings or CI config. Ask a human.

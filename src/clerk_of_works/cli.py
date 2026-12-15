@@ -290,7 +290,7 @@ def _next_steps(root: Path, profile: str) -> str:
     lines = [
         "\nDone. Next:",
         "  1. Read AGENTS.md and check the test and lint commands are right.",
-        "  2. Commit the new files: git add -A && git commit -m 'Add engineering clerk'",
+        "  2. Commit the new files: git add -A && git commit -m 'Add Clerk of Works'",
         "  3. Start your coding agent as usual. The clerk works in the background.",
         "  4. Run `clerk doctor` any time to see what is set up.",
     ]
