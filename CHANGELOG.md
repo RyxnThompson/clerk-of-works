@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+First public release. Runtime guards while agents work, security and code shape checks, one-off audited exceptions, update notices and safer pipeline templates.
+
 ### Security
 
 - The GitHub workflow template no longer pastes `github.base_ref` and `github.event_name` into shell commands. They now reach the shell as environment variables, so a crafted branch name cannot inject commands. Found by running `harness scan` on the harness's own CI. Teams can regenerate their workflow with `harness init --ci`.
@@ -90,6 +94,8 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `harness init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
+[Unreleased]: https://github.com/RyxnThompson/engineering-harness/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/RyxnThompson/engineering-harness/releases/tag/v0.4.0
 [0.3.0]: https://github.com/RyxnThompson/engineering-harness/releases/tag/v0.3.0
 [0.2.0]: https://github.com/RyxnThompson/engineering-harness/releases/tag/v0.2.0
-[0.1.0]: https://github.com/RyxnThompson/engineering-harness/commit/4c69eee
+[0.1.0]: https://github.com/RyxnThompson/engineering-harness/commit/705f86a

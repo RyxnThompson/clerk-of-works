@@ -4,16 +4,16 @@ The harness sits alongside your coding agent (Claude Code, GitHub Copilot or Kir
 
 ## Installing
 
-You need Python 3.11 or newer and git. The simplest way uses your GitHub SSH key:
+You need Python 3.11 or newer and git. Then:
 
 ```sh
-pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"
+pip install "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"
 ```
 
 | If you | Use |
 | --- | --- |
-| Want it isolated from your project's packages | `pipx install "git+ssh://git@github.com/RyxnThompson/engineering-harness.git"` |
-| Have no SSH key set up | `pip install "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"` (asks for a token while the repository is private) |
+| Want it isolated from your project's packages | `pipx install "git+https://github.com/RyxnThompson/engineering-harness"` |
+| Prefer SSH | `pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"` |
 | Want a newer version | Add `--upgrade` to the same command. The harness tells you when a release is out (see below) |
 | Work inside a department mirror | Install from the mirror and set `HARNESS_PACKAGE` in your pipeline to match |
 
@@ -24,17 +24,17 @@ Check it worked with `harness doctor`.
 Like pip, the harness tells you when a newer release is out, with the exact command to update:
 
 ```text
-harness: a new release is available: 0.3.0 -> 0.4.0. To update, run: pip install --upgrade "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"
+harness: a new release is available: 0.3.0 -> 0.4.0. To update, run: pip install --upgrade "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"
 ```
 
 It looks at the release tags on the repository you installed from, so it works with a department mirror too, using the access you already have. It checks at most once a day, in the background, so commands never wait for it. It stays quiet when you are offline, in CI, inside agent and git hooks, and when output is not going to a terminal. `harness doctor` checks straight away. To turn it off, set `HARNESS_NO_UPDATE_CHECK=1`.
 
-### Giving CI access to a private copy
+### Installing from a private mirror in CI
 
-The pipelines `harness init --ci` creates install the harness over HTTPS. While the repository is private, give them read-only SSH access instead:
+The pipelines `harness init --ci` creates install the harness over HTTPS, which needs no setup. If your department keeps a private mirror, give the pipeline read-only SSH access to it instead:
 
 1. Make a key pair just for this: `ssh-keygen -t ed25519 -N "" -C harness-ci -f harness-ci`.
-2. On the engineering-harness repository, add `harness-ci.pub` as a **deploy key**, with write access left off.
+2. On your mirror of the repository, add `harness-ci.pub` as a **deploy key**, with write access left off.
 3. In your project, add the contents of `harness-ci` as a secret called `HARNESS_SSH_KEY`: a repository secret on GitHub, a masked CI/CD variable on GitLab, or a secret pipeline variable on Azure DevOps.
 4. Delete both key files from your machine.
 

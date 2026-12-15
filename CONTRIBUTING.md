@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. This repository is built with the harness itself, so the same rules apply here as in any project that uses it.
+Thank you for helping. This repository is built with the harness itself, so the same rules apply here as in any project that uses it. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Set up
 

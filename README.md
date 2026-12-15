@@ -38,10 +38,10 @@ Every check also runs before each commit and in CI, so an untested or missing ad
 ## Quick start
 
 ```sh
-pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"
+pip install "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"
 ```
 
-This uses your GitHub SSH key, so it works for the private repository with no token. Other ways to install, and how to give CI access, are in [getting started](docs/getting-started.md#installing).
+Other ways to install, including pipx and department mirrors, are in [getting started](docs/getting-started.md#installing).
 
 **New project:**
 

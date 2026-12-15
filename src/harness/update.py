@@ -25,7 +25,7 @@ from pathlib import Path
 from harness import __version__
 
 DIST = "engineering-harness"
-DEFAULT_SOURCE = "ssh://git@github.com/RyxnThompson/engineering-harness.git"
+DEFAULT_SOURCE = "https://github.com/RyxnThompson/engineering-harness.git"
 EVERY = 24 * 60 * 60
 TIMEOUT = 10
 _TAG = re.compile(r"refs/tags/[vV]?(\d+)\.(\d+)\.(\d+)$")
