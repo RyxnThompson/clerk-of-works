@@ -15,6 +15,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Added
 
+- A guide for testers, and issue forms for wrong findings, missed problems and bugs. The check output links to the wrong-finding form.
 - `harness doctor` checks for Git Bash on Windows, which Claude Code needs to run hooks.
 - Install over SSH, using your GitHub key, so the private repository needs no token: `pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"`.
 - Pipelines from `init --ci` install over SSH when a `HARNESS_SSH_KEY` secret (a read-only deploy key) is set, trusting only GitHub's published host keys.
