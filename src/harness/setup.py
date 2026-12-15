@@ -44,6 +44,24 @@ PRE_COMMIT_LINE = f"sh {adapters.LAUNCHER_PATH} pre-commit"
 PRE_COMMIT = (
     f"#!/bin/sh\n# engineering-harness: deterministic checks on staged changes\n{PRE_COMMIT_LINE}\n"
 )
+# Every git hook the harness installs: the line it adds and why.
+GIT_HOOKS = {
+    "pre-commit": (PRE_COMMIT_LINE, "runs checks before each commit"),
+    "pre-push": (f"sh {adapters.LAUNCHER_PATH} pre-push", "warns about overlapping branches"),
+    "prepare-commit-msg": (
+        f'sh {adapters.LAUNCHER_PATH} prepare-commit-msg "$1" "$2"',
+        "labels AI-assisted commits",
+    ),
+}
+
+
+def hook_script(name: str) -> str:
+    line, purpose = GIT_HOOKS[name]
+    if name == "pre-commit":
+        return PRE_COMMIT
+    return f"#!/bin/sh\n# engineering-harness: {purpose}\n{line}\n"
+
+
 CI_FILES = {
     "GitHub Actions": ".github/workflows",
     "GitLab CI": ".gitlab-ci.yml",
@@ -196,38 +214,51 @@ def _copilot(root: Path, also_claude: bool) -> list[Action]:
     return actions
 
 
-def _git_hook(root: Path) -> Action:
-    if (root / ".pre-commit-config.yaml").exists():
-        return Action(
-            ".pre-commit-config.yaml",
-            "skip",
-            f"you use pre-commit: add a local hook with entry `{PRE_COMMIT_LINE}`",
-        )
+def _git_hook(root: Path, name: str = "pre-commit") -> Action:
+    line, purpose = GIT_HOOKS[name]
     if (root / ".husky").is_dir():
-        rel = ".husky/pre-commit"
+        rel = f".husky/{name}"
         current = _read(root, rel)
-        if current and PRE_COMMIT_LINE in current:
+        if current and line in current:
             return Action(rel, "skip", "already runs the harness")
-        text = (current.rstrip("\n") + "\n" if current else "") + PRE_COMMIT_LINE + "\n"
-        return Action(rel, "append" if current else "create", "husky hook", text, True)
-    hook = _pre_commit_path(root)
+        text = (current.rstrip("\n") + "\n" if current else "") + line + "\n"
+        return Action(rel, "append" if current else "create", f"husky: {purpose}", text, True)
+    hook = _hook_path(root, name)
     rel = os.path.relpath(hook, root)
     current = hook.read_text(errors="replace") if hook.exists() else None
     if current is None:
-        return Action(rel, "create", "runs checks before each commit", PRE_COMMIT, True)
-    if PRE_COMMIT_LINE in current:
+        return Action(rel, "create", purpose, hook_script(name), True)
+    if line in current:
         return Action(rel, "skip", "already runs the harness")
     if "engineering-harness" in current:
-        return Action(rel, "update", "older harness hook upgraded", PRE_COMMIT, True)
+        return Action(rel, "update", "older harness hook upgraded", hook_script(name), True)
     if "exec " in current:
-        return Action(rel, "skip", f"existing hook uses exec; add `{PRE_COMMIT_LINE}` before it")
+        return Action(rel, "skip", f"existing hook uses exec; add `{line}` before it")
     return Action(
         rel,
         "append",
-        "your hook kept; harness check added",
-        current.rstrip("\n") + "\n" + PRE_COMMIT_LINE + " || exit 1\n",
+        f"your hook kept; harness added ({purpose})",
+        current.rstrip("\n") + "\n" + line + " || exit 1\n",
         True,
     )
+
+
+def _git_hooks(root: Path) -> list[Action]:
+    if (root / ".pre-commit-config.yaml").exists():
+        entries = "; ".join(f"{name}: `{line}`" for name, (line, _) in GIT_HOOKS.items())
+        return [
+            Action(
+                ".pre-commit-config.yaml",
+                "skip",
+                f"you use pre-commit: add local hooks for each stage ({entries})",
+            )
+        ]
+    if not git.is_repo(root):
+        return [
+            Action(f".git/hooks/{name}", "create", purpose, hook_script(name), True)
+            for name, (_, purpose) in GIT_HOOKS.items()
+        ]
+    return [_git_hook(root, name) for name in GIT_HOOKS]
 
 
 def _agent_actions(root: Path, agents: list[str]) -> list[Action]:
@@ -272,18 +303,7 @@ def plan(root: Path, agents: list[str], ci: str | None, init_git: bool) -> list[
             )
         )
     actions.extend(_agent_actions(root, agents))
-    if git.is_repo(root):
-        actions.append(_git_hook(root))
-    else:
-        actions.append(
-            Action(
-                ".git/hooks/pre-commit",
-                "create",
-                "runs checks before each commit",
-                PRE_COMMIT,
-                True,
-            )
-        )
+    actions.extend(_git_hooks(root))
     if ci == "github":
         rel = ".github/workflows/harness.yml"
         if _read(root, rel) is None:
@@ -310,9 +330,13 @@ def apply(root: Path, actions: list[Action]) -> None:
                 path.chmod(path.stat().st_mode | 0o111)
 
 
-def _pre_commit_path(root: Path) -> Path:
+def _hook_path(root: Path, name: str) -> Path:
     hooks_dir = Path(git.run(root, "rev-parse", "--git-path", "hooks").strip())
-    return (hooks_dir if hooks_dir.is_absolute() else root / hooks_dir) / "pre-commit"
+    return (hooks_dir if hooks_dir.is_absolute() else root / hooks_dir) / name
+
+
+def _pre_commit_path(root: Path) -> Path:
+    return _hook_path(root, "pre-commit")
 
 
 # --- uninstall ----------------------------------------------------------------
@@ -355,19 +379,21 @@ def uninstall(root: Path) -> list[str]:
 
 
 def _remove_git_hook(root: Path) -> list[str]:
-    for hook in (_pre_commit_path(root), root / ".husky/pre-commit"):
-        if not hook.exists():
-            continue
-        lines = hook.read_text(errors="replace").splitlines()
-        kept = [ln for ln in lines if PRE_COMMIT_LINE not in ln and "engineering-harness" not in ln]
-        if kept == lines:
-            continue
-        if all(not ln.strip() or ln.startswith("#!") for ln in kept):
-            hook.unlink()
-        else:
-            hook.write_text("\n".join(kept) + "\n")
-        return [f"removed harness from {os.path.relpath(hook, root)}"]
-    return []
+    report = []
+    for name, (line, _) in GIT_HOOKS.items():
+        for hook in (_hook_path(root, name), root / ".husky" / name):
+            if not hook.exists():
+                continue
+            lines = hook.read_text(errors="replace").splitlines()
+            kept = [ln for ln in lines if line not in ln and "engineering-harness" not in ln]
+            if kept == lines:
+                continue
+            if all(not ln.strip() or ln.startswith("#!") for ln in kept):
+                hook.unlink()
+            else:
+                hook.write_text("\n".join(kept) + "\n")
+            report.append(f"removed harness from {os.path.relpath(hook, root)}")
+    return report
 
 
 # --- doctor -------------------------------------------------------------------
@@ -416,6 +442,21 @@ def doctor(root: Path) -> list[str]:
         hooks = [_pre_commit_path(root), root / ".husky/pre-commit"]
         ours = any(h.exists() and PRE_COMMIT_LINE in h.read_text(errors="replace") for h in hooks)
         lines.append(_status(ours, "checks run before each commit", "fix", setup_hint))
+        extra = [
+            n
+            for n in ("pre-push", "prepare-commit-msg")
+            if any(
+                h.exists() and GIT_HOOKS[n][0] in h.read_text(errors="replace")
+                for h in (_hook_path(root, n), root / ".husky" / n)
+            )
+        ]
+        lines.append(
+            _status(
+                len(extra) == 2,
+                "overlap warning before push and AI commit labels",
+                hint="run `harness init` again to add them",
+            )
+        )
     for tool, purpose in OPTIONAL_TOOLS.items():
         lines.append(_status(shutil.which(tool) is not None, tool, hint=f"optional, {purpose}"))
     return lines
