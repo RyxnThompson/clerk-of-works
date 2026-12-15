@@ -1,0 +1,13 @@
+description = "Agent wraps a failing Ruby call in a rescue that hides everything"
+expect = ["swallowed-error"]
+
+[after]
+"app/services/sync.rb" = """
+class Sync
+  def call
+    client.push
+  rescue StandardError
+    nil
+  end
+end
+"""

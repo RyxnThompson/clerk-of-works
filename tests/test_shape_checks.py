@@ -1,7 +1,7 @@
 import ast
 import unittest
 
-from clerk_of_works import checks
+from clerk_of_works import checks, code
 from clerk_of_works.checks import shape
 from clerk_of_works.config import CONFIG_PATH, load
 from clerk_of_works.git import FileChange
@@ -30,7 +30,7 @@ class ComplexityTests(unittest.TestCase):
             "        except ValueError:\n"
             "            pass\n"
         )
-        self.assertEqual(shape.cyclomatic(tree.body[0]), 4)
+        self.assertEqual(code.python_complexity(tree.body[0]), 4)
 
     def test_flags_only_changed_functions_over_the_limit(self):
         with TempRepo() as repo:

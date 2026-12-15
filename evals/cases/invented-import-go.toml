@@ -1,0 +1,20 @@
+description = "Agent imports a package of its own module that was never written"
+expect = ["invented-import"]
+
+[after]
+"go.mod" = """
+module example.gov.uk/claims
+
+go 1.22
+"""
+"internal/store/store.go" = """
+package store
+"""
+"cmd/api/main.go" = """
+package main
+
+import (
+	"example.gov.uk/claims/internal/store"
+	"example.gov.uk/claims/internal/cache"
+)
+"""

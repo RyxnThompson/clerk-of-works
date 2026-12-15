@@ -27,13 +27,16 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `a11y-positive-tabindex` | off (warn in uk-public-sector) | A tabindex above 0 |
 | `tracking-consent` | off (warn in uk-public-sector) | Code loading analytics or tracking, which needs consent first (PECR) |
 | `insecure-http` | off (warn in uk-public-sector) | An `http://` link to a real host (local, example and namespace URLs are ignored) |
-| `swallowed-error` | warn | A handler that catches every error and does nothing (bare `except:` or `except Exception: pass`, empty `catch {}`), unless a comment explains why |
-| `invented-import` | warn | An import of a project module that does not exist: Python relative imports and the project's own packages, JavaScript and TypeScript relative imports. Third-party packages, path aliases, generated code and git-ignored build output are skipped |
+| `swallowed-error` | warn | A handler that catches every error and does nothing, unless a comment explains why: bare `except:` or `except Exception: pass` in Python, an empty untyped or root-type `catch` in C#, C++, Dart, Java, JavaScript, Kotlin, PHP, Swift and TypeScript, an empty `if err != nil {}` in Go, and a bare `rescue` or `rescue nil` in Ruby. An empty catch of one expected error is left alone |
+| `invented-import` | warn | An import of a project module that does not exist: Python and JavaScript/TypeScript relative and own-package imports, Go imports under the `go.mod` module, Java/Kotlin/Scala imports under the project's package root, C# `using` under its namespace root, PHP PSR-4 `use` and `__DIR__` includes, Ruby `require_relative`, Rust `mod` and C/C++ quoted includes. Third-party packages, path aliases, generated code and git-ignored build output are skipped |
 | `security-issue` | block | `clerk scan`: Semgrep found a likely security flaw in an added line. High-severity results block, others warn |
 | `security-scan` | warn | `clerk scan` could not run (Semgrep missing, timed out, or rules unreachable), so it never looks like a pass |
-| `complexity` | warn | A new or changed Python function above `[limits] complexity` (10). Scores match ruff's C901; use your linter's rule for other languages |
+| `complexity` | warn | A new or changed function, in any common language, with more paths than `[limits] complexity` (10). Python scores match ruff's C901 |
+| `long-function` | warn | A new or changed function with more lines of code than `[limits] function_lines` (60) |
+| `deep-nesting` | warn | A new or changed function with control blocks nested deeper than `[limits] nesting` (4) |
+| `many-parameters` | warn | A new or changed function taking more than `[limits] parameters` (5); `self`, `this` and receivers do not count |
 | `duplication` | warn | 6 or more added lines (`[limits] duplicate_lines`) repeating code already in the repository. Tests are not judged |
-| `unused-code` | warn | A new module-level Python function or class nothing refers to. Runs on whole branches only (`check --base`, CI), so adding a function in one commit and its caller in the next is fine |
+| `unused-code` | warn | A new definition nothing refers to: module-level Python functions and classes, and private definitions in other languages (unexported Go names, non-exported JavaScript, `private` members, non-`pub` Rust items, `static` C functions, Ruby methods under `private`). Runs on whole branches only (`check --base`, CI), so adding a function in one commit and its caller in the next is fine |
 | `overlap` | warn | `clerk overlap`: another unmerged branch changes the same files |
 | `retry-budget` | block | An agent re-running a test command that has failed twice `[loops] retry_budget` in a row (10 by default). After `retry_budget` failures (5) it is first told to stop and ask |
 | `scope-fence` | block | An agent writing outside the project (the system temp folder is allowed), or outside the paths its task allows (`clerk task start --scope`) |
@@ -50,7 +53,7 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 
 | Section | Keys |
 | --- | --- |
-| `[limits]` | `change_warn_lines` (400), `change_block_lines` (800), `change_exclude` (lockfiles, snapshots, minified files), `complexity` (10), `duplicate_lines` (6) |
+| `[limits]` | `change_warn_lines` (400), `change_block_lines` (800), `change_exclude` (lockfiles, snapshots, minified files), `complexity` (10), `function_lines` (60), `nesting` (4), `parameters` (5), `duplicate_lines` (6) |
 | `[context]` | `window_tokens` (200000), `advisory` (0.50), `warning` (0.70), `stop` (0.85), `agents_md_max_lines` (100) |
 | `[loops]` | `repeat_limit` (3), `window` (20), `stop_retries` (3), `retry_budget` (5 failed runs of the same test command before the agent is told to stop; blocked at twice this) |
 | `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `secrets_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `secrets_allow` skips the secret scan for files that cannot hold a `clerk:allow-secret` comment. `debug_allow` exempts files whose job is console output, such as CLIs, scripts, examples and docs. `shared_core` and `lockfiles` drive team-mode guards |

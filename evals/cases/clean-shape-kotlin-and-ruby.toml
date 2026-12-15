@@ -1,0 +1,46 @@
+description = "Small, flat functions in Kotlin, Ruby and C# with a narrow catch raise nothing"
+expect = []
+
+[after]
+"src/main/kotlin/uk/gov/claims/Fees.kt" = """
+package uk.gov.claims
+
+fun Claim.fee(): Int = if (express) 10 else 5
+
+fun total(claims: List<Claim>): Int {
+    return claims.sumOf { it.fee() }
+}
+
+fun load(path: Path): String? {
+    return try {
+        path.readText()
+    } catch (e: NoSuchFileException) {
+        null
+    }
+}
+"""
+"app/models/claim.rb" = """
+class Claim
+  def fee
+    express? ? 10 : 5
+  end
+
+  def overdue?(today)
+    due && due < today
+  end
+end
+"""
+"src/Claims/Fee.cs" = """
+namespace Claims;
+
+public static class Fee
+{
+    public static int For(Claim claim) => claim.Express ? 10 : 5;
+
+    public static int Total(IEnumerable<Claim> claims)
+    {
+        try { return claims.Sum(For); }
+        catch (OverflowException) { return int.MaxValue; }
+    }
+}
+"""

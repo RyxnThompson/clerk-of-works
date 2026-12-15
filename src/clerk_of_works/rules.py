@@ -208,12 +208,33 @@ RULES: dict[str, dict[str, str]] = {
         "local rule files in [security] semgrep_configs.",
     },
     "complexity": {
-        "what": "A new or changed Python function has more independent paths through it than "
-        "[limits] complexity allows (10 by default).",
+        "what": "A new or changed function, in any common language, has more independent "
+        "paths through it than [limits] complexity allows (10 by default).",
         "why": "Each path needs its own test, and reviewers lose track past about ten. McCabe "
         "proposed 10 as the limit; NIST's structured testing guidance uses the same figure.",
-        "fix": "Split the function, return early instead of nesting, or replace long if/elif "
-        "chains with a lookup. For other languages, use your linter's complexity rule.",
+        "fix": "Split the function, return early instead of nesting, or replace long if/else "
+        "chains with a lookup. Python scores match ruff's C901.",
+    },
+    "long-function": {
+        "what": "A new or changed function has more lines of code than [limits] "
+        "function_lines allows (60 by default). Blank and comment lines do not count.",
+        "why": "A long function usually does several jobs, which makes it hard to name, test "
+        "and change safely. AI tools tend to add to a function rather than split it.",
+        "fix": "Split it into smaller functions that each do one thing. Tests are not judged.",
+    },
+    "deep-nesting": {
+        "what": "A new or changed function has control blocks (if, for, while, try...) nested "
+        "deeper than [limits] nesting allows (4 by default).",
+        "why": "Each level is another condition a reader must hold in mind. Deep nesting is "
+        "one of the strongest signs of code that is hard to understand.",
+        "fix": "Return early for the unusual cases, or move inner blocks into functions.",
+    },
+    "many-parameters": {
+        "what": "A new or changed function takes more parameters than [limits] parameters "
+        "allows (5 by default). self, this and receivers do not count.",
+        "why": "Long parameter lists are easy to call in the wrong order and usually mean the "
+        "function does too much or a concept is missing.",
+        "fix": "Group parameters that travel together into one object, or split the function.",
     },
     "duplication": {
         "what": "Six or more added lines repeat a block that already exists in the repository.",

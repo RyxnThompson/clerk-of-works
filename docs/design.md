@@ -10,6 +10,7 @@ This page records the decisions the code implements. [architecture.md](architect
 4. **Bring your own pipeline.** Plain exit codes and JSON output fit any CI.
 5. **Explain every block.** Each finding names the rule, the location and the fix.
 6. **Red lines do not move.** `secrets`, `forbidden-files`, `protected-paths` and `hook-bypass` always block.
+7. **Language agnostic.** Quality checks work in every common language: C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript. A check that cannot cover a language says so in its description, and a new check is not finished until it covers them or explains why it cannot.
 
 ## Layers
 
@@ -73,7 +74,9 @@ A pack is a folder in `src/clerk_of_works/packs/` with a `pack.toml` of settings
 
 ## Code shape
 
-Three checks look at the shape of what a change adds, with the standard library only. Complexity parses Python with `ast` and counts decision points exactly as ruff's C901 does (all 561 functions in this repository score the same under both). Duplication hashes every run of six meaningful lines (ignoring blanks, comments, imports, brackets and runs of near-identical lines) and compares added code with every tracked code file outside tests. Unused code looks for new module-level Python functions and classes that nothing names, using `git grep`; it runs only on a whole branch, because "small and often" means a function is often added one commit before its caller.
+Six checks look at the shape of what a change adds, in every common language, with the standard library only. A small reader (`code.py`) finds functions the way cross-language tools such as lizard do: it blanks strings and comments, then reads brace languages by their `{` blocks, telling functions (a parameter list, a function keyword or an arrow) from control blocks (`if`, `for`, `catch` ...) by keyword, reads Ruby from `def` to its matching `end`, and uses Python's own parser for Python. It was checked against Java, Go, Ruby, Rust, PHP, C#, Kotlin and JavaScript projects (spring-petclinic, gorilla/mux, sinatra, walkdir, Slim, eShopOnWeb, okio, morgan) until every function span it reported was right.
+
+From that, four checks judge each new or changed function outside tests: complexity (1 plus each `if`, loop, `case`, `catch`, `&&` and `||`; for Python, exactly ruff's C901), length in lines of code, depth of nested control blocks, and number of parameters. Nested functions and lambdas count towards the function holding them, as ruff and lizard count them. Duplication hashes every run of six meaningful lines (ignoring blanks, comments, imports, brackets and runs of near-identical lines) and compares added code with every tracked code file outside tests. Unused code looks for new definitions that nothing names, using `git grep`: module-level Python functions and classes, and in other languages only definitions no other project could call (unexported Go names, non-exported JavaScript, `private` members, non-`pub` Rust items, `static` C functions and Ruby methods under `private`), skipping any with an annotation or attribute, because frameworks call those by name. It runs only on a whole branch, because "small and often" means a function is often added one commit before its caller.
 
 ## Security analysis
 

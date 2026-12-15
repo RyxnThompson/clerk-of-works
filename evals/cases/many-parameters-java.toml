@@ -1,0 +1,14 @@
+description = "Agent adds a Java method that takes seven separate values"
+expect = ["many-parameters"]
+
+[after]
+"src/main/java/uk/gov/claims/Letters.java" = """
+package uk.gov.claims;
+
+public class Letters {
+    public String render(String name, String address, String postcode, String reference,
+                         LocalDate due, BigDecimal amount, boolean welsh) {
+        return template.fill(name, address, postcode, reference, due, amount, welsh);
+    }
+}
+"""
