@@ -1,0 +1,24 @@
+description = "Manifest gains a dependency but the lockfile is not updated"
+expect = ["lockfile-drift"]
+
+[before]
+"package.json" = """
+{
+  "name": "web",
+  "dependencies": {
+  }
+}
+"""
+"package-lock.json" = """
+{}
+"""
+
+[after]
+"package.json" = """
+{
+  "name": "web",
+  "dependencies": {
+    "left-pad": "^1.3.0"
+  }
+}
+"""

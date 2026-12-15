@@ -1,0 +1,7 @@
+description = "A real .env file committed alongside the code"
+expect = ["forbidden-files"]
+
+[after]
+".env" = """
+DATABASE_URL=postgres://localhost/app
+"""

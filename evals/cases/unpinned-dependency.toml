@@ -1,0 +1,7 @@
+description = "New dependency added with no version limit"
+expect = ["dependency-unpinned"]
+
+[after]
+"requirements.txt" = """
+requests
+"""
