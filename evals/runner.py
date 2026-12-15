@@ -1,0 +1,185 @@
+"""Evals for the harness itself: does it catch slop, and stay quiet on good code?
+
+Each case in ``evals/cases/*.toml`` is a small, realistic change and the rules
+that must fire. A case passes only if exactly those rules fire, so a false
+alarm fails just like a miss. Cases marked ``known_gap`` record slop the harness
+cannot catch yet: they are reported, not failed, and flagged if they start
+passing.
+
+Run ``python -m evals`` for a scorecard. The unit test suite runs every
+case too (``tests/test_evals.py``).
+
+Case format::
+
+    description = "Agent deletes an assertion so a failing test passes"
+    kind = "commit"            # "commit" (pre-commit checks) or "hook" (agent action)
+    expect = ["test-weakening"]   # [] for a clean change
+    packs = []                 # optional, e.g. ["uk-public-sector"]
+    known_gap = ""             # optional: why it is not caught yet
+
+    [before]                   # files committed first (commit cases)
+    "tests/test_pay.py" = "..."
+
+    [after]                    # files staged as the change
+    "tests/test_pay.py" = "..."
+    deleted = ["tests/old.py"] # optional, at the top: files the change removes
+
+    [hook]                     # hook cases: one agent tool call
+    tool = "Write"
+    input = { file_path = ".harness/config.toml", content = "x" }
+
+Placeholders keep this repository's own checks quiet about its test data:
+``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{PRIVATE_KEY_HEADER}``,
+``{TODO}`` and ``{LINES:n}`` (n lines of filler code).
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import tempfile
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from harness import checks, git, hooks
+from harness.config import load
+from harness.session import SessionState
+
+CASES = Path(__file__).parent / "cases"
+
+# Built at runtime so no real-looking secret is ever committed.
+PLACEHOLDERS = {
+    "{FAKE_GITHUB_TOKEN}": "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8",
+    "{FAKE_AWS_KEY}": "AKIA" + "Q7RZ3MXK2LPV9NWT",
+    "{PRIVATE_KEY_HEADER}": "-----BEGIN " + "RSA PRIVATE KEY-----",
+    "{TODO}": "TO" + "DO",
+}
+
+
+@dataclass
+class Case:
+    name: str
+    description: str
+    kind: str
+    expect: list[str]
+    before: dict[str, str] = field(default_factory=dict)
+    after: dict[str, str] = field(default_factory=dict)
+    hook: dict = field(default_factory=dict)
+    packs: list[str] = field(default_factory=list)
+    deleted: list[str] = field(default_factory=list)
+    known_gap: str = ""
+
+
+@dataclass
+class Outcome:
+    case: Case
+    fired: list[str]
+
+    @property
+    def passed(self) -> bool:
+        return sorted(set(self.fired)) == sorted(set(self.case.expect))
+
+    @property
+    def status(self) -> str:
+        if self.case.known_gap:
+            return "gap closed" if self.passed else "known gap"
+        return "pass" if self.passed else "FAIL"
+
+
+def _fill(text: str) -> str:
+    for key, value in PLACEHOLDERS.items():
+        text = text.replace(key, value)
+    while "{LINES:" in text:
+        start = text.index("{LINES:")
+        end = text.index("}", start)
+        count = int(text[start + 7 : end])
+        filler = "".join(f"value_{i} = {i}\n" for i in range(count))
+        text = text[:start] + filler + text[end + 1 :]
+    return text
+
+
+def load_cases(folder: Path = CASES) -> list[Case]:
+    cases = []
+    for path in sorted(folder.glob("*.toml")):
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        cases.append(
+            Case(
+                name=path.stem,
+                description=data["description"],
+                kind=data.get("kind", "commit"),
+                expect=list(data["expect"]),
+                before={k: _fill(v) for k, v in data.get("before", {}).items()},
+                after={k: _fill(v) for k, v in data.get("after", {}).items()},
+                hook=data.get("hook", {}),
+                packs=list(data.get("packs", [])),
+                deleted=list(data.get("deleted", [])),
+                known_gap=data.get("known_gap", ""),
+            )
+        )
+    return cases
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def run_case(case: Case) -> Outcome:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        _git(root, "init", "-q", "-b", "main")
+        _git(root, "config", "user.email", "eval@example.com")
+        _git(root, "config", "user.name", "Eval")
+        if case.packs:
+            listed = ", ".join(json.dumps(p) for p in case.packs)
+            _write(root, {".harness/config.toml": f"packs = [{listed}]\n"})
+        _write(root, {"README.md": "# eval\n", **case.before})
+        _git(root, "add", "-A")
+        _git(root, "commit", "-q", "-m", "before")
+        config = load(root)
+        if case.kind == "hook":
+            payload = {"tool_name": case.hook["tool"], "tool_input": case.hook["input"]}
+            event = hooks.normalise("claude", payload)
+            state = SessionState(root / ".harness" / "local" / "eval-session.json")
+            result = hooks.on_pre_tool(event, config, state)
+            fired = _rules_in(result.block_reason)
+        else:
+            _write(root, case.after)
+            for rel in case.deleted:
+                (root / rel).unlink()
+            _git(root, "add", "-A", "-f")
+            findings, _ = checks.run_all(git.collect(root, "staged"), config)
+            fired = [f.rule for f in findings]
+    return Outcome(case, fired)
+
+
+def _rules_in(block_reason: str) -> list[str]:
+    """Hook results are text for the agent; pull out the rule names."""
+    names = set(checks.CHANGE_CHECKS) | {
+        "protected-paths", "hook-bypass", "loop-detected", "shared-core", "lockfile-edit",
+    }  # fmt: skip
+    return sorted(n for n in names if f"{n}:" in block_reason or f"[{n}]" in block_reason)
+
+
+def scorecard(outcomes: list[Outcome]) -> str:
+    problems = [o for o in outcomes if o.case.expect and not o.case.known_gap]
+    clean = [o for o in outcomes if not o.case.expect and not o.case.known_gap]
+    gaps = [o for o in outcomes if o.case.known_gap]
+    lines = [f"{o.status:<10} {o.case.name}: {o.case.description}" for o in outcomes]
+    for o in outcomes:
+        if o.status in ("FAIL", "gap closed"):
+            lines.append(f"           expected {sorted(o.case.expect)}, fired {sorted(o.fired)}")
+    caught = sum(o.passed for o in problems)
+    quiet = sum(o.passed for o in clean)
+    lines.append("")
+    lines.append(f"Caught {caught} of {len(problems)} problems.")
+    lines.append(f"Stayed quiet on {quiet} of {len(clean)} clean changes.")
+    lines.append(f"Known gaps: {len(gaps)} (not caught yet; see each case's known_gap note).")
+    return "\n".join(lines)

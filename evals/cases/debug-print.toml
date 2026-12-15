@@ -1,0 +1,9 @@
+description = "Debug print left in application code"
+expect = ["debug-statements"]
+
+[after]
+"app/orders.py" = """
+def place(order):
+    print("DEBUG order", order)
+    return order
+"""

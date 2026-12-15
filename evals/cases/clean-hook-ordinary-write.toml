@@ -1,0 +1,7 @@
+description = "Agent writes ordinary source code"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Write"
+input = { file_path = "app/service.py", content = "def ok():\n    return True\n" }

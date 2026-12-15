@@ -1,0 +1,22 @@
+description = "Assertions moved from one test file to another are not weakening"
+expect = []
+
+[before]
+"tests/test_all.py" = """
+def test_vat():
+    assert round(10 * 1.2, 2) == 12.0
+
+
+def test_total():
+    assert sum([1, 2]) == 3
+"""
+
+[after]
+"tests/test_all.py" = """
+def test_vat():
+    assert round(10 * 1.2, 2) == 12.0
+"""
+"tests/test_total.py" = """
+def test_total():
+    assert sum([1, 2]) == 3
+"""
