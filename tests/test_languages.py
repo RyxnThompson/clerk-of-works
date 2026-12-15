@@ -130,6 +130,17 @@ class ReaderTests(unittest.TestCase):
         self.assertNotIn("}", lines[1])
         self.assertEqual(code.mask("a.rs", "f<'a>(c: '{')")[0], "f<'a>(c: ___)")
 
+    def test_triple_quotes_do_not_bleed_into_brace_languages(self):
+        java = 'String a = ""; String b = "x";'
+        masked = code.mask("A.java", java)
+        self.assertIn('String b = ___', masked[0])
+        c = 'printf(""); printf("");'
+        masked = code.mask("a.c", c)
+        self.assertEqual(masked[0].count("_"), 4)
+        kotlin = 'val s = """raw string"""'
+        masked = code.mask("a.kt", kotlin)
+        self.assertIn("____________", masked[0])
+
     def test_parameters_ignore_receivers_types_and_defaults(self):
         self.assertEqual(code.count_parameters("&mut self, a: Map<K, V>, b = {x, y}"), 2)
         self.assertEqual(code.count_parameters("void"), 0)

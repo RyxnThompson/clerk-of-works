@@ -155,6 +155,10 @@ class _Lang:
         return self.suffix in (".rb", ".php", *TERRAFORM_SUFFIXES)
 
     @property
+    def triple_quotes(self) -> bool:
+        return self.suffix in (".kt", ".kts", ".scala", ".swift")
+
+    @property
     def regexes(self) -> bool:
         return self.suffix in (*_JS, ".rb")
 
@@ -175,7 +179,7 @@ def _literal_at(text: str, i: int, lang: _Lang, previous: str) -> tuple[int, str
     if heredoc:
         end = re.compile(rf"^[ \t]*{heredoc.group(2)}\b.*$", re.M).search(text, heredoc.end())
         return (end.end() if end else len(text)), "_"
-    if text.startswith('"""', i):
+    if lang.triple_quotes and text.startswith('"""', i):
         stop = text.find('"""', i + 3)
         return (len(text) if stop < 0 else stop + 3), "_"
     if lang.suffix == ".cs" and text.startswith('@"', i):

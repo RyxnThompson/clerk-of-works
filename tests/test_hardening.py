@@ -454,6 +454,7 @@ REVIEW_PROBES = [
         ".",
     ),
     (B, "NUL in a command", "Bash", {"command": "echo x > AGENTS.md; echo y > 'a\u0000b'"}, "."),
+    (B, "NUL in file content", "Write", {"file_path": "src/pay/a.py", "content": "x\u0000y"}, "."),
     (
         B,
         "python -I -m accept",
