@@ -1,6 +1,7 @@
 """Terraform: dependencies, local modules, unused variables, state files and comments."""
 
 import unittest
+import urllib.parse
 from pathlib import Path
 
 from clerk_of_works import code, deps, stacks, terraform
@@ -109,7 +110,8 @@ class DependencyTests(unittest.TestCase):
             self.assertIn(
                 "https://registry.terraform.io/v1/providers/hashicorp/aws/versions", asked
             )
-            self.assertFalse(any("app.terraform.io" in url for url in asked))  # private
+            hosts = {urllib.parse.urlsplit(url).hostname for url in asked}
+            self.assertEqual(hosts, {"registry.terraform.io"})  # the private host is not asked
             self.assertEqual([f.rule for f in found], ["dependency-missing"])
 
 
