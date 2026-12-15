@@ -63,6 +63,40 @@ def has_head(root: Path) -> bool:
 
 
 _DIFF_HEADER = re.compile(r"^diff --git a/(.+) b/(.+)$")
+_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def unquote(name: str) -> str:
+    """Decode a file name git quoted, such as "caf\\303\\251.py" -> café.py."""
+    if not (len(name) >= 2 and name[0] == name[-1] == '"'):
+        return name
+    out, i, body = bytearray(), 0, name[1:-1]
+    while i < len(body):
+        char = body[i]
+        if char == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            if re.fullmatch(r"[0-7]{3}", body[i + 1 : i + 4]):
+                out.append(int(body[i + 1 : i + 4], 8) & 0xFF)
+                i += 4
+                continue
+            out.append(_ESCAPES.get(nxt, ord(nxt)))
+            i += 2
+            continue
+        out += char.encode("utf-8")
+        i += 1
+    return out.decode("utf-8", errors="replace")
+
+
+def _header_path(raw: str) -> str | None:
+    """The new path in a `diff --git` line, decoding quoted names."""
+    rest = raw[len("diff --git ") :]
+    if '"' not in rest:
+        match = _DIFF_HEADER.match(raw)
+        return match.group(2) if match else None
+    second = rest.rfind(' "b/') if rest.endswith('"') else rest.rfind(" b/")
+    if second < 0:
+        return None
+    return unquote(rest[second + 1 :])[2:]
 
 
 def parse_diff(diff: str) -> list[FileChange]:
@@ -72,9 +106,10 @@ def parse_diff(diff: str) -> list[FileChange]:
     in_header = False
     line_no = 0
     for raw in diff.splitlines():
-        header = _DIFF_HEADER.match(raw)
-        if header:
-            current = FileChange(path=header.group(2))
+        if raw.startswith("diff --git "):
+            path = _header_path(raw)
+            # A header we cannot read must not let its lines join the previous file.
+            current = FileChange(path=path or "(unreadable file name)")
             changes.append(current)
             in_header = True
             continue
@@ -99,9 +134,14 @@ def parse_diff(diff: str) -> list[FileChange]:
 
 def _untracked(root: Path) -> list[FileChange]:
     changes = []
-    for rel in run(root, "ls-files", "--others", "--exclude-standard").splitlines():
+    for rel in ls_files(root, "--others", "--exclude-standard"):
         changes.append(_whole_file(root, rel))
     return changes
+
+
+def ls_files(root: Path, *args: str) -> list[str]:
+    """File names exactly as stored, however unusual: -z output is never quoted."""
+    return [name for name in run(root, "ls-files", "-z", *args, check=False).split("\0") if name]
 
 
 def _whole_file(root: Path, rel: str) -> FileChange:
@@ -118,7 +158,8 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
     """Return file changes for a mode: staged, worktree, base or all."""
     if not is_repo(root):
         raise GitError("this folder is not a git repository yet; run `clerk init --init-git`")
-    diff_args = ["diff", "--no-color", "--no-ext-diff", "-U0", "--diff-filter=ACMRD"]
+    diff_args = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-U0",
+                 "--diff-filter=ACMRD"]  # fmt: skip
     if mode == "staged":
         ref = "HEAD" if has_head(root) else EMPTY_TREE
         return parse_diff(run(root, *diff_args, "--cached", ref))
@@ -130,7 +171,7 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
             raise GitError("--base needs a ref, for example origin/main")
         return parse_diff(run(root, *diff_args, f"{base}...HEAD"))
     if mode == "all":
-        return [_whole_file(root, rel) for rel in run(root, "ls-files").splitlines()]
+        return [_whole_file(root, rel) for rel in ls_files(root)]
     raise GitError(f"unknown mode: {mode}")
 
 

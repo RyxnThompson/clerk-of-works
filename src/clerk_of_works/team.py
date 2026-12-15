@@ -222,8 +222,8 @@ def resolve_base(root: Path, base: str | None, config: Config) -> str:
 
 
 def _changed(root: Path, ref: str, base: str) -> set[str]:
-    out = git.run(root, "diff", "--name-only", f"{base}...{ref}", check=False)
-    return {line for line in out.splitlines() if line}
+    out = git.run(root, "diff", "--name-only", "-z", f"{base}...{ref}", check=False)
+    return {name for name in out.split("\0") if name}
 
 
 def _other_branches(root: Path, base: str) -> list[str]:
@@ -247,7 +247,7 @@ def overlap(root: Path, config: Config, base: str | None = None) -> list[Finding
     """Warn when another unmerged branch changes the same files as this one."""
     base_ref = resolve_base(root, base, config)
     mine = _changed(root, "HEAD", base_ref)
-    mine |= {f for f in git.run(root, "diff", "--name-only", "HEAD").splitlines() if f}
+    mine |= {f for f in git.run(root, "diff", "--name-only", "-z", "HEAD").split("\0") if f}
     if not mine:
         return []
     findings = []
