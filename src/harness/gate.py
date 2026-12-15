@@ -10,9 +10,7 @@ any CI and with any hosting platform.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 from harness import git, stacks, team
@@ -110,9 +108,7 @@ def run(root: Path, config: Config, base: str | None = None) -> list[Finding]:
         findings.append(
             _finding("no test command found", "set [team] gate_commands in config", "warn")
         )
-    work = Path(tempfile.mkdtemp(prefix="harness-gate-"))
-    try:
-        git.run(root, "worktree", "add", "-q", "--detach", str(work), base_ref)
+    with git.temp_worktree(root, base_ref, "harness-gate-") as work:
         merged = _merge(work, head, base_ref)
         if merged:
             return findings + merged
@@ -120,8 +116,4 @@ def run(root: Path, config: Config, base: str | None = None) -> list[Finding]:
         timeout = config.section("team")["gate_timeout"]
         for command in commands:
             findings += _run(command, work, env, timeout, base_ref)
-    finally:
-        git.run(root, "worktree", "remove", "--force", str(work), check=False)
-        shutil.rmtree(work, ignore_errors=True)
-        git.run(root, "worktree", "prune", check=False)
     return findings
