@@ -183,11 +183,50 @@ DEFAULTS: dict[str, Any] = {
 SEVERITIES = ("block", "warn", "off")
 
 
-def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+# Path lists add to the defaults instead of replacing them, so setting one path
+# never silently drops the built-in ones. "!pattern" removes a default, except
+# from red-line lists, which can only grow.
+EXTENDING_LISTS = {
+    ("paths", "forbidden"),
+    ("paths", "forbidden_allow"),
+    ("paths", "protected"),
+    ("paths", "tests"),
+    ("paths", "high_risk"),
+    ("paths", "debug_allow"),
+    ("paths", "shared_core"),
+    ("paths", "lockfiles"),
+    ("limits", "change_exclude"),
+    ("team", "context_files"),
+}
+RED_LINE_LISTS = {("paths", "forbidden"), ("paths", "protected")}
+
+
+def _extend(current: list, override: list, where: tuple[str, str], warnings: list[str]) -> list:
+    removals = {str(v)[1:] for v in override if str(v).startswith("!")}
+    if removals and where in RED_LINE_LISTS:
+        warnings.append(
+            f"{where[0]}.{where[1]} is a red line: entries can be added but not removed "
+            f"(ignored: {', '.join(sorted('!' + r for r in removals))})"
+        )
+        removals = set()
+    combined = [v for v in current if v not in removals]
+    combined += [v for v in override if not str(v).startswith("!") and v not in combined]
+    return combined
+
+
+def _merge(
+    base: dict[str, Any],
+    override: dict[str, Any],
+    warnings: list[str] | None = None,
+    section: str = "",
+) -> dict[str, Any]:
     out = copy.deepcopy(base)
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = _merge(out[key], value)
+            out[key] = _merge(out[key], value, warnings, key)
+        elif (section, key) in EXTENDING_LISTS and isinstance(value, list):
+            sink = warnings if warnings is not None else []
+            out[key] = _extend(out.get(key, []), value, (section, key), sink)
         else:
             out[key] = value
     return out
@@ -242,8 +281,8 @@ def load(root: Path | str = ".") -> Config:
                 choices = ", ".join(available_packs())
                 warnings.append(f"unknown pack '{name}' (available: {choices})")
                 continue
-            data = _merge(data, settings)
-        data = _merge(data, user)
+            data = _merge(data, settings, warnings)
+        data = _merge(data, user, warnings)
     for rule in RED_LINES:
         if data["checks"].get(rule, "block") != "block":
             warnings.append(f"{rule} is a red line and cannot be changed; it stays 'block'")

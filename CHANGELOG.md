@@ -4,12 +4,17 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Security
+
+- A project's own `paths.protected` or `paths.forbidden` list used to replace the built-in one, so setting it could drop protection from files such as `.harness/config.toml` or `.env`. These lists now only grow.
+
 ### Added
 
 - Evals for the harness itself (`python -m evals`, also run by the test suite): 26 kinds of slop it must catch, 11 clean changes it must stay quiet on, and 3 known gaps.
 
 ### Changed
 
+- Path lists in config add to the defaults instead of replacing them; `!pattern` removes a default (not allowed for red-line lists). Previously, adding one entry to `debug_allow` silently dropped the built-in ones.
 - `test-weakening` now flags assertions removed and not replaced even when no source code changed in the same commit, because agents often delete a failing assertion on its own. It counts across all test files in the change, so moving assertions between files is not flagged. Found by the first eval run.
 
 ## [0.2.0] - 2026-12-15
