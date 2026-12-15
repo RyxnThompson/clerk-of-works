@@ -21,11 +21,18 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
 }
 
 
-def run_all(changes: list[FileChange], config: Config) -> tuple[list[Finding], int]:
+# Checks that only make sense for a change, not for an audit of existing code.
+DIFF_ONLY = frozenset({"change-size", "test-weakening"})
+
+
+def run_all(
+    changes: list[FileChange], config: Config, audit: bool = False
+) -> tuple[list[Finding], int]:
+    """Run every enabled check. ``audit`` is a whole-repository scan, not a change."""
     findings: list[Finding] = []
     ran = 0
     for name, check in CHANGE_CHECKS.items():
-        if config.severity(name) == "off":
+        if config.severity(name) == "off" or (audit and name in DIFF_ONLY):
             continue
         ran += 1
         findings.extend(check(changes, config))
