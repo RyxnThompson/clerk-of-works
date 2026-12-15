@@ -63,5 +63,48 @@ def render_json(findings: list[Finding], checks_run: int) -> str:
     )
 
 
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+_LEVELS = {"block": "error", "warn": "warning"}
+
+
+def _sarif_result(finding: Finding) -> dict:
+    location: dict = {"artifactLocation": {"uri": finding.path or "."}}
+    if finding.line:
+        location["region"] = {"startLine": finding.line}
+    text = finding.message + (f" Fix: {finding.fix}" if finding.fix else "")
+    return {
+        "ruleId": finding.rule,
+        "level": _LEVELS.get(finding.severity, "note"),
+        "message": {"text": text},
+        "locations": [{"physicalLocation": location}],
+    }
+
+
+def render_sarif(findings: list[Finding], rules: dict[str, dict[str, str]], version: str) -> str:
+    """SARIF 2.1.0, the format GitHub code scanning, Azure DevOps and many IDEs read."""
+    used = sorted({f.rule for f in findings})
+    descriptors = [
+        {
+            "id": rule,
+            "shortDescription": {"text": rules.get(rule, {}).get("what", rule)},
+            "fullDescription": {"text": rules.get(rule, {}).get("why", rule)},
+            "help": {"text": rules.get(rule, {}).get("fix", f"harness explain {rule}")},
+        }
+        for rule in used
+    ]
+    run = {
+        "tool": {
+            "driver": {
+                "name": "engineering-harness",
+                "version": version,
+                "informationUri": "https://github.com/RyxnThompson/engineering-harness",
+                "rules": descriptors,
+            }
+        },
+        "results": [_sarif_result(f) for f in findings],
+    }
+    return json.dumps({"$schema": SARIF_SCHEMA, "version": "2.1.0", "runs": [run]}, indent=2)
+
+
 def has_blocking(findings: list[Finding]) -> bool:
     return any(f.severity == "block" for f in findings)
