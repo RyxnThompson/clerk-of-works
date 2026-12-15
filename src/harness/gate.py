@@ -35,7 +35,7 @@ def _finding(message: str, fix: str, severity: str = "block", path: str = "") ->
     return Finding("merge-gate", severity, message, path=path, fix=fix)
 
 
-def _environment(work: Path, root: Path) -> dict[str, str]:
+def environment(work: Path, root: Path) -> dict[str, str]:
     """Make the merged copy use its own code, while reusing installed dependencies."""
     env = dict(os.environ)
     extra = [str(p) for p in (work / "src", work) if p.is_dir()]
@@ -116,7 +116,7 @@ def run(root: Path, config: Config, base: str | None = None) -> list[Finding]:
         merged = _merge(work, head, base_ref)
         if merged:
             return findings + merged
-        env = _environment(work, root)
+        env = environment(work, root)
         timeout = config.section("team")["gate_timeout"]
         for command in commands:
             findings += _run(command, work, env, timeout, base_ref)

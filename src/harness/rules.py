@@ -104,6 +104,15 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Add tests that run and check the listed lines. Thresholds are in [coverage]. "
         "Coverage shows code ran, not that it was checked, so pair it with real assertions.",
     },
+    "mutation": {
+        "what": "A small deliberate bug was put into a changed line, for example `<` turned "
+        "into `>=`, and every test still passed.",
+        "why": "Coverage shows a line ran, not that a test checked its result. Mutation "
+        "testing is a far better guide to whether tests catch real faults (Just et al., 2014). "
+        "Google shows surviving mutants in code review rather than demanding a score.",
+        "fix": "Add or strengthen a test so it fails when that line is wrong. If the mutant "
+        "makes no real difference, the code may be simpler than it looks.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",
