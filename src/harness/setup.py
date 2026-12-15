@@ -314,17 +314,41 @@ def plan(root: Path, agents: list[str], ci: str | None, init_git: bool) -> list[
         )
     actions.extend(_agent_actions(root, agents))
     actions.extend(_git_hooks(root))
-    if ci == "github":
-        rel = ".github/workflows/harness.yml"
-        if _read(root, rel) is None:
-            actions.append(
-                Action(
-                    rel,
-                    "create",
-                    "runs the same checks on pull requests",
-                    template("github-workflow.yml"),
-                )
-            )
+    if ci:
+        actions.extend(_ci(root, ci))
+    return actions
+
+
+# (template, file to create, separate file when the main one already exists, how to wire it)
+CI_TEMPLATES = {
+    "github": ("github-workflow.yml", ".github/workflows/harness.yml", None, ""),
+    "gitlab": (
+        "gitlab-ci.yml",
+        ".gitlab-ci.yml",
+        ".gitlab/harness.gitlab-ci.yml",
+        "add `include: [{local: .gitlab/harness.gitlab-ci.yml}]` to .gitlab-ci.yml",
+    ),
+    "azure": (
+        "azure-pipelines.yml",
+        "azure-pipelines.yml",
+        ".azure/harness-pipeline.yml",
+        "create a pipeline from .azure/harness-pipeline.yml in Azure DevOps",
+    ),
+}
+
+
+def _ci(root: Path, ci: str) -> list[Action]:
+    """Add a pipeline. Never edits an existing pipeline: writes a separate file instead."""
+    name, main, separate, wiring = CI_TEMPLATES[ci]
+    purpose = "runs the same checks on every pull or merge request"
+    if _read(root, main) is None:
+        return [Action(main, "create", purpose, template(name))]
+    if separate is None:
+        return [Action(main, "skip", "already exists")]
+    actions = []
+    if _read(root, separate) is None:
+        actions.append(Action(separate, "create", purpose, template(name)))
+    actions.append(Action(main, "skip", f"your pipeline is unchanged: {wiring}"))
     return actions
 
 

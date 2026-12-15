@@ -38,7 +38,7 @@ What happens to things you already have:
 | A git pre-commit hook | Adds one line to it. If the hook uses `exec`, it tells you where to add the line instead |
 | Husky | Adds one line to `.husky/pre-commit` |
 | The pre-commit framework | Leaves your config alone and tells you the one entry to add |
-| CI (GitHub, GitLab, Azure, Jenkins) | Leaves it alone. Use `--ci github` if you want a ready-made workflow |
+| CI (GitHub, GitLab, Azure, Jenkins) | Leaves it alone. Use `--ci github`, `--ci gitlab` or `--ci azure` for a ready-made pipeline. If you already have one, the harness writes a separate file and tells you how to include it |
 
 **Your existing code will not block you.** Checks look only at what you change, so years of history do not suddenly fail. For a one-off health check of the whole codebase:
 
@@ -80,7 +80,15 @@ When several people (or several agents) work on one codebase at once:
 | Record a team decision | `harness decide "Use Postgres for sessions because..." --task PAY-12`. The log only grows; to change a decision, add a new one |
 | Tidy up after merging | `harness task finish PAY-12` (the branch is kept) |
 
-## Seeing findings in GitHub, Azure DevOps or your IDE
+## Seeing findings in GitHub, GitLab, Azure DevOps or your IDE
+
+The harness itself only needs git, so it works the same on any hosting platform. Only the way findings are displayed differs.
+
+**GitLab.** `harness init --ci gitlab` adds a merge request job that writes a Code Quality report (`harness check --format codequality`), so findings appear in the merge request's Code Quality widget on every GitLab tier. GitLab Ultimate can also ingest SARIF. To show diff coverage in the merge request too, add your Cobertura report as `artifacts:reports:coverage_report`.
+
+**Azure DevOps.** `harness init --ci azure` adds a pipeline that publishes SARIF in the `CodeAnalysisLogs` artifact, which the SARIF SAST Scans Tab extension displays. For Azure Repos, make it a build validation policy on `main` so it runs on every pull request.
+
+**GitHub.**
 
 `harness check --format sarif` writes SARIF 2.1.0, the format code scanning tools read. In GitHub Actions, findings then appear on the pull request's changed lines. Code scanning is free on public repositories; private ones need GitHub Advanced Security.
 

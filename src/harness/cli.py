@@ -27,6 +27,7 @@ from harness.checks import files
 from harness.config import load
 from harness.findings import (
     has_blocking,
+    render_codequality,
     render_json,
     render_sarif,
     render_summary,
@@ -52,7 +53,11 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument(
         "--agents", help="any of claude, kiro, copilot, comma-separated (default: detect)"
     )
-    init.add_argument("--ci", choices=("github",), help="also add a GitHub Actions workflow")
+    init.add_argument(
+        "--ci",
+        choices=("github", "gitlab", "azure"),
+        help="also add a pipeline: GitHub Actions, GitLab CI or Azure Pipelines",
+    )
     init.add_argument(
         "--dry-run", action="store_true", help="show what would change, change nothing"
     )
@@ -64,7 +69,7 @@ def _parser() -> argparse.ArgumentParser:
     scope.add_argument("--worktree", action="store_true", help="everything not yet committed")
     scope.add_argument("--base", metavar="REF", help="changes since REF, e.g. origin/main")
     scope.add_argument("--all", action="store_true", help="audit every file in the repository")
-    check.add_argument("--format", choices=("text", "json", "sarif"), default="text")
+    check.add_argument("--format", choices=("text", "json", "sarif", "codequality"), default="text")
     check.add_argument("--full", action="store_true", help="list every finding, even in big audits")
 
     explain = sub.add_parser("explain", help="explain a rule: what, why and how to fix")
@@ -162,6 +167,8 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         print(render_json(findings, ran))
     elif args.format == "sarif":
         print(render_sarif(findings, rules.RULES, __version__))
+    elif args.format == "codequality":
+        print(render_codequality(findings))
     elif len(findings) > SUMMARY_THRESHOLD and not args.full:
         print(render_summary(findings, ran))
         print("Add --full to list every finding, or --format json for tools.")

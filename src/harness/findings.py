@@ -6,6 +6,7 @@ finding keeps what is needed to act: file, line, rule, reason and fix.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict, dataclass
 
@@ -104,6 +105,28 @@ def render_sarif(findings: list[Finding], rules: dict[str, dict[str, str]], vers
         "results": [_sarif_result(f) for f in findings],
     }
     return json.dumps({"$schema": SARIF_SCHEMA, "version": "2.1.0", "runs": [run]}, indent=2)
+
+
+_CODEQUALITY_SEVERITY = {"block": "critical", "warn": "minor"}
+
+
+def render_codequality(findings: list[Finding]) -> str:
+    """GitLab Code Quality report (a subset of the CodeClimate format), free on every tier."""
+    issues = []
+    for finding in findings:
+        text = finding.message + (f" Fix: {finding.fix}" if finding.fix else "")
+        # Stable across runs and line shifts, so GitLab can tell new issues from old.
+        key = f"{finding.rule}|{finding.path}|{finding.message}".encode()
+        issues.append(
+            {
+                "description": text,
+                "check_name": finding.rule,
+                "fingerprint": hashlib.sha256(key).hexdigest(),
+                "severity": _CODEQUALITY_SEVERITY.get(finding.severity, "info"),
+                "location": {"path": finding.path or ".", "lines": {"begin": finding.line or 1}},
+            }
+        )
+    return json.dumps(issues, indent=2)
 
 
 def has_blocking(findings: list[Finding]) -> bool:
