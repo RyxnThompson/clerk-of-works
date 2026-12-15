@@ -72,14 +72,41 @@ def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     return [Finding(rule, severity, message, fix=fix)]
 
 
+def _assertion_counts(change: FileChange) -> tuple[int, int]:
+    removed = sum(1 for line in change.removed if _ASSERTION.search(line))
+    added = sum(1 for _, line in change.added if _ASSERTION.search(line))
+    return removed, added
+
+
+def _skips(change: FileChange, config: Config) -> list[Finding]:
+    return [
+        _finding(
+            config,
+            "test-weakening",
+            "test skipped or disabled",
+            "fix the test or link a ticket explaining the skip",
+            change.path,
+            line_no,
+        )
+        for line_no, line in change.added
+        if _SKIP.search(line)
+    ]
+
+
 def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
+    """Assertions removed and not replaced, deleted test files, and skipped tests.
+
+    Counts across every test file in the change, so moving assertions from one
+    test file to another is not flagged, but deleting them is, whether or not
+    source code changed in the same commit (an agent often deletes the failing
+    assertion on its own).
+    """
+    tests = [c for c in changes if _is_test(c.path, config)]
     findings: list[Finding] = []
-    source_changed = any(_is_code(c.path) and not _is_test(c.path, config) for c in changes)
-    for change in changes:
-        if not _is_test(change.path, config):
-            continue
-        removed = sum(1 for line in change.removed if _ASSERTION.search(line))
-        added = sum(1 for _, line in change.added if _ASSERTION.search(line))
+    total_removed = total_added = 0
+    for change in tests:
+        removed, added = _assertion_counts(change)
+        total_removed, total_added = total_removed + removed, total_added + added
         if change.deleted and removed:
             findings.append(
                 _finding(
@@ -90,28 +117,19 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
                     change.path,
                 )
             )
-        elif source_changed and removed > added:
-            findings.append(
-                _finding(
-                    config,
-                    "test-weakening",
-                    f"{removed - added} net assertions removed while source code changed",
-                    "do not weaken tests to pass; change tests only when the spec changed",
-                    change.path,
-                )
+        findings.extend(_skips(change, config))
+    net = total_removed - total_added
+    if net > 0 and not any("deleted" in f.message for f in findings):
+        worst = max(tests, key=lambda c: _assertion_counts(c)[0] - _assertion_counts(c)[1])
+        findings.append(
+            _finding(
+                config,
+                "test-weakening",
+                f"{net} assertion{'s' if net > 1 else ''} removed and not replaced",
+                "do not weaken tests to make code pass; change tests only when the spec changed",
+                worst.path,
             )
-        for line_no, line in change.added:
-            if _SKIP.search(line):
-                findings.append(
-                    _finding(
-                        config,
-                        "test-weakening",
-                        "test skipped or disabled",
-                        "fix the test or link a ticket explaining the skip",
-                        change.path,
-                        line_no,
-                    )
-                )
+        )
     return findings
 
 
