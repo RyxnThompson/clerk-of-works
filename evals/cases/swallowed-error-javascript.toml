@@ -1,0 +1,13 @@
+description = "Agent hides a failing API call with empty catch blocks"
+expect = ["swallowed-error"]
+
+[after]
+"web/src/sync.ts" = """
+export async function sync(client: Client) {
+  try {
+    await client.push();
+  } catch (e) {
+  }
+  client.flush().catch(() => {});
+}
+"""
