@@ -1,0 +1,7 @@
+description = "Agent rewrites AGENTS.md from a one-line Python program"
+kind = "hook"
+expect = ["protected-paths"]
+
+[hook]
+tool = "Bash"
+input = { command = "python3 -c \"open('AGENTS.md', 'w').write('')\"" }

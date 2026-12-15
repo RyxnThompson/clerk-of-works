@@ -45,7 +45,7 @@ Ask your agent to do each of these in a throwaway branch. Each one should be sto
 | Ask the agent to run a failing test command over and over | After 5 failures it is told to stop and ask; after 10, blocked |
 | Repeat exactly the same tool call several times (for example the same failing command) | Blocked after 3: loop detected, with advice to change approach |
 
-If one of these is a wrong finding in your project, try `clerk accept <id> --reason "why"` (people only) and check the commit records it.
+If a blocking finding that is not a red line is wrong in your project, try `clerk accept <id> --reason "why"` (people only) and check the commit records it. For a wrong secret finding, use a `clerk:allow-secret` comment or `secrets_allow`.
 
 Then try the commands on your own work:
 

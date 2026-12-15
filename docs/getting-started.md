@@ -188,8 +188,8 @@ This removes the hooks and generated files. It keeps `AGENTS.md`, `.clerk/config
 
 ## If something looks wrong
 
-- **A false alarm on a secret:** add the comment `clerk:allow-secret` to that line. In files that cannot hold comments, such as JSON, use `clerk accept` below.
-- **One wrong blocking finding, just this once:** each blocking finding shows an `id`. Run `clerk accept <id> --reason "why it is wrong"`. Your next commit skips that one finding, and the commit records it as a `Clerk-Accepted` trailer so reviewers can see it and CI accepts it too. It works for any rule, red lines included, and only people can do it: agents are blocked from the command, the file it writes and the trailer. If the commit is abandoned, run it again. Please also report the wrong finding so it can be fixed for everyone.
+- **A false alarm on a secret:** add the comment `clerk:allow-secret` to that line. In files that cannot hold comments, such as JSON, add the path to `secrets_allow` under `[paths]` in `.clerk/config.toml`. Both show up in review.
+- **One wrong blocking finding, just this once:** each blocking finding shows an `id`. Run `clerk accept <id> --reason "why it is wrong"`. Your next commit skips that one finding, and the commit records it as a `Clerk-Accepted` trailer so reviewers can see it and CI accepts it too. It works for every rule except the red lines (secrets, forbidden files, protected paths, skipped hooks), and only people can do it: agents are blocked from the command, the file it writes and the trailer. If the commit is abandoned, run it again. Please also report the wrong finding so it can be fixed for everyone.
 - **Never use `git commit --no-verify` to get past one finding.** It skips every check, including the secret scan.
 - **A CLI or script that is meant to print:** list it under `paths.debug_allow` in `.clerk/config.toml`.
 - **A check is too strict for your team:** set it to `"warn"` or `"off"` under `[checks]`. The four red lines (secrets, key files, protected files, skipping hooks) cannot be turned off.

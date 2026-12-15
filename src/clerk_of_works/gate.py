@@ -59,7 +59,8 @@ def _merge(work: Path, head: str, base: str) -> list[Finding]:
     )
     if proc.returncode == 0:
         return []
-    conflicts = git.run(work, "diff", "--name-only", "--diff-filter=U", check=False).split()
+    out = git.run(work, "diff", "--name-only", "-z", "--diff-filter=U", check=False)
+    conflicts = [name for name in out.split("\0") if name]
     if not conflicts:
         return [_finding(f"cannot merge onto {base}: {proc.stderr.strip()}", "rebase and retry")]
     return [

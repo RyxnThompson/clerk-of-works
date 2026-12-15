@@ -110,7 +110,7 @@ def _ignored(root: Path, target: Path) -> bool:
         rel = target.resolve().relative_to(root).as_posix()
     except ValueError:
         return False
-    return git.succeeds(root, "check-ignore", "-q", "--no-index", rel)
+    return git.succeeds(root, "check-ignore", "-q", "--no-index", "--", rel)
 
 
 def _finding(config: Config, path: str, line: int, name: str) -> Finding:

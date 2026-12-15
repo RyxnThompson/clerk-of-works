@@ -63,30 +63,85 @@ def has_head(root: Path) -> bool:
 
 
 _DIFF_HEADER = re.compile(r"^diff --git a/(.+) b/(.+)$")
+_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def unquote(name: str) -> str:
+    """Decode a file name git quoted, such as "caf\\303\\251.py" -> café.py."""
+    if not (len(name) >= 2 and name[0] == name[-1] == '"'):
+        return name
+    out, i, body = bytearray(), 0, name[1:-1]
+    while i < len(body):
+        char = body[i]
+        if char == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            if re.fullmatch(r"[0-7]{3}", body[i + 1 : i + 4]):
+                out.append(int(body[i + 1 : i + 4], 8) & 0xFF)
+                i += 4
+                continue
+            out.append(_ESCAPES.get(nxt, ord(nxt)))
+            i += 2
+            continue
+        out += char.encode("utf-8")
+        i += 1
+    return out.decode("utf-8", errors="replace")
+
+
+def _header_path(raw: str) -> str | None:
+    """The new path in a `diff --git` line, decoding quoted names."""
+    rest = raw[len("diff --git ") :]
+    if '"' not in rest:
+        match = _DIFF_HEADER.match(raw)
+        return match.group(2) if match else None
+    second = rest.rfind(' "b/') if rest.endswith('"') else rest.rfind(" b/")
+    if second < 0:
+        return None
+    return unquote(rest[second + 1 :])[2:]
+
+
+def _named(raw: str) -> str:
+    """The path in a `--- a/x`, `+++ b/x` or `rename to x` line, decoding quotes."""
+    if raw.startswith("rename to "):
+        return unquote(raw[len("rename to ") :])
+    name = unquote(raw[4:].rstrip("\t"))  # git adds a tab after names with spaces
+    return name[2:] if name.startswith(("a/", "b/")) else name
+
+
+def _header_line(raw: str, current: FileChange, old: list[str]) -> bool:
+    """Read one line of a file's diff header. Returns True when the first hunk starts.
+
+    The ---, +++ and rename lines name the file unambiguously, so they win over
+    the `diff --git` line, which cannot tell where a name containing ` b/` ends.
+    """
+    if raw == "+++ /dev/null":
+        current.deleted = True
+        current.path = old[0] if old else current.path
+    elif raw.startswith("--- ") and raw != "--- /dev/null":
+        old[:] = [_named(raw)]
+    elif raw.startswith(("+++ ", "rename to ")):
+        current.path = _named(raw)
+    return raw.startswith("@@")
 
 
 def parse_diff(diff: str) -> list[FileChange]:
     """Parse a unified diff (ideally -U0) into per-file added and removed lines."""
     changes: list[FileChange] = []
     current: FileChange | None = None
-    in_header = False
-    line_no = 0
-    for raw in diff.splitlines():
-        header = _DIFF_HEADER.match(raw)
-        if header:
-            current = FileChange(path=header.group(2))
+    in_header, line_no, old = False, 0, []
+    # Split on newlines only: splitlines() also breaks on form feeds and other
+    # separators inside a line, which would drop the rest of an added line.
+    for raw in diff.split("\n"):
+        if raw.startswith("diff --git "):
+            # A header we cannot read must not let its lines join the previous file.
+            current = FileChange(path=_header_path(raw) or "(unreadable file name)")
             changes.append(current)
-            in_header = True
+            in_header, old = True, []
             continue
         if current is None:
             continue
-        if in_header:
-            if raw == "+++ /dev/null":
-                current.deleted = True
-            elif (m := _HUNK.match(raw)) is not None:
-                in_header = False
-                line_no = int(m.group(1))
+        if in_header and not _header_line(raw, current, old):
             continue
+        in_header = False
         if (m := _HUNK.match(raw)) is not None:
             line_no = int(m.group(1))
         elif raw.startswith("+"):
@@ -99,9 +154,14 @@ def parse_diff(diff: str) -> list[FileChange]:
 
 def _untracked(root: Path) -> list[FileChange]:
     changes = []
-    for rel in run(root, "ls-files", "--others", "--exclude-standard").splitlines():
+    for rel in ls_files(root, "--others", "--exclude-standard"):
         changes.append(_whole_file(root, rel))
     return changes
+
+
+def ls_files(root: Path, *args: str) -> list[str]:
+    """File names exactly as stored, however unusual: -z output is never quoted."""
+    return [name for name in run(root, "ls-files", "-z", *args, check=False).split("\0") if name]
 
 
 def _whole_file(root: Path, rel: str) -> FileChange:
@@ -110,7 +170,7 @@ def _whole_file(root: Path, rel: str) -> FileChange:
         text = (root / rel).read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
         return change
-    change.added = [(i, line) for i, line in enumerate(text.splitlines(), start=1)]
+    change.added = [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line]
     return change
 
 
@@ -118,7 +178,8 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
     """Return file changes for a mode: staged, worktree, base or all."""
     if not is_repo(root):
         raise GitError("this folder is not a git repository yet; run `clerk init --init-git`")
-    diff_args = ["diff", "--no-color", "--no-ext-diff", "-U0", "--diff-filter=ACMRD"]
+    diff_args = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-U0",
+                 "--diff-filter=ACMRD"]  # fmt: skip
     if mode == "staged":
         ref = "HEAD" if has_head(root) else EMPTY_TREE
         return parse_diff(run(root, *diff_args, "--cached", ref))
@@ -130,7 +191,7 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
             raise GitError("--base needs a ref, for example origin/main")
         return parse_diff(run(root, *diff_args, f"{base}...HEAD"))
     if mode == "all":
-        return [_whole_file(root, rel) for rel in run(root, "ls-files").splitlines()]
+        return [_whole_file(root, rel) for rel in ls_files(root)]
     raise GitError(f"unknown mode: {mode}")
 
 

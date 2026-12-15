@@ -42,7 +42,7 @@ def command(config: Config, targets: list[str]) -> list[str]:
     cmd = ["semgrep", "scan", "--json", "--quiet", "--metrics=off", "--disable-version-check"]
     for rules in settings["semgrep_configs"]:
         cmd += ["--config", rules]
-    return cmd + targets
+    return [*cmd, "--", *targets]  # a file named like an option stays a file
 
 
 def parse(output: str, config: Config, added: dict[str, set[int]] | None) -> list[Finding]:

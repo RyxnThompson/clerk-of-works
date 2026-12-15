@@ -53,7 +53,7 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 | `[limits]` | `change_warn_lines` (400), `change_block_lines` (800), `change_exclude` (lockfiles, snapshots, minified files), `complexity` (10), `duplicate_lines` (6) |
 | `[context]` | `window_tokens` (200000), `advisory` (0.50), `warning` (0.70), `stop` (0.85), `agents_md_max_lines` (100) |
 | `[loops]` | `repeat_limit` (3), `window` (20), `stop_retries` (3), `retry_budget` (5 failed runs of the same test command before the agent is told to stop; blocked at twice this) |
-| `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `debug_allow` exempts files whose job is console output, such as CLIs. `shared_core` and `lockfiles` drive team-mode guards |
+| `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `secrets_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `secrets_allow` skips the secret scan for files that cannot hold a `clerk:allow-secret` comment. `debug_allow` exempts files whose job is console output, such as CLIs, scripts, examples and docs. `shared_core` and `lockfiles` drive team-mode guards |
 | `packs` (top-level) | Standards packs to apply, for example `packs = ["uk-public-sector"]`. It must come before any `[section]`. Settings apply in order: defaults, then packs, then this file |
 | `[coverage]` | `report` ("" = look for coverage.xml, lcov.info, coverage/lcov.info, coverage/cobertura-coverage.xml and the usual JaCoCo paths), `warn_below` (75), `block_below` (60), `min_lines` (5: smaller changes are not judged) |
 | `[mutation]` | `test_command` ("" = detected test command), `max_mutants` (10) |
@@ -65,6 +65,6 @@ Environment overrides for commit trailers: `CLERK_AI_TOOL` (name the tool), `CLE
 
 ## Allowing a false positive
 
-Add `clerk:allow-secret` as a comment on the line. Use sparingly: the marker is visible in review.
+For a value that is not a real secret, add `clerk:allow-secret` as a comment on the line. For a file that cannot hold comments, such as a JSON export with placeholder values, add its path to `[paths] secrets_allow`. For a file type the red line forbids but this file is safe, use `[paths] forbidden_allow`. All three show up in review, and agents cannot edit the config.
 
-For any other wrong blocking finding, or a secret in a file that cannot hold comments such as JSON, a person can run `clerk accept <id> --reason "why"`. The next commit skips that one finding and records it in a `Clerk-Accepted` trailer, which CI honours. Agents cannot do this. Please also [report the finding](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml) so it gets fixed.
+For any other wrong blocking finding, a person can run `clerk accept <id> --reason "why"`. The next commit skips that one finding and records it in a `Clerk-Accepted` trailer, which CI honours for that rule only. Red lines (secrets, forbidden files, protected paths, skipped hooks) cannot be accepted this way: CI cannot tell who wrote a trailer, so a forged one must not be able to let a secret through. Agents cannot run the command. Please also [report the finding](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml) so it gets fixed.

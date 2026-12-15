@@ -12,7 +12,7 @@ PYPI_OLD = {"releases": {"1.0": [{"upload_time_iso_8601": "2015-01-01T00:00:00Z"
 NPM_OLD = {"time": {"created": "2015-01-01T00:00:00Z"}}
 
 
-def registry(url: str):
+def registry(url: str, **_):
     if "made-up" in url:
         return None
     return NPM_OLD if "npmjs" in url else PYPI_OLD
@@ -143,7 +143,7 @@ class ScopeFenceTests(unittest.TestCase):
     def test_agents_cannot_widen_their_own_scope(self):
         with TempRepo() as repo:
             self.assertIn(
-                "shared-core", _pre(repo, "Bash", {"command": "clerk task scope PAY-1 '**'"})
+                "scope-fence", _pre(repo, "Bash", {"command": "clerk task scope PAY-1 '**'"})
             )
             blocked = _pre(
                 repo, "Write", {"file_path": ".clerk/local/active-task.json", "content": "{}"}

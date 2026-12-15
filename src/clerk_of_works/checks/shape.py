@@ -138,7 +138,7 @@ def _windows(lines: list[tuple[int, str]], size: int) -> Iterator[tuple[int, str
 def _existing_blocks(config: Config, size: int, skip: set[str]) -> dict[str, str]:
     """Block hash -> where it is, for every tracked code file except ``skip``."""
     blocks: dict[str, str] = {}
-    for rel in git.run(config.root, "ls-files", check=False).splitlines():
+    for rel in git.ls_files(config.root):
         if rel in skip or not rel.endswith(CODE_SUFFIXES) or _is_test(rel, config):
             continue
         text = _source(config, rel)
