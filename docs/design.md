@@ -71,4 +71,4 @@ One task, one branch, one worktree, one slot. `harness task start --worktree` cr
 
 ## Not yet built
 
-Phase 2 onwards: live verification of the Copilot and Kiro adapters, public sector standards packs, dependency provenance, SARIF output, evals for the harness itself, more adapters (Codex, Gemini), and legacy mode.
+Phase 2 onwards: live verification of the Copilot and Kiro adapters, public sector standards packs, dependency provenance, evals for the harness itself, more adapters (Codex, Gemini), and legacy mode.
