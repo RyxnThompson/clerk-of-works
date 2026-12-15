@@ -1,5 +1,8 @@
+import subprocess
 import unittest
+from unittest import mock
 
+from clerk_of_works import git
 from clerk_of_works.git import parse_diff
 from clerk_of_works.paths import matches, matches_any
 
@@ -50,6 +53,40 @@ class DiffParsingTests(unittest.TestCase):
         [change] = parse_diff(diff)
         self.assertTrue(change.deleted)
         self.assertEqual(change.removed, ["assert x"])
+
+
+class GitTimeoutTests(unittest.TestCase):
+    """Subprocess calls in git.py have timeouts so a hung process cannot block the clerk."""
+
+    def test_run_passes_timeout(self):
+        with mock.patch("clerk_of_works.git.subprocess.run") as m:
+            m.return_value = subprocess.CompletedProcess([], 0, stdout="ok\n", stderr="")
+            git.run(git.Path("/tmp"), "status")
+            _, kwargs = m.call_args
+            self.assertIn("timeout", kwargs)
+            self.assertGreater(kwargs["timeout"], 0)
+
+    def test_succeeds_returns_false_on_timeout(self):
+        with mock.patch(
+            "clerk_of_works.git.subprocess.run", side_effect=subprocess.TimeoutExpired("git", 30)
+        ):
+            self.assertFalse(git.succeeds(git.Path("/tmp"), "status"))
+
+    def test_is_repo_returns_false_on_timeout(self):
+        with mock.patch(
+            "clerk_of_works.git.subprocess.run", side_effect=subprocess.TimeoutExpired("git", 30)
+        ):
+            self.assertFalse(git.is_repo(git.Path("/tmp")))
+
+    def test_run_raises_timeout(self):
+        with (
+            mock.patch(
+                "clerk_of_works.git.subprocess.run",
+                side_effect=subprocess.TimeoutExpired("git", 30),
+            ),
+            self.assertRaises(subprocess.TimeoutExpired),
+        ):
+            git.run(git.Path("/tmp"), "status")
 
 
 if __name__ == "__main__":

@@ -329,11 +329,15 @@ def _ignored(root: Path, rel: str) -> bool:
     Asks about the folder form too, since a rule like `dist/` only matches folders.
     """
     for candidate in (rel, rel.rstrip("/") + "/"):
-        proc = subprocess.run(
-            ["git", "check-ignore", "-q", "--no-index", "--", candidate],
-            cwd=root,
-            capture_output=True,
-        )
+        try:
+            proc = subprocess.run(
+                ["git", "check-ignore", "-q", "--no-index", "--", candidate],
+                cwd=root,
+                capture_output=True,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            return False
         if proc.returncode == 0:
             return True
     return False
