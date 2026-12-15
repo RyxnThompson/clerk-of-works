@@ -21,7 +21,7 @@ from harness import checks, git, team, trailers
 from harness import config as config_mod
 from harness.checks import files, secrets
 from harness.config import Config
-from harness.findings import Finding, has_blocking, render_text
+from harness.findings import Finding, fails, has_blocking, render_text
 from harness.paths import matches_any
 from harness.session import (
     SessionState,
@@ -304,7 +304,8 @@ def on_stop(event: Event, config: Config, state: SessionState) -> Result:
     except git.GitError:
         return Result()
     findings, ran = checks.run_all(changes, config)
-    blocking = [f for f in findings if f.severity == "block"]
+    fail_on = config.section("checks")["fail_on"]
+    blocking = [f for f in findings if fails(f, fail_on)]
     if not blocking:
         warnings = render_text(findings, ran) if findings else ""
         return Result(advice=warnings)

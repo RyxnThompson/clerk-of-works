@@ -47,6 +47,7 @@ steps:
         BASE="HEAD~1"
       fi
       harness check --base "$BASE" --format sarif > "$(Build.ArtifactStagingDirectory)/harness.sarif" || true
+      # Once your team is used to the checks, add --strict so warnings fail too.
       harness check --base "$BASE"
     displayName: Check changes
   - task: PublishBuildArtifacts@1

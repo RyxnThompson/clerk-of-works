@@ -29,6 +29,7 @@ from harness.findings import (
     has_blocking,
     render_codequality,
     render_json,
+    render_junit,
     render_sarif,
     render_summary,
     render_text,
@@ -72,7 +73,14 @@ def _parser() -> argparse.ArgumentParser:
     scope.add_argument("--worktree", action="store_true", help="everything not yet committed")
     scope.add_argument("--base", metavar="REF", help="changes since REF, e.g. origin/main")
     scope.add_argument("--all", action="store_true", help="audit every file in the repository")
-    check.add_argument("--format", choices=("text", "json", "sarif", "codequality"), default="text")
+    check.add_argument(
+        "--format", choices=("text", "json", "sarif", "codequality", "junit"), default="text"
+    )
+    check.add_argument(
+        "--strict",
+        action="store_true",
+        help="warnings fail too (same as [checks] fail_on = 'warn')",
+    )
     check.add_argument("--full", action="store_true", help="list every finding, even in big audits")
 
     explain = sub.add_parser("explain", help="explain a rule: what, why and how to fix")
@@ -158,6 +166,7 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         print(f"harness: {warning}", file=sys.stderr)
     mode = _mode(args)
     changes = git.collect(config.root, mode, args.base)
+    fail_on = "warn" if args.strict else config.section("checks")["fail_on"]
     if mode == "staged" and not changes and args.format == "text":
         print("harness: nothing staged. Try `harness check --worktree` for uncommitted work.")
         return 0
@@ -168,6 +177,8 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         print(render_sarif(findings, rules.RULES, __version__))
     elif args.format == "codequality":
         print(render_codequality(findings))
+    elif args.format == "junit":
+        print(render_junit(findings, ran, fail_on))
     elif len(findings) > SUMMARY_THRESHOLD and not args.full:
         print(render_summary(findings, ran))
         print("Add --full to list every finding, or --format json for tools.")
@@ -175,8 +186,10 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         print(render_text(findings, ran))
     if findings and args.format == "text":
         print("Run `harness explain <rule>` to see why a rule exists and how to fix it.")
+        if fail_on == "warn" and findings and not has_blocking(findings):
+            print("Strict mode: warnings fail this check.")
         print(f"Finding wrong? Report it: {REPORT_URL}")
-    return 1 if has_blocking(findings) else 0
+    return 1 if has_blocking(findings, fail_on) else 0
 
 
 def _join(items: list[str]) -> str:
