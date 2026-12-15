@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "clerk-of-works"
-version = "0.4.0"
+version = "0.5.0"
 description = "Model-agnostic guardrails and workflow for AI-assisted software delivery."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -27,6 +27,8 @@ classifiers = [
 [project.urls]
 Source = "https://github.com/RyxnThompson/clerk-of-works"
 Changelog = "https://github.com/RyxnThompson/clerk-of-works/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md"
+Issues = "https://github.com/RyxnThompson/clerk-of-works/issues"
 
 [project.scripts]
 clerk = "clerk_of_works.cli:main"

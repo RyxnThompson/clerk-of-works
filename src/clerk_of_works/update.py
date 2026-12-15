@@ -26,6 +26,9 @@ from clerk_of_works import __version__
 
 DIST = "clerk-of-works"
 DEFAULT_SOURCE = "https://github.com/RyxnThompson/clerk-of-works.git"
+# Installed from PyPI rather than git: releases are still read from the tags on
+# DEFAULT_SOURCE, but the upgrade command is a plain `pip install --upgrade`.
+PYPI = "pypi"
 EVERY = 24 * 60 * 60
 TIMEOUT = 10
 _TAG = re.compile(r"refs/tags/[vV]?(\d+)\.(\d+)\.(\d+)$")
@@ -50,13 +53,13 @@ def install() -> tuple[str, bool]:
     try:
         data = json.loads(metadata.distribution(DIST).read_text("direct_url.json") or "{}")
     except (metadata.PackageNotFoundError, ValueError):
-        return DEFAULT_SOURCE, False
+        return PYPI, False
     if data.get("dir_info", {}).get("editable"):
         return "", True
     url = str(data.get("url", ""))
     if "vcs_info" in data and url:
         return url, False
-    return DEFAULT_SOURCE, False
+    return PYPI, False
 
 
 def latest_tag(source: str, run=subprocess.run) -> str:
@@ -69,7 +72,7 @@ def latest_tag(source: str, run=subprocess.run) -> str:
     }
     try:
         proc = run(
-            ["git", "ls-remote", "--tags", "--refs", source],
+            ["git", "ls-remote", "--tags", "--refs", DEFAULT_SOURCE if source == PYPI else source],
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
@@ -111,6 +114,8 @@ def refresh(source: str) -> str:
 def upgrade_command(source: str) -> str:
     if "pipx" in Path(sys.prefix).parts:
         return f"pipx upgrade {DIST}"
+    if source == PYPI:
+        return f"pip install --upgrade {DIST}"
     url = source if source.startswith("git+") else f"git+{source}"
     return f'pip install --upgrade "{DIST} @ {url}"'
 

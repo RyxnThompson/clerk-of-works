@@ -4,7 +4,13 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
+Published on PyPI. Code quality checks in every common language and Terraform, stronger enforcement, and guardrails hardened after an independent review. One behaviour change: red lines can no longer be accepted by commit trailer (see Security).
+
 ### Added
+
+- **Install from PyPI:** `pip install clerk-of-works`. Each GitHub release is published by trusted publishing, with no stored password or token, and the version must match the tag. The update notice suggests `pip install --upgrade clerk-of-works` for PyPI installs. Pipeline templates install from PyPI.
 
 - **Terraform support.** Registry modules and providers need a `version`, git modules a `?ref=`, and adding providers must update `.terraform.lock.hcl`. `clerk deps` checks modules and providers exist on the Terraform Registry (`[deps] terraform_registry` for a mirror). A local module `source` must exist, unused variables and locals are flagged on branches, `.terraform/` folders join state files as forbidden, commented-out resources and duplicated blocks are caught, `*.tftest.hcl` files count as tests, and Terraform projects get `terraform test` and `terraform fmt` or `tflint` as their commands. `clerk doctor` recognises tflint, Checkov, tfsec, Trivy and terrascan in pipelines. Function rules do not apply: Terraform has no functions.
 
@@ -155,7 +161,8 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `clerk init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
-[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/RyxnThompson/clerk-of-works/releases/tag/v0.4.0
 [0.3.0]: https://github.com/RyxnThompson/clerk-of-works/commit/4f827eb
 [0.2.0]: https://github.com/RyxnThompson/clerk-of-works/commit/2d3d20e

@@ -57,6 +57,18 @@ class UpdateTests(unittest.TestCase):
             'pip install --upgrade "clerk-of-works @ git+ssh://git@github.com/o/r.git"', text
         )
 
+    def test_pypi_installs_read_github_tags_and_upgrade_with_plain_pip(self):
+        seen = []
+
+        def run(cmd, **kwargs):
+            seen.append(cmd[-1])
+            return subprocess.CompletedProcess(cmd, 0, TAGS, "")
+
+        self.assertEqual(update.latest_tag(update.PYPI, run), "0.10.1")
+        self.assertEqual(seen, [update.DEFAULT_SOURCE])
+        text = update.message("0.10.0", update.PYPI, current="0.9.0")
+        self.assertIn("pip install --upgrade clerk-of-works\n", text)
+
     def test_off_in_ci_hooks_pipes_and_by_choice(self):
         self.assertTrue(update.enabled("check", {}, Tty()))
         self.assertFalse(update.enabled("check", {}, io.StringIO()))

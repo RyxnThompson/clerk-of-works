@@ -15,7 +15,7 @@ variables:
   # With a secret CLERK_SSH_KEY variable (a read-only deploy key), it installs
   # over SSH from CLERK_REPO instead, for private copies.
   CLERK_REPO: github.com/RyxnThompson/clerk-of-works
-  CLERK_PACKAGE: "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works"
+  CLERK_PACKAGE: "clerk-of-works"
 
 steps:
   - checkout: self

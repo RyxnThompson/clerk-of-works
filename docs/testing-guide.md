@@ -13,11 +13,11 @@ Never share real secrets, personal data or code you are not allowed to share. Us
 ## 1. Install and set up (10 minutes)
 
 ```sh
-pip install "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works@v0.4.0"
+pip install clerk-of-works==0.5.0
 clerk --version
 ```
 
-This pins the 0.4.0 release, so everyone testing has the same version. Moving from engineering-harness? Follow [Upgrading from engineering-harness](getting-started.md#upgrading-from-engineering-harness) first.
+This pins the 0.5.0 release, so everyone testing has the same version. Moving from engineering-harness? Follow [Upgrading from engineering-harness](getting-started.md#upgrading-from-engineering-harness) first.
 
 Pick a real project you work on, ideally on a branch, then:
 

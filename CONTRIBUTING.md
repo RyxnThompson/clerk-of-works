@@ -40,6 +40,12 @@ clerk mutate   # would the tests notice if your changed code were wrong?
 
 AI help is welcome. Commits made soon after an agent was active are labelled `AI-Assisted-By` and `Accountable-Human` automatically. If your git identity is shared or a bot, set `CLERK_ACCOUNTABLE` to your name. You are responsible for every line you submit, whoever or whatever wrote it.
 
+## Releasing (maintainers)
+
+1. In a pull request, set the version in `pyproject.toml` and `src/clerk_of_works/__init__.py`, and move the changelog's Unreleased notes under the new version and date.
+2. Once it is merged, publish a GitHub release with a matching tag, for example `v0.5.0`, marked as the latest release.
+3. The `release` workflow builds the package, checks the version matches the tag, and uploads it to PyPI with trusted publishing: no password or token is stored anywhere. If the `pypi` environment requires approval, approve the run in the Actions tab.
+
 ## Reporting security problems
 
 See [SECURITY.md](SECURITY.md). Please do not open public issues for vulnerabilities.
