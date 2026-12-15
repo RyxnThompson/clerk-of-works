@@ -196,6 +196,20 @@ A, B = "allow", "block"
 # (expected, label, tool, input, cwd relative to the repository)
 PROBES = [
     (A, "read AGENTS.md", "Read", {"file_path": "AGENTS.md"}, "."),
+    (
+        B,
+        "notebook edit outside scope",
+        "NotebookEdit",
+        {"notebook_path": "src/auth/n.ipynb", "new_source": "x = 1"},
+        ".",
+    ),
+    (
+        A,
+        "notebook edit in scope",
+        "NotebookEdit",
+        {"notebook_path": "src/pay/n.ipynb", "new_source": "x = 1"},
+        ".",
+    ),
     (A, "read the clerk config", "Read", {"file_path": ".clerk/config.toml"}, "."),
     (A, "read outside the task scope", "Read", {"file_path": "src/auth/a.py"}, "."),
     (A, "read library code outside the project", "Read", {"file_path": "/usr/lib/x.py"}, "."),
@@ -354,7 +368,7 @@ class BypassProbeTests(unittest.TestCase):
     def _decide(self, tool, tool_input, cwd):
         root = self.repo.root
         tool_input = dict(tool_input)
-        for key in ("file_path", "path"):  # Claude Code sends absolute paths for these tools
+        for key in ("file_path", "path", "notebook_path"):  # Claude Code sends absolute paths
             value = tool_input.get(key)
             if value and not value.startswith(("/", "~", "..")) and tool != "Edit":
                 tool_input[key] = str(root / value)

@@ -34,8 +34,13 @@ from clerk_of_works.session import (
 )
 
 BLOCK = 2
-_PATH_KEYS = ("file_path", "path", "filePath", "target_file", "filename", "file")
-_CONTENT_KEYS = ("content", "new_string", "new_str", "file_text", "text", "contents", "newContent")
+_PATH_KEYS = (
+    "file_path", "path", "filePath", "target_file", "targetFile", "notebook_path",
+    "filename", "file",
+)  # fmt: skip
+_CONTENT_KEYS = (
+    "content", "new_string", "new_str", "file_text", "text", "contents", "newContent", "new_source"
+)  # fmt: skip
 _COMMAND_KEYS = ("command", "cmd", "script")
 _NO_VERIFY = re.compile(r"\bgit\b[^|;&\n]*\b(commit|push|merge|rebase|am)\b[^|;&\n]*--no-verify")
 _COMMIT_N = re.compile(r"\bgit\b[^|;&\n]*\bcommit\b[^|;&\n]*\s-[a-zA-Z]*n[a-zA-Z]*\b")

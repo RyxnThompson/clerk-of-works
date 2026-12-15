@@ -89,13 +89,18 @@ People need a narrow way past a wrong finding, or they learn to use `--no-verify
 
 ## Runtime guards
 
-These run in the agent hooks, while the agent works, not at commit time.
+These run in the agent hooks, while the agent works, not at commit time. Only tools that change files are guarded: reading is never blocked, wherever the file is. Every hook finds the project from the agent's current folder by looking upwards for `.clerk/config.toml` within the repository, so a `cd` into a subfolder changes nothing.
 
-- **Install check.** Before `pip`, `uv`, `poetry`, `npm`, `yarn`, `pnpm` or `cargo` installs a package, the clerk asks the public registry whether it exists and how old it is, using the same rules as `clerk deps`. An invented or days-old package name is blocked before anything runs (Spracklen et al. 2025 found 5.2% of packages suggested by commercial models, and 21.7% by open models, did not exist). Offline, it says so and allows the install.
+Shell commands go through a small reader (`shell.py`), not a full shell. It splits a command line into simple commands, sees past `sudo`, `env`, `VAR=value` and `sh -c "..."`, follows `cd`, and finds what each command writes: redirects, `tee`, `cp`, `mv`, `rm`, `sed -i`, `git rm`, `find -delete` and others. Protected files and the scope fence apply to those targets as they do to edit tools. Removing or moving a folder counts as touching every protected file inside it.
+
+- **Install check.** Before `pip`, `uv`, `poetry`, `pdm`, `pipenv`, `npm`, `yarn`, `pnpm`, `bun` or `cargo` installs a package, or `npx`, `uvx`, `pipx run`, `pnpm dlx` and similar download one to run it, the clerk asks the public registry whether it exists and how old it is, using the same rules as `clerk deps`. An invented or days-old package name is blocked before anything runs (Spracklen et al. 2025 found 5.2% of packages suggested by commercial models, and 21.7% by open models, did not exist). Offline, it allows the install after a short wait. A tool already in `node_modules/.bin` is not looked up.
 - **Untrusted content notice.** The first time a session fetches a web page, searches or calls an MCP tool, the agent is reminded that the content is data, not instructions (OWASP LLM01, prompt injection).
 - **Secrets in the environment.** Once per session, the agent is told which environment variables look like credentials, by name only, and asked not to print or send them.
 - **Retry budget.** Each failed run of the same test command counts. At `[loops] retry_budget` (5) the agent is told to stop and summarise; at twice the budget, re-running it is blocked (`retry-budget`). A pass resets the count.
-- **Scope fence.** Writes outside the project are blocked, except the system temp folder. `clerk task start <id> "<title>" --scope "src/pay/**"` fences a task to the paths a person chose; only people can change it, with `clerk task scope`, because agents are blocked from that command and from the file that stores it (`scope-fence`).
+- **Scope fence.** Writes outside the project are blocked, except the system temp folder. `clerk task start <id> "<title>" --scope "src/pay/**"` fences a task to the paths a person chose. Git-ignored paths such as `dist/` are not changes, so they are allowed. Only people can change the fence: agents are blocked from `clerk task scope`, from setting `--scope` or starting another task while one is fenced, and from the file that stores it (`scope-fence`).
+- **People-only commands.** Agents cannot run `clerk accept` (with an id), `clerk approve` (with a path), `clerk uninstall` or `clerk task scope`, however they are spelled, including `python -m clerk_of_works`. They cannot write a `Clerk-Accepted` trailer through any tool, or point git at another hooks folder with `core.hooksPath`.
+
+**What the runtime guards cannot see.** A program's own file writes, such as `python -c "open('AGENTS.md', 'w')"`, a script, `git apply` or a build step, do not appear in the command line. Shell variables the hook cannot see, `cd -` and unusual quoting are treated as unknown and allowed. Those changes still show up in `git diff`, so the commit hook and CI check them like any other change; protected files changed this way are visible in review.
 
 ## Not yet built
 
