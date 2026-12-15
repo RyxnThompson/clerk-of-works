@@ -479,15 +479,19 @@ def _trailers(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-_RED_LINE_EXCEPTIONS = {
-    "secrets": "clerk: secrets are a red line, so they cannot be accepted by a commit trailer "
-    "(CI cannot tell who wrote one). If the value is not a real secret, add the comment "
+# Red lines cannot be accepted by a commit trailer, because CI cannot tell who wrote one.
+# Commit-time checks raise two of them; each has an exception that shows up in review.
+_FORBIDDEN_FILE_HELP = (
+    "clerk: forbidden files are a red line, so they cannot be accepted by a commit trailer. "
+    "If this file is safe to commit, add its path to [paths] forbidden_allow in "
+    ".clerk/config.toml, where reviewers will see it."
+)
+_FLAGGED_VALUE_HELP = (
+    "clerk: this rule is a red line, so it cannot be accepted by a commit trailer (CI cannot "
+    "tell who wrote one). If the value is not a real credential, add the comment "
     "`clerk:allow-secret` to the line, or, for a file that cannot hold comments, add its "
-    "path to [paths] secrets_allow in .clerk/config.toml. Both show up in review.",
-    "forbidden-files": "clerk: forbidden files are a red line, so they cannot be accepted by a "
-    "commit trailer. If this file is safe to commit, add its path to [paths] forbidden_allow "
-    "in .clerk/config.toml, where reviewers will see it.",
-}
+    "path to [paths] secrets_allow in .clerk/config.toml. Both show up in review."
+)
 
 
 def _accept(args: argparse.Namespace, root: Path) -> int:
@@ -506,7 +510,8 @@ def _accept(args: argparse.Namespace, root: Path) -> int:
         findings, _ = checks.run_all(git.collect(config.root, mode), config)
         match = [f for f in findings if f.fingerprint == args.id]
         if match and not accept.acceptable(match[0].rule):
-            print(_RED_LINE_EXCEPTIONS.get(match[0].rule, _RED_LINE_EXCEPTIONS["secrets"]))
+            forbidden = match[0].rule == "forbidden-files"
+            print(_FORBIDDEN_FILE_HELP if forbidden else _FLAGGED_VALUE_HELP)
             return 2
         if match:
             accept.add(root, match[0], args.reason.strip())
