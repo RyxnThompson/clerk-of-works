@@ -207,6 +207,28 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Install Semgrep (`pip install semgrep`), allow access to semgrep.dev, or list "
         "local rule files in [security] semgrep_configs.",
     },
+    "complexity": {
+        "what": "A new or changed Python function has more independent paths through it than "
+        "[limits] complexity allows (10 by default).",
+        "why": "Each path needs its own test, and reviewers lose track past about ten. McCabe "
+        "proposed 10 as the limit; NIST's structured testing guidance uses the same figure.",
+        "fix": "Split the function, return early instead of nesting, or replace long if/elif "
+        "chains with a lookup. For other languages, use your linter's complexity rule.",
+    },
+    "duplication": {
+        "what": "Six or more added lines repeat a block that already exists in the repository.",
+        "why": "Copied code means fixing the same bug in several places. AI tools copy more "
+        "than people do because they rarely know the existing helper is there.",
+        "fix": "Call or extract the existing code. Tests are not judged.",
+    },
+    "unused-code": {
+        "what": "A new module-level Python function or class that nothing in the repository "
+        "refers to.",
+        "why": "Speculative code is common in AI changes: it has to be reviewed, tested and "
+        "maintained, but does nothing.",
+        "fix": "Use it or leave it out until it is needed. If it is public API for other "
+        "projects, list it in `__all__` or switch this check off for libraries.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",
