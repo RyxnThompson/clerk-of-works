@@ -31,13 +31,19 @@ class FileChange:
         return len(self.added) + len(self.removed)
 
 
+_TIMEOUT = 30
+
+
 def succeeds(root: Path, *args: str) -> bool:
     """True when the git command exits 0. Output is discarded."""
-    proc = subprocess.run(["git", *args], cwd=root, capture_output=True)
+    try:
+        proc = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return False
     return proc.returncode == 0
 
 
-def run(root: Path, *args: str, check: bool = True) -> str:
+def run(root: Path, *args: str, check: bool = True, timeout: int = _TIMEOUT) -> str:
     proc = subprocess.run(
         ["git", *args],
         cwd=root,
@@ -45,6 +51,7 @@ def run(root: Path, *args: str, check: bool = True) -> str:
         text=True,
         encoding="utf-8",
         errors="replace",
+        timeout=timeout,
     )
     if check and proc.returncode != 0:
         raise GitError(proc.stderr.strip() or f"git {' '.join(args)} failed")
@@ -52,9 +59,16 @@ def run(root: Path, *args: str, check: bool = True) -> str:
 
 
 def is_repo(root: Path) -> bool:
-    proc = subprocess.run(
-        ["git", "rev-parse", "--is-inside-work-tree"], cwd=root, capture_output=True, text=True
-    )
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return False
     return proc.returncode == 0 and proc.stdout.strip() == "true"
 
 
