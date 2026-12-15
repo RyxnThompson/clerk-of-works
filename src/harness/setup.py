@@ -497,6 +497,21 @@ def _status(ok: bool, label: str, missing: str = "info", hint: str = "") -> str:
     return f"{missing:<4} {label}" + (f": {hint}" if hint else "")
 
 
+def _windows_status(platform: str = os.name) -> list[str]:
+    """Claude Code runs hooks with Git Bash on Windows, falling back to cmd.exe."""
+    if platform != "nt":
+        return []
+    bash = shutil.which("bash") or os.environ.get("CLAUDE_CODE_GIT_BASH_PATH")
+    return [
+        _status(
+            bool(bash),
+            "Git Bash (Claude Code runs hooks with it on Windows)",
+            "warn",
+            "install Git for Windows; Kiro, Copilot and the git hooks work without it",
+        )
+    ]
+
+
 def doctor(root: Path) -> list[str]:
     config = load(root)
     profile, reason = detect_profile(root)
@@ -555,6 +570,7 @@ def doctor(root: Path) -> list[str]:
                 hint="run `harness init` again to add them",
             )
         )
+    lines.extend(_windows_status())
     for tool, purpose in OPTIONAL_TOOLS.items():
         lines.append(_status(shutil.which(tool) is not None, tool, hint=f"optional, {purpose}"))
     return lines

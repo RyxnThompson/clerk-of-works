@@ -54,7 +54,11 @@ def claude_command(event: str) -> str:
 
 
 def kiro_command(event: str) -> str:
-    return f"sh {LAUNCHER_PATH} {event} kiro"
+    # Kiro runs hook commands with /bin/sh on macOS and Linux but %ComSpec% (cmd.exe)
+    # on Windows, which has no `sh`. Calling the harness directly works in both. If it
+    # is not installed the command fails with a code other than 2, which Kiro treats
+    # as an error rather than a block, so the agent is never stopped by a missing tool.
+    return f"harness hook {event} --agent kiro"
 
 
 def remove_claude_hooks(settings: dict[str, Any]) -> dict[str, Any]:
