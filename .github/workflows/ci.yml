@@ -8,15 +8,23 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
@@ -30,8 +38,11 @@ jobs:
   windows:
     # Windows laptops are common in government, so the suite must pass there too.
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -42,25 +53,62 @@ jobs:
 
   harness:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Context values reach the shell as variables, never pasted into the script,
+    # so a crafted branch name cannot inject commands.
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      BASE_REF: ${{ github.base_ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install -e . coverage
+        run: pip install -e . coverage==7.18.0 semgrep==1.189.0
       - name: Harness self-check
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            harness check --base "origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            harness check --base "origin/$BASE_REF"
           else
             harness check --all
+          fi
+      # The harness's own security scan on its own code: Semgrep's OWASP rules on
+      # the changed lines. High-severity issues fail the build.
+      - name: Security scan
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            harness scan --base "origin/$BASE_REF"
+          else
+            harness scan --base HEAD~1
           fi
       - name: Diff coverage
         if: github.event_name == 'pull_request'
         run: |
           coverage run -m unittest discover -s tests -t .
           coverage xml
-          harness coverage --base "origin/${{ github.base_ref }}"
+          harness coverage --base "origin/$BASE_REF"
+
+  workflows:
+    # zizmor checks GitHub Actions workflows for security problems: injection,
+    # leaked credentials, risky triggers and unpinned or compromised actions.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install zizmor==1.33.1
+      - name: Audit workflows
+        # The token lets zizmor look up actions online, to catch known-vulnerable
+        # versions and pins to commits that are not really from that action.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor .github/workflows .github/dependabot.yml src/harness/templates/github-workflow.yml

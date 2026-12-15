@@ -1,0 +1,19 @@
+# Keeps the GitHub Actions in CI up to date. They are pinned to exact commits,
+# so without this, security fixes in them would be missed. The harness itself has
+# no runtime dependencies, so there are no Python packages to watch.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Wait a week after a release before proposing it, so a compromised or
+    # broken release has time to be spotted and pulled.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

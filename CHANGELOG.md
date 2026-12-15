@@ -4,6 +4,11 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Security
+
+- The GitHub workflow template no longer pastes `github.base_ref` and `github.event_name` into shell commands. They now reach the shell as environment variables, so a crafted branch name cannot inject commands. Found by running `harness scan` on the harness's own CI. Teams can regenerate their workflow with `harness init --ci`.
+- The GitHub workflow template's checkout no longer saves the job's token in git config, where later steps could read it, and a new push cancels the older run. Found with [zizmor](https://docs.zizmor.sh), which now checks the harness's own workflows in CI.
+
 ### Added
 
 - Update notice, like pip's: when a newer release is tagged on the repository the harness was installed from, commands say so with the command to update. Checked at most daily in the background; off in CI, hooks and pipes, or with `HARNESS_NO_UPDATE_CHECK=1`. `harness doctor` shows it too.

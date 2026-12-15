@@ -11,10 +11,19 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. Runs on main always finish.
+concurrency:
+  group: harness-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   harness:
     runs-on: ubuntu-latest
+    # Context values reach the shell as variables, never pasted into the script,
+    # so a crafted branch name cannot inject commands.
     env:
+      EVENT_NAME: ${{ github.event_name }}
+      BASE_REF: ${{ github.base_ref }}
       # Where to install the harness from. With a HARNESS_SSH_KEY secret (a read-only
       # deploy key), it installs over SSH from HARNESS_REPO, for private copies.
       HARNESS_REPO: github.com/RyxnThompson/engineering-harness
@@ -23,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -42,8 +52,8 @@ jobs:
       # Once your team is used to the checks, add --strict so warnings fail too.
       - name: Check changes
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            harness check --base "origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            harness check --base "origin/$BASE_REF"
           else
             harness check --base HEAD~1
           fi
@@ -53,8 +63,8 @@ jobs:
       - name: Security scan
         run: |
           pip install --quiet semgrep
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            harness scan --base "origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            harness scan --base "origin/$BASE_REF"
           else
             harness scan --base HEAD~1
           fi
