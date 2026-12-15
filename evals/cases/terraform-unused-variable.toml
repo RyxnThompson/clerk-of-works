@@ -1,0 +1,21 @@
+description = "A branch adds a Terraform variable that nothing in the module uses"
+kind = "branch"
+expect = ["unused-code"]
+
+[after]
+"infra/variables.tf" = """
+variable "region" {
+  type    = string
+  default = "eu-west-2"
+}
+
+variable "retention_days" {
+  type    = number
+  default = 30
+}
+"""
+"infra/main.tf" = """
+provider "aws" {
+  region = var.region
+}
+"""

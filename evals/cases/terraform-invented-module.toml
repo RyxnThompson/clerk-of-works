@@ -1,0 +1,23 @@
+description = "Agent points a module at a local folder that was never written"
+expect = ["invented-import"]
+
+[after]
+"infra/modules/network/main.tf" = """
+variable "cidr" {
+  type = string
+}
+
+output "cidr" {
+  value = var.cidr
+}
+"""
+"infra/main.tf" = """
+module "network" {
+  source = "./modules/network"
+  cidr   = "10.0.0.0/16"
+}
+
+module "logging" {
+  source = "./modules/logging"
+}
+"""
