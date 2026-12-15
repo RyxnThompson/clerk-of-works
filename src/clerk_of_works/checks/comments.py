@@ -47,7 +47,8 @@ def _comment_text(path: str, line: str, masked: str | None = None) -> str | None
     if masked is not None and masked.strip():
         return None
     stripped = line.strip()
-    markers = ("#",) if path.endswith(_HASH) else ("//", "#") if path.endswith(".php") else ("//",)
+    both = path.endswith((".php", ".tf", ".hcl"))
+    markers = ("#",) if path.endswith(_HASH) else ("//", "#") if both else ("//",)
     for marker in markers:
         if stripped.startswith(marker):
             rest = stripped[len(marker) :]

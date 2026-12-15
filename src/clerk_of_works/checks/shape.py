@@ -16,7 +16,10 @@ judged: long, repetitive tests are often the clearest.
   that repeats a block already in the repository. Blank lines, comments, imports
   and brackets are ignored.
 - ``unused-code``: a new private function or class that nothing in the
-  repository refers to. See ``unused_code`` for what counts as private.
+  repository refers to, or a Terraform variable or local that nothing in its
+  module uses. See ``unused_code`` for what counts as private.
+
+Terraform has no functions, so the function rules do not apply to it.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-from clerk_of_works import code, git
+from clerk_of_works import code, git, terraform
 from clerk_of_works.checks.quality import CODE_SUFFIXES
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
@@ -262,7 +265,7 @@ def unused_code(changes: list[FileChange], config: Config) -> list[Finding]:
             continue
         added = {n for n, _ in change.added}
         for kind, name, line in _new_unused_candidates(config, change, added):
-            if _references(config, name) > 1:
+            if not kind.startswith("Terraform") and _references(config, name) > 1:
                 continue
             findings.append(
                 Finding(
@@ -277,25 +280,47 @@ def unused_code(changes: list[FileChange], config: Config) -> list[Finding]:
     return findings
 
 
-def _new_unused_candidates(config: Config, change: FileChange, added: set[int]):
-    """(kind, name, line) for new definitions that only this repository could call."""
-    if change.path.endswith(".py"):
-        if Path(change.path).name == "__init__.py":
-            return
-        tree = _python_tree(config, change)
-        if tree is None:
-            return
-        exported = _exported(tree)
-        for node in _new_definitions(tree, added):
-            if node.name not in exported:
-                kind = "class" if isinstance(node, ast.ClassDef) else "function"
-                yield kind, node.name, node.lineno
-        return
-    if not code.supported(change.path):
-        return
+def _terraform_unused(config: Config, change: FileChange, added: set[int]):
+    """(kind, name, line) for new Terraform variables and locals nothing in the module
+    uses as var.name or local.name."""
     text = _source(config, change.path)
-    if text is None:
+    folder = str(Path(change.path).parent)
+    for block in terraform.read(text or ""):
+        if block.kind not in ("variable", "local") or block.line not in added:
+            continue
+        prefix = "var" if block.kind == "variable" else "local"
+        out = git.run(
+            config.root, "grep", "--untracked", "-F", "-w", "-l", "-e",
+            f"{prefix}.{block.name}", "--", f"{folder}/*.tf", check=False,
+        )  # fmt: skip
+        if not out.strip():
+            yield f"Terraform {block.kind}", block.name, block.line
+
+
+def _python_unused(config: Config, change: FileChange, added: set[int]):
+    if Path(change.path).name == "__init__.py":
         return
-    for name, line in code.private_definitions(change.path, text):
+    tree = _python_tree(config, change)
+    if tree is None:
+        return
+    exported = _exported(tree)
+    for node in _new_definitions(tree, added):
+        if node.name not in exported:
+            kind = "class" if isinstance(node, ast.ClassDef) else "function"
+            yield kind, node.name, node.lineno
+
+
+def _private_unused(config: Config, change: FileChange, added: set[int]):
+    text = _source(config, change.path) if code.supported(change.path) else None
+    for name, line in code.private_definitions(change.path, text) if text else ():
         if line in added:
             yield "private definition", name, line
+
+
+def _new_unused_candidates(config: Config, change: FileChange, added: set[int]):
+    """(kind, name, line) for new definitions that only this repository could call."""
+    if change.path.endswith(".tf"):
+        return _terraform_unused(config, change, added)
+    if change.path.endswith(".py"):
+        return _python_unused(config, change, added)
+    return _private_unused(config, change, added)

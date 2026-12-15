@@ -407,7 +407,8 @@ def _with_lint(root: Path, text: str) -> str:
 _LINTERS = re.compile(
     r"\b(lint|eslint|biome|ruff|flake8|pylint|mypy|pyright|tsc|golangci-lint|go vet|"
     r"staticcheck|clippy|rubocop|standardrb|checkstyle|spotbugs|pmd|detekt|ktlint|"
-    r"dotnet format|phpstan|psalm|phpcs|swiftlint|dart analyze)\b"
+    r"dotnet format|phpstan|psalm|phpcs|swiftlint|dart analyze|tflint|terraform fmt|"
+    r"terraform validate|checkov|tfsec|trivy|terrascan)\b"
 )
 _CI_FILES = (".github/workflows/*.y*ml", ".gitlab-ci.yml", "azure-pipelines*.yml", "Jenkinsfile",
              ".circleci/config.yml", "bitbucket-pipelines.yml")  # fmt: skip

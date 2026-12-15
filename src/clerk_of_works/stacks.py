@@ -72,6 +72,10 @@ def detect(root: Path) -> Commands | None:
                 break
     if found is None and (any(root.glob("*.sln")) or any(root.glob("*.csproj"))):
         found = Commands(".NET", "dotnet test", "dotnet format --verify-no-changes")
+    if found is None and any(root.glob("*.tf")):
+        tflint = (root / ".tflint.hcl").exists()
+        lint = "tflint --recursive" if tflint else "terraform fmt -check -recursive"
+        found = Commands("Terraform", "terraform test", lint)
     targets = _makefile_targets(root)
     if targets & {"test", "lint"}:
         found = Commands(

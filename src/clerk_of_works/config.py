@@ -104,6 +104,7 @@ DEFAULTS: dict[str, Any] = {
             "**/*Tests.cs",
             "**/*Test.cs",
             "**/*Tests.swift",
+            "**/*.tftest.hcl",
         ],
         "forbidden": [
             ".env",
@@ -119,6 +120,7 @@ DEFAULTS: dict[str, Any] = {
             "credentials.json",
             "*.tfstate",
             "*.tfstate.*",
+            "**/.terraform/**",
         ],
         "forbidden_allow": [".env.example", ".env.sample", ".env.template", "*.pub"],
         # Files a person has checked hold no real secrets but cannot carry a
@@ -137,6 +139,9 @@ DEFAULTS: dict[str, Any] = {
             "docs_src/**",
             "**/*.d.ts",
             "**/generated/**",
+            # Infrastructure code often has no tests. Add "!**/*.tf" to require them.
+            "**/*.tf",
+            "**/*.hcl",
         ],
         "debug_allow": [
             "**/cli.py",
@@ -169,6 +174,7 @@ DEFAULTS: dict[str, Any] = {
             "**/go.sum",
             "**/Gemfile.lock",
             "**/composer.lock",
+            "**/.terraform.lock.hcl",
         ],
     },
     # Diff coverage: share of changed lines the tests run (Google: 60 acceptable, 75 commendable).
@@ -189,6 +195,7 @@ DEFAULTS: dict[str, Any] = {
         "npm_url": "https://registry.npmjs.org",
         "crates_url": "https://crates.io",
         "go_proxy": "https://proxy.golang.org",
+        "terraform_registry": "https://registry.terraform.io",
         "min_age_days": 30,
     },
     # Security analysis (`clerk scan`). Registry rule sets need access to semgrep.dev;

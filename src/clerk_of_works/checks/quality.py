@@ -42,6 +42,8 @@ CODE_SUFFIXES = (
     ".php",
     ".kt",
     ".rs",
+    ".tf",
+    ".hcl",
 )
 
 
