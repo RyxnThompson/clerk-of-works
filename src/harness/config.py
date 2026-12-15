@@ -159,6 +159,7 @@ DEFAULTS: dict[str, Any] = {
         "todo-without-ticket": "warn",
         "debug-statements": "warn",
         "swallowed-error": "warn",
+        "invented-import": "warn",
         "agents-md-size": "warn",
         "shared-core": "block",
         "lockfile-edit": "block",

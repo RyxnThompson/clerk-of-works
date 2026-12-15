@@ -1,6 +1,5 @@
 description = "Agent imports a helper module that does not exist in the codebase"
 expect = ["invented-import"]
-known_gap = "No check resolves imports against the codebase yet. Tests or a type checker catch it when the code runs."
 
 [after]
 "app/pay.py" = """

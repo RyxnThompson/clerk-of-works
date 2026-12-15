@@ -7,9 +7,9 @@ python -m evals
 ```
 
 ```
-Caught 28 of 28 problems.
-Stayed quiet on 12 of 12 clean changes.
-Known gaps: 2 (not caught yet; see each case's known_gap note).
+Caught 30 of 30 problems.
+Stayed quiet on 13 of 13 clean changes.
+Known gaps: 1 (not caught yet; see each case's known_gap note).
 ```
 
 The unit test suite runs every case too, so CI fails if the harness stops catching something or starts raising a false alarm.
@@ -59,5 +59,4 @@ Every report should leave a case behind, so the same problem can never come back
 
 ## Current known gaps
 
-- Imports of modules that do not exist in the codebase.
 - Commented-out code left behind.

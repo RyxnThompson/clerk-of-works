@@ -1,0 +1,15 @@
+description = "Agent imports a front-end helper file that was never written"
+expect = ["invented-import"]
+
+[before]
+"web/src/format.ts" = """
+export const pounds = (pence: number) => `£${(pence / 100).toFixed(2)}`;
+"""
+
+[after]
+"web/src/basket.ts" = """
+import { pounds } from "./format";
+import { roundPence } from "./utils/money";
+
+export const total = (items: number[]) => pounds(roundPence(items.reduce((a, b) => a + b, 0)));
+"""

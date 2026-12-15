@@ -1,0 +1,43 @@
+description = "Imports of real modules, new modules in the same change, third-party packages and docstring examples"
+expect = []
+
+[before]
+"app/__init__.py" = ""
+"app/money.py" = """
+def round_pence(value):
+    return round(value, 2)
+"""
+"web/src/lib/index.ts" = """
+export const id = (x: string) => x;
+"""
+
+[after]
+"app/pay.py" = """
+import json
+import requests
+from app.money import round_pence
+from .tax import add_vat
+
+
+def total(items):
+    return add_vat(round_pence(sum(items)))
+"""
+"app/tax.py" = """
+def add_vat(value):
+    return value * 1.2
+"""
+"app/docs.py" = '''
+"""Example usage:
+
+from app.not_real import thing
+"""
+'''
+"web/src/app.ts" = """
+import React from "react";
+import { id } from "./lib";
+import { helper } from "./helper.js";
+import config from "@/config";
+"""
+"web/src/helper.ts" = """
+export const helper = 1;
+"""

@@ -12,6 +12,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - Evals for the harness itself (`python -m evals`, also run by the test suite): realistic slop it must catch, clean changes it must stay quiet on, and known gaps.
 - `swallowed-error` check (warn): a handler that catches every error and does nothing. Narrow handlers, and handlers with a comment saying why, are left alone. Closes a known gap from the evals.
+- `invented-import` check (warn): imports of project modules that do not exist, in Python and in JavaScript and TypeScript, resolved against the repository. Third-party packages are left to `harness deps`. Closes a known gap from the evals.
 
 ### Changed
 
