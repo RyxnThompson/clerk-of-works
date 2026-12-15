@@ -26,7 +26,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from harness.config import Config
 from harness.findings import Finding
@@ -84,26 +84,85 @@ def _requirements(path: str, added: list[tuple[int, str]]) -> list[Dependency]:
     return found
 
 
-def _toml(path: str, added: list[tuple[int, str]], ecosystem: str) -> list[Dependency]:
+_TABLE = re.compile(r"^\s*\[+\s*([^\]]+?)\s*\]+")
+_INLINE_ARRAY = re.compile(r"^\s*[\w.-]+\s*=\s*\[(.*)\]\s*,?\s*$")
+_ARRAY_START = re.compile(r"^\s*([\w.-]+)\s*=\s*\[(?!.*\])")
+
+
+def toml_places(text: str) -> dict[int, tuple[str, str]]:
+    """Line number -> (table, open array key), so entries are read in context."""
+    places: dict[int, tuple[str, str]] = {}
+    table, array = "", ""
+    for number, line in enumerate(text.splitlines(), start=1):
+        header = _TABLE.match(line)
+        if header and not array:
+            table = header[1]
+        start = _ARRAY_START.match(line)
+        places[number] = (table, start[1] if start else array)
+        if start:
+            array = start[1]
+        elif array and line.strip().startswith("]"):
+            array = ""
+    return places
+
+
+def _is_dependency_place(place: tuple[str, str] | None, line: str) -> bool:
+    """True where TOML lists dependencies: [project] dependencies, optional groups,
+    build requirements, Poetry and Cargo dependency tables. None means unknown."""
+    if place is None:
+        return True
+    table, array = place
+    entry = _TOML_ENTRY.match(line)
+    key = array or (entry["name"] if entry else "")
+    if table == "project":
+        return key == "dependencies"
+    if table == "build-system":
+        return key == "requires"
+    return table in ("project.optional-dependencies", "dependency-groups") or (
+        table.split(".")[-1] in ("dependencies", "dev-dependencies", "build-dependencies")
+    )
+
+
+def _pep508_strings(text: str, place: tuple[str, str] | None) -> list[str] | None:
+    """Requirement strings on a pyproject line, or None if it is not that kind of line."""
+    inline = _INLINE_ARRAY.match(text)
+    if inline and place is not None:  # only with context: elsewhere it may be keywords
+        return re.findall(r'"([^"]+)"', inline[1])
+    quoted = _TOML_QUOTED.match(text)
+    return [quoted["req"]] if quoted else None
+
+
+def _toml_entry(text: str) -> tuple[str, str] | None:
+    """(name, spec) for `name = "1.0"` or `name = { version = "1.0" }` lines."""
+    entry = _TOML_ENTRY.match(text)
+    if not entry or entry["name"] in _NOT_DEPENDENCIES:
+        return None
+    value = entry["value"].strip()
+    if value.startswith("{"):
+        spec = re.search(r'(version|git|path|url)\s*=\s*"([^"]*)"', value)
+        if spec:
+            return entry["name"], ("" if spec[1] == "version" else f"{spec[1]}:") + spec[2]
+    elif value.startswith('"') and _VERSIONISH.match(value.strip('"')):
+        return entry["name"], value.strip('"')
+    return None
+
+
+def _toml(
+    path: str, added: list[tuple[int, str]], ecosystem: str, places: dict | None = None
+) -> list[Dependency]:
     found = []
     for number, text in added:
-        quoted = _TOML_QUOTED.match(text)
-        if quoted and ecosystem == "pypi":
-            match = _PEP508.match(quoted["req"])
-            if match:
+        place = places.get(number) if places else None
+        if not _is_dependency_place(place, text):
+            continue
+        requirements = _pep508_strings(text, place) if ecosystem == "pypi" else None
+        if requirements is not None:
+            for match in filter(None, map(_PEP508.match, requirements)):
                 found.append(Dependency("pypi", match["name"], match["spec"].strip(), path, number))
             continue
-        entry = _TOML_ENTRY.match(text)
-        if not entry or entry["name"] in _NOT_DEPENDENCIES:
-            continue
-        value = entry["value"].strip()
-        if value.startswith("{"):
-            spec = re.search(r'(version|git|path|url)\s*=\s*"([^"]*)"', value)
-            if spec:
-                prefix = "" if spec[1] == "version" else f"{spec[1]}:"
-                found.append(Dependency(ecosystem, entry["name"], prefix + spec[2], path, number))
-        elif value.startswith('"') and _VERSIONISH.match(value.strip('"')):
-            found.append(Dependency(ecosystem, entry["name"], value.strip('"'), path, number))
+        entry = _toml_entry(text)
+        if entry:
+            found.append(Dependency(ecosystem, entry[0], entry[1], path, number))
     return found
 
 
@@ -116,7 +175,16 @@ def _go(path: str, added: list[tuple[int, str]]) -> list[Dependency]:
     return found
 
 
-def added_dependencies(changes: list[FileChange]) -> list[Dependency]:
+def _places(root: Path | None, path: str) -> dict | None:
+    try:
+        return toml_places((root / path).read_text(encoding="utf-8")) if root else None
+    except OSError:
+        return None
+
+
+def added_dependencies(changes: list[FileChange], root: Path | None = None) -> list[Dependency]:
+    """New dependencies in the diff. With ``root``, TOML files are read in full so
+    only real dependency tables count (not project URLs, keywords or classifiers)."""
     found: list[Dependency] = []
     for change in changes:
         if change.deleted or not change.added:
@@ -127,9 +195,9 @@ def added_dependencies(changes: list[FileChange]) -> list[Dependency]:
         elif re.match(r"requirements.*\.(txt|in)$", name):
             found += _requirements(change.path, change.added)
         elif name == "pyproject.toml":
-            found += _toml(change.path, change.added, "pypi")
+            found += _toml(change.path, change.added, "pypi", _places(root, change.path))
         elif name == "Cargo.toml":
-            found += _toml(change.path, change.added, "crates")
+            found += _toml(change.path, change.added, "crates", _places(root, change.path))
         elif name == "go.mod":
             found += _go(change.path, change.added)
     return found
@@ -153,7 +221,7 @@ def unpinned(changes: list[FileChange], config: Config) -> list[Finding]:
             dep.line,
             "give a version range, and commit the lockfile",
         )
-        for dep in added_dependencies(changes)
+        for dep in added_dependencies(changes, config.root)
         if dep.ecosystem != "go"
         and not _is_source(dep.spec)
         and dep.spec.strip() in ("", "*", "latest", "x")
@@ -171,7 +239,7 @@ def sources(changes: list[FileChange], config: Config) -> list[Finding]:
             dep.line,
             "use a published, versioned release; if you must, pin to a commit or tag",
         )
-        for dep in added_dependencies(changes)
+        for dep in added_dependencies(changes, config.root)
         if _is_source(dep.spec)
     ]
 
@@ -180,7 +248,7 @@ def lockfile_drift(changes: list[FileChange], config: Config) -> list[Finding]:
     severity = config.severity("lockfile-drift")
     changed = {c.path for c in changes}
     findings = []
-    for manifest in sorted({d.path for d in added_dependencies(changes)}):
+    for manifest in sorted({d.path for d in added_dependencies(changes, config.root)}):
         folder = PurePosixPath(manifest).parent
         locks = LOCKFILES.get(PurePosixPath(manifest).name, ())
         present = [str(folder / lock) for lock in locks if (config.root / folder / lock).exists()]
@@ -246,7 +314,7 @@ def verify(changes: list[FileChange], config: Config, fetch: Fetcher = fetch_jso
     now = datetime.now(UTC)
     findings = []
     seen: set[tuple[str, str]] = set()
-    for dep in added_dependencies(changes):
+    for dep in added_dependencies(changes, config.root):
         if _is_source(dep.spec) or (dep.ecosystem, dep.name) in seen:
             continue
         seen.add((dep.ecosystem, dep.name))
