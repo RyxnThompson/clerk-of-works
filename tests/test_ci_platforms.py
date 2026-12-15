@@ -1,5 +1,9 @@
 import json
+import os
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from harness import setup
 from harness.findings import Finding, render_codequality
@@ -74,6 +78,57 @@ class PipelineTemplateTests(unittest.TestCase):
             text = setup.template(name)
             report = text.index("|| true")
             self.assertIn('harness check --base "$BASE"\n', text[report:])
+
+
+TEMPLATES = ("github-workflow.yml", "gitlab-ci.yml", "azure-pipelines.yml")
+
+
+def _install_script(name: str) -> str:
+    """The shell lines of a template's install step, without YAML indentation."""
+    lines = setup.template(name).splitlines()
+    start = next(
+        i
+        for i, ln in enumerate(lines)
+        if "HARNESS_SSH_KEY" in ln and ("if [" in ln or "case" in ln)
+    )
+    end = next(i for i in range(start, len(lines)) if lines[i].strip() == "fi")
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    return "\n".join(ln[indent:] for ln in lines[start : end + 1])
+
+
+class InstallStepTests(unittest.TestCase):
+    def _run(self, name: str, key: str) -> str:
+        with tempfile.TemporaryDirectory() as home:
+            fake = Path(home, "bin")
+            fake.mkdir()
+            (fake / "pip").write_text('#!/bin/sh\necho "$*" >> "$HOME/calls"\n')
+            (fake / "pip").chmod(0o755)
+            env = {
+                **os.environ,
+                "HOME": home,
+                "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}",
+                "HARNESS_REPO": "github.com/example/harness",
+                "HARNESS_PACKAGE": "engineering-harness @ git+https://github.com/example/harness",
+                "HARNESS_SSH_KEY": key,
+            }
+            subprocess.run(["sh", "-ec", _install_script(name)], env=env, check=True)
+            return Path(home, "calls").read_text()
+
+    def test_installs_over_https_without_a_key(self):
+        for name in TEMPLATES:
+            self.assertIn("git+https://github.com/example/harness", self._run(name, ""), name)
+
+    def test_azure_treats_an_undefined_secret_as_no_key(self):
+        self.assertIn("git+https://", self._run("azure-pipelines.yml", "$(HARNESS_SSH_KEY)"))
+
+    def test_ssh_route_never_trusts_unknown_host_keys(self):
+        for name in TEMPLATES:
+            script = _install_script(name)
+            self.assertIn("api.github.com/meta", script, name)
+            self.assertIn("chmod 600 ~/.ssh/harness_key", script, name)
+            self.assertIn("git+ssh://git@${HARNESS_REPO}.git", script, name)
+            self.assertNotIn("StrictHostKeyChecking", script, name)
+            self.assertNotIn("ssh-keyscan", script, name)
 
 
 if __name__ == "__main__":
