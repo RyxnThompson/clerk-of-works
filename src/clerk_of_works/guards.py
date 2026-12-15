@@ -73,25 +73,50 @@ _RUNNERS = {
 }
 _OPTIONS_WITH_VALUES = {"-r", "--requirement", "-c", "--constraint", "-e", "--editable",
                         "-i", "--index-url", "--extra-index-url", "-t", "--target",
-                        "--registry", "--prefix", "-C", "--cwd", "--group", "-G",
-                        "--python", "--with", "--call", "--spec"}  # fmt: skip
-_PACKAGE_OPTIONS = {"-p", "--package", "--from"}
+                        "--registry", "--prefix", "-C", "--cwd", "--dir", "--directory",
+                        "--project", "--group", "-G", "--python", "-p", "--call", "--spec",
+                        "--platform", "--python-version", "--implementation", "--abi",
+                        "--only-binary", "--no-binary", "--root", "--src", "--log",
+                        "--cache-dir", "--proxy", "--timeout", "--retries", "--trusted-host",
+                        "-f", "--find-links", "--filter", "-F", "--manifest-path",
+                        "--upgrade-strategy", "--with"}  # fmt: skip
+_PACKAGE_OPTIONS = {"--package", "--from"}  # the package a runner downloads
+_EXTRA_PACKAGE_OPTIONS = {"--with"}  # packages added alongside, as with uvx --with
+_LOCAL_FILE = re.compile(r"\.(whl|tgz|tar\.gz|tar\.bz2|zip)$", re.I)
 _NPM_SCOPED = re.compile(r"^@[\w.-]+/[\w.-]+(@\S*)?$")  # @scope/name, maybe @version
 _HOOK_TIMEOUT = 5.0  # seconds: an agent's command should not wait long for a lookup
 
 
+def _past_globals(args: list[str]) -> list[str]:
+    """Arguments from the subcommand on, past global options such as -q or --prefix web."""
+    i = 0
+    while i < len(args) and args[i].startswith(("-", "+")):
+        i += 2 if args[i] in _OPTIONS_WITH_VALUES else 1
+    return args[i:]
+
+
 def _normalise(words: list[str]) -> list[str]:
-    """Reduce the many spellings of an install to one: python -m pip, uv pip, yarn global."""
+    """The program name without its folder or version, seeing through python -I -m pip."""
     if not words:
         return words
     first = shell.program(words[0])
-    if first in ("python", "py") and len(words) > 2 and words[1] == "-m":
-        return [shell.program(words[2]), *words[3:]]
-    if first == "uv" and words[1:2] == ["pip"]:
-        return ["pip", *words[2:]]
-    if first == "yarn" and words[1:2] == ["global"]:
-        return ["yarn", *words[2:]]
+    if first in ("python", "py") and "-m" in words[1:]:
+        at = words.index("-m")
+        if all(w.startswith("-") for w in words[1:at]) and at + 1 < len(words):
+            return _normalise(words[at + 1 :])
     return [first, *words[1:]]
+
+
+def _install(words: list[str]) -> tuple[str, list[str]] | None:
+    """(manifest, specs) for an install such as `pip -q install x` or `uv pip install x`."""
+    first, rest = words[0], _past_globals(words[1:])
+    if first == "uv" and rest[:1] == ["pip"]:
+        first, rest = "pip", _past_globals(rest[1:])
+    elif first == "yarn" and rest[:1] == ["global"]:
+        rest = rest[1:]
+    if not rest or (first, rest[0]) not in _INSTALLERS:
+        return None
+    return _INSTALLERS[(first, rest[0])], _specs(rest[1:])
 
 
 def _specs(args: list[str]) -> list[str]:
@@ -103,29 +128,40 @@ def _specs(args: list[str]) -> list[str]:
         if word in _OPTIONS_WITH_VALUES:
             skip = True
             continue
-        if word.startswith("-") or word in (".", "..") or ":" in word:
-            continue  # options, local folders, URLs and git sources
+        if word.startswith("-") or word in (".", "..") or ":" in word or _LOCAL_FILE.search(word):
+            continue  # options, local folders and files, URLs and git sources
         if "/" in word and not _NPM_SCOPED.match(word):
             continue  # a local path, not a registry package
         specs.append(word)
     return specs
 
 
+def _option_values(args: list[str], options: set[str]) -> list[str]:
+    """Values of ``options``, written either `--opt value` or `--opt=value`."""
+    values = [args[i + 1] for i, a in enumerate(args[:-1]) if a in options]
+    return values + [a.split("=", 1)[1] for a in args if a.split("=", 1)[0] in options and "=" in a]
+
+
 def _runner_package(args: list[str]) -> list[str]:
-    """The package a runner such as npx or uvx would download."""
+    """The packages a runner such as npx or uvx would download."""
     if "--no-install" in args or "--no" in args or "--offline" in args:
         return []
-    named = [args[i + 1] for i, a in enumerate(args[:-1]) if a in _PACKAGE_OPTIONS]
+    extra = _option_values(args, _EXTRA_PACKAGE_OPTIONS)
+    named = _option_values(args, _PACKAGE_OPTIONS | {"-p"} if "-p" in args else _PACKAGE_OPTIONS)
     if named:
-        return named
+        return named + extra
     if "--" in args:
         args = args[args.index("--") + 1 :]
-    return _specs(args)[:1]
+    return _specs(args)[:1] + extra
 
 
 def _packages(words: list[str], root: Path | None = None) -> tuple[str, list[str]] | None:
     """(manifest name, package specs) for an install or run-a-package command, else None."""
     words = _normalise(words)
+    if not words:
+        return None
+    if words[:2] == ["uv", "run"]:  # runs local code, but --with downloads packages
+        return "requirements.txt", _option_values(words[2:], _EXTRA_PACKAGE_OPTIONS)
     for size in (3, 2, 1):
         key = tuple(words[:size])
         if key in _RUNNERS:
@@ -134,9 +170,7 @@ def _packages(words: list[str], root: Path | None = None) -> tuple[str, list[str
                 # A tool the project already installed runs from node_modules.
                 specs = [s for s in specs if not (root / "node_modules/.bin" / s).exists()]
             return _RUNNERS[key], specs
-    if len(words) < 2 or (words[0], words[1]) not in _INSTALLERS:
-        return None
-    return _INSTALLERS[(words[0], words[1])], _specs(words[2:])
+    return _install(words)
 
 
 def _as_change(manifest: str, specs: list[str]) -> FileChange:
@@ -305,6 +339,16 @@ def _ignored(root: Path, rel: str) -> bool:
     return False
 
 
+def _temporary(path: Path) -> bool:
+    """True for the system's temp folders, wherever they are (macOS keeps them elsewhere)."""
+    folders = {tempfile.gettempdir(), "/tmp", "/var/tmp", os.environ.get("TMPDIR", "")}
+    for folder in filter(None, folders):
+        temp = Path(folder).resolve()
+        if path == temp or temp in path.parents:
+            return True
+    return False
+
+
 def _holds_scope(rel: str, scope: list[str]) -> bool:
     """True if the folder ``rel`` contains part of the scope, so a wildcard in it might be fine."""
     if rel in ("", "."):
@@ -327,8 +371,7 @@ def scope_fence(path: Path, config: Config, wildcard: bool = False) -> list[Find
     root = config.root
     resolved = path.resolve()
     inside = resolved == root or root in resolved.parents
-    temp = Path(tempfile.gettempdir()).resolve()
-    if not inside and temp not in resolved.parents and resolved != temp:
+    if not inside and not _temporary(resolved):
         return [
             Finding(
                 "scope-fence",
@@ -344,7 +387,9 @@ def scope_fence(path: Path, config: Config, wildcard: bool = False) -> list[Find
     rel = resolved.relative_to(root).as_posix()
     if wildcard and _holds_scope(rel, scope):
         return []
-    if matches_any(rel, [*scope, ".clerk/state/**", ".clerk/local/**"]) or _ignored(root, rel):
+    allowed = [*scope, ".clerk/state/**", ".clerk/local/**"]
+    in_scope = matches_any(rel, allowed) or matches_any(f"{rel}/x", allowed)  # or a folder in it
+    if in_scope or _ignored(root, rel):
         return []
     return [
         Finding(
