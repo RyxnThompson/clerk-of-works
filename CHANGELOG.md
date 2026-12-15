@@ -7,6 +7,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 ### Added
 
 - [Try it in 10 minutes](docs/quickstart.md): install, see a bad commit stopped, accept a wrong finding, use an agent and add the pipeline.
+- The GitHub workflow from `clerk init --ci github` runs [zizmor](https://docs.zizmor.sh) on the workflow files a change touches, catching injection, leaked credentials and unpinned actions. Existing workflows are not checked, so they never block a team. Semgrep is now pinned there too.
 
 ### Fixed
 
