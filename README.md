@@ -5,24 +5,36 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENCE)
 
-On a building project, the clerk of works inspects the contractor's work for the client, against the spec. This tool does the same for code written by AI agents: it checks every change, blocks what must never land and explains how to fix the rest.
+On a building project, the clerk of works inspects the contractor's work for the client, against the spec. This tool does the same for AI coding agents. It keeps them to small, tested, in-scope changes, stops them claiming work is done when it is not, keeps people accountable for what lands, and explains every finding, so teams learn to use AI well rather than just faster.
 
 It is model-agnostic, designed for public sector teams and built to complement [ArcKit](https://github.com/tractorjuice/arc-kit): ArcKit governs the architecture, Clerk of Works governs the code written to it. The command is `clerk`.
 
-## What it looks like
+## What it does in practice
 
-An agent, or a person, tries to commit a hard-coded key and an error that is silently swallowed:
+It works alongside the agent through a whole piece of work, not just at the end. Some of the moments it steps in:
+
+| When | The clerk |
+| --- | --- |
+| The agent tries to install a package that does not exist | Blocks it before it runs. AI tools invent package names, and attackers register them |
+| The agent edits files outside the task it was given | Blocks it, and tells it to ask a person to widen the scope |
+| The same tests have failed five times in a row | Tells the agent to stop changing code, explain what it tried and ask |
+| The agent deletes assertions to make tests pass | Flags it: change tests only when the spec changed |
+| A function grows too tangled to test or review | Flags it, with how to split it up |
+| The change gets too big to review well | Warns, then blocks, and suggests splitting it |
+| The context window is filling up | Tells the agent to save its progress for the next session, then compact or start fresh |
+| The agent says it is done while checks fail | Refuses to stop, and lists what is left |
+| The agent tries to skip the checks with `--no-verify` | Blocks it: fix the check, do not skip it |
+| A finding is wrong | A person can accept it once, recorded in the commit. Agents cannot |
+
+What the agent sees is short and says how to put it right:
 
 ```text
-$ git commit -m "Add fetch"
-fetch.py:3 [block] secrets: possible Stripe live key (value withheld) | fix: remove it, load from a secret manager or env var, rotate it if real | id: 5b47dc7673
-fetch.py:8 [warn] swallowed-error: catches every error and does nothing, so failures disappear silently | fix: handle or log the error, catch only the error you expect, or add a comment saying why ignoring it is safe
-clerk: 1 blocking, 1 warnings
+[block] dependency-missing: `reqeusts-oauth-helper` does not exist on the pypi registry | fix: check the name: AI tools invent package names that attackers then register
+src/auth/login.py [block] scope-fence: outside task PAY-12's scope (src/pay/**) | fix: stay within the task's scope, or ask the user to widen it with `clerk task scope PAY-12 <paths>`
+tests/test_refund.py [warn] test-weakening: 2 assertions removed and not replaced | fix: do not weaken tests to make code pass; change tests only when the spec changed
 ```
 
-The commit is stopped. Every finding says where, which rule and how to fix it, and the secret is never printed. The same checks run inside the agent as it works, before each commit and in CI. **[Try it in 10 minutes](docs/quickstart.md).**
-
-> **Status: 0.4.0, first public release.** Guardrails while agents work, quality and security gates, team mode, GitHub, GitLab and Azure DevOps support, and the first standards pack are built. Its own [evals](docs/evals.md) check it catches realistic slop and stays quiet on good code. Until 1.0, interfaces may change. See [CHANGELOG.md](CHANGELOG.md).
+The same checks run inside the agent as it works, before each commit and in CI, so nothing depends on one layer working. **[Try it in 10 minutes](docs/quickstart.md).**
 
 ## Standards packs
 
