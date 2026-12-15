@@ -28,7 +28,7 @@ from clerk_of_works import (
     update,
 )
 from clerk_of_works.checks import files
-from clerk_of_works.config import available_packs, load
+from clerk_of_works.config import available_packs, find_root, load
 from clerk_of_works.findings import (
     has_blocking,
     render_codequality,
@@ -562,7 +562,10 @@ USER_ERRORS = (git.GitError, tasks.TaskError, coverage.ReportError, OSError)
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        return COMMANDS[args.command](args, Path(args.root).resolve())
+        root = Path(args.root).resolve()
+        if args.command != "init":  # init sets up the folder it is given
+            root = find_root(root)
+        return COMMANDS[args.command](args, root)
     except USER_ERRORS as exc:
         print(f"clerk: {exc}", file=sys.stderr)
         return 2

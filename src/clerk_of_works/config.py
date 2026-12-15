@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import subprocess
 import tomllib
 from dataclasses import dataclass, field
 from importlib import resources
@@ -247,6 +248,11 @@ def _merge(
 ) -> dict[str, Any]:
     out = copy.deepcopy(base)
     for key, value in override.items():
+        if key in out and not isinstance(out[key], dict) and not _typed(out[key], value):
+            if warnings is not None:
+                where = f"{section}.{key}" if section else key
+                warnings.append(f"{where} should look like {out[key]!r}; using the default")
+            continue
         if isinstance(value, dict) and isinstance(out.get(key), dict):
             out[key] = _merge(out[key], value, warnings, key)
         elif (section, key) in EXTENDING_LISTS and isinstance(value, list):
@@ -296,9 +302,78 @@ def pack_red_lines(name: str) -> list[str]:
     return list(tomllib.loads(pack.read_text(encoding="utf-8")).get("red_lines", []))
 
 
+def find_root(start: Path | str) -> Path:
+    """The project a path belongs to: the nearest folder with `.clerk/config.toml`,
+    without leaving the git repository, else the repository's top folder.
+
+    Agents often `cd` into a subfolder, and people run commands from anywhere in the
+    project, so the start folder alone is not enough to find the rules.
+    """
+    start = Path(start).resolve()
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=start,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        top = Path(proc.stdout.strip()).resolve() if proc.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        top = None
+    if top is None or (start != top and top not in start.parents):
+        return start
+    for folder in (start, *start.parents):
+        if (folder / CONFIG_PATH).is_file():
+            return folder
+        if folder == top:
+            break
+    return top
+
+
+def _typed(default: Any, value: Any) -> bool:
+    """True when a setting has the same kind of value as its default."""
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    if isinstance(default, int | float):
+        return isinstance(value, int | float) and not isinstance(value, bool)
+    if isinstance(default, str):
+        return isinstance(value, str)
+    if isinstance(default, list):
+        return isinstance(value, list)
+    return True
+
+
+def _apply_project(data: dict[str, Any], path: Path, warnings: list[str]) -> dict[str, Any]:
+    """Merge the packs the project names, then the project's own settings."""
+    try:
+        user = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        user = {}
+        warnings.append(f"{CONFIG_PATH}: invalid TOML ({exc}); using defaults")
+    packs = user.get("packs", [])
+    if not isinstance(packs, list):
+        warnings.append('packs should be a list, for example packs = ["uk-public-sector"]')
+        packs = user["packs"] = []
+    pack_reds: list[str] = []
+    for name in packs:
+        settings = pack_settings(str(name))
+        if settings is None:
+            choices = ", ".join(available_packs())
+            warnings.append(f"unknown pack '{name}' (available: {choices})")
+            continue
+        settings.pop("red_lines", None)
+        pack_reds.extend(pack_red_lines(str(name)))
+        data = _merge(data, settings, warnings)
+    data = _merge(data, user, warnings)
+    # Set after the project's config, so a project cannot overwrite them.
+    data["pack_red_lines"] = pack_reds
+    return data
+
+
 def load(root: Path | str = ".") -> Config:
     """Defaults, then standards packs, then the project's own config (which wins)."""
-    root = Path(root).resolve()
+    root = find_root(root)
     path = root / CONFIG_PATH
     data = copy.deepcopy(DEFAULTS)
     warnings: list[str] = []
@@ -308,25 +383,7 @@ def load(root: Path | str = ".") -> Config:
             "`git mv .harness .clerk`, then `clerk init` (see the upgrade guide)"
         )
     if path.exists():
-        try:
-            user = tomllib.loads(path.read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as exc:
-            user = {}
-            warnings.append(f"{CONFIG_PATH}: invalid TOML ({exc}); using defaults")
-        pack_reds: list[str] = []
-        for name in user.get("packs", []):
-            settings = pack_settings(str(name))
-            if settings is not None:
-                settings.pop("red_lines", None)
-                pack_reds.extend(pack_red_lines(str(name)))
-            if settings is None:
-                choices = ", ".join(available_packs())
-                warnings.append(f"unknown pack '{name}' (available: {choices})")
-                continue
-            data = _merge(data, settings, warnings)
-        data = _merge(data, user, warnings)
-        # Set after the project's config, so a project cannot overwrite them.
-        data["pack_red_lines"] = pack_reds
+        data = _apply_project(data, path, warnings)
     for rule in [*RED_LINES, *data.get("pack_red_lines", [])]:
         if data["checks"].get(rule, "block") != "block":
             warnings.append(f"{rule} is a red line and cannot be changed; it stays 'block'")
