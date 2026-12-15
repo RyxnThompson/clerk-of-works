@@ -13,11 +13,14 @@ from harness.paths import matches_any
 
 def is_forbidden(path: str, config: Config) -> bool:
     paths = config.section("paths")
-    return matches_any(path, paths["forbidden"]) and not matches_any(path, paths["forbidden_allow"])
+    # Case-insensitive: these are red lines, and most Windows and macOS disks ignore case.
+    return matches_any(path, paths["forbidden"], ignore_case=True) and not matches_any(
+        path, paths["forbidden_allow"], ignore_case=True
+    )
 
 
 def is_protected(path: str, config: Config) -> bool:
-    return matches_any(path, config.section("paths")["protected"])
+    return matches_any(path, config.section("paths")["protected"], ignore_case=True)
 
 
 def forbidden_finding(path: str) -> Finding:

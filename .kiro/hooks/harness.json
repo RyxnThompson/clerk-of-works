@@ -7,7 +7,7 @@
       "trigger": "PreToolUse",
       "action": {
         "type": "command",
-        "command": "sh .harness/bin/hook pre-tool kiro"
+        "command": "harness hook pre-tool --agent kiro"
       },
       "timeout": 15,
       "matcher": "*"
@@ -18,7 +18,7 @@
       "trigger": "PostToolUse",
       "action": {
         "type": "command",
-        "command": "sh .harness/bin/hook post-tool kiro"
+        "command": "harness hook post-tool --agent kiro"
       },
       "timeout": 15,
       "matcher": "*"
@@ -29,7 +29,7 @@
       "trigger": "Stop",
       "action": {
         "type": "command",
-        "command": "sh .harness/bin/hook stop kiro"
+        "command": "harness hook stop --agent kiro"
       },
       "timeout": 60
     }

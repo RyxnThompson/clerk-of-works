@@ -30,6 +30,17 @@ The pipelines `harness init --ci` creates install the harness over HTTPS. While 
 
 When the secret is present, the pipeline installs over SSH. It trusts only GitHub's published host keys, fetched over HTTPS from `api.github.com/meta`, never whatever key the server first offers. If that lookup fails, the install stops rather than continuing unchecked. The lookup is unauthenticated, so very busy shared runners could occasionally hit GitHub's rate limit; a rerun fixes it.
 
+### On Windows
+
+The harness runs on Windows. Agent hooks differ by tool:
+
+- **Claude Code** runs hooks with Git Bash, so install [Git for Windows](https://git-scm.com/downloads/win). Without it, Claude Code falls back to cmd.exe and the harness's agent hooks will not run (commit checks still do).
+- **Kiro** runs hooks with cmd.exe on Windows, so its hooks call `harness` directly. Make sure the folder pip installs scripts into is on your `PATH` (`harness doctor` checks).
+- **GitHub Copilot** uses the PowerShell commands in `.github/hooks/harness.json`.
+- **Git hooks** run under the shell that comes with Git for Windows.
+
+`harness doctor` tells you if anything is missing.
+
 ## Starting a new project
 
 ```sh

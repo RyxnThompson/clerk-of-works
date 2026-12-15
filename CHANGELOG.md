@@ -4,8 +4,18 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Security
+
+- Protected and forbidden file checks now ignore case. Windows and macOS disks usually ignore case, so an agent writing `.Harness/Config.toml` or `AGENTS.MD` changed the protected file without the red line catching it.
+
+### Fixed
+
+- Kiro hooks now work on Windows, where Kiro runs hook commands with cmd.exe, which has no `sh`.
+- `harness merge-check` no longer fails on Windows when it cannot create a symlink for `node_modules`.
+
 ### Added
 
+- `harness doctor` checks for Git Bash on Windows, which Claude Code needs to run hooks.
 - Install over SSH, using your GitHub key, so the private repository needs no token: `pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"`.
 - Pipelines from `init --ci` install over SSH when a `HARNESS_SSH_KEY` secret (a read-only deploy key) is set, trusting only GitHub's published host keys.
 

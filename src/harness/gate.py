@@ -9,6 +9,7 @@ any CI and with any hosting platform.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 from pathlib import Path
@@ -42,7 +43,10 @@ def environment(work: Path, root: Path) -> dict[str, str]:
     env["PYTHONPATH"] = os.pathsep.join(extra)
     modules = root / "node_modules"
     if modules.is_dir() and not (work / "node_modules").exists():
-        (work / "node_modules").symlink_to(modules, target_is_directory=True)
+        # Windows allows symlinks only with Developer Mode or admin rights. The gate
+        # still runs; commands that need node_modules will say so.
+        with contextlib.suppress(OSError):
+            (work / "node_modules").symlink_to(modules, target_is_directory=True)
     return env
 
 
