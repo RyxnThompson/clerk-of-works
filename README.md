@@ -2,7 +2,7 @@
 
 Model-agnostic guardrails and workflow for AI-assisted software delivery, designed for public sector teams and built to complement [ArcKit](https://github.com/tractorjuice/arc-kit): ArcKit governs the architecture, this harness governs the code written to it.
 
-> **Status: 0.2.0, pre-release.** Phases 1 and 2 are built: guardrails, team mode, quality gates, dependency checks, GitHub, GitLab and Azure DevOps support, and the first standards pack. It is being used on the author's own projects before pilots, so interfaces may change. See [CHANGELOG.md](CHANGELOG.md).
+> **Status: 0.3.0, pre-release.** Phases 1 and 2 are built: guardrails, team mode, quality gates, dependency checks, GitHub, GitLab and Azure DevOps support, and the first standards pack. Its own [evals](docs/evals.md) check it catches realistic slop and stays quiet on good code. It is being used on the author's own projects before pilots, so interfaces may change. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Standards packs
 

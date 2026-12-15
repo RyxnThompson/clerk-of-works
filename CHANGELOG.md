@@ -2,7 +2,9 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/). Until 1.0, minor versions may change interfaces.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-15
+
+New checks for common AI slop, evals that prove the harness catches it, and safer config.
 
 ### Security
 
@@ -63,5 +65,6 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `harness init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
+[0.3.0]: https://github.com/RyxnThompson/engineering-harness/releases/tag/v0.3.0
 [0.2.0]: https://github.com/RyxnThompson/engineering-harness/releases/tag/v0.2.0
 [0.1.0]: https://github.com/RyxnThompson/engineering-harness/commit/4c69eee

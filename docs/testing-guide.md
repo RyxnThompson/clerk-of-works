@@ -13,7 +13,7 @@ Never share real secrets, personal data or code you are not allowed to share. Us
 ## 1. Install and set up (10 minutes)
 
 ```sh
-pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git@v0.2.0"
+pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git@v0.3.0"
 harness --version
 ```
 
