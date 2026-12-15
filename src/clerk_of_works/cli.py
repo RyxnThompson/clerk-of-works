@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import os
 import sys
 from pathlib import Path
 
@@ -182,13 +183,30 @@ def _mode(args: argparse.Namespace) -> str:
     return "staged"
 
 
+def _in_ci() -> bool:
+    """GitHub, GitLab, Bitbucket and CircleCI set CI; Azure sets TF_BUILD; Jenkins sets
+    JENKINS_URL; TeamCity sets TEAMCITY_VERSION."""
+    if os.environ.get("CI", "").lower() not in ("", "0", "false"):
+        return True
+    return any(os.environ.get(name) for name in ("TF_BUILD", "JENKINS_URL", "TEAMCITY_VERSION"))
+
+
+def _fail_on(config, strict: bool, mode: str) -> str:
+    """Warnings fail with --strict, with fail_on = "warn", or on a branch in CI with
+    ci_fail_on = "warn"."""
+    checks_config = config.section("checks")
+    in_ci = mode == "base" and _in_ci()
+    warn = strict or checks_config["fail_on"] == "warn"
+    return "warn" if warn or (in_ci and checks_config["ci_fail_on"] == "warn") else "block"
+
+
 def _check(args: argparse.Namespace, root: Path) -> int:
     config = load(root)
     for warning in config.warnings:
         print(f"clerk: {warning}", file=sys.stderr)
     mode = _mode(args)
     changes = git.collect(config.root, mode, args.base)
-    fail_on = "warn" if args.strict else config.section("checks")["fail_on"]
+    fail_on = _fail_on(config, args.strict, mode)
     if mode == "staged" and not changes and args.format == "text":
         print("clerk: nothing staged. Try `clerk check --worktree` for uncommitted work.")
         return 0

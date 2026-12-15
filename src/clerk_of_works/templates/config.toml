@@ -24,6 +24,9 @@ test-weakening = "warn"
 todo-without-ticket = "warn"
 debug-statements = "warn"
 agents-md-size = "warn"
+# In CI, warnings fail pull requests too, for the lines a change adds. Local commits
+# stay gentle. Set to "block" if your team wants only blocking findings to fail.
+ci_fail_on = "warn"
 
 # --- Optional settings: uncomment what you need. ---
 # Standards packs must be listed at the very top of this file, before any [section]:

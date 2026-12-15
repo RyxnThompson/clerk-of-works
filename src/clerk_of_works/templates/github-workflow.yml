@@ -49,7 +49,7 @@ jobs:
           else
             pip install --quiet "$CLERK_PACKAGE"
           fi
-      # Once your team is used to the checks, add --strict so warnings fail too.
+      # Warnings fail here too when [checks] ci_fail_on = "warn" in .clerk/config.toml.
       - name: Check changes
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -57,6 +57,11 @@ jobs:
           else
             clerk check --base HEAD~1
           fi
+      # Your project's own linter and type checker catch what the clerk does not, such
+      # as type errors. Uncomment once this job installs your project's tools, or run
+      # them in your existing pipeline.
+      # - name: Project lint
+      #   run: __PROJECT_LINT__
       # Security analysis of the changed lines with Semgrep's OWASP rules.
       # High-severity issues fail the build. Locked-down networks: see the getting
       # started guide for using local rule files.

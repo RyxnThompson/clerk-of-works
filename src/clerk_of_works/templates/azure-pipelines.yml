@@ -47,8 +47,11 @@ steps:
         BASE="HEAD~1"
       fi
       clerk check --base "$BASE" --format sarif > "$(Build.ArtifactStagingDirectory)/clerk.sarif" || true
-      # Once your team is used to the checks, add --strict so warnings fail too.
+      # Warnings fail here too when [checks] ci_fail_on = "warn" in .clerk/config.toml.
       clerk check --base "$BASE"
+      # Your project's own linter and type checker catch what the clerk does not, such
+      # as type errors. Uncomment once this job installs your project's tools:
+      # __PROJECT_LINT__
       # Security analysis of the changed lines with Semgrep's OWASP rules.
       pip install --quiet semgrep==1.189.0
       clerk scan --base "$BASE"
