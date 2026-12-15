@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
-from clerk_of_works.paths import matches_any
+from clerk_of_works.paths import matches_any, normalise
 
 
 def is_forbidden(path: str, config: Config) -> bool:
@@ -21,6 +22,21 @@ def is_forbidden(path: str, config: Config) -> bool:
 
 def is_protected(path: str, config: Config) -> bool:
     return matches_any(path, config.section("paths")["protected"], ignore_case=True)
+
+
+def covers_protected(path: str, config: Config) -> bool:
+    """True when deleting or moving everything under ``path`` would touch a protected file.
+
+    So `rm -rf .clerk` counts as editing `.clerk/config.toml`.
+    """
+    path = normalise(path).rstrip("/").lower()
+    if path in ("", "."):
+        return True
+    for pattern in config.section("paths")["protected"]:
+        fixed = re.split(r"[*?\[]", pattern, maxsplit=1)[0].rstrip("/").lower()
+        if fixed and (fixed == path or fixed.startswith(path + "/")):
+            return True
+    return False
 
 
 def forbidden_finding(path: str) -> Finding:

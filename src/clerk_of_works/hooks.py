@@ -10,19 +10,20 @@ stdout (Kiro, generic) or as ``additionalContext`` JSON (Claude Code).
 from __future__ import annotations
 
 import json
+import os
 import re
-import shlex
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from clerk_of_works import accept, checks, git, guards, team, trailers
+from clerk_of_works import accept, checks, git, guards, shell, team, trailers
 from clerk_of_works import config as config_mod
 from clerk_of_works.checks import files, secrets
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding, fails, has_blocking, render_text
 from clerk_of_works.paths import matches_any
+from clerk_of_works.paths import normalise as normalise_path
 from clerk_of_works.session import (
     SessionState,
     estimated_tokens,
@@ -38,9 +39,21 @@ _CONTENT_KEYS = ("content", "new_string", "new_str", "file_text", "text", "conte
 _COMMAND_KEYS = ("command", "cmd", "script")
 _NO_VERIFY = re.compile(r"\bgit\b[^|;&\n]*\b(commit|push|merge|rebase|am)\b[^|;&\n]*--no-verify")
 _COMMIT_N = re.compile(r"\bgit\b[^|;&\n]*\bcommit\b[^|;&\n]*\s-[a-zA-Z]*n[a-zA-Z]*\b")
-_APPROVE = re.compile(r"\bclerk\b[^|;&\n]*\b(approve|accept|task\s+scope)\b")
-_ACCEPT_TRAILER = re.compile(r"(?i)clerk-accepted")
-_WRITE_OPS = re.compile(r"(>>?|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bchmod\b)")
+_HOOKS_PATH = re.compile(r"(?i)core\.hookspath")
+_FORCE_PUSH = re.compile(r"\bgit\s+push\b.*(--force\b|\s-f\b|--force-with-lease|\s\+\S)")
+_PROTECTED_BRANCH = re.compile(r"\b(main|master|trunk)\b")
+# A Clerk-Accepted trailer at the start of a line, as in a commit message.
+_ACCEPT_TRAILER = re.compile(r"(?im)^clerk-accepted\s*[:=]")
+_ACCEPT_IN_COMMAND = re.compile(r"(?i)clerk-accepted\s*[:=]")
+# Tools that only read: they may look anywhere, including protected files.
+_READ_ONLY_TOOLS = re.compile(
+    r"^(read|view|grep|glob|ls|cat|open|fetch|search|find|notebookread|todoread)\w*$"
+    r"|^web(fetch|search)$|^mcp__.*__(get|list|read|search|fetch|query)\w*$",
+    re.I,
+)
+_WRITE_TOOLS = re.compile(
+    r"(write|edit|create|patch|replace|insert|append|delete|remove|move|rename|notebook)", re.I
+)
 
 
 @dataclass
@@ -52,6 +65,24 @@ class Event:
     session_id: str = "default"
     transcript_path: str | None = None
     stop_hook_active: bool = False
+    cwd: str = ""
+
+    def base(self, config: Config) -> Path:
+        """The folder the agent is working in: relative paths start here."""
+        if self.cwd and Path(self.cwd).is_dir():
+            return Path(self.cwd).resolve()
+        return config.root
+
+    @property
+    def writes(self) -> bool:
+        """True when the tool changes the file at ``path``. Reading is never blocked."""
+        if not self.path or self.tool_input.get("command") == "view":
+            return False
+        if self.tool_input.get("edits") or any(
+            isinstance(self.tool_input.get(k), str) for k in _CONTENT_KEYS
+        ):
+            return True
+        return bool(_WRITE_TOOLS.search(self.tool)) and not _READ_ONLY_TOOLS.match(self.tool)
 
     @property
     def path(self) -> str:
@@ -119,13 +150,19 @@ def normalise(agent: str, payload: dict[str, Any]) -> Event:
         ),
         transcript_path=_first(payload, "transcript_path", "transcriptPath"),
         stop_hook_active=bool(payload.get("stop_hook_active", False)),
+        cwd=payload.get("cwd") if isinstance(payload.get("cwd"), str) else "",
     )
 
 
-def _relative(path: str, root: Path) -> str:
-    candidate = Path(path) if Path(path).is_absolute() else root / path
+def _absolute(path: str, base: Path) -> Path:
+    candidate = Path(os.path.expanduser(path))
+    return (candidate if candidate.is_absolute() else base / candidate).resolve()
+
+
+def _relative(path: str, root: Path, base: Path | None = None) -> str:
+    """Path relative to the project root, or the path as given if it is outside."""
     try:
-        return candidate.resolve().relative_to(root).as_posix()
+        return _absolute(path, base or root).relative_to(root).as_posix()
     except ValueError:
         return path
 
@@ -134,7 +171,7 @@ def _relative(path: str, root: Path) -> str:
 
 
 def guard_write(event: Event, config: Config) -> list[Finding]:
-    rel = _relative(event.path, config.root)
+    rel = _relative(event.path, config.root, event.base(config))
     if not rel:
         return []
     if files.is_protected(rel, config):
@@ -144,25 +181,41 @@ def guard_write(event: Event, config: Config) -> list[Finding]:
     team = files.guard_team_files(rel, config)
     if team:
         return team
+    if _ACCEPT_TRAILER.search(event.content):
+        return [_forged_acceptance()]
     lines = list(enumerate(event.content.splitlines(), start=1))
     return secrets.scan_text(rel, lines)
 
 
+def _forged_acceptance() -> Finding:
+    return Finding(
+        "hook-bypass",
+        "block",
+        "agents cannot record that a finding was accepted",
+        fix="fix the finding, or ask a person to run `clerk accept`",
+    )
+
+
 def guard_command(event: Event, config: Config) -> list[Finding]:
-    command = event.command
-    findings: list[Finding] = []
-    if _NO_VERIFY.search(command) or _COMMIT_N.search(command):
+    simples = shell.commands(event.command, event.base(config))
+    findings = _hook_bypass(event.command)
+    findings += _people_only(simples, config)
+    findings += _shell_writes(simples, config)
+    return findings
+
+
+def _hook_bypass(command: str) -> list[Finding]:
+    findings = []
+    if _NO_VERIFY.search(command) or _COMMIT_N.search(command) or _HOOKS_PATH.search(command):
         findings.append(
             Finding(
                 "hook-bypass",
                 "block",
-                "skipping git hooks is not allowed",
+                "skipping or redirecting git hooks is not allowed",
                 fix="fix the failing check instead of bypassing it",
             )
         )
-    if re.search(r"\bgit\s+push\b.*(--force\b|\s-f\b|--force-with-lease)", command) and re.search(
-        r"\b(main|master|trunk)\b", command
-    ):
+    if _FORCE_PUSH.search(command) and _PROTECTED_BRANCH.search(command):
         findings.append(
             Finding(
                 "hook-bypass",
@@ -171,38 +224,95 @@ def guard_command(event: Event, config: Config) -> list[Finding]:
                 fix="push to a branch and open a pull request",
             )
         )
-    if _ACCEPT_TRAILER.search(command):
-        findings.append(
-            Finding(
-                "hook-bypass",
-                "block",
-                "agents cannot record that a finding was accepted",
-                fix="fix the finding, or ask a person to run `clerk accept`",
-            )
-        )
-    if _APPROVE.search(command):
-        findings.append(
-            Finding(
-                "shared-core",
-                "block",
-                "agents cannot approve their own edits to shared files",
-                fix="ask a person to run `clerk approve` if the change is needed",
-            )
-        )
-    if _WRITE_OPS.search(command):
-        for token in _tokens(command):
-            rel = _relative(token, config.root)
-            if files.is_protected(rel, config):
-                findings.append(files.protected_finding(rel))
-                break
+    if _ACCEPT_IN_COMMAND.search(command):
+        findings.append(_forged_acceptance())
     return findings
 
 
-def _tokens(command: str) -> list[str]:
-    try:
-        return shlex.split(command)
-    except ValueError:
-        return command.split()
+def _clerk_args(words: list[str]) -> list[str] | None:
+    """The arguments of a `clerk` or `python -m clerk_of_works` command, else None."""
+    if not words:
+        return None
+    if shell.program(words[0]) == "clerk":
+        args = words[1:]
+    elif shell.program(words[0]) in ("python", "py") and words[1:3] == ["-m", "clerk_of_works"]:
+        args = words[3:]
+    else:
+        return None
+    if args[:1] == ["-C"]:
+        args = args[2:]
+    return args
+
+
+def _people_only(simples: list[shell.Simple], config: Config) -> list[Finding]:
+    """Commands that change the guardrails themselves are for people, not agents."""
+    findings = []
+    for simple in simples:
+        args = _clerk_args(simple.words)
+        if not args:
+            continue
+        sub, rest = args[0], [a for a in args[1:] if not a.startswith("-")]
+        if sub == "approve" and rest:
+            findings.append(
+                Finding(
+                    "shared-core",
+                    "block",
+                    "agents cannot approve their own edits to shared files",
+                    fix="ask a person to run `clerk approve` if the change is needed",
+                )
+            )
+        elif (sub == "accept" and rest) or sub == "uninstall":
+            findings.append(
+                Finding(
+                    "hook-bypass",
+                    "block",
+                    f"only a person can run `clerk {sub}`",
+                    fix="fix the finding, or ask the user",
+                )
+            )
+        elif sub == "task" and rest[:1] in (["scope"], ["start"]):
+            findings += _task_scope_change(rest[0], args, config)
+    return findings
+
+
+def _task_scope_change(action: str, args: list[str], config: Config) -> list[Finding]:
+    task, scope = guards.active_scope(config.root)
+    if (
+        action == "start"
+        and "--scope" not in args
+        and not any(a.startswith("--scope=") for a in args)
+    ):
+        if not scope:
+            return []
+        reason = f"a person limited task {task} to {', '.join(scope)}"
+    else:
+        reason = "only a person can set what a task may change"
+    return [
+        Finding(
+            "scope-fence",
+            config.severity("scope-fence"),
+            reason,
+            fix="ask the user to start the task or change its scope",
+        )
+    ]
+
+
+def _shell_writes(simples: list[shell.Simple], config: Config) -> list[Finding]:
+    """Protected files and the scope fence apply to shell writes as well as edit tools."""
+    findings: list[Finding] = []
+    for simple in simples:
+        for target, tree in shell.write_targets(simple):
+            path = shell.resolve(simple, target)
+            # None: it depends on a folder or variable we cannot see; judge it as written.
+            rel = normalise_path(target) if path is None else _relative(str(path), config.root)
+            if files.is_protected(rel, config) or (tree and files.covers_protected(rel, config)):
+                findings.append(files.protected_finding(rel))
+            elif path is not None:
+                wildcard = shell.WILDCARD.search(target) is not None
+                if wildcard:
+                    path = shell.fixed_folder(path)
+                findings += guards.scope_fence(path, config, wildcard=wildcard)
+    return findings[:5]
 
 
 def guard_loop(event: Event, config: Config, state: SessionState) -> list[Finding]:
@@ -245,7 +355,9 @@ def context_advice(event: Event, config: Config, state: SessionState) -> str:
 
 
 def risk_advice(event: Event, config: Config, state: SessionState) -> str:
-    rel = _relative(event.path, config.root)
+    if not event.writes:
+        return ""
+    rel = _relative(event.path, config.root, event.base(config))
     if not rel or rel in state.risk_files_noted:
         return ""
     if matches_any(rel, config.section("paths")["high_risk"]):
@@ -288,14 +400,14 @@ class Result:
 
 def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
     findings: list[Finding] = []
-    if event.path:
+    if event.writes:
         findings += guard_write(event, config)
-        findings += guards.scope_fence(event.path, _relative(event.path, config.root), config)
+        findings += guards.scope_fence(_absolute(event.path, event.base(config)), config)
     if event.command:
         findings += guard_command(event, config)
         findings += guards.retry_before_run(event.command, config, state)
         if not has_blocking(findings):  # only go online when nothing else blocks
-            findings += guards.install_check(event.command, config)
+            findings += guards.install_check(event.command, config, cwd=event.base(config))
     findings += guard_loop(event, config, state)
     if has_blocking(findings):
         return Result(block_reason="\n".join(f.render() for f in findings))

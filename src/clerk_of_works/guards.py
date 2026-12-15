@@ -23,12 +23,12 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
+import subprocess
 import tempfile
 from dataclasses import replace
 from pathlib import Path
 
-from clerk_of_works import deps
+from clerk_of_works import deps, shell
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -39,59 +39,104 @@ from clerk_of_works.session import SessionState
 
 _INSTALLERS = {
     ("pip", "install"): "requirements.txt",
-    ("pip3", "install"): "requirements.txt",
     ("uv", "add"): "requirements.txt",
     ("poetry", "add"): "requirements.txt",
+    ("pdm", "add"): "requirements.txt",
+    ("pipenv", "install"): "requirements.txt",
     ("npm", "install"): "package.json",
     ("npm", "i"): "package.json",
     ("npm", "add"): "package.json",
     ("yarn", "add"): "package.json",
     ("pnpm", "add"): "package.json",
     ("pnpm", "install"): "package.json",
+    ("pnpm", "i"): "package.json",
+    ("bun", "add"): "package.json",
+    ("bun", "install"): "package.json",
+    ("bun", "i"): "package.json",
     ("cargo", "add"): "Cargo.toml",
+    ("cargo", "install"): "Cargo.toml",
+}
+# Commands that download a package and run it straight away.
+_RUNNERS = {
+    ("npx",): "package.json",
+    ("bunx",): "package.json",
+    ("npm", "exec"): "package.json",
+    ("npm", "x"): "package.json",
+    ("pnpm", "dlx"): "package.json",
+    ("yarn", "dlx"): "package.json",
+    ("bun", "x"): "package.json",
+    ("uvx",): "requirements.txt",
+    ("uv", "tool", "run"): "requirements.txt",
+    ("uv", "tool", "install"): "requirements.txt",
+    ("pipx", "run"): "requirements.txt",
+    ("pipx", "install"): "requirements.txt",
 }
 _OPTIONS_WITH_VALUES = {"-r", "--requirement", "-c", "--constraint", "-e", "--editable",
                         "-i", "--index-url", "--extra-index-url", "-t", "--target",
-                        "--registry", "--prefix", "-C", "--cwd", "--group", "-G"}  # fmt: skip
+                        "--registry", "--prefix", "-C", "--cwd", "--group", "-G",
+                        "--python", "--with", "--call", "--spec"}  # fmt: skip
+_PACKAGE_OPTIONS = {"-p", "--package", "--from"}
+_NPM_SCOPED = re.compile(r"^@[\w.-]+/[\w.-]+(@\S*)?$")  # @scope/name, maybe @version
+_HOOK_TIMEOUT = 5.0  # seconds: an agent's command should not wait long for a lookup
 
 
-def _split_commands(command: str) -> list[list[str]]:
-    try:
-        words = shlex.split(command, posix=True)
-    except ValueError:
-        return []
-    groups, current = [], []
-    for word in words:
-        if word in ("&&", "||", ";", "|"):
-            groups.append(current)
-            current = []
-        else:
-            current.append(word)
-    return [*groups, current]
+def _normalise(words: list[str]) -> list[str]:
+    """Reduce the many spellings of an install to one: python -m pip, uv pip, yarn global."""
+    if not words:
+        return words
+    first = shell.program(words[0])
+    if first in ("python", "py") and len(words) > 2 and words[1] == "-m":
+        return [shell.program(words[2]), *words[3:]]
+    if first == "uv" and words[1:2] == ["pip"]:
+        return ["pip", *words[2:]]
+    if first == "yarn" and words[1:2] == ["global"]:
+        return ["yarn", *words[2:]]
+    return [first, *words[1:]]
 
 
-def _packages(words: list[str]) -> tuple[str, list[str]] | None:
-    """(manifest name, package specs) for an install command, else None."""
-    words = (
-        words[2:]
-        if len(words) > 2 and words[1] == "-m" and words[0].startswith("python")
-        else words
-    )
-    if len(words) < 2 or (words[0], words[1]) not in _INSTALLERS:
-        return None
-    manifest = _INSTALLERS[(words[0], words[1])]
+def _specs(args: list[str]) -> list[str]:
     specs, skip = [], False
-    for word in words[2:]:
+    for word in args:
         if skip:
             skip = False
             continue
         if word in _OPTIONS_WITH_VALUES:
             skip = True
             continue
-        if word.startswith("-") or word in (".", "..") or "/" in word or ":" in word:
-            continue  # options, local paths, URLs and git sources
+        if word.startswith("-") or word in (".", "..") or ":" in word:
+            continue  # options, local folders, URLs and git sources
+        if "/" in word and not _NPM_SCOPED.match(word):
+            continue  # a local path, not a registry package
         specs.append(word)
-    return manifest, specs
+    return specs
+
+
+def _runner_package(args: list[str]) -> list[str]:
+    """The package a runner such as npx or uvx would download."""
+    if "--no-install" in args or "--no" in args or "--offline" in args:
+        return []
+    named = [args[i + 1] for i, a in enumerate(args[:-1]) if a in _PACKAGE_OPTIONS]
+    if named:
+        return named
+    if "--" in args:
+        args = args[args.index("--") + 1 :]
+    return _specs(args)[:1]
+
+
+def _packages(words: list[str], root: Path | None = None) -> tuple[str, list[str]] | None:
+    """(manifest name, package specs) for an install or run-a-package command, else None."""
+    words = _normalise(words)
+    for size in (3, 2, 1):
+        key = tuple(words[:size])
+        if key in _RUNNERS:
+            specs = _runner_package(words[size:])
+            if _RUNNERS[key] == "package.json" and root is not None:
+                # A tool the project already installed runs from node_modules.
+                specs = [s for s in specs if not (root / "node_modules/.bin" / s).exists()]
+            return _RUNNERS[key], specs
+    if len(words) < 2 or (words[0], words[1]) not in _INSTALLERS:
+        return None
+    return _INSTALLERS[(words[0], words[1])], _specs(words[2:])
 
 
 def _as_change(manifest: str, specs: list[str]) -> FileChange:
@@ -108,11 +153,17 @@ def _as_change(manifest: str, specs: list[str]) -> FileChange:
     return FileChange(manifest, added=list(enumerate(lines, start=1)))
 
 
-def install_check(command: str, config: Config, fetch=None) -> list[Finding]:
-    fetch = fetch or deps.fetch_json  # looked up at call time, so tests can replace it
+def install_check(
+    command: str, config: Config, fetch=None, cwd: Path | None = None
+) -> list[Finding]:
+    if fetch is None:  # looked up at call time, so tests can replace it
+
+        def fetch(url: str) -> dict | None:
+            return deps.fetch_json(url, timeout=_HOOK_TIMEOUT)
+
     findings = []
-    for words in _split_commands(command):
-        parsed = _packages(words)
+    for simple in shell.commands(command, cwd or config.root):
+        parsed = _packages(simple.words, config.root)
         if not parsed or not parsed[1]:
             continue
         change = _as_change(*parsed)
@@ -238,13 +289,41 @@ def active_scope(root: Path) -> tuple[str, list[str]]:
         return "", []
 
 
-def scope_fence(raw_path: str, rel: str, config: Config) -> list[Finding]:
-    """``raw_path`` as the agent gave it, ``rel`` relative to the project root."""
+def _ignored(root: Path, rel: str) -> bool:
+    """True if git ignores the path: build output, caches and the like are not changes.
+
+    Asks about the folder form too, since a rule like `dist/` only matches folders.
+    """
+    for candidate in (rel, rel.rstrip("/") + "/"):
+        proc = subprocess.run(
+            ["git", "check-ignore", "-q", "--no-index", candidate], cwd=root, capture_output=True
+        )
+        if proc.returncode == 0:
+            return True
+    return False
+
+
+def _holds_scope(rel: str, scope: list[str]) -> bool:
+    """True if the folder ``rel`` contains part of the scope, so a wildcard in it might be fine."""
+    if rel in ("", "."):
+        return True
+    for pattern in scope:
+        fixed = re.split(r"[*?[]", pattern, maxsplit=1)[0].rstrip("/")
+        if fixed == rel or fixed.startswith(rel + "/"):
+            return True
+    return False
+
+
+def scope_fence(path: Path, config: Config, wildcard: bool = False) -> list[Finding]:
+    """Block a write to ``path`` (absolute) outside the project or the task's scope.
+
+    ``wildcard`` means ``path`` is the fixed folder in front of a pattern such as
+    `src/*.py`: it is only blocked when nothing under it could be in scope.
+    """
     if config.severity("scope-fence") == "off":
         return []
     root = config.root
-    candidate = Path(raw_path) if Path(raw_path).is_absolute() else root / raw_path
-    resolved = candidate.resolve()
+    resolved = path.resolve()
     inside = resolved == root or root in resolved.parents
     temp = Path(tempfile.gettempdir()).resolve()
     if not inside and temp not in resolved.parents and resolved != temp:
@@ -253,13 +332,17 @@ def scope_fence(raw_path: str, rel: str, config: Config) -> list[Finding]:
                 "scope-fence",
                 config.severity("scope-fence"),
                 "writes outside the project",
-                raw_path,
+                str(path),
                 fix="keep changes inside this repository, or ask the user to make this change",
             )
         ]
     task, scope = active_scope(root)
-    allowed = [*scope, ".clerk/state/**", ".clerk/local/**"]
-    if not scope or not inside or matches_any(rel, allowed):
+    if not scope or not inside:
+        return []
+    rel = resolved.relative_to(root).as_posix()
+    if wildcard and _holds_scope(rel, scope):
+        return []
+    if matches_any(rel, [*scope, ".clerk/state/**", ".clerk/local/**"]) or _ignored(root, rel):
         return []
     return [
         Finding(
