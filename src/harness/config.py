@@ -120,6 +120,11 @@ DEFAULTS: dict[str, Any] = {
         "block_below": 60,
         "min_lines": 5,
     },
+    # Mutation testing on changed lines. Survivors are shown, not scored (Google's practice).
+    "mutation": {
+        "test_command": "",
+        "max_mutants": 10,
+    },
     "team": {
         "base": "main",
         "worktree_root": "../{repo}-worktrees",
@@ -150,6 +155,7 @@ DEFAULTS: dict[str, Any] = {
         "overlap": "warn",
         "decision-log": "block",
         "diff-coverage": "block",
+        "mutation": "warn",
         "ticket_pattern": r"([A-Z][A-Z0-9]+-\d+|#\d+|https?://\S+)",
     },
 }

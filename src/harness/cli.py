@@ -15,6 +15,7 @@ from harness import (
     gate,
     git,
     hooks,
+    mutation,
     rules,
     setup,
     tasks,
@@ -102,6 +103,10 @@ def _parser() -> argparse.ArgumentParser:
     cov_scope = cov.add_mutually_exclusive_group()
     cov_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
     cov_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
+
+    mut = sub.add_parser("mutate", help="would the tests notice if changed code were wrong?")
+    mut.add_argument("--base", help="compare with this branch (default: [team] base)")
+    mut.add_argument("--max", type=int, help="most mutants to try (default 10)")
 
     sub.add_parser("pre-push", help="(used by the git hook) checks before a push")
     trailer = sub.add_parser("trailers", help="(used by the git hook) label AI-assisted commits")
@@ -333,6 +338,25 @@ def _coverage(args: argparse.Namespace, root: Path) -> int:
     return 1 if has_blocking(findings) else 0
 
 
+def _mutate(args: argparse.Namespace, root: Path) -> int:
+    config = load(root)
+    try:
+        changes = git.collect(root, "base", team.resolve_base(root, args.base, config))
+        if git.run(root, "status", "--porcelain", "--untracked-files=no").strip():
+            print("harness: uncommitted changes are not mutated; commit first", file=sys.stderr)
+        result = mutation.run(root, config, changes, args.max)
+    except git.GitError as exc:
+        print(f"harness: {exc}", file=sys.stderr)
+        return 2
+    if result.findings:
+        print("\n".join(f.render() for f in result.findings))
+    if result.tried:
+        print(f"harness: tests caught {result.caught} of {result.tried} mutants in changed code")
+    elif not result.findings:
+        print("harness: nothing to mutate in the changed code")
+    return 1 if has_blocking(result.findings) else 0
+
+
 def _pre_push(root: Path) -> int:
     config = load(root)
     steps = {"overlap": team.overlap, "merge-check": gate.run}
@@ -383,6 +407,7 @@ COMMANDS = {
     "merge-check": _merge_check,
     "decide": _decide,
     "coverage": _coverage,
+    "mutate": _mutate,
     "pre-push": lambda args, root: _pre_push(root),
     "trailers": _trailers,
     "approve": _approve,
