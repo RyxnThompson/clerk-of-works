@@ -47,6 +47,8 @@ DEFAULTS: dict[str, Any] = {
             ".claude/settings.json",
             ".kiro/hooks/**",
             ".github/workflows/**",
+            ".github/hooks/**",
+            ".github/copilot/**",
             ".gitlab-ci.yml",
             "azure-pipelines.yml",
             "Jenkinsfile",

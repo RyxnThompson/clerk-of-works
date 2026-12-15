@@ -90,14 +90,23 @@ def normalise(agent: str, payload: dict[str, Any]) -> Event:
     if isinstance(tool, dict):
         tool = tool.get("name", "")
     tool_input = _first(
-        payload, "tool_input", "toolInput", "input", "arguments", "parameters", "args"
+        payload, "tool_input", "toolInput", "toolArgs", "input", "arguments", "parameters", "args"
     )
     if isinstance(tool_input, str):
         try:
             tool_input = json.loads(tool_input)
         except json.JSONDecodeError:
             tool_input = {"command": tool_input}
-    output = _first(payload, "tool_response", "toolResponse", "tool_output", "output", "result")
+    output = _first(
+        payload,
+        "tool_response",
+        "toolResponse",
+        "tool_result",
+        "toolResult",
+        "tool_output",
+        "output",
+        "result",
+    )
     return Event(
         agent=agent,
         tool=str(tool),
@@ -112,8 +121,9 @@ def normalise(agent: str, payload: dict[str, Any]) -> Event:
 
 
 def _relative(path: str, root: Path) -> str:
+    candidate = Path(path) if Path(path).is_absolute() else root / path
     try:
-        return str(Path(path).resolve().relative_to(root))
+        return str(candidate.resolve().relative_to(root))
     except ValueError:
         return path
 
@@ -273,25 +283,45 @@ def on_stop(event: Event, config: Config, state: SessionState) -> Result:
 HANDLERS = {"pre-tool": on_pre_tool, "post-tool": on_post_tool, "stop": on_stop}
 
 
-def emit(agent: str, event_name: str, result: Result) -> int:
+def _claude(event_name: str, result: Result) -> int:
+    if result.block_reason:
+        print(result.block_reason, file=sys.stderr)
+        return BLOCK
+    if result.advice and event_name == "post-tool":
+        output = {"hookEventName": "PostToolUse", "additionalContext": result.advice}
+        print(json.dumps({"hookSpecificOutput": output}))
+    elif result.advice:
+        print(result.advice)
+    return 0
+
+
+def _copilot(event_name: str, result: Result) -> int:
+    """GitHub Copilot reads decisions from JSON on stdout (camelCase hook events)."""
+    if result.block_reason and event_name == "pre-tool":
+        decision = {"permissionDecision": "deny", "permissionDecisionReason": result.block_reason}
+        print(json.dumps(decision))
+    elif result.block_reason:
+        print(json.dumps({"decision": "block", "reason": result.block_reason}))
+    elif result.advice:
+        print(json.dumps({"additionalContext": result.advice}))
+    return 0
+
+
+def _plain(event_name: str, result: Result) -> int:
+    """Kiro and generic agents: non-zero blocks, stdout on success adds context."""
     if result.block_reason:
         print(result.block_reason, file=sys.stderr)
         return BLOCK
     if result.advice:
-        if agent == "claude" and event_name == "post-tool":
-            print(
-                json.dumps(
-                    {
-                        "hookSpecificOutput": {
-                            "hookEventName": "PostToolUse",
-                            "additionalContext": result.advice,
-                        }
-                    }
-                )
-            )
-        else:
-            print(result.advice)
+        print(result.advice)
     return 0
+
+
+EMITTERS = {"claude": _claude, "copilot": _copilot}
+
+
+def emit(agent: str, event_name: str, result: Result) -> int:
+    return EMITTERS.get(agent, _plain)(event_name, result)
 
 
 def handle(agent: str, event_name: str, raw: str, root: Path) -> int:
@@ -305,6 +335,13 @@ def handle(agent: str, event_name: str, raw: str, root: Path) -> int:
     config = config_mod.load(Path(cwd) if isinstance(cwd, str) and Path(cwd).is_dir() else root)
     event = normalise(agent, payload)
     state = SessionState.load(config.root, event.session_id)
-    result = HANDLERS[event_name](event, config, state)
+    key = fingerprint(event_name, [event.tool.lower(), event.tool_input])
+    if state.is_duplicate(key, agent):
+        # Copilot also runs hooks from .claude/settings.json, so one tool call can
+        # arrive twice. Repeat the first answer without counting the call again.
+        result = Result(block_reason=state.last_block, advice="")
+    else:
+        result = HANDLERS[event_name](event, config, state)
+        state.remember(key, agent, result.block_reason)
     state.save()
     return emit(agent, event_name, result)
