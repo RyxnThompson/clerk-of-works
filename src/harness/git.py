@@ -107,7 +107,7 @@ def _whole_file(root: Path, rel: str) -> FileChange:
 def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
     """Return file changes for a mode: staged, worktree, base or all."""
     if not is_repo(root):
-        raise GitError("not a git repository; run `git init` first (profile C)")
+        raise GitError("this folder is not a git repository yet; run `harness init --init-git`")
     diff_args = ["diff", "--no-color", "--no-ext-diff", "-U0", "--diff-filter=ACMRD"]
     if mode == "staged":
         ref = "HEAD" if has_head(root) else EMPTY_TREE
