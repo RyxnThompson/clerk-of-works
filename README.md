@@ -117,10 +117,10 @@ New to it? [Try it in 10 minutes](https://github.com/RyxnThompson/clerk-of-works
 | `clerk decide "<decision>"` | Add a dated, attributed line to the team decisions log |
 | `clerk accept <id> --reason "..."` | (People only) let the next commit past one wrong finding, recorded in the commit for reviewers and CI |
 | `clerk approve <path>` | (People only) let agents edit a shared migration, schema or contract |
-
-Git hooks also warn about overlapping branches before each push and label AI-assisted commits with the tool and the accountable person.
 | `clerk uninstall` | Remove hooks and generated files, keeping your own content |
 | `clerk hook <event> --agent <name>` | Used by agent hooks; reads the event JSON on stdin |
+
+Git hooks also warn about overlapping branches before each push and label AI-assisted commits with the tool and the accountable person.
 
 ## Configuration
 
