@@ -56,10 +56,10 @@ _NAMED_ARROW = re.compile(
     r"^(?:export\s+)?(?:default\s+)?(?:const|let|var|readonly|private|public|protected|static|\s)*"
     r"(\w+)\s*(?::[^=]*)?=\s*(?:async\s*)?(\([^()]*\)|\w+)\s*(?::\s*[^=]+)?=>$"
 )
-_AFTER_PARAMS = re.compile(
-    r"^\s*((const|override|final|noexcept|mutable|async)\b\s*|throws\s+[\w.,\s<>]+"
-    r"|:\s*[^(){};=]*|->\s*[^{};]*|where\s+[^{]*)*$"
-)
+# Between a parameter list and its `{` there can be a return type, `throws`, `where` or
+# modifiers, but never brackets, braces, a semicolon or `=`. A character class keeps the
+# check linear on any input.
+_NOT_AFTER_PARAMS = re.compile(r"[(){};=]")
 _DECISIONS = re.compile(
     r"\b(if|for|foreach|while|case|catch|except|rescue|when|elsif|unless|until)\b"
     r"|\bguard\b|&&|\|\||(?<=\s)\?(?=\s)"
@@ -366,7 +366,7 @@ def _opens_body(after: str, suffix: str) -> bool:
     so those are only checked for an expression body (`fun f() = x`) or more code on a
     later line, which Kotlin, Swift and Go allow without semicolons."""
     if suffix in _JS:
-        return bool(_AFTER_PARAMS.match(_after_use(after)))
+        return not _NOT_AFTER_PARAMS.search(_after_use(after))
     if re.search(r"=(?![>=])\s*\S", after):
         return False
     return not (suffix in (".kt", ".kts", ".swift", ".go") and re.search(r"\n\s*\S", after))
@@ -380,7 +380,7 @@ def _after_use(rest: str) -> str:
 def _c_style(h: str) -> tuple[str, str | None, str]:
     h = re.sub(r"\s*:\s*(base|this|super)\s*\([^()]*\)\s*$", "", h)  # C# constructor chaining
     close = _last_top_level_close(h)
-    if close is None or not _AFTER_PARAMS.match(h[close + 1 :]):
+    if close is None or _NOT_AFTER_PARAMS.search(h[close + 1 :]):
         return "other", None, ""
     opening = _matching_open(h, close)
     if opening is None:
