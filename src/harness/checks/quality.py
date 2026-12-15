@@ -16,9 +16,11 @@ _ASSERTION = re.compile(
     r"\b(assert\w*|expect\s*\(|should\b|verify\s*\(|\.to(Be|Equal|Have)\w*|def test_|@Test\b"
     r"|\bit\s*\(|\btest\s*\()"
 )
+# Unconditional skips only: skipIf, skipUnless and pytest's skipif skip for a reason
+# the code states (a missing tool, another platform), which is not weakening.
 _SKIP = re.compile(
-    r"(@pytest\.mark\.(skip|xfail)|unittest\.skip|\b(it|describe|test)\.skip\s*\(|\bx(it|describe)\s*\("
-    r"|@Disabled\b|@Ignore\b|\bt\.Skip\()"
+    r"(@pytest\.mark\.(skip|xfail)(?!\w)|unittest\.skip(?!\w)|\b(it|describe|test)\.skip\s*\("
+    r"|\bx(it|describe)\s*\(|@Disabled\b|@Ignore\b|\bt\.Skip\()"
 )
 # Only markers inside a comment count, so code and prose that mention the words do not.
 _TODO = re.compile(r"(#|//|/\*|^\s*\*|<!--|^\s*--|;)\s*(TODO|FIXME|XXX|HACK)\b")

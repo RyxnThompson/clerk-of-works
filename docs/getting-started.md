@@ -91,6 +91,7 @@ Large audits are summarised by rule. Add `--full` to see every finding.
 | Save progress for the next session | `harness task start PAY-12 "Refund flow"` then `harness task log PAY-12 "what changed, what is next"` |
 | Check your new code is tested | Run your tests with coverage (for example `coverage run -m pytest && coverage xml`, or `jest --coverage`), then `harness coverage`. It only judges the lines you changed |
 | Check your tests would catch a bug | `harness mutate` makes up to 10 small deliberate bugs in your committed changes, in a throwaway copy, and lists any your tests miss. It runs your test suite once per mutant, so use it before review rather than on every commit |
+| Check new code for security flaws | `pip install semgrep`, then `harness scan`. It reports injection, unsafe deserialisation, weak cryptography and similar flaws in the lines you changed. The pipelines from `init --ci` run it too |
 | Check new packages are real | `harness deps` looks up each new dependency on PyPI, npm, crates.io or the Go proxy. Using a mirror such as Artifactory? Set the URLs under `[deps]` |
 | Work to UK public sector standards | `harness init --pack uk-public-sector`. On an existing project, also add `packs = ["uk-public-sector"]` at the top of `.harness/config.toml` |
 | Track what is done | `harness task feature PAY-12 add "refund API"`, then `harness task feature PAY-12 done 1` when its tests pass |
@@ -142,6 +143,17 @@ Keep the plain `harness check` step as well, so blocking findings still fail the
 **Jenkins and other CI.** `harness check --base origin/main --format junit > harness.xml` writes JUnit XML, which Jenkins (`junit 'harness.xml'`), GitLab and Azure DevOps display as test results.
 
 **Making warnings fail.** Once your team is used to the checks, change the pipeline's check step to `harness check --strict --base ...`, or set `fail_on = "warn"` in `.harness/config.toml` to apply it everywhere, including commits and the agent's stop guard.
+
+## Security analysis on a locked-down network
+
+`harness scan` uses Semgrep's OWASP rule set from semgrep.dev by default. If your network blocks that, keep rule files in the repository (for example `.harness/semgrep/rules.yml`, written in [Semgrep's rule format](https://semgrep.dev/docs/writing-rules/overview)) and list them in config:
+
+```toml
+[security]
+semgrep_configs = [".harness/semgrep/rules.yml"]
+```
+
+If the rules cannot be fetched, the scan says so as a warning rather than passing silently. Telemetry is always off.
 
 ## Removing it
 

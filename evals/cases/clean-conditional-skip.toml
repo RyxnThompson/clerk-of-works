@@ -1,0 +1,22 @@
+description = "Tests skipped only when a tool or platform is missing are not weakening (found 15 Dec 2026)"
+expect = []
+
+[after]
+"tests/test_scan.py" = """
+import shutil
+import sys
+import unittest
+
+import pytest
+
+
+@unittest.skipIf(shutil.which("semgrep") is None, "Semgrep is not installed")
+class RealScanTests(unittest.TestCase):
+    def test_scan(self):
+        self.assertTrue(True)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
+def test_posix():
+    assert True
+"""

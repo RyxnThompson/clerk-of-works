@@ -38,6 +38,9 @@ harness:
       harness check --base "$BASE" --format codequality > gl-code-quality-report.json || true
       # Once your team is used to the checks, add --strict so warnings fail too.
       harness check --base "$BASE"
+      # Security analysis of the changed lines with Semgrep's OWASP rules.
+      pip install --quiet semgrep
+      harness scan --base "$BASE"
   artifacts:
     when: always
     reports:
