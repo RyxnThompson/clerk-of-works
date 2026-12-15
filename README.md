@@ -72,4 +72,4 @@ The core uses only the Python standard library (3.11+) so it runs in locked-down
 
 ## Licence
 
-Not yet chosen. Until a licence is added, all rights are reserved.
+[MIT](LICENCE), the licence GDS and most government departments use for open source code.
