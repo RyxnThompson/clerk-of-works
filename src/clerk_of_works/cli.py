@@ -30,6 +30,7 @@ from clerk_of_works import (
 from clerk_of_works.checks import files
 from clerk_of_works.config import available_packs, find_root, load
 from clerk_of_works.findings import (
+    fails,
     has_blocking,
     render_codequality,
     render_json,
@@ -220,14 +221,26 @@ def _print_findings(
     if not findings:
         return
     print("Run `clerk explain <rule>` to see why a rule exists and how to fix it.")
-    if has_blocking(findings) and mode in ("staged", "worktree"):
+    if mode in ("staged", "worktree"):
+        _print_exception_hints([f.rule for f in findings if fails(f, "block")])
+    if fail_on == "warn" and not has_blocking(findings):
+        print("Strict mode: warnings fail this check.")
+    print(f"Finding wrong? Report it: {REPORT_URL}")
+
+
+def _print_exception_hints(blocking_rules: list[str]) -> None:
+    """Say how a person gets past a wrong blocking finding, which differs for red lines."""
+    if any(accept.acceptable(rule) for rule in blocking_rules):
         print(
             "If a blocking finding is wrong, a person can accept it for the next commit: "
             'clerk accept <id> --reason "why". It is recorded in the commit.'
         )
-    if fail_on == "warn" and not has_blocking(findings):
-        print("Strict mode: warnings fail this check.")
-    print(f"Finding wrong? Report it: {REPORT_URL}")
+    if any(not accept.acceptable(rule) for rule in blocking_rules):
+        print(
+            "Red lines cannot be accepted. For a value that is not a real secret, add the "
+            "comment `clerk:allow-secret` to its line, or list the file in [paths] "
+            "secrets_allow; for a safe forbidden file, use [paths] forbidden_allow."
+        )
 
 
 def _join(items: list[str]) -> str:
@@ -466,6 +479,17 @@ def _trailers(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+_RED_LINE_EXCEPTIONS = {
+    "secrets": "clerk: secrets are a red line, so they cannot be accepted by a commit trailer "
+    "(CI cannot tell who wrote one). If the value is not a real secret, add the comment "
+    "`clerk:allow-secret` to the line, or, for a file that cannot hold comments, add its "
+    "path to [paths] secrets_allow in .clerk/config.toml. Both show up in review.",
+    "forbidden-files": "clerk: forbidden files are a red line, so they cannot be accepted by a "
+    "commit trailer. If this file is safe to commit, add its path to [paths] forbidden_allow "
+    "in .clerk/config.toml, where reviewers will see it.",
+}
+
+
 def _accept(args: argparse.Namespace, root: Path) -> int:
     if not args.id:
         entries = accept.pending(root)
@@ -481,6 +505,9 @@ def _accept(args: argparse.Namespace, root: Path) -> int:
     for mode in ("staged", "worktree"):
         findings, _ = checks.run_all(git.collect(config.root, mode), config)
         match = [f for f in findings if f.fingerprint == args.id]
+        if match and not accept.acceptable(match[0].rule):
+            print(_RED_LINE_EXCEPTIONS.get(match[0].rule, _RED_LINE_EXCEPTIONS["secrets"]))
+            return 2
         if match:
             accept.add(root, match[0], args.reason.strip())
             where = f" in {match[0].path}" if match[0].path else ""

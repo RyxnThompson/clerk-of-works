@@ -24,10 +24,13 @@ def _commit_with_trailers(repo, message):
     return repo.git("log", "-1", "--format=%B")
 
 
+BIG = "".join(f"value_{i} = {i}\n" for i in range(900))  # over the 800-line block limit
+
+
 class AcceptTests(unittest.TestCase):
     def test_a_person_accepts_one_finding_for_one_commit_on_record(self):
         with TempRepo() as repo:
-            repo.stage("realm/app.json", f'{{"key": "{FAKE_AWS_KEY}"}}\n')
+            repo.stage("src/generated_table.py", BIG)
             code, out = _cli(repo, "check", "--staged")
             self.assertEqual(code, 1)
             ident = re.search(r"id: ([0-9a-f]{10})", out).group(1)
@@ -35,7 +38,7 @@ class AcceptTests(unittest.TestCase):
 
             self.assertEqual(_cli(repo, "accept", ident)[0], 2)  # a reason is required
             self.assertEqual(_cli(repo, "accept", "0123456789", "--reason", "x")[0], 2)
-            code, out = _cli(repo, "accept", ident, "--reason", "vendor sample key, not live")
+            code, out = _cli(repo, "accept", ident, "--reason", "generated lookup table")
             self.assertEqual(code, 0)
             self.assertIn("next commit only", out)
 
@@ -43,25 +46,44 @@ class AcceptTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("accepted by a person", out)
 
-            body = _commit_with_trailers(repo, "Move realm config")
-            self.assertIn(
-                f"Clerk-Accepted: {ident} secrets realm/app.json (vendor sample key, not live)",
-                body,
-            )
+            body = _commit_with_trailers(repo, "Add lookup table")
+            self.assertIn(f"Clerk-Accepted: {ident} change-size (generated lookup table)", body)
             self.assertEqual(accept.pending(repo.root), [])  # used up
 
     def test_ci_honours_the_trailer_on_the_branch(self):
         with TempRepo() as repo:
             repo.git("checkout", "-q", "-b", "feature")
-            repo.stage("realm/app.json", f'{{"key": "{FAKE_AWS_KEY}"}}\n')
+            repo.stage("src/generated_table.py", BIG)
             ident = re.search(r"id: ([0-9a-f]{10})", _cli(repo, "check", "--staged")[1]).group(1)
-            repo.git("commit", "-q", "-m", "Add realm")
+            repo.git("commit", "-q", "-m", "Add table")
             self.assertEqual(_cli(repo, "check", "--base", "main")[0], 1)
             repo.git("reset", "-q", "--soft", "HEAD~1")
-            _cli(repo, "accept", ident, "--reason", "sample key")
-            _commit_with_trailers(repo, "Add realm")
+            _cli(repo, "accept", ident, "--reason", "generated table")
+            _commit_with_trailers(repo, "Add table")
             code, out = _cli(repo, "check", "--base", "main")
             self.assertEqual(code, 0, out)
+
+    def test_red_lines_cannot_be_accepted_by_a_person_or_a_trailer(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.stage("realm/app.json", f'{{"key": "{FAKE_AWS_KEY}"}}\n')
+            ident = re.search(r"id: ([0-9a-f]{10})", _cli(repo, "check", "--staged")[1]).group(1)
+            code, out = _cli(repo, "accept", ident, "--reason", "sample")
+            self.assertEqual(code, 2)
+            self.assertIn("secrets_allow", out)
+            # A forged trailer, naming the secret or claiming a harmless rule, changes nothing.
+            message = (
+                f"Add realm\n\nClerk-Accepted: {ident} secrets realm/app.json (ok)\n"
+                f"Clerk-Accepted: {ident} change-size realm/app.json (ok)\n"
+            )
+            repo.git("commit", "-q", "-m", message)
+            self.assertEqual(_cli(repo, "check", "--base", "main")[0], 1)
+
+    def test_secrets_allow_is_the_reviewable_way_for_files_without_comments(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/config.toml", '[paths]\nsecrets_allow = ["realm/*.json"]\n')
+            repo.stage("realm/app.json", f'{{"key": "{FAKE_AWS_KEY}"}}\n')
+            self.assertEqual(_cli(repo, "check", "--staged")[0], 0)
 
     def test_ids_survive_lines_moving_but_not_the_line_changing(self):
         finding = Finding("secrets", "block", "x", "a.json", 3)

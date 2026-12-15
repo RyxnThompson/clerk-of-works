@@ -97,6 +97,9 @@ DEFAULTS: dict[str, Any] = {
             "*.tfstate.*",
         ],
         "forbidden_allow": [".env.example", ".env.sample", ".env.template", "*.pub"],
+        # Files a person has checked hold no real secrets but cannot carry a
+        # clerk:allow-secret comment, such as a JSON export with placeholder values.
+        "secrets_allow": [],
         "high_risk": [],
         # Files whose job is console output (CLIs, scripts) are exempt from debug-statements.
         "debug_allow": [
@@ -224,6 +227,7 @@ SEVERITIES = ("block", "warn", "off")
 EXTENDING_LISTS = {
     ("paths", "forbidden"),
     ("paths", "forbidden_allow"),
+    ("paths", "secrets_allow"),
     ("paths", "protected"),
     ("paths", "tests"),
     ("paths", "high_risk"),
@@ -312,13 +316,17 @@ def pack_red_lines(name: str) -> list[str]:
 
 
 def find_root(start: Path | str) -> Path:
-    """The project a path belongs to: the nearest folder with `.clerk/config.toml`,
-    without leaving the git repository, else the repository's top folder.
+    """The project a path belongs to: the top of its git repository, else the path itself.
 
     Agents often `cd` into a subfolder, and people run commands from anywhere in the
-    project, so the start folder alone is not enough to find the rules.
+    project, so the start folder alone is not enough to find the rules. Only the
+    top's `.clerk/config.toml` counts: a config further down, which an agent could
+    create, never moves the root. A folder inside `.git` belongs to the repository
+    that holds it.
     """
     start = Path(start).resolve()
+    if ".git" in start.parts:
+        start = Path(*start.parts[: start.parts.index(".git")])
     try:
         proc = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
@@ -327,17 +335,9 @@ def find_root(start: Path | str) -> Path:
             text=True,
             timeout=10,
         )
-        top = Path(proc.stdout.strip()).resolve() if proc.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
-        top = None
-    if top is None or (start != top and top not in start.parents):
         return start
-    for folder in (start, *start.parents):
-        if (folder / CONFIG_PATH).is_file():
-            return folder
-        if folder == top:
-            break
-    return top
+    return Path(proc.stdout.strip()).resolve() if proc.returncode == 0 else start
 
 
 def _typed(default: Any, value: Any) -> bool:

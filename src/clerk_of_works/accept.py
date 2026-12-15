@@ -9,6 +9,11 @@ CI reads those trailers, so the same finding passes there and the exception
 stays in history for reviewers. Agents cannot run `clerk accept`, edit the
 local file or write the trailer (see hooks.guard_command).
 
+Red lines (secrets, forbidden files, protected paths, skipped hooks) cannot be
+accepted this way. CI cannot tell who wrote a trailer, so a forged one must not
+be able to let a secret through. Those need a change a reviewer can see: a
+`clerk:allow-secret` comment, or `secrets_allow` / `forbidden_allow` in config.
+
 The id is a hash of the rule, the file and the text of the line, not its line
 number, so it survives lines moving but not the line itself changing.
 """
@@ -22,6 +27,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from clerk_of_works import git
+from clerk_of_works.config import RED_LINES
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
 
@@ -48,9 +54,11 @@ def label(findings: list[Finding], changes: list[FileChange]) -> list[Finding]:
 def pending(root: Path) -> list[dict[str, str]]:
     try:
         data = json.loads((root / LOCAL).read_text(encoding="utf-8"))
-        return [d for d in data if isinstance(d, dict) and _ID.match(str(d.get("id", "")))]
     except (OSError, ValueError):
         return []
+    if not isinstance(data, list):
+        return []
+    return [d for d in data if isinstance(d, dict) and _ID.match(str(d.get("id", "")))]
 
 
 def add(root: Path, finding: Finding, reason: str) -> None:
@@ -75,8 +83,12 @@ def trailer_lines(root: Path) -> list[str]:
     return values
 
 
-def from_history(root: Path, base: str) -> set[str]:
-    """Ids accepted by commits on this branch, read from their trailers."""
+def acceptable(rule: str) -> bool:
+    return rule not in RED_LINES
+
+
+def from_history(root: Path, base: str) -> dict[str, str]:
+    """{id: rule} accepted by commits on this branch, read from their trailers."""
     log = git.run(
         root,
         "log",
@@ -84,19 +96,28 @@ def from_history(root: Path, base: str) -> set[str]:
         f"{base}..HEAD",
         check=False,
     )
-    ids = {line.split()[0] for line in log.splitlines() if line.strip()}
-    return {i for i in ids if _ID.match(i)}
+    accepted = {}
+    for line in log.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and _ID.match(parts[0]) and acceptable(parts[1]):
+            accepted[parts[0]] = parts[1]
+    return accepted
 
 
-def apply(findings: list[Finding], accepted: set[str]) -> tuple[list[Finding], list[Finding]]:
-    """Split findings into those still standing and those a person accepted."""
-    kept = [f for f in findings if f.fingerprint not in accepted]
-    skipped = [f for f in findings if f.fingerprint in accepted]
-    return kept, skipped
+def apply(findings: list[Finding], accepted: dict[str, str]) -> tuple[list[Finding], list[Finding]]:
+    """Split findings into those still standing and those a person accepted.
+
+    An acceptance counts only for the rule it names, and never for a red line.
+    """
+
+    def taken(f: Finding) -> bool:
+        return accepted.get(f.fingerprint) == f.rule and acceptable(f.rule)
+
+    return [f for f in findings if not taken(f)], [f for f in findings if taken(f)]
 
 
-def accepted_for(root: Path, mode: str, base: str | None) -> set[str]:
-    ids = {e["id"] for e in pending(root)}
+def accepted_for(root: Path, mode: str, base: str | None) -> dict[str, str]:
+    accepted = {e["id"]: str(e.get("rule", "")) for e in pending(root)}
     if mode == "base" and base:
-        ids |= from_history(root, base)
-    return ids
+        accepted.update(from_history(root, base))
+    return accepted
