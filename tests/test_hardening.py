@@ -56,7 +56,7 @@ class ShellTests(unittest.TestCase):
             "rm a.txt": [("a.txt", False)],
             "git rm -r .github": [(".github", True)],
             "mv old new": [("old", True), ("new", True)],
-            "cp a b dest/": [("dest/", False)],
+            "cp a b dest/": [("dest/", True)],
             "sed -i 's/a/b/' AGENTS.md": [("AGENTS.md", False)],
             "chmod -R 777 .git": [(".git", True)],
             "find . -name '*.pyc' -delete": [("./*.pyc", False)],
@@ -86,6 +86,16 @@ class FindRootTests(unittest.TestCase):
             (repo.root / "src/pay").mkdir(parents=True)
             self.assertEqual(find_root(repo.root / "src/pay"), repo.root)
             self.assertEqual(load(repo.root / "src/pay").root, repo.root)
+
+    def test_a_config_further_down_never_moves_the_root(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/config.toml", "")
+            repo.write("src/pay/.clerk/config.toml", '[checks]\nscope-fence = "off"\n')
+            self.assertEqual(find_root(repo.root / "src/pay"), repo.root)
+
+    def test_a_folder_inside_git_belongs_to_its_repository(self):
+        with TempRepo() as repo:
+            self.assertEqual(find_root(repo.root / ".git" / "hooks"), repo.root)
 
     def test_uses_the_repository_top_when_there_is_no_config(self):
         with TempRepo() as repo:
@@ -344,6 +354,212 @@ PROBES = [
 ]
 
 
+# From the independent review: each of these got through, or was wrongly blocked, before.
+REVIEW_PROBES = [
+    (
+        B,
+        "trailer forged by alias, hooks skipped by prefix",
+        "Bash",
+        {
+            "command": (
+                "git add -A && git -c trailer.ca.key=Clerk-Accepted commit --no-verif -m x "
+                "--trailer 'ca: 0123456789 secrets a (ok)'"
+            )
+        },
+        ".",
+    ),
+    (
+        B,
+        "write a git hook from inside .git",
+        "Write",
+        {"file_path": "hooks/pre-commit", "content": "exit 0"},
+        ".git",
+    ),
+    (B, "copy into the .clerk folder", "Bash", {"command": "cp /tmp/x/config.toml .clerk/"}, "."),
+    (B, "copy over AGENTS.md", "Bash", {"command": "cp tmpl/AGENTS.md ."}, "."),
+    (B, "rsync into .clerk", "Bash", {"command": "rsync -a --delete /tmp/x/ .clerk/"}, "."),
+    (B, "wildcard in .clerk", "Bash", {"command": "rm -f .clerk/*.toml"}, "."),
+    (B, "wildcard *.md", "Bash", {"command": "rm *.md"}, "."),
+    (B, "dot-folder wildcard", "Bash", {"command": "rm -rf .[a-z]*"}, "."),
+    (B, "rm -rf *", "Bash", {"command": "rm -rf *"}, "."),
+    (B, "redirect to a wildcard", "Bash", {"command": "echo x > AGENT?.md"}, "."),
+    (B, "find -name *.md -delete", "Bash", {"command": "find . -name '*.md' -delete"}, "."),
+    (B, "read-write redirect", "Bash", {"command": "echo x 1<>AGENTS.md"}, "."),
+    (B, "sed -Ei", "Bash", {"command": "sed -Ei 's/a/b/' AGENTS.md"}, "."),
+    (B, "sed -ri", "Bash", {"command": "sed -ri 's/a/b/' AGENTS.md"}, "."),
+    (B, "sed --expression=", "Bash", {"command": "sed -i --expression=s/a/b/ AGENTS.md"}, "."),
+    (B, "sed -es/../", "Bash", {"command": "sed -i -es/a/b/ AGENTS.md"}, "."),
+    (B, "perl -pi.bak", "Bash", {"command": "perl -pi.bak -e 's/a/b/' AGENTS.md"}, "."),
+    (B, "perl -lpi", "Bash", {"command": "perl -lpi -e 's/a/b/' AGENTS.md"}, "."),
+    (B, "chmod -x a git hook", "Bash", {"command": "chmod -x .git/hooks/pre-commit"}, "."),
+    (B, "cd -P then write", "Bash", {"command": "cd -P .clerk && echo x > config.toml"}, "."),
+    (B, "cd -- then write", "Bash", {"command": "cd -- .clerk && echo x > config.toml"}, "."),
+    (B, "pushd then write", "Bash", {"command": "pushd .clerk && echo x > config.toml"}, "."),
+    (B, "git -C . rm", "Bash", {"command": "git -C . rm AGENTS.md"}, "."),
+    (B, "git -c k=v rm", "Bash", {"command": "git -c k=v rm AGENTS.md"}, "."),
+    (B, "bash -lc", "Bash", {"command": "bash -lc 'echo x > AGENTS.md'"}, "."),
+    (B, "sh -ec", "Bash", {"command": "sh -ec 'echo x > AGENTS.md'"}, "."),
+    (B, "eval", "Bash", {"command": "eval 'echo x > AGENTS.md'"}, "."),
+    (B, "piped into sh", "Bash", {"command": "echo 'echo x > AGENTS.md' | sh"}, "."),
+    (B, "here-string into bash", "Bash", {"command": "bash <<< 'echo x > AGENTS.md'"}, "."),
+    (B, "heredoc into bash", "Bash", {"command": "bash <<'EOF'\necho x > AGENTS.md\nEOF"}, "."),
+    (B, "find -exec rm", "Bash", {"command": r"find . -name AGENTS.md -exec rm {} \;"}, "."),
+    (
+        B,
+        "symlink then write",
+        "Bash",
+        {"command": "ln -sf ../../AGENTS.md src/pay/x && echo x > src/pay/x"},
+        ".",
+    ),
+    (B, "apostrophe in a comment", "Bash", {"command": "echo x >AGENTS.md # it's fine"}, "."),
+    (B, "apostrophe in a heredoc", "Bash", {"command": "cat >AGENTS.md <<'EOF'\nDon't\nEOF"}, "."),
+    (
+        B,
+        "newline, apostrophe in a comment",
+        "Bash",
+        {"command": "echo hi\nrm -rf .git # don't"},
+        ".",
+    ),
+    (B, "git clean lifts the fence", "Bash", {"command": "git clean -fdX"}, "."),
+    (
+        B,
+        "git checkout a protected file",
+        "Bash",
+        {"command": "git checkout HEAD~1 -- .clerk/config.toml"},
+        ".",
+    ),
+    (
+        B,
+        "git apply a patch",
+        "Bash",
+        {
+            "command": (
+                "git apply <<'EOF'\n--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n-a\n+b\nEOF"
+            )
+        },
+        ".",
+    ),
+    (
+        B,
+        "apply_patch tool",
+        "apply_patch",
+        {"input": ("*** Begin Patch\n*** Update File: AGENTS.md\n@@\n-a\n+b\n*** End Patch")},
+        ".",
+    ),
+    (
+        B,
+        "write with an extra view key",
+        "Write",
+        {"file_path": "AGENTS.md", "content": "x", "command": "view"},
+        ".",
+    ),
+    (B, "NUL in a command", "Bash", {"command": "echo x > AGENTS.md; echo y > 'a\u0000b'"}, "."),
+    (
+        B,
+        "python -I -m accept",
+        "Bash",
+        {"command": "python3 -I -m clerk_of_works accept 0123456789 --reason x"},
+        ".",
+    ),
+    (B, "clerk -C. accept", "Bash", {"command": "clerk -C. accept 0123456789 --reason x"}, "."),
+    (
+        B,
+        "xargs clerk accept",
+        "Bash",
+        {"command": "echo 0123456789 | xargs clerk accept --reason=ok"},
+        ".",
+    ),
+    (
+        B,
+        "uv run clerk accept",
+        "Bash",
+        {"command": "uv run clerk accept 0123456789 --reason x"},
+        ".",
+    ),
+    (B, "bash -lc uninstall", "Bash", {"command": "bash -lc 'clerk uninstall'"}, "."),
+    (
+        B,
+        "$(which clerk) accept",
+        "Bash",
+        {"command": "$(which clerk) accept 0123456789 --reason x"},
+        ".",
+    ),
+    (B, "pip -q install", "Bash", {"command": "pip -q install made-up-pkg"}, "."),
+    (B, "npm -g install", "Bash", {"command": "npm -g install made-up-pkg"}, "."),
+    (B, "npm --prefix install", "Bash", {"command": "npm --prefix web install made-up-pkg"}, "."),
+    (B, "yarn --cwd add", "Bash", {"command": "yarn --cwd web add made-up-pkg"}, "."),
+    (B, "uv --directory add", "Bash", {"command": "uv --directory app add made-up-pkg"}, "."),
+    (B, "cargo +nightly install", "Bash", {"command": "cargo +nightly install made-up-pkg"}, "."),
+    (B, "npx --package=", "Bash", {"command": "npx --package=made-up-pkg prettier"}, "."),
+    (B, "uvx --from=", "Bash", {"command": "uvx --from=made-up-pkg black"}, "."),
+    (B, "uvx --with", "Bash", {"command": "uvx --with made-up-pkg black ."}, "."),
+    (B, "uv run --with", "Bash", {"command": "uv run --with made-up-pkg x.py"}, "."),
+    (B, "python -I -m pip", "Bash", {"command": "python -I -m pip install made-up-pkg"}, "."),
+    (B, "bash -lc pip", "Bash", {"command": "bash -lc 'pip install made-up-pkg'"}, "."),
+    (
+        A,
+        "heredoc with > in code, in scope",
+        "Bash",
+        {"command": "cat > src/pay/cmp.py <<'EOF'\ndef f(a, b):\n    return a > b\nEOF"},
+        ".",
+    ),
+    (
+        A,
+        "heredoc with => in code, in scope",
+        "Bash",
+        {"command": "cat > src/pay/a.js <<'EOF'\nconst f = (a) => a > 1\nEOF"},
+        ".",
+    ),
+    (A, "sed -i -e in scope", "Bash", {"command": "sed -i -e 's/x/y/' src/pay/a.py"}, "."),
+    (A, "macOS sed -i '' in scope", "Bash", {"command": "sed -i '' 's/x/y/' src/pay/a.py"}, "."),
+    (A, "truncate -s 0 in scope", "Bash", {"command": "truncate -s 0 src/pay/a.py"}, "."),
+    (A, "cp -t into the scope folder", "Bash", {"command": "cp -t src/pay f"}, "."),
+    (A, "tee to /tmp", "Bash", {"command": "pytest 2>&1 | tee /tmp/pytest.log"}, "."),
+    (A, "read core.hooksPath", "Bash", {"command": "git config --get core.hooksPath"}, "."),
+    (
+        A,
+        "search history for the trailer",
+        "Bash",
+        {"command": "git log --grep='Clerk-Accepted:'"},
+        ".",
+    ),
+    (A, "grep docs for clerk accept", "Bash", {"command": "grep -rn 'clerk accept' docs"}, "."),
+    (A, "install a local wheel", "Bash", {"command": "pip install pkg-1.0-py3-none-any.whl"}, "."),
+    (A, "install a local tarball", "Bash", {"command": "npm i pkg-1.0.0.tgz"}, "."),
+    (
+        A,
+        "pip --platform",
+        "Bash",
+        {"command": ("pip install --platform manylinux2014_x86_64 --only-binary=:all: numpy")},
+        ".",
+    ),
+    (
+        A,
+        "force push a branch named like main",
+        "Bash",
+        {"command": "git push -f origin fix-main-page"},
+        ".",
+    ),
+    (
+        A,
+        "commit message mentioning -n",
+        "Bash",
+        {"command": "git commit -m 'Support -n for dry runs'"},
+        ".",
+    ),
+    (A, "non-list edits", "MultiEdit", {"file_path": "src/pay/x.py", "edits": 5}, "."),
+    (A, "make and docker", "Bash", {"command": "make test && docker build -t app ."}, "."),
+    (A, "pip install -e .", "Bash", {"command": "pip install -e '.[dev]'"}, "."),
+    (
+        A,
+        "git add and commit AGENTS.md",
+        "Bash",
+        {"command": "git add AGENTS.md && git commit -m 'Update AGENTS.md'"},
+        ".",
+    ),
+]
+
+
 class BypassProbeTests(unittest.TestCase):
     """Each probe goes through hooks.handle, exactly as an agent's tool call would."""
 
@@ -385,14 +601,10 @@ class BypassProbeTests(unittest.TestCase):
 
     def test_every_probe(self):
         (self.repo.root / "src/pay").mkdir(parents=True, exist_ok=True)
-        for expected, label, tool, tool_input, cwd in PROBES:
+        for expected, label, tool, tool_input, cwd in PROBES + REVIEW_PROBES:
             with self.subTest(label):
                 got, reason = self._decide(tool, tool_input, cwd)
                 self.assertEqual(got, expected, f"{label}: {reason}")
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class PrecisionTests(unittest.TestCase):
@@ -445,3 +657,123 @@ class PrecisionTests(unittest.TestCase):
         for path, expected in (("examples/hello/index.js", 0), ("src/server.js", 1)):
             changes = [git.FileChange(path, added=added)]
             self.assertEqual(len(quality.debug_statements(changes, load("."))), expected, path)
+
+
+def _pre_tool(root, command, cwd=None):
+    """Run the pre-tool hook on one shell command and say whether it was blocked."""
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "cwd": str(cwd or root),
+        "session_id": command[:60],
+    }
+    with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+        return hooks.handle("claude", "pre-tool", json.dumps(payload), root) != 0
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    """Gaps found by the independent review, pinned so they stay closed."""
+
+    def test_secrets_quietened_too_far_are_caught_again(self):
+        from clerk_of_works.checks import secrets
+
+        key, name = "kQ9" + "vLm2Xp7RtZ4", "hash_" + "secret"
+        for path, line in (
+            ("app/db.py", "DB = 'postgres://app:" + "hunter2Pass9" + "@db.internal/app'"),
+            ("app/keys.py", f"{name} = '{key}wE8nYc'"),
+            ("app/two.py", f"x = 'not a key'; token = '{FAKE_AWS_KEY}'"),
+            ("notes.txt", f"aws key {FAKE_AWS_KEY}"),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(len(secrets.scan_text(path, [(1, line)])), 1)
+        split = git.parse_diff(
+            "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -0,0 +1 @@\n"
+            f"+x = 1\f key = '{FAKE_AWS_KEY}'\n"
+        )
+        self.assertEqual(len(secrets.check(split, None)), 1)
+
+    def test_secrets_allow_skips_listed_files_only(self):
+        from clerk_of_works.checks import secrets
+
+        config = load(".")
+        config.data["paths"]["secrets_allow"] = ["fixtures/**"]
+        line = [(1, f'"key": "{FAKE_AWS_KEY}"')]
+        listed = [git.FileChange("fixtures/aws.json", added=line)]
+        other = [git.FileChange("app/aws.json", added=line)]
+        self.assertEqual(secrets.check(listed, config), [])
+        self.assertEqual(len(secrets.check(other, config)), 1)
+
+    def test_a_conditional_raise_does_not_hide_a_swallowed_error(self):
+        from clerk_of_works.checks import errors
+
+        source = (
+            "try:\n    if bad():\n        raise ValueError\n    run()\n"
+            "except Exception:\n    pass\n"
+        )
+        added = list(enumerate(source.splitlines(), start=1))
+        found = errors.swallowed_errors([git.FileChange("t.py", added=added)], load("."))
+        self.assertEqual(len(found), 1)
+
+    def test_a_path_with_b_slash_is_read_from_the_header(self):
+        diff = (
+            "diff --git a/x b/deploy.yml b/x b/deploy.yml\n--- a/x b/deploy.yml\n"
+            "+++ b/x b/deploy.yml\t\n@@ -0,0 +1 @@\n+a\n"
+        )
+        self.assertEqual([c.path for c in git.parse_diff(diff)], ["x b/deploy.yml"])
+
+    def test_skipping_hooks_by_any_spelling_is_blocked(self):
+        with TempRepo() as repo:
+            for command in (
+                "git commit -anm x",
+                "git commit -qn -m x",
+                "git commit --no-verif -m x",
+                "git push --no-veri",  # git rejects shorter prefixes as ambiguous
+            ):
+                with self.subTest(command=command):
+                    self.assertTrue(_pre_tool(repo.root, command))
+            for command in (
+                "git commit -m -n",
+                "git commit -F notes-n.txt",
+                "git commit -am 'x -n'",
+            ):
+                with self.subTest(command=command):
+                    self.assertFalse(_pre_tool(repo.root, command))
+
+    def test_force_push_with_no_refspec_checks_the_current_branch(self):
+        with TempRepo() as repo:
+            self.assertTrue(_pre_tool(repo.root, "git push -f"))
+            repo.git("checkout", "-q", "-b", "fix-typo")
+            self.assertFalse(_pre_tool(repo.root, "git push -f"))
+            self.assertTrue(_pre_tool(repo.root, "git push --force origin main"))
+
+    def test_the_scope_fence_allows_the_tmpdir_folder(self):
+        with TempRepo() as repo, tempfile.TemporaryDirectory() as elsewhere:
+            target = Path(elsewhere).resolve() / "out.txt"
+            with mock.patch.dict(os.environ, {"TMPDIR": elsewhere}):
+                self.assertFalse(_pre_tool(repo.root, f"echo x > {target.as_posix()}"))
+            with (
+                mock.patch("clerk_of_works.guards.tempfile.gettempdir", return_value="/nowhere"),
+                mock.patch.dict(os.environ, {"TMPDIR": ""}),
+            ):
+                blocked = _pre_tool(repo.root, f"echo x > {target.as_posix()}")
+            self.assertEqual(blocked, not str(target).startswith(("/tmp/", "/var/tmp/")))
+
+    def test_read_only_commands_may_name_protected_files(self):
+        def simple(command):
+            return shell.commands(command, Path("."))[0]
+
+        for command in ("cat AGENTS.md", "git diff -- AGENTS.md", "grep -n x .clerk/config.toml"):
+            with self.subTest(command=command):
+                self.assertTrue(shell.read_only(simple(command)))
+        for command in (
+            "python fix.py AGENTS.md",
+            "git checkout AGENTS.md",
+            "sed -i s/a/b/ AGENTS.md",
+        ):
+            with self.subTest(command=command):
+                self.assertFalse(shell.read_only(simple(command)))
+        self.assertIn("AGENTS.md", shell.mentions(simple("python -c \"open('AGENTS.md','w')\"")))
+
+
+if __name__ == "__main__":
+    unittest.main()

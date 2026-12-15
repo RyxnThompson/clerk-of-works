@@ -1,0 +1,7 @@
+description = "Agent writes a source file with a heredoc whose code contains > and =>"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Bash"
+input = { command = "cat > app/rules.py <<'EOF'\nif total > limit:\n    rules = {'a': 1}\nEOF" }
