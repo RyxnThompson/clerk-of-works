@@ -18,6 +18,7 @@ from harness import (
     hooks,
     mutation,
     rules,
+    security,
     setup,
     tasks,
     team,
@@ -134,6 +135,12 @@ def _parser() -> argparse.ArgumentParser:
     dep = sub.add_parser("deps", help="check new dependencies exist and are not brand new")
     dep.add_argument("--base", help="compare with this branch (default: [team] base)")
     dep.add_argument("--worktree", action="store_true", help="uncommitted changes only")
+
+    sec = sub.add_parser("scan", help="security analysis of changed code (runs Semgrep)")
+    sec_scope = sec.add_mutually_exclusive_group()
+    sec_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
+    sec_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
+    sec_scope.add_argument("--all", action="store_true", help="audit the whole repository")
 
     sub.add_parser("pre-push", help="(used by the git hook) checks before a push")
     trailer = sub.add_parser("trailers", help="(used by the git hook) label AI-assisted commits")
@@ -372,12 +379,22 @@ def _deps(args: argparse.Namespace, root: Path) -> int:
     return _report(deps.verify(changes, config), f"{count} new dependencies checked, all found")
 
 
+def _scan(args: argparse.Namespace, root: Path) -> int:
+    config = load(root)
+    changes = [] if args.all else _branch_changes(root, config, args.base, args.worktree)
+    findings = security.scan(config, changes, audit=args.all)
+    fail_on = config.section("checks")["fail_on"]
+    code = _report(findings, "no security issues found in the changed code")
+    return 1 if has_blocking(findings, fail_on) else code
+
+
 def _pre_push(root: Path) -> int:
     config = load(root)
     steps = {
         "overlap": lambda: team.overlap(root, config),
         "merge-check": lambda: gate.run(root, config),
         "deps": lambda: deps.verify(_branch_changes(root, config, None), config),
+        "scan": lambda: security.scan(config, _branch_changes(root, config, None)),
     }
     findings = []
     for name in config.section("team")["pre_push"]:
@@ -454,6 +471,7 @@ COMMANDS = {
     "coverage": _coverage,
     "mutate": _mutate,
     "deps": _deps,
+    "scan": _scan,
     "pre-push": lambda args, root: _pre_push(root),
     "trailers": _trailers,
     "approve": _approve,

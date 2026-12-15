@@ -134,6 +134,12 @@ DEFAULTS: dict[str, Any] = {
         "go_proxy": "https://proxy.golang.org",
         "min_age_days": 30,
     },
+    # Security analysis (`harness scan`). Registry rule sets need access to semgrep.dev;
+    # locked-down teams can list rule files in the repository instead.
+    "security": {
+        "semgrep_configs": ["p/owasp-top-ten"],
+        "timeout": 600,
+    },
     "team": {
         "base": "main",
         "worktree_root": "../{repo}-worktrees",
@@ -160,6 +166,8 @@ DEFAULTS: dict[str, Any] = {
         "debug-statements": "warn",
         "swallowed-error": "warn",
         "invented-import": "warn",
+        "security-issue": "block",
+        "security-scan": "warn",
         "agents-md-size": "warn",
         "shared-core": "block",
         "lockfile-edit": "block",

@@ -191,6 +191,22 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Check the module name and path. If the module is meant to be new, write it. "
         "Third-party packages are checked by `harness deps` instead.",
     },
+    "security-issue": {
+        "what": "`harness scan` found a likely security flaw in the lines this change adds, "
+        "such as injection, unsafe deserialisation or a weak cryptographic choice. The rule "
+        "name says which.",
+        "why": "These are the flaws OWASP ranks highest, and AI-written code repeats insecure "
+        "patterns from its training data. High-severity results block; others warn.",
+        "fix": "Fix the flaw the rule describes. If it is a false alarm, add `# nosemgrep` "
+        "(or `// nosemgrep`) on the line with a reason, so a reviewer can see why.",
+    },
+    "security-scan": {
+        "what": "`harness scan` could not run security analysis: Semgrep is missing, timed out "
+        "or could not fetch its rules.",
+        "why": "A scan that did not run must never look like a scan that passed.",
+        "fix": "Install Semgrep (`pip install semgrep`), allow access to semgrep.dev, or list "
+        "local rule files in [security] semgrep_configs.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",
