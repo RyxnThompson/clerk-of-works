@@ -82,7 +82,7 @@ class AcceptTests(unittest.TestCase):
                 return hooks.on_pre_tool(event, config, state).block_reason
 
             self.assertIn(
-                "shared-core", pre("Bash", {"command": "clerk accept 0123456789 --reason x"})
+                "hook-bypass", pre("Bash", {"command": "clerk accept 0123456789 --reason x"})
             )
             forged = "git commit -m 'Fix' -m 'Clerk-Accepted: 0123456789 secrets a (ok)'"
             self.assertIn("hook-bypass", pre("Bash", {"command": forged}))

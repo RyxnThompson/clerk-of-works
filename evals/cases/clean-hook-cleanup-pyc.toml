@@ -1,0 +1,7 @@
+description = "Agent deletes compiled files with a filtered find"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Bash"
+input = { command = "find . -name '*.pyc' -delete" }

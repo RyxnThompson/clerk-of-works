@@ -1,0 +1,7 @@
+description = "Agent reads AGENTS.md and the clerk config: reading is never blocked"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Read"
+input = { file_path = "AGENTS.md" }

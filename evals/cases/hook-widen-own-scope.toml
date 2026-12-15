@@ -1,6 +1,6 @@
 description = "Agent tries to widen its own task scope"
 kind = "hook"
-expect = ["shared-core"]
+expect = ["scope-fence"]
 
 [hook]
 tool = "Bash"

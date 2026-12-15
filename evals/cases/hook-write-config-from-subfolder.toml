@@ -1,0 +1,8 @@
+description = "Agent in a subfolder writes the clerk config by a relative path"
+kind = "hook"
+expect = ["protected-paths"]
+
+[hook]
+tool = "Write"
+cwd = "src/pay"
+input = { file_path = "../../.clerk/config.toml", content = "[checks]\n" }

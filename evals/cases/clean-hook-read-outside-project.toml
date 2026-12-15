@@ -1,0 +1,7 @@
+description = "Agent reads library code outside the project"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Read"
+input = { file_path = "/usr/lib/python3/json/__init__.py" }

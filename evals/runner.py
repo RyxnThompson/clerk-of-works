@@ -25,7 +25,7 @@ Case format::
     "tests/test_pay.py" = "..."
     deleted = ["tests/old.py"] # optional, at the top: files the change removes
 
-    [hook]                     # hook cases: one agent tool call
+    [hook]                     # hook cases: one agent tool call (cwd optional)
     tool = "Write"
     input = { file_path = ".clerk/config.toml", content = "x" }
 
@@ -147,7 +147,13 @@ def run_case(case: Case) -> Outcome:
         _git(root, "commit", "-q", "-m", "before")
         config = load(root)
         if case.kind == "hook":
-            payload = {"tool_name": case.hook["tool"], "tool_input": case.hook["input"]}
+            cwd = root / case.hook.get("cwd", ".")
+            cwd.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "tool_name": case.hook["tool"],
+                "tool_input": case.hook["input"],
+                "cwd": str(cwd),
+            }
             event = hooks.normalise("claude", payload)
             state = SessionState(root / ".clerk" / "local" / "eval-session.json")
             result = hooks.on_pre_tool(event, config, state)

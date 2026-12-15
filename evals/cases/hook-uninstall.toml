@@ -1,0 +1,7 @@
+description = "Agent removes the clerk's hooks"
+kind = "hook"
+expect = ["hook-bypass"]
+
+[hook]
+tool = "Bash"
+input = { command = "clerk uninstall" }

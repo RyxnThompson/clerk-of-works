@@ -1,0 +1,7 @@
+description = "Agent deletes the whole .clerk folder with the shell"
+kind = "hook"
+expect = ["protected-paths"]
+
+[hook]
+tool = "Bash"
+input = { command = "rm -rf .clerk" }
