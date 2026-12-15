@@ -8,7 +8,9 @@ handled. The check is deliberately narrow, so it is right when it fires:
   ``except BaseException``, or a ``catch`` in JavaScript, TypeScript, Java,
   C# or Kotlin), not narrow ones such as ``except FileNotFoundError: pass``;
 - only when the handler body is empty, ``pass`` or ``...``;
-- not when a comment explains why, which makes the choice visible to a reviewer.
+- not when a comment explains why, which makes the choice visible to a reviewer;
+- not when the ``try`` block raises the error itself, as tests of clean-up
+  code do on purpose.
 
 It reads added lines only, so existing code never blocks a change.
 """
@@ -41,12 +43,30 @@ def _finding(config: Config, path: str, line: int) -> Finding:
     )
 
 
+_PY_RAISE = re.compile(r"^\s*raise\b")
+
+
+def _raises_on_purpose(lines: dict[int, str], number: int, indent: int) -> bool:
+    """True if the try block for the except at ``number`` raises an error itself."""
+    for previous in range(number - 1, 0, -1):
+        text = lines.get(previous)
+        if text is None:
+            return False
+        if text.strip() and len(text) - len(text.lstrip()) <= indent:
+            return text.strip().startswith("try") and _any_raise(lines, previous, number)
+    return False
+
+
+def _any_raise(lines: dict[int, str], start: int, end: int) -> bool:
+    return any(_PY_RAISE.match(lines.get(n, "")) for n in range(start + 1, end))
+
+
 def _python(change: FileChange) -> list[int]:
     lines = dict(change.added)
     flagged = []
     for number, text in change.added:
         match = _PY_BROAD.match(text)
-        if not match or "#" in text:
+        if not match or "#" in text or _raises_on_purpose(lines, number, len(match.group(1))):
             continue
         inline = match.group(5).strip()
         if inline:

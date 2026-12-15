@@ -374,3 +374,55 @@ class BypassProbeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrecisionTests(unittest.TestCase):
+    """False alarms found by running the clerk over requests, flask, express and fastapi."""
+
+    def test_example_urls_and_hashes_are_not_secrets(self):
+        from clerk_of_works.checks import secrets
+
+        for line in (
+            "proxies = {'http': 'socks5://user:pass@host:port'}",
+            '"http://user:pass%20pass@complex.url.com/path"',
+            'engine = create_engine("postgresql+psycopg://postgres:postgres@localhost/db")',
+            '"hashed_password": "$argon2id$v=19$m=65536,t=3,p=4$wagCPXjifgvUFBzq4hqe3w$CYaIb8",',
+            "password_hash = '$2b$12$" + "Kix7pQ9wR4tY7wZq8vL2mN'",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(secrets.scan_line(line))
+        real = "postgres://admin:" + "S3cr3tP4ss" + "@db.internal:5432/app"
+        self.assertIsNotNone(secrets.scan_line(real))
+
+    def test_docs_skip_guesses_but_not_real_keys(self):
+        from clerk_of_works.checks import secrets
+
+        guessy = "SECRET_KEY = '" + "192b9bdd22ab9ed4d12e236c78afcb9a" + "'"
+        jwt = "eyJhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiJqb2huZG9lIn0." + "c2lnbmF0dXJlLWV4YW1wbGU"
+        for line in (guessy, jwt):
+            self.assertEqual(secrets.scan_text("docs/config.md", [(1, line)]), [])
+            self.assertEqual(len(secrets.scan_text("app/config.py", [(1, line)])), 1)
+        aws = f'key = "{FAKE_AWS_KEY}"'
+        self.assertEqual(len(secrets.scan_text("README.md", [(1, aws)])), 1)
+
+    def test_a_deliberate_raise_is_not_a_swallowed_error(self):
+        from clerk_of_works.checks import errors
+
+        def flagged(source):
+            added = list(enumerate(source.splitlines(), start=1))
+            return errors.swallowed_errors([git.FileChange("t.py", added=added)], load("."))
+
+        self.assertEqual(
+            flagged("try:\n    raise ValueError('x')\nexcept Exception:\n    pass\n"), []
+        )
+        self.assertEqual(
+            len(flagged("try:\n    assert total() == 3\nexcept Exception:\n    pass\n")), 1
+        )
+
+    def test_examples_and_docs_may_print(self):
+        from clerk_of_works.checks import quality
+
+        added = [(1, "console.log('listening on 3000')")]
+        for path, expected in (("examples/hello/index.js", 0), ("src/server.js", 1)):
+            changes = [git.FileChange(path, added=added)]
+            self.assertEqual(len(quality.debug_statements(changes, load("."))), expected, path)

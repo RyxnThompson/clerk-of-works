@@ -99,7 +99,16 @@ DEFAULTS: dict[str, Any] = {
         "forbidden_allow": [".env.example", ".env.sample", ".env.template", "*.pub"],
         "high_risk": [],
         # Files whose job is console output (CLIs, scripts) are exempt from debug-statements.
-        "debug_allow": ["**/cli.py", "**/__main__.py", "scripts/**", "bin/**"],
+        "debug_allow": [
+            "**/cli.py",
+            "**/__main__.py",
+            "scripts/**",
+            "bin/**",
+            "examples/**",
+            "example/**",
+            "docs/**",
+            "docs_src/**",
+        ],
         # Files many branches depend on. Agents need a person's approval to edit them.
         "shared_core": [
             "**/migrations/**",

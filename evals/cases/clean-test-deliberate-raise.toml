@@ -1,0 +1,12 @@
+description = "A test raises an error on purpose and catches it to check clean-up runs"
+expect = []
+
+[after]
+"tests/test_cleanup.py" = """
+def test_teardown_runs_after_an_error(app):
+    try:
+        raise RuntimeError("boom")
+    except Exception:
+        pass
+    assert app.cleaned_up
+"""

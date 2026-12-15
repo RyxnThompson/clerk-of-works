@@ -296,7 +296,9 @@ def _ignored(root: Path, rel: str) -> bool:
     """
     for candidate in (rel, rel.rstrip("/") + "/"):
         proc = subprocess.run(
-            ["git", "check-ignore", "-q", "--no-index", candidate], cwd=root, capture_output=True
+            ["git", "check-ignore", "-q", "--no-index", "--", candidate],
+            cwd=root,
+            capture_output=True,
         )
         if proc.returncode == 0:
             return True

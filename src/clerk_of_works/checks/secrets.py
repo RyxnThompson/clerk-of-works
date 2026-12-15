@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import re
+import urllib.parse
 from collections import Counter
 
 from clerk_of_works.config import Config
@@ -35,9 +36,20 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
     (
         "credentials in URL",
-        re.compile(r"\b[a-z][a-z0-9+.-]*://[^/\s:@'\"]+:([^@\s/'\"$<{]{3,})@[^\s'\"]+", re.I),
+        re.compile(
+            r"\b[a-z][a-z0-9+.-]*://(?P<user>[^/\s:@'\"]+):(?P<password>[^@\s/'\"$<{]{3,})"
+            r"@(?P<host>[^\s'\"/:?#]+)[^\s'\"]*",
+            re.I,
+        ),
     ),
 ]
+# Kinds that are usually examples in documentation (a real key still matches its own pattern).
+_EXAMPLE_KINDS_IN_DOCS = {"JSON web token"}
+_DOCS = re.compile(r"\.(md|markdown|rst|adoc|txt)$", re.I)
+_FILLER_PASSWORDS = {"pass", "password", "passwd", "pwd", "secret", "changeme", "xxx", "***"}
+_LOCAL_HOSTS = re.compile(r"^(localhost|127\.0\.0\.1|0\.0\.0\.0|host|hostname|::1)$", re.I)
+# Password hashes (argon2, bcrypt, scrypt, pbkdf2, crypt) are stored safely, not secrets.
+_PASSWORD_HASH = re.compile(r"^\$(argon2(id|i|d)?|2[abxy]|scrypt|pbkdf2[\w-]*|[156])\$")
 
 # A quoted value assigned to a key. The key is judged by its name below, so
 # `tokenUrl` and `clientSecretEnv` are not secrets but `DB_PASSWORD` is.
@@ -82,25 +94,52 @@ def _looks_secret(value: str) -> bool:
     return _entropy(value) >= 3.0
 
 
-def scan_line(text: str) -> str | None:
-    """Return the kind of secret found in a line, or None."""
+def _example_url(match: re.Match[str]) -> bool:
+    """user:pass@host, postgres:postgres@localhost and the like are examples, not secrets."""
+    password = match.group("password")
+    words = re.findall(r"[a-z*]+", urllib.parse.unquote(password).lower())
+    return (
+        (bool(words) and all(w in _FILLER_PASSWORDS for w in words))
+        or password == match.group("user")
+        or bool(_LOCAL_HOSTS.match(match.group("host")))
+    )
+
+
+def scan_line(text: str, docs: bool = False) -> str | None:
+    """Return the kind of secret found in a line, or None.
+
+    ``docs`` is for documentation files, where sample tokens and settings are
+    common: there only the strong patterns count, such as cloud keys and
+    private keys.
+    """
     if ALLOW_MARKER in text:
         return None
     for kind, pattern in PATTERNS:
+        if docs and kind in _EXAMPLE_KINDS_IN_DOCS:
+            continue
         match = pattern.search(text)
-        if match and not _PLACEHOLDER.search(match.group(0)):
-            return kind
+        if not match or _PLACEHOLDER.search(match.group(0)):
+            continue
+        if kind == "credentials in URL" and _example_url(match):
+            continue
+        return kind
+    if docs:
+        return None
     for match in _ASSIGNMENT.finditer(text):
-        word = _secret_key(match.group("key"))
-        if word and _looks_secret(match.group("value")):
+        key, value = match.group("key"), match.group("value")
+        if "hash" in key.lower() or _PASSWORD_HASH.match(value):
+            continue
+        word = _secret_key(key)
+        if word and _looks_secret(value):
             return f"hard-coded {word}"
     return None
 
 
 def scan_text(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
     findings = []
+    docs = bool(_DOCS.search(path))
     for line_no, text in lines:
-        kind = scan_line(text)
+        kind = scan_line(text, docs)
         if kind:
             findings.append(
                 Finding(
