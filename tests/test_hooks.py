@@ -1,0 +1,145 @@
+import io
+import json
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+
+from harness import hooks
+from tests.helpers import FAKE_AWS_KEY, TempRepo
+
+
+def _run(repo, agent, event, payload):
+    out, err = io.StringIO(), io.StringIO()
+    payload = {"session_id": "s1", "cwd": str(repo.root), **payload}
+    with redirect_stdout(out), redirect_stderr(err):
+        code = hooks.handle(agent, event, json.dumps(payload), repo.root)
+    return code, out.getvalue(), err.getvalue()
+
+
+def _write(path, content):
+    return {"tool_name": "Write", "tool_input": {"file_path": path, "content": content}}
+
+
+class PreToolTests(unittest.TestCase):
+    def test_writing_a_secret_is_blocked_without_echoing_it(self):
+        with TempRepo() as repo:
+            code, _, err = _run(repo, "claude", "pre-tool", _write("app.py", f'K="{FAKE_AWS_KEY}"'))
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+            self.assertNotIn(FAKE_AWS_KEY, err)
+
+    def test_kiro_style_payload_is_understood(self):
+        with TempRepo() as repo:
+            payload = {"toolName": "fs_write", "toolInput": {"path": ".env", "text": "A=1"}}
+            code, _, err = _run(repo, "kiro", "pre-tool", payload)
+            self.assertEqual(code, 2)
+            self.assertIn("forbidden-files", err)
+
+    def test_editing_protected_files_is_blocked(self):
+        with TempRepo() as repo:
+            for path in ("AGENTS.md", ".harness/config.toml", ".github/workflows/ci.yml"):
+                with self.subTest(path=path):
+                    code, _, err = _run(repo, "claude", "pre-tool", _write(path, "x"))
+                    self.assertEqual(code, 2)
+                    self.assertIn("protected-paths", err)
+
+    def test_absolute_paths_inside_the_repo_are_resolved(self):
+        with TempRepo() as repo:
+            path = str(repo.root / "AGENTS.md")
+            code, _, _ = _run(repo, "claude", "pre-tool", _write(path, "x"))
+            self.assertEqual(code, 2)
+
+    def test_bypassing_git_hooks_is_blocked(self):
+        with TempRepo() as repo:
+            for command in ('git commit --no-verify -m "x"', "git push --force origin main"):
+                with self.subTest(command=command):
+                    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+                    code, _, err = _run(repo, "claude", "pre-tool", payload)
+                    self.assertEqual(code, 2)
+                    self.assertIn("hook-bypass", err)
+
+    def test_shell_writes_to_protected_files_are_blocked(self):
+        with TempRepo() as repo:
+            payload = {"tool_name": "Bash", "tool_input": {"command": "echo x >> AGENTS.md"}}
+            code, _, _ = _run(repo, "claude", "pre-tool", payload)
+            self.assertEqual(code, 2)
+
+    def test_ordinary_actions_are_allowed_silently(self):
+        with TempRepo() as repo:
+            for payload in (
+                _write("src/app.py", "def add(a, b):\n    return a + b\n"),
+                {"tool_name": "Bash", "tool_input": {"command": "git commit -m 'add'"}},
+                {"tool_name": "Bash", "tool_input": {"command": "cat AGENTS.md"}},
+            ):
+                with self.subTest(payload=payload):
+                    self.assertEqual(_run(repo, "claude", "pre-tool", payload), (0, "", ""))
+
+    def test_repeated_identical_calls_are_stopped(self):
+        with TempRepo() as repo:
+            payload = {"tool_name": "Bash", "tool_input": {"command": "pytest -x"}}
+            codes = [_run(repo, "claude", "pre-tool", payload)[0] for _ in range(3)]
+            self.assertEqual(codes, [0, 0, 2])
+            # After a block the counter resets, so a deliberate retry is possible.
+            self.assertEqual(_run(repo, "claude", "pre-tool", payload)[0], 0)
+
+
+class PostToolTests(unittest.TestCase):
+    def test_context_warning_fires_once_per_level(self):
+        with TempRepo() as repo:
+            repo.write(".harness/config.toml", "[context]\nwindow_tokens = 20000\n")
+            big = {
+                "tool_name": "Read",
+                "tool_input": {"file_path": "a"},
+                "tool_response": "x" * 8000,
+            }
+            _, first, _ = _run(repo, "claude", "post-tool", big)
+            _, second, _ = _run(repo, "claude", "post-tool", big)
+            context = json.loads(first)["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("context about", context)
+            self.assertEqual(second, "")
+
+    def test_transcript_usage_is_preferred_when_available(self):
+        with TempRepo() as repo:
+            transcript = repo.write(
+                "t.jsonl",
+                json.dumps(
+                    {"message": {"usage": {"input_tokens": 10, "cache_read_input_tokens": 150_000}}}
+                )
+                + "\n",
+            )
+            payload = {"tool_name": "Read", "tool_input": {}, "transcript_path": str(transcript)}
+            _, out, _ = _run(repo, "kiro", "post-tool", payload)
+            self.assertIn("75%", out)
+            self.assertIn("Write progress", out)
+
+    def test_high_risk_zone_is_noted_once(self):
+        with TempRepo() as repo:
+            repo.write(".harness/config.toml", '[paths]\nhigh_risk = ["src/auth/**"]\n')
+            payload = _write("src/auth/login.py", "x = 1")
+            _, first, _ = _run(repo, "kiro", "post-tool", payload)
+            _, second, _ = _run(repo, "kiro", "post-tool", payload)
+            self.assertIn("high-risk", first)
+            self.assertEqual(second, "")
+
+
+class StopTests(unittest.TestCase):
+    def test_stop_is_blocked_while_blocking_checks_fail(self):
+        with TempRepo() as repo:
+            repo.write("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("Not done", err)
+
+    def test_stop_gives_up_after_the_retry_limit(self):
+        with TempRepo() as repo:
+            repo.write("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            codes = [_run(repo, "claude", "stop", {})[0] for _ in range(4)]
+            self.assertEqual(codes, [2, 2, 2, 0])
+
+    def test_clean_worktree_allows_stop(self):
+        with TempRepo() as repo:
+            repo.write("app.py", "def add(a, b):\n    return a + b\n")
+            self.assertEqual(_run(repo, "claude", "stop", {}), (0, "", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()
