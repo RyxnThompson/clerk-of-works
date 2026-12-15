@@ -441,7 +441,7 @@ def load(root: Path | str = ".") -> Config:
     if (root / ".harness").is_dir() and not (root / ".clerk").exists():
         warnings.append(
             "found .harness/ from engineering-harness, the old name: run "
-            "`git mv .harness .clerk`, then `clerk init` (see the upgrade guide)"
+            "`git mv .harness .clerk`, then `clerk init` (see docs/getting-started.md)"
         )
     if path.exists():
         data = _apply_project(data, path, warnings)

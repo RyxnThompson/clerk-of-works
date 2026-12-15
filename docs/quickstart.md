@@ -41,7 +41,7 @@ Make a file with two common AI mistakes: a hard-coded key and an error that is s
 # fetch.py
 import requests
 
-API_KEY = "sk_live_..."  # replace ... with 24 made-up letters and digits
+API_KEY = "Hq7mK9xR2pL5nW3jBt8vYd4cFg6kZs1e"
 
 def fetch(url):
     try:
@@ -59,7 +59,7 @@ git add fetch.py && git commit -m "Add fetch"
 The commit is stopped:
 
 ```text
-fetch.py:3 [block] secrets: possible Stripe live key (value withheld) | fix: remove it, load from a secret manager or env var, rotate it if real | id: 5b47dc7673
+fetch.py:3 [block] secrets: possible hard-coded apikey (value withheld) | fix: remove it, load from a secret manager or env var, rotate it if real | id: 5b47dc7673
 fetch.py:8 [warn] swallowed-error: catches every error and does nothing, so failures disappear silently | fix: handle or log the error, catch only the error you expect, or add a comment saying why ignoring it is safe
 clerk: 1 blocking, 1 warnings
 ```

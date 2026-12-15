@@ -61,4 +61,4 @@ Every report should leave a case behind, so the same problem can never come back
 
 ## Current known gaps
 
-- Commented-out code left behind.
+None. All previously identified gaps now have checks and eval cases.
