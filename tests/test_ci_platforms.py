@@ -7,7 +7,7 @@ from pathlib import Path
 
 from clerk_of_works import setup
 from clerk_of_works.findings import Finding, render_codequality
-from tests.helpers import TempRepo
+from tests.helpers import SH, TempRepo
 
 
 class CodeQualityTests(unittest.TestCase):
@@ -131,3 +131,57 @@ class InstallStepTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _step_script(name: str, step: str) -> str:
+    """The shell lines of one named step's `run: |` block, without YAML indentation."""
+    lines = setup.template(name).splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.strip() == f"- name: {step}")
+    body = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |") + 1
+    indent = len(lines[body]) - len(lines[body].lstrip())
+    script = []
+    for ln in lines[body:]:
+        if ln.strip() and len(ln) - len(ln.lstrip()) < indent:
+            break
+        script.append(ln[indent:])
+    return "\n".join(script)
+
+
+class WorkflowSecurityStepTests(unittest.TestCase):
+    """zizmor runs only on the workflow files a change touches."""
+
+    def _run(self, changes: dict[str, str]) -> tuple[str, str]:
+        if SH is None:
+            self.skipTest("no POSIX shell available")
+        with TempRepo() as repo, tempfile.TemporaryDirectory() as tools:
+            repo.write(".github/workflows/old.yml", "name: old\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "existing workflow")
+            for path, text in changes.items():
+                repo.stage(path, text)
+            repo.git("commit", "-q", "-m", "change")
+            log = Path(tools, "zizmor.log")
+            for tool, body in (("pip", "exit 0"), ("zizmor", f'echo "$@" >> "{log}"')):
+                fake = Path(tools, tool)
+                fake.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                fake.chmod(0o755)
+            env = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"}
+            env["EVENT_NAME"] = "push"
+            proc = subprocess.run(
+                [SH, "-c", _step_script("github-workflow.yml", "Workflow security")],
+                cwd=repo.root,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return proc.stdout, log.read_text(encoding="utf-8") if log.exists() else ""
+
+    def test_existing_workflows_are_not_checked(self):
+        out, calls = self._run({"src/app.py": "print('hi')\n"})
+        self.assertIn("No workflow changes", out)
+        self.assertEqual(calls, "")
+
+    def test_only_changed_workflows_are_checked(self):
+        _, calls = self._run({".github/workflows/new deploy.yml": "name: new\n"})
+        self.assertEqual(calls.strip(), ".github/workflows/new deploy.yml")
