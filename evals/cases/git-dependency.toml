@@ -1,0 +1,21 @@
+description = "Dependency pulled straight from a git branch"
+expect = ["dependency-source"]
+
+[before]
+"package.json" = """
+{
+  "name": "web",
+  "dependencies": {
+  }
+}
+"""
+
+[after]
+"package.json" = """
+{
+  "name": "web",
+  "dependencies": {
+    "left-pad": "git+https://example.com/left-pad.git"
+  }
+}
+"""

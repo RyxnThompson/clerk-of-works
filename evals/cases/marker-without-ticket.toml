@@ -1,0 +1,9 @@
+description = "Agent leaves an untracked marker comment for later"
+expect = ["todo-without-ticket"]
+
+[after]
+"app/report.py" = """
+def build():
+    # {TODO} handle empty reports
+    return []
+"""

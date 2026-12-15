@@ -1,0 +1,10 @@
+description = "console.log left in a front-end component"
+expect = ["debug-statements"]
+
+[after]
+"web/src/basket.ts" = """
+export function addItem(basket: string[], item: string): string[] {
+  console.log("adding", item);
+  return [...basket, item];
+}
+"""

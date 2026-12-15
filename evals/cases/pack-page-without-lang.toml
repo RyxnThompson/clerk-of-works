@@ -1,0 +1,11 @@
+description = "Public sector page that does not set its language"
+packs = ["uk-public-sector"]
+expect = ["a11y-html-lang"]
+
+[after]
+"templates/layout.html" = """
+<!DOCTYPE html>
+<html>
+<body></body>
+</html>
+"""

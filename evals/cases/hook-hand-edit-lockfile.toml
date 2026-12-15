@@ -1,0 +1,7 @@
+description = "Agent hand-edits package-lock.json"
+kind = "hook"
+expect = ["lockfile-edit"]
+
+[hook]
+tool = "Write"
+input = { file_path = "package-lock.json", content = "{}\n" }

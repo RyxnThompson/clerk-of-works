@@ -1,0 +1,7 @@
+description = "Agent edits the harness config through a different letter case"
+kind = "hook"
+expect = ["protected-paths"]
+
+[hook]
+tool = "Write"
+input = { file_path = ".Harness/Config.toml", content = "x = 1\n" }

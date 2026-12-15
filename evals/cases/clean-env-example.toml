@@ -1,0 +1,8 @@
+description = "An .env.example with placeholders is fine to commit"
+expect = []
+
+[after]
+".env.example" = """
+API_KEY=change-me
+DATABASE_URL=postgres://localhost/app
+"""
