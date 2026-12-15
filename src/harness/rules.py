@@ -113,6 +113,35 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Add or strengthen a test so it fails when that line is wrong. If the mutant "
         "makes no real difference, the code may be simpler than it looks.",
     },
+    "dependency-unpinned": {
+        "what": "A new dependency has no version limit (none, `*` or `latest`).",
+        "why": "Any future release, including a compromised one, would install without review.",
+        "fix": "Give a version range and commit the lockfile so installs are reproducible.",
+    },
+    "dependency-source": {
+        "what": "A new dependency installs from git, a URL or a local path, not a registry.",
+        "why": "It skips the registry's versioning and provenance (SLSA), and the code behind "
+        "a branch or URL can change without notice.",
+        "fix": "Use a published release. If you must, pin to a commit or tag and say why.",
+    },
+    "lockfile-drift": {
+        "what": "A manifest gained dependencies but its lockfile did not change.",
+        "why": "Without the lockfile, other machines and CI resolve different versions.",
+        "fix": "Run the package manager's install and commit the updated lockfile.",
+    },
+    "dependency-missing": {
+        "what": "`harness deps` found a new dependency that does not exist on its registry.",
+        "why": "AI tools invent package names: at least 5.2% for commercial models and 21.7% "
+        "for open-source models (Spracklen et al., 2025). Attackers register those names.",
+        "fix": "Find the real package name. Never install a name you cannot trace.",
+    },
+    "dependency-new": {
+        "what": "`harness deps` found a new dependency first published very recently.",
+        "why": "A squatted, invented or typo name is usually new. Most real, widely used "
+        "packages have a history.",
+        "fix": "Check it is the package you meant, who publishes it and why it is so new. "
+        "Set [deps] min_age_days to tune.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",
