@@ -9,6 +9,7 @@ still needs automated tools such as axe plus manual testing.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 
 from clerk_of_works.checks.quality import CODE_SUFFIXES
 from clerk_of_works.config import Config
@@ -40,7 +41,7 @@ _COMMENT = re.compile(r"^\s*(#|//|/?\*|<!--|--)")
 _TEXT_SUFFIXES = CODE_SUFFIXES + MARKUP_SUFFIXES + (".json", ".yaml", ".yml", ".toml", ".env")
 
 
-def _lines(changes: list[FileChange], suffixes: tuple[str, ...]):
+def _lines(changes: list[FileChange], suffixes: tuple[str, ...]) -> Iterator[tuple[str, int, str]]:
     for change in changes:
         if change.deleted or not change.path.lower().endswith(suffixes):
             continue
