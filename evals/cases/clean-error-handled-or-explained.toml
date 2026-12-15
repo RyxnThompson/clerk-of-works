@@ -1,0 +1,41 @@
+description = "Narrow, logged or explained error handlers are fine"
+expect = []
+
+[after]
+"app/cleanup.py" = """
+import logging
+import os
+
+log = logging.getLogger(__name__)
+
+
+def remove(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def sync(client):
+    try:
+        client.push()
+    except Exception:
+        log.exception("push failed")
+        raise
+
+
+def close(conn):
+    try:
+        conn.close()
+    except Exception:
+        pass  # already closed; nothing else to release
+"""
+"web/src/load.ts" = """
+export function load(raw: string): Settings | null {
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+"""

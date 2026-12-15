@@ -10,7 +10,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Added
 
-- Evals for the harness itself (`python -m evals`, also run by the test suite): 26 kinds of slop it must catch, 11 clean changes it must stay quiet on, and 3 known gaps.
+- Evals for the harness itself (`python -m evals`, also run by the test suite): realistic slop it must catch, clean changes it must stay quiet on, and known gaps.
+- `swallowed-error` check (warn): a handler that catches every error and does nothing. Narrow handlers, and handlers with a comment saying why, are left alone. Closes a known gap from the evals.
 
 ### Changed
 

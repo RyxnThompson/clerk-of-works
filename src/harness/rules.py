@@ -175,6 +175,14 @@ RULES: dict[str, dict[str, str]] = {
         "Design and NCSC guidance expect data in transit to be encrypted.",
         "fix": "Use https://. Local addresses, example domains and XML namespaces are ignored.",
     },
+    "swallowed-error": {
+        "what": "An error handler that catches everything and does nothing: a bare `except:` or "
+        "`except Exception: pass` in Python, or an empty `catch {}` in JavaScript, Java or C#.",
+        "why": "It makes failures vanish instead of handling them, so bugs surface later as wrong "
+        "data or silent outages. Agents often add one to make an error message go away.",
+        "fix": "Handle or log the error, or catch only the specific error you expect. If ignoring "
+        "it really is safe, add a comment saying why, and the check will accept it.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",

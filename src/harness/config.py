@@ -158,6 +158,7 @@ DEFAULTS: dict[str, Any] = {
         "test-weakening": "warn",
         "todo-without-ticket": "warn",
         "debug-statements": "warn",
+        "swallowed-error": "warn",
         "agents-md-size": "warn",
         "shared-core": "block",
         "lockfile-edit": "block",
