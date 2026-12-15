@@ -33,7 +33,7 @@ Every check also runs before each commit and in CI, so an untested or missing ad
 - **Works with any agent.** One core, thin adapters for Claude Code, GitHub Copilot and Kiro. Every check also runs as a git hook and in CI, so agents without hooks are still covered.
 - **Costs very little.** Checks are code, not model calls: a pass sends one line to the model, a failure sends one line per finding. See [token efficiency](docs/design.md#token-efficiency).
 
-**Testing it?** Start with the [guide for testers](docs/testing-guide.md).
+**Testing it?** Start with the [guide for testers](docs/testing-guide.md). **How well does it work?** See the [evals](docs/evals.md): realistic slop it must catch, clean changes it must stay quiet on, and its known gaps.
 
 ## Quick start
 

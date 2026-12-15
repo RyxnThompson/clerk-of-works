@@ -33,7 +33,8 @@ harness mutate   # would the tests notice if your changed code were wrong?
 - **Narrow checks that are right when they fire** beat broad ones that cry wolf. New checks read only added lines, so existing code never blocks a change.
 - **Adapters only route events.** Rules never live in `adapters.py`.
 - **Small pull requests.** Aim for under 400 changed lines; the harness warns above that.
-- Every new rule needs an entry in `rules.py` (for `harness explain`), a row in `docs/configuration.md` and tests.
+- Every new rule needs an entry in `rules.py` (for `harness explain`), a row in `docs/configuration.md`, tests, and [eval cases](docs/evals.md): at least one it must catch and one clean change it must stay quiet on.
+- Run `python -m evals` before you open a pull request. Turn every tester report into a case.
 
 ## AI-assisted contributions
 

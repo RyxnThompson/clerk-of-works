@@ -2,6 +2,16 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/). Until 1.0, minor versions may change interfaces.
 
+## [Unreleased]
+
+### Added
+
+- Evals for the harness itself (`python -m evals`, also run by the test suite): 26 kinds of slop it must catch, 11 clean changes it must stay quiet on, and 3 known gaps.
+
+### Changed
+
+- `test-weakening` now flags assertions removed and not replaced even when no source code changed in the same commit, because agents often delete a failing assertion on its own. It counts across all test files in the change, so moving assertions between files is not flagged. Found by the first eval run.
+
 ## [0.2.0] - 2026-12-15
 
 Phase 2: teams, quality gates, supply chain, platforms and standards packs.
