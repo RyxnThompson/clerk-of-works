@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from harness import checks, git, team
+from harness import checks, git, team, trailers
 from harness import config as config_mod
 from harness.checks import files, secrets
 from harness.config import Config
@@ -373,6 +373,7 @@ def handle(agent: str, event_name: str, raw: str, root: Path) -> int:
     cwd = payload.get("cwd")
     config = config_mod.load(Path(cwd) if isinstance(cwd, str) and Path(cwd).is_dir() else root)
     event = normalise(agent, payload)
+    trailers.record_activity(config.root, agent)
     state = SessionState.load(config.root, event.session_id)
     key = fingerprint(event_name, [event.tool.lower(), event.tool_input])
     if state.is_duplicate(key, agent):

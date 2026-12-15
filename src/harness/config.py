@@ -125,6 +125,10 @@ DEFAULTS: dict[str, Any] = {
         # Team rules an agent should reload if they change on base mid-session.
         "context_files": ["AGENTS.md", "CLAUDE.md", ".harness/config.toml", "docs/adr"],
         "context_check_every": 20,
+        # Commits within this many minutes of agent activity are labelled AI-assisted.
+        "ai_window_minutes": 30,
+        # Run before each push: "overlap" (fast) and optionally "merge-check" (runs tests).
+        "pre_push": ["overlap"],
     },
     "checks": {
         "change-size": "warn",
