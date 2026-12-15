@@ -508,6 +508,12 @@ def doctor(root: Path) -> list[str]:
         _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
     ]
     lines.extend(f"warn {w}" for w in config.warnings)
+    packs = config.data.get("packs", [])
+    lines.append(
+        f"ok   standards packs: {', '.join(packs)}"
+        if packs
+        else "info standards packs: none (optional, e.g. `harness init --pack uk-public-sector`)"
+    )
     expected = {
         "AGENTS.md": (root / "AGENTS.md", setup_hint),
         "Claude Code hooks": (root / ".claude/settings.json", "harness init --agents claude"),
