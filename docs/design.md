@@ -59,6 +59,10 @@ Context usage comes from the agent's transcript when it reports token usage (Cla
 | Do not over-compress | Findings drop noise but always keep file, line, rule and fix, so agents do not need to rerun commands |
 | Quiet by default | Hooks print nothing when all is well; context warnings fire once per level |
 
+## Hosting platforms
+
+Everything above runs on plain git, so it behaves the same on GitHub, GitLab, Azure DevOps, Bitbucket or a self-hosted server. Platform-specific code is limited to output formats (SARIF; GitLab Code Quality, a subset of the CodeClimate format, with fingerprints that ignore line shifts) and pipeline templates. `init --ci` never edits an existing pipeline: it writes a separate file and says how to include it.
+
 ## Quality gates
 
 `harness coverage` reads the report the project's own test tool writes (Cobertura, JaCoCo or LCOV, parsed with the standard library) and measures diff coverage: the share of executable lines the change adds that the tests run. Old code never blocks a change, and a healthy overall number cannot hide an untested new feature. Report paths are matched on their endings, so absolute, package and source-root paths all work. Code files missing from the report are flagged separately, because a file no test loads is usually not listed at all.
@@ -73,4 +77,4 @@ One task, one branch, one worktree, one slot. `harness task start --worktree` cr
 
 ## Not yet built
 
-Phase 2 onwards: live verification of the Copilot and Kiro adapters, GitLab and Azure DevOps pipelines, public sector standards packs, evals for the harness itself, more adapters (Codex, Gemini), and legacy mode.
+Phase 2 onwards: live verification of the Copilot and Kiro adapters, public sector standards packs, evals for the harness itself, more adapters (Codex, Gemini), and legacy mode.
