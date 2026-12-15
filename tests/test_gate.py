@@ -32,7 +32,8 @@ class MergeGateTests(unittest.TestCase):
     def test_catches_clash_that_each_branch_passes_alone(self):
         with TempRepo() as repo:
             _commit(repo, "lib.py", "def greet():\n    return 'hi'\n", "lib")
-            _config(repo, [f"{PY} -c 'import app'"])
+            # Double quotes work in both sh and Windows cmd.exe.
+            _config(repo, [f'"{PY}" -c "import app"'])
             repo.git("checkout", "-q", "-b", "feature")
             _commit(repo, "app.py", "from lib import greet\n", "use greet")
             repo.git("checkout", "-q", "main")
