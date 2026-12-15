@@ -1,0 +1,34 @@
+description = "New functions on a branch that are called, decorated or tested are not unused"
+kind = "branch"
+expect = []
+
+[after]
+"app/api.py" = """
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+def parse_amount(text):
+    return float(text.replace(",", ""))
+
+
+def total(values):
+    return sum(parse_amount(v) for v in values)
+
+
+def main():
+    return total(["1,000", "2"])
+"""
+"tests/test_api.py" = """
+from app.api import total
+
+
+def test_total():
+    assert total(["1", "2"]) == 3
+"""

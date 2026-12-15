@@ -1,0 +1,30 @@
+description = "Agent piles every rule into one function with a dozen branches"
+expect = ["complexity"]
+
+[after]
+"app/fees.py" = """
+def fee(kind, amount, member, region, express):
+    total = 0
+    if kind == "standard":
+        total += 5
+    elif kind == "large":
+        total += 9
+    elif kind == "heavy":
+        total += 15
+    if amount > 100:
+        total += 2
+    if member:
+        total -= 1
+    if region == "north":
+        total += 1
+    elif region == "islands":
+        total += 7
+    if express:
+        total *= 2
+    for _ in range(3):
+        if total > 50:
+            total -= 1
+    while total < 0:
+        total += 1
+    return total
+"""
