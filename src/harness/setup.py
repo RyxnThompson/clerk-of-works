@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-from harness import adapters, git, stacks
+from harness import adapters, git, stacks, team
 from harness.config import CONFIG_PATH, load
 
 START, END = "<!-- engineering-harness:start -->", "<!-- engineering-harness:end -->"
@@ -292,6 +292,16 @@ def plan(root: Path, agents: list[str], ci: str | None, init_git: bool) -> list[
     actions.append(
         _owned(root, adapters.SKILL_PATH, template("skills/engineering-workflow/SKILL.md"))
     )
+    attributes = _read(root, ".gitattributes") or ""
+    if team.UNION_MERGE not in attributes:
+        actions.append(
+            Action(
+                ".gitattributes",
+                "append" if attributes else "create",
+                "lets people add team decisions at the same time without conflicts",
+                (attributes.rstrip("\n") + "\n" if attributes else "") + team.UNION_MERGE + "\n",
+            )
+        )
     gitignore = _read(root, ".gitignore") or ""
     if GITIGNORE_MARKER not in gitignore:
         actions.append(
