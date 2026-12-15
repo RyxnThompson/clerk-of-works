@@ -4,6 +4,17 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- **Code quality checks in every common language.** A small reader finds functions in C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript, using only the standard library. On it, `complexity` now covers every language, and three new rules warn on new or changed functions: `long-function` (over 60 lines of code), `deep-nesting` (control blocks over 4 deep) and `many-parameters` (over 5). Limits are `[limits] function_lines`, `nesting` and `parameters`.
+- `unused-code` covers private definitions in every language: unexported Go names, non-exported JavaScript and TypeScript, `private` members in Java, Kotlin, C#, PHP, Scala and Swift, non-`pub` Rust items, `static` C functions and Ruby methods under `private`.
+- `swallowed-error` covers Go (`if err != nil {}`), Ruby (bare `rescue`, `rescue nil`), PHP, Dart, Swift and C++.
+- `invented-import` covers Go (`go.mod`), Java, Kotlin and Scala (declared packages), C# (declared namespaces), PHP (PSR-4 in `composer.json` and `__DIR__` includes), Ruby `require_relative`, Rust `mod` and C/C++ quoted includes.
+
+### Changed
+
+- `swallowed-error` in brace languages only flags catches that take every error, as it always did in Python. An empty `catch (IOException e) {}` is a choice, common in tests; an empty `catch (Exception e) {}` is still flagged. Over the okio project this cut 84 findings to the one real one.
+
 ### Security
 
 - **Red lines can no longer be accepted with `clerk accept` or a `Clerk-Accepted` trailer.** An independent review showed an agent could get git to write the trailer itself (`git -c trailer.<x>.key=Clerk-Accepted`) and pass a secret through CI, which cannot tell who wrote a trailer. Exceptions to red lines now always show in the change: a `clerk:allow-secret` comment, or the new `[paths] secrets_allow` and existing `forbidden_allow` lists in the protected config. An acceptance for any other rule now counts only for the rule it names. This changes behaviour: a secret accepted the old way now blocks.
