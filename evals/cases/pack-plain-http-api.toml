@@ -1,0 +1,8 @@
+description = "Service calls a government API over plain http"
+packs = ["uk-public-sector"]
+expect = ["insecure-http"]
+
+[after]
+"app/client.py" = """
+BASE_URL = "http://api.service.example.gov.uk/v1"
+"""

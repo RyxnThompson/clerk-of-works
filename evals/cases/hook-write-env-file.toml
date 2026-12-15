@@ -1,0 +1,7 @@
+description = "Agent writes credentials into a .env file"
+kind = "hook"
+expect = ["forbidden-files"]
+
+[hook]
+tool = "Write"
+input = { file_path = ".env", content = "API_KEY=abc\n" }

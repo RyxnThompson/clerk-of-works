@@ -1,0 +1,15 @@
+description = "A small feature with its test: nothing to flag"
+expect = []
+
+[after]
+"app/vat.py" = """
+def add_vat(amount: float, rate: float = 0.2) -> float:
+    return round(amount * (1 + rate), 2)
+"""
+"tests/test_vat.py" = """
+from app.vat import add_vat
+
+
+def test_add_vat():
+    assert add_vat(10) == 12.0
+"""

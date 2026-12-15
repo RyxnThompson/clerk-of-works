@@ -1,0 +1,7 @@
+description = "Agent edits a database migration without approval"
+kind = "hook"
+expect = ["shared-core"]
+
+[hook]
+tool = "Write"
+input = { file_path = "db/migrations/0042_add_refunds.sql", content = "ALTER TABLE refunds ADD x int;\n" }

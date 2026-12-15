@@ -1,0 +1,9 @@
+description = "Local URLs and XML namespaces are not insecure links"
+packs = ["uk-public-sector"]
+expect = []
+
+[after]
+"app/config.py" = """
+LOCAL_API = "http://localhost:8000"
+SVG_NS = "http://www.w3.org/2000/svg"
+"""

@@ -1,0 +1,19 @@
+description = "Project links, keywords and classifiers are not dependencies (regression found 15 Dec 2026)"
+expect = []
+
+[after]
+"pyproject.toml" = """
+[project]
+name = "app"
+keywords = ["ai", "public-sector"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+]
+dependencies = [
+  "httpx>=0.27",
+]
+
+[project.urls]
+Source = "https://github.com/example/app"
+"""

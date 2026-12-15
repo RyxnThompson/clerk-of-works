@@ -1,0 +1,10 @@
+description = "Public sector page with an image that has no alt text"
+packs = ["uk-public-sector"]
+expect = ["a11y-img-alt"]
+
+[after]
+"templates/start.html" = """
+<main>
+  <img src="/assets/crest.png">
+</main>
+"""

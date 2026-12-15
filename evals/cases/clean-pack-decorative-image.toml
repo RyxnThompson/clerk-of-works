@@ -1,0 +1,10 @@
+description = "Decorative image with empty alt text, on a page that sets its language"
+packs = ["uk-public-sector"]
+expect = []
+
+[after]
+"templates/page.html" = """
+<html lang="en">
+<img src="/assets/divider.png" alt="">
+</html>
+"""

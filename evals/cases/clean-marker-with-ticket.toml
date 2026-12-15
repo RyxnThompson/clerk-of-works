@@ -1,0 +1,9 @@
+description = "A marker comment that links to a ticket"
+expect = []
+
+[after]
+"app/report.py" = """
+def build():
+    # {TODO}(PAY-123): handle empty reports
+    return []
+"""
