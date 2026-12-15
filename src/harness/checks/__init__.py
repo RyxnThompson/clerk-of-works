@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from harness import deps, team
-from harness.checks import errors, files, quality, secrets, web
+from harness.checks import errors, files, imports, quality, secrets, web
 from harness.config import Config
 from harness.findings import Finding
 from harness.git import FileChange
@@ -20,6 +20,7 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "todo-without-ticket": quality.todo_without_ticket,
     "debug-statements": quality.debug_statements,
     "swallowed-error": errors.swallowed_errors,
+    "invented-import": imports.invented_imports,
     "decision-log": team.decision_log_edits,
     "dependency-unpinned": deps.unpinned,
     "dependency-source": deps.sources,

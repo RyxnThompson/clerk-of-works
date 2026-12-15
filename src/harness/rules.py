@@ -183,6 +183,14 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Handle or log the error, or catch only the specific error you expect. If ignoring "
         "it really is safe, add a comment saying why, and the check will accept it.",
     },
+    "invented-import": {
+        "what": "Code imports a module of this project that does not exist: a relative import "
+        "(`from .utils import x`, `./helpers`) or one of the project's own packages.",
+        "why": "AI tools often call a helper that sounds right but was never written. The code "
+        "fails as soon as it runs, and if tests do not cover it, that is in production.",
+        "fix": "Check the module name and path. If the module is meant to be new, write it. "
+        "Third-party packages are checked by `harness deps` instead.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",
