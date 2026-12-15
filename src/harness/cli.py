@@ -25,6 +25,7 @@ from harness import (
     tasks,
     team,
     trailers,
+    update,
 )
 from harness.checks import files
 from harness.config import available_packs, load
@@ -567,6 +568,9 @@ def main(argv: list[str] | None = None) -> int:
     except USER_ERRORS as exc:
         print(f"harness: {exc}", file=sys.stderr)
         return 2
+    finally:
+        if notice := update.notice(args.command):
+            print(notice, file=sys.stderr)
 
 
 if __name__ == "__main__":

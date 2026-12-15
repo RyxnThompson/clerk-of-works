@@ -14,10 +14,20 @@ pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/enginee
 | --- | --- |
 | Want it isolated from your project's packages | `pipx install "git+ssh://git@github.com/RyxnThompson/engineering-harness.git"` |
 | Have no SSH key set up | `pip install "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"` (asks for a token while the repository is private) |
-| Want a newer version | Add `--upgrade` to the same command |
+| Want a newer version | Add `--upgrade` to the same command. The harness tells you when a release is out (see below) |
 | Work inside a department mirror | Install from the mirror and set `HARNESS_PACKAGE` in your pipeline to match |
 
 Check it worked with `harness doctor`.
+
+### Knowing when to update
+
+Like pip, the harness tells you when a newer release is out, with the exact command to update:
+
+```text
+harness: a new release is available: 0.3.0 -> 0.4.0. To update, run: pip install --upgrade "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"
+```
+
+It looks at the release tags on the repository you installed from, so it works with a department mirror too, using the access you already have. It checks at most once a day, in the background, so commands never wait for it. It stays quiet when you are offline, in CI, inside agent and git hooks, and when output is not going to a terminal. `harness doctor` checks straight away. To turn it off, set `HARNESS_NO_UPDATE_CHECK=1`.
 
 ### Giving CI access to a private copy
 

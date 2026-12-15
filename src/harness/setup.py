@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-from harness import adapters, git, stacks, team
+from harness import adapters, git, stacks, team, update
 from harness.config import CONFIG_PATH, available_packs, load
 
 START, END = "<!-- engineering-harness:start -->", "<!-- engineering-harness:end -->"
@@ -518,6 +518,7 @@ def doctor(root: Path) -> list[str]:
     setup_hint = "run `harness init`"
     lines = [
         f"profile {profile}: {reason}",
+        update.status(),
         _status(
             shutil.which("harness") is not None,
             "harness command",

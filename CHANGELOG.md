@@ -6,6 +6,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Added
 
+- Update notice, like pip's: when a newer release is tagged on the repository the harness was installed from, commands say so with the command to update. Checked at most daily in the background; off in CI, hooks and pipes, or with `HARNESS_NO_UPDATE_CHECK=1`. `harness doctor` shows it too.
 - `harness accept <id> --reason`: a person can let the next commit past one wrong finding. It is recorded as a `Harness-Accepted` trailer, and CI honours it (#30).
 - Runtime guards in the agent hooks: package installs checked against the registry before they run, a once-per-session notice for untrusted web and MCP content, a names-only notice for credentials in the environment, a test retry budget (`retry-budget`), and a scope fence for writes outside the project or outside a task's `--scope` (`scope-fence`).
 - `harness task start --scope` and `harness task scope` (people only).
