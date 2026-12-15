@@ -25,6 +25,8 @@ DEFAULTS: dict[str, Any] = {
         "nesting": 4,
         # Parameters one function takes (self, this and receivers not counted).
         "parameters": 5,
+        # Lines of new code, outside tests, that a change may add without touching a test.
+        "untested_lines": 20,
         # A run of this many added lines repeating existing code is flagged.
         "duplicate_lines": 6,
         "change_warn_lines": 400,
@@ -75,17 +77,33 @@ DEFAULTS: dict[str, Any] = {
             ".clerk/local/active-task.json",
             ".clerk/local/accepted.json",
         ],
+        # Test files in every common language and build layout.
         "tests": [
             "tests/**",
             "test/**",
+            "spec/**",
+            "**/tests/**",
+            "**/test/**",
             "**/__tests__/**",
+            "**/*.Tests/**",
             "**/test_*.py",
             "**/*_test.py",
             "**/*_test.go",
+            "**/*_test.rb",
+            "**/*_spec.rb",
+            "**/*_test.dart",
             "**/*.test.*",
             "**/*.spec.*",
             "**/*Test.java",
+            "**/*Tests.java",
+            "**/*Test.kt",
+            "**/*Tests.kt",
+            "**/*Spec.scala",
+            "**/*Test.scala",
+            "**/*Test.php",
             "**/*Tests.cs",
+            "**/*Test.cs",
+            "**/*Tests.swift",
         ],
         "forbidden": [
             ".env",
@@ -108,6 +126,18 @@ DEFAULTS: dict[str, Any] = {
         "secrets_allow": [],
         "high_risk": [],
         # Files whose job is console output (CLIs, scripts) are exempt from debug-statements.
+        # Code that usually has no tests of its own: no untested-change warning.
+        "tests_optional": [
+            "**/migrations/**",
+            "scripts/**",
+            "bin/**",
+            "examples/**",
+            "example/**",
+            "docs/**",
+            "docs_src/**",
+            "**/*.d.ts",
+            "**/generated/**",
+        ],
         "debug_allow": [
             "**/cli.py",
             "**/__main__.py",
@@ -197,6 +227,8 @@ DEFAULTS: dict[str, Any] = {
         "long-function": "warn",
         "deep-nesting": "warn",
         "many-parameters": "warn",
+        "untested-change": "warn",
+        "commented-out-code": "warn",
         "duplication": "warn",
         "unused-code": "warn",
         "security-issue": "block",
@@ -223,6 +255,9 @@ DEFAULTS: dict[str, Any] = {
         "insecure-http": "off",
         # What fails a check: "block" findings only, or "warn" findings too (strict).
         "fail_on": "block",
+        # In CI (the CI environment variable set) on a branch: "warn" makes warnings fail
+        # pull requests too, for the lines the change adds, while commits stay gentle.
+        "ci_fail_on": "block",
         "ticket_pattern": r"([A-Z][A-Z0-9]+-\d+|#\d+|https?://\S+)",
     },
 }
@@ -241,6 +276,7 @@ EXTENDING_LISTS = {
     ("paths", "tests"),
     ("paths", "high_risk"),
     ("paths", "debug_allow"),
+    ("paths", "tests_optional"),
     ("paths", "shared_core"),
     ("paths", "lockfiles"),
     ("limits", "change_exclude"),
@@ -406,7 +442,8 @@ def load(root: Path | str = ".") -> Config:
         if data["checks"].get(rule, "block") != "block":
             warnings.append(f"{rule} is a red line and cannot be changed; it stays 'block'")
             data["checks"][rule] = "block"
-    if data["checks"].get("fail_on") not in ("block", "warn"):
-        warnings.append("checks.fail_on must be 'block' or 'warn'; using 'block'")
-        data["checks"]["fail_on"] = "block"
+    for key in ("fail_on", "ci_fail_on"):
+        if data["checks"].get(key) not in ("block", "warn"):
+            warnings.append(f"checks.{key} must be 'block' or 'warn'; using 'block'")
+            data["checks"][key] = "block"
     return Config(root=root, data=data, warnings=warnings)

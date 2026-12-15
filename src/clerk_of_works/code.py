@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import ast
 import bisect
+import io
 import re
+import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -49,6 +51,8 @@ _CONTROL = _words(
     "elseif return new typeof sizeof await yield throw guard"
 )
 _BODY_FOLLOWS = re.compile(r"(=>|->|\)|\bfunction\b[^(]*\([^()]*\)[^{]*)\s*$")
+# Ruby <<~SQL and PHP <<<EOT heredocs. Upper-case names only, so `list << item` stays code.
+_HEREDOC = re.compile(r"<<(?:<\s*|[~-]?)([\"']?)([A-Z_][A-Z0-9_]*)\1")
 _REGEX_AFTER = _words("return typeof case in of yield await void delete throw else do")
 _TYPE_WORDS = re.compile(r"\b(class|struct|interface|record|enum|namespace|impl|trait|object)\b")
 _LEADING_ATTRIBUTES = re.compile(r"^(\s*(@[\w.]+(\([^()]*\))?|#?\[[^\[\]]*\]))+")
@@ -69,6 +73,7 @@ _RUBY_START = re.compile(r"^\s*(def|class|module|if|unless|while|until|case|begi
 _RUBY_CONTROL = frozenset({"if", "unless", "while", "until", "case", "begin", "for"})
 _RUBY_DEF = re.compile(r"^(\s*)def\s+(?:self\.)?([\w?!=]+|\[\]=?)\s*(\(([^)]*)\)|[^=\n]*)?(=)?")
 _NESTING = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Try, ast.Match)
+_FSTRING_MIDDLE = getattr(tokenize, "FSTRING_MIDDLE", -1)
 _PY_BRANCHES = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.match_case)
 
 
@@ -110,7 +115,9 @@ def functions(path: str, text: str) -> list[Function]:
 def mask(path: str, text: str) -> list[str]:
     """The file with comments blanked to spaces and strings filled with ``_``, line for
     line, so braces, keywords and commas inside them are not read as code, while a
-    string still reads as a value. Not for Python, which uses its own parser."""
+    string still reads as a value."""
+    if path.lower().endswith(".py"):
+        return _mask_python(text)
     lang = _Lang(Path(path.lower()).suffix)
     out = list(text)
     i, previous = 0, "\n"  # previous: last code character, to tell a regex from division
@@ -142,6 +149,10 @@ class _Lang:
         return self.suffix in (".rb", ".php")
 
     @property
+    def heredocs(self) -> bool:
+        return self.suffix in (".rb", ".php")
+
+    @property
     def regexes(self) -> bool:
         return self.suffix in (*_JS, ".rb")
 
@@ -158,6 +169,10 @@ def _literal_at(text: str, i: int, lang: _Lang, previous: str) -> tuple[int, str
     if lang.suffix == ".rb" and text.startswith("=begin", i) and (i == 0 or text[i - 1] == "\n"):
         stop = text.find("\n=end", i)
         return (len(text) if stop < 0 else stop + 5), " "
+    heredoc = lang.heredocs and c == "<" and _HEREDOC.match(text, i)
+    if heredoc:
+        end = re.compile(rf"^[ \t]*{heredoc.group(2)}\b.*$", re.M).search(text, heredoc.end())
+        return (end.end() if end else len(text)), "_"
     if text.startswith('"""', i):
         stop = text.find('"""', i + 3)
         return (len(text) if stop < 0 else stop + 3), "_"
@@ -170,6 +185,23 @@ def _literal_at(text: str, i: int, lang: _Lang, previous: str) -> tuple[int, str
         stop = _regex_end(text, i)
         return (stop, "_") if stop > i + 1 else None
     return None
+
+
+def _mask_python(text: str) -> list[str]:
+    lines = text.split("\n")
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type in (tokenize.COMMENT, tokenize.STRING) or token.type == _FSTRING_MIDDLE:
+                filler = " " if token.type == tokenize.COMMENT else "_"
+                (row, col), (end_row, end_col) = token.start, token.end
+                while row <= end_row:
+                    line = lines[row - 1]
+                    stop = end_col if row == end_row else len(line)
+                    lines[row - 1] = line[:col] + filler * (stop - col) + line[stop:]
+                    row, col = row + 1, 0
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        pass  # unfinished code: keep what was masked so far
+    return lines
 
 
 def _regex_can_start(text: str, i: int, previous: str) -> bool:

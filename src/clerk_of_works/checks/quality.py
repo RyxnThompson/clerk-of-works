@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+from clerk_of_works.code import mask
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -161,6 +162,15 @@ def todo_without_ticket(changes: list[FileChange], config: Config) -> list[Findi
     return findings
 
 
+def _code_view(config: Config, path: str) -> list[str]:
+    """The file with strings and comments blanked, so an example in a docstring or a
+    commented-out line is not mistaken for live code."""
+    try:
+        return mask(path, (config.root / path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return []
+
+
 def debug_statements(changes: list[FileChange], config: Config) -> list[Finding]:
     findings = []
     for change in changes:
@@ -170,8 +180,10 @@ def debug_statements(changes: list[FileChange], config: Config) -> list[Finding]
             or matches_any(change.path, config.section("paths")["debug_allow"])
         ):
             continue
+        view = _code_view(config, change.path)
         for line_no, line in change.added:
-            if _DEBUG.search(line):
+            code_only = view[line_no - 1] if line_no <= len(view) else line
+            if _DEBUG.search(code_only):
                 findings.append(
                     _finding(
                         config,
@@ -200,5 +212,36 @@ def agents_md_size(config: Config) -> list[Finding]:
             f"AGENTS.md is {count} lines (limit {limit})",
             "keep only what agents cannot infer; move detail into skills loaded on demand",
             "AGENTS.md",
+        )
+    ]
+
+
+_COMMENT_ONLY = re.compile(r"^\s*(#|//|/\*|\*|--|<!--)")
+
+
+def untested_change(changes: list[FileChange], config: Config) -> list[Finding]:
+    """New code with no test change at all. One warning for the whole change."""
+    if any(_is_test(c.path, config) for c in changes):
+        return []
+    optional = config.section("paths")["tests_optional"]
+    counted = {}
+    for change in changes:
+        if change.deleted or not _is_code(change.path) or matches_any(change.path, optional):
+            continue
+        lines = [t for _, t in change.added if re.search(r"\w", t) and not _COMMENT_ONLY.match(t)]
+        if lines:
+            counted[change.path] = len(lines)
+    total, limit = sum(counted.values()), config.section("limits")["untested_lines"]
+    if total < limit:
+        return []
+    biggest = max(counted, key=counted.get)
+    return [
+        _finding(
+            config,
+            "untested-change",
+            f"{total} lines of new code and no test changed",
+            "add or update a test that would fail without this change; if existing tests "
+            "already cover it, say which in the commit message",
+            biggest,
         )
     ]
