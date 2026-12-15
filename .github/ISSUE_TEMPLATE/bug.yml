@@ -1,0 +1,40 @@
+name: Something broke
+description: The harness crashed, stopped an agent, failed to install or behaved oddly.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "**Never paste real secrets or personal data.** If this is a security problem, report it privately instead."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Error messages, and the output of `harness doctor`.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `harness --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Linux, Windows, Windows with WSL]
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent, CI and hosting
+      placeholder: Claude Code on GitHub; Kiro on GitLab; no agent, git hooks only...
