@@ -124,7 +124,7 @@ def normalise(agent: str, payload: dict[str, Any]) -> Event:
 def _relative(path: str, root: Path) -> str:
     candidate = Path(path) if Path(path).is_absolute() else root / path
     try:
-        return str(candidate.resolve().relative_to(root))
+        return candidate.resolve().relative_to(root).as_posix()
     except ValueError:
         return path
 

@@ -36,13 +36,17 @@ def normalise(path: str) -> str:
     return path
 
 
-def matches(path: str, pattern: str) -> bool:
+def matches(path: str, pattern: str, ignore_case: bool = False) -> bool:
     """Return True if ``path`` matches ``pattern``.
 
     Patterns without a slash also match against the file name alone,
-    so ``*.pem`` matches ``certs/server.pem``.
+    so ``*.pem`` matches ``certs/server.pem``. ``ignore_case`` is for red lines:
+    Windows and macOS file systems usually ignore case, so `.Harness/Config.toml`
+    is the same file as `.harness/config.toml` there.
     """
     path = normalise(path)
+    if ignore_case:
+        path, pattern = path.lower(), pattern.lower()
     if _compile(pattern).match(path):
         return True
     if "/" not in pattern:
@@ -50,5 +54,7 @@ def matches(path: str, pattern: str) -> bool:
     return False
 
 
-def matches_any(path: str, patterns: list[str] | tuple[str, ...]) -> bool:
-    return any(matches(path, p) for p in patterns)
+def matches_any(
+    path: str, patterns: list[str] | tuple[str, ...], ignore_case: bool = False
+) -> bool:
+    return any(matches(path, p, ignore_case) for p in patterns)
