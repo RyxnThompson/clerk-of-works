@@ -23,6 +23,8 @@ This repository builds the harness itself. Only non-obvious rules live here.
 - Test: `python -m unittest discover -s tests -t .`
 - Lint and format: `ruff check src tests && ruff format --check src tests`
 - Self-check: `harness check --worktree`
+- Changed lines tested: `coverage run -m unittest discover -s tests -t . && coverage xml && harness coverage --worktree`
+- Tests catch bugs (after committing): `harness mutate`
 
 ## Detail on demand
 
