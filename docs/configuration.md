@@ -29,6 +29,8 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `insecure-http` | off (warn in uk-public-sector) | An `http://` link to a real host (local, example and namespace URLs are ignored) |
 | `swallowed-error` | warn | A handler that catches every error and does nothing (bare `except:` or `except Exception: pass`, empty `catch {}`), unless a comment explains why |
 | `invented-import` | warn | An import of a project module that does not exist: Python relative imports and the project's own packages, JavaScript and TypeScript relative imports. Third-party packages, path aliases, generated code and git-ignored build output are skipped |
+| `security-issue` | block | `harness scan`: Semgrep found a likely security flaw in an added line. High-severity results block, others warn |
+| `security-scan` | warn | `harness scan` could not run (Semgrep missing, timed out, or rules unreachable), so it never looks like a pass |
 | `overlap` | warn | `harness overlap`: another unmerged branch changes the same files |
 
 **What fails a check.** `[checks] fail_on` is `"block"` by default: only blocking findings fail a commit, CI or the stop guard, and warnings are shown but let work through. Set `fail_on = "warn"` (strict) and warnings fail too. `harness check --strict` does the same for one run. A good path: start with the default while the team learns the checks, then switch CI to `--strict` once the warnings you see are ones you would fix.
@@ -51,6 +53,7 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 | `[coverage]` | `report` ("" = look for coverage.xml, lcov.info, coverage/lcov.info, coverage/cobertura-coverage.xml and the usual JaCoCo paths), `warn_below` (75), `block_below` (60), `min_lines` (5: smaller changes are not judged) |
 | `[mutation]` | `test_command` ("" = detected test command), `max_mutants` (10) |
 | `[deps]` | `pypi_url`, `npm_url`, `crates_url`, `go_proxy` (public registries by default; point them at your mirror), `min_age_days` (30) |
+| `[security]` | `semgrep_configs` (`["p/owasp-top-ten"]`; registry sets need semgrep.dev, or list rule files in the repo), `timeout` (600 seconds) |
 | `[team]` | `base` ("main"), `worktree_root` ("../{repo}-worktrees"), `slots` (20), `port_base` (3000), `port_step` (10). Slot n gets ports `port_base + n * port_step` onwards. `gate_commands` ([] = detected test and lint) and `gate_timeout` (900 seconds) drive `harness merge-check`. `context_files` and `context_check_every` (20 tool calls) drive the stale-context warning. `ai_window_minutes` (30) decides how soon after agent activity a commit is labelled AI-assisted. `max_agents` (3) is how many agents can be active across worktrees before `task start --worktree` asks you to finish one. `pre_push` (`["overlap"]`) lists what runs before each push; add `"merge-check"` to run the merge gate, and `"deps"` to check new dependencies online |
 
 Environment overrides for commit trailers: `HARNESS_AI_TOOL` (name the tool), `HARNESS_MODEL` (add the model) and `HARNESS_ACCOUNTABLE` (name the accountable person when the git identity is shared or a bot).
