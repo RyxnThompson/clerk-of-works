@@ -29,6 +29,7 @@ The full research and architecture document lives outside this repository. This 
 | Before a tool runs | Same tool call repeated 3 times in the last 20 | Block once, then reset |
 | After a tool runs | Context budget at 50%, 70%, 85% of the window | One message per level |
 | After a tool runs | Write to a configured high-risk path | One note per file per session |
+| After a tool runs | `AGENTS.md`, harness config or ADRs changed on main since the session began (checked every 20 calls) | One note per session: reload and rebase |
 | Agent tries to stop | Blocking checks on uncommitted work | Refuse to stop, up to 3 times, then report what is outstanding |
 
 Context usage comes from the agent's transcript when it reports token usage (Claude Code does); otherwise it is estimated from tool traffic at about four characters per token plus a fixed baseline.
@@ -60,8 +61,8 @@ Context usage comes from the agent's transcript when it reports token usage (Cla
 
 ## Team mode
 
-One task, one branch, one worktree, one slot. `harness task start --worktree` creates branch `task/<id>` in a sibling folder and allocates the lowest free slot. The slot registry lives in the git common directory, so every worktree sees it without committing anything. Slot files go in `.harness/local/`, which ignores itself. `harness overlap` compares this branch's changed files (committed and uncommitted) with every unmerged local and remote branch, using plain git, so it works offline and on any hosting platform. Approvals for shared-core files are per worktree, kept in `.harness/local/approvals.json`, and that file is protected from agents.
+One task, one branch, one worktree, one slot. `harness task start --worktree` creates branch `task/<id>` in a sibling folder and allocates the lowest free slot. The slot registry lives in the git common directory, so every worktree sees it without committing anything. Slot files go in `.harness/local/`, which ignores itself. `harness overlap` compares this branch's changed files (committed and uncommitted) with every unmerged local and remote branch, using plain git, so it works offline and on any hosting platform. `harness merge-check` merges the branch onto the base in a throwaway detached worktree and runs the gate commands there, so it catches clean merges that break a shared contract. It reuses installed dependencies (`node_modules` is linked, `PYTHONPATH` points at the merged copy) rather than reinstalling, and always removes the worktree. On GitHub, pull request CI already tests a merge commit; the gate is for local use, merge queues and platforms that do not. Approvals for shared-core files are per worktree, kept in `.harness/local/approvals.json`, and that file is protected from agents.
 
 ## Not yet built
 
-Phase 2 onwards: live verification of the Copilot and Kiro adapters, public sector standards packs, mutation and coverage gates, dependency provenance, SARIF output, rest of team mode (merge gate, stale context warning, commit trailers, overlap in the pre-push hook), evals for the harness itself, more adapters (Codex, Gemini), and legacy mode.
+Phase 2 onwards: live verification of the Copilot and Kiro adapters, public sector standards packs, mutation and coverage gates, dependency provenance, SARIF output, rest of team mode (commit trailers naming the tool and accountable person, overlap and merge gate in a pre-push hook), evals for the harness itself, more adapters (Codex, Gemini), and legacy mode.

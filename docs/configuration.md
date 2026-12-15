@@ -27,7 +27,7 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 | `[context]` | `window_tokens` (200000), `advisory` (0.50), `warning` (0.70), `stop` (0.85), `agents_md_max_lines` (100) |
 | `[loops]` | `repeat_limit` (3), `window` (20), `stop_retries` (3) |
 | `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `debug_allow` exempts files whose job is console output, such as CLIs. `shared_core` and `lockfiles` drive team-mode guards |
-| `[team]` | `base` ("main"), `worktree_root` ("../{repo}-worktrees"), `slots` (20), `port_base` (3000), `port_step` (10). Slot n gets ports `port_base + n * port_step` onwards |
+| `[team]` | `base` ("main"), `worktree_root` ("../{repo}-worktrees"), `slots` (20), `port_base` (3000), `port_step` (10). Slot n gets ports `port_base + n * port_step` onwards. `gate_commands` ([] = detected test and lint) and `gate_timeout` (900 seconds) drive `harness merge-check`. `context_files` and `context_check_every` (20 tool calls) drive the stale-context warning |
 
 ## Allowing a false positive
 
