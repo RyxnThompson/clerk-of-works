@@ -88,6 +88,14 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Change the manifest and run the package manager. On a merge conflict, take "
         "either side and regenerate.",
     },
+    "merge-gate": {
+        "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
+        "fail once it is merged.",
+        "why": "Two branches can each pass alone and still break main together, for example "
+        "when one renames a function the other starts calling.",
+        "fix": "Rebase onto main, run the failing command locally and fix the clash. Set the "
+        "commands in [team] gate_commands if the detected ones are wrong.",
+    },
     "overlap": {
         "what": "Another unmerged branch changes some of the same files as yours.",
         "why": "Two people unknowingly changing one area is the most common source of painful "

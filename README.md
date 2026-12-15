@@ -61,6 +61,7 @@ The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 | `harness task feature <id> add "<desc>"` / `done <n>` / `list` | Track features; done means its tests pass |
 | `harness task start <id> "<title>" --worktree` / `task finish <id>` | Team mode: own branch, folder, ports and database suffix per task |
 | `harness overlap` | Warn if another branch changes the same files |
+| `harness merge-check` | Test your branch merged onto the latest main before it lands |
 | `harness approve <path>` | (People only) let agents edit a shared migration, schema or contract |
 | `harness uninstall` | Remove hooks and generated files, keeping your own content |
 | `harness hook <event> --agent <name>` | Used by agent hooks; reads the event JSON on stdin |

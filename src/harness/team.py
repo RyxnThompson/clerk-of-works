@@ -9,6 +9,7 @@ Everything here is plain git, so it works without a hosting platform.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -129,6 +130,21 @@ def finish(root: Path, task_id: str, force: bool = False) -> Path:
     git.run(root, *args)
     release_slot(root, task_id)
     return path
+
+
+# --- stale context -----------------------------------------------------------
+
+
+def context_fingerprint(root: Path, config: Config) -> str:
+    """Identify the team rules on base: changes when any of them change there."""
+    team = config.section("team")
+    try:
+        base = resolve_base(root, None, config)
+    except git.GitError:
+        return ""
+    out = git.run(root, "ls-tree", "-r", base, "--", *team["context_files"], check=False)
+    # Python's hash() changes between processes, and every hook is a new process.
+    return hashlib.sha256(out.encode()).hexdigest()[:16]
 
 
 # --- overlap -----------------------------------------------------------------

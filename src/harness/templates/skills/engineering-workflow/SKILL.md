@@ -23,7 +23,8 @@ description: Spec, test-first, small-change delivery loop with harness checks an
 ## Working alongside others
 
 - If the user works in a team, start tasks with `harness task start <id> "<title>" --worktree` and work only in that folder. Use the ports and database suffix in `.harness/local/slot.env`.
-- Run `harness overlap` before pushing and tell the user about any overlap.
+- Run `harness overlap` and `harness merge-check` before pushing and tell the user about any problems.
+- If the harness says team rules changed on main, re-read AGENTS.md and rebase before continuing.
 - Never edit migrations, schemas or lockfiles without approval. Ask the user.
 
 ## Before stopping

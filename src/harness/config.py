@@ -119,6 +119,12 @@ DEFAULTS: dict[str, Any] = {
         "slots": 20,
         "port_base": 3000,
         "port_step": 10,
+        # Merge gate: commands run on the branch merged onto base. Empty = detect test and lint.
+        "gate_commands": [],
+        "gate_timeout": 900,
+        # Team rules an agent should reload if they change on base mid-session.
+        "context_files": ["AGENTS.md", "CLAUDE.md", ".harness/config.toml", "docs/adr"],
+        "context_check_every": 20,
     },
     "checks": {
         "change-size": "warn",

@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from harness import __version__, checks, git, hooks, rules, setup, tasks, team
+from harness import __version__, checks, gate, git, hooks, rules, setup, tasks, team
 from harness.checks import files
 from harness.config import load
 from harness.findings import has_blocking, render_json, render_summary, render_text
@@ -74,6 +74,9 @@ def _parser() -> argparse.ArgumentParser:
 
     over = sub.add_parser("overlap", help="warn if other branches change the same files")
     over.add_argument("--base", help="base branch (default: [team] base, usually main)")
+
+    merge = sub.add_parser("merge-check", help="test this branch merged onto the latest main")
+    merge.add_argument("--base", help="base branch (default: [team] base, usually main)")
 
     approve = sub.add_parser("approve", help="(people only) let agents edit a shared-core file")
     approve.add_argument("path", nargs="?", help="file or glob; leave out to list approvals")
@@ -256,6 +259,20 @@ def _overlap(args: argparse.Namespace, root: Path) -> int:
     return 1 if has_blocking(findings) else 0
 
 
+def _merge_check(args: argparse.Namespace, root: Path) -> int:
+    config = load(root)
+    try:
+        findings = gate.run(root, config, args.base)
+    except git.GitError as exc:
+        print(f"harness: {exc}", file=sys.stderr)
+        return 2
+    if not findings:
+        print("harness: merges cleanly and passes once merged")
+        return 0
+    print("\n".join(f.render() for f in findings))
+    return 1 if has_blocking(findings) else 0
+
+
 def _approve(args: argparse.Namespace, root: Path) -> int:
     if not args.path:
         current = files.approvals(root)
@@ -285,6 +302,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "overlap":
         return _overlap(args, root)
+    if args.command == "merge-check":
+        return _merge_check(args, root)
     if args.command == "approve":
         return _approve(args, root)
     if args.command == "hook":

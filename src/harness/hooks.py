@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from harness import checks, git
+from harness import checks, git, team
 from harness import config as config_mod
 from harness.checks import files, secrets
 from harness.config import Config
@@ -244,6 +244,29 @@ def risk_advice(event: Event, config: Config, state: SessionState) -> str:
     return ""
 
 
+def stale_context_advice(config: Config, state: SessionState) -> str:
+    """Once per session, say when team rules changed on base since the session began.
+
+    Checks on the first call and then every few calls, so it costs one git
+    command now and then and no model tokens unless something changed.
+    """
+    state.calls += 1
+    every = config.section("team")["context_check_every"]
+    if state.context_warned or (state.calls != 1 and state.calls % every):
+        return ""
+    current = team.context_fingerprint(config.root, config)
+    if not state.context_hash:
+        state.context_hash = current
+        return ""
+    if current == state.context_hash:
+        return ""
+    state.context_warned = True
+    return (
+        "harness: AGENTS.md or other team rules changed on main since this session started. "
+        "Re-read AGENTS.md and rebase onto main before continuing."
+    )
+
+
 # --- event handlers ----------------------------------------------------------
 
 
@@ -266,9 +289,12 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
 
 
 def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
-    notes = [
-        n for n in (context_advice(event, config, state), risk_advice(event, config, state)) if n
-    ]
+    advice = (
+        context_advice(event, config, state),
+        risk_advice(event, config, state),
+        stale_context_advice(config, state),
+    )
+    notes = [n for n in advice if n]
     return Result(advice="\n".join(notes))
 
 

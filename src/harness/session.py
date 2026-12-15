@@ -32,6 +32,9 @@ class SessionState:
     last_time: float = 0.0
     last_block: str = ""
     last_agent: str = ""
+    calls: int = 0
+    context_hash: str = ""
+    context_warned: bool = False
 
     def is_duplicate(self, key: str, agent: str, window: float = DUPLICATE_WINDOW_SECONDS) -> bool:
         """The same event delivered again through another agent's hook config.
@@ -64,6 +67,9 @@ class SessionState:
             state.last_block = str(data.get("last_block", ""))
             state.last_agent = str(data.get("last_agent", ""))
             state.stop_blocks = int(data.get("stop_blocks", 0))
+            state.calls = int(data.get("calls", 0))
+            state.context_hash = str(data.get("context_hash", ""))
+            state.context_warned = bool(data.get("context_warned", False))
         return state
 
     def save(self) -> None:
@@ -78,6 +84,9 @@ class SessionState:
             "last_time": self.last_time,
             "last_block": self.last_block,
             "last_agent": self.last_agent,
+            "calls": self.calls,
+            "context_hash": self.context_hash,
+            "context_warned": self.context_warned,
         }
         self.path.write_text(json.dumps(data), encoding="utf-8")
 
