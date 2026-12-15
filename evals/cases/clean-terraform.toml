@@ -1,0 +1,38 @@
+description = "Pinned modules and providers, a lock file, a used variable and explained comments"
+expect = []
+
+[after]
+"infra/versions.tf" = """
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+"""
+"infra/.terraform.lock.hcl" = """
+provider "registry.terraform.io/hashicorp/aws" {
+  version = "5.70.0"
+}
+"""
+"infra/main.tf" = """
+# The VPC module creates one NAT gateway per zone, because a single gateway
+# would take every private subnet offline if its zone failed.
+module "vpc" {
+  source  = "terraform-aws-modules/vpc/aws"
+  version = "~> 5.0"
+
+  name = "claims-${var.environment}"
+}
+
+module "dns" {
+  source = "git::https://git.example.gov.uk/platform/dns.git?ref=v2.1.0"
+}
+"""
+"infra/variables.tf" = """
+variable "environment" {
+  type = string
+}
+"""

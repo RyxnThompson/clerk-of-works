@@ -34,6 +34,8 @@ BRACE_SUFFIXES = (
     ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".kt", ".kts", ".php", ".rs", ".scala", ".swift",
 )  # fmt: skip
 SUFFIXES = (*BRACE_SUFFIXES, ".py", ".rb")
+# Terraform and other HCL: masked like code, but it has no functions to judge.
+TERRAFORM_SUFFIXES = (".tf", ".hcl", ".tfvars")
 _JS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
 
 
@@ -146,11 +148,11 @@ class _Lang:
 
     @property
     def hashes(self) -> bool:
-        return self.suffix in (".rb", ".php")
+        return self.suffix in (".rb", ".php", *TERRAFORM_SUFFIXES)
 
     @property
     def heredocs(self) -> bool:
-        return self.suffix in (".rb", ".php")
+        return self.suffix in (".rb", ".php", *TERRAFORM_SUFFIXES)
 
     @property
     def regexes(self) -> bool:
@@ -232,10 +234,33 @@ def _string_end(text: str, start: int, rust: bool, go: bool) -> int | None:
         if text[j] == "\\" and escapes:
             j += 2
             continue
+        if quote != "'" and text[j] in "$#" and text[j + 1 : j + 2] == "{":
+            j = _interpolation_end(text, j + 2, rust, go)  # "${join(", ", x)}"
+            continue
         if text[j] == "\n" and quote != "`":
             return j  # unterminated: stop at the end of the line
         j += 1
     return j + 1
+
+
+def _interpolation_end(text: str, start: int, rust: bool, go: bool) -> int:
+    """The end of a ${...} or #{...} hole in a string, which can hold strings itself.
+    Cautious: if the hole does not close on its line, or holds something that is not a
+    plain string (a regex with a stray quote, say), it is read as ordinary string text."""
+    depth, k = 1, start
+    while k < len(text) and text[k] != "\n":
+        c = text[k]
+        if c in "\"'":
+            end = _string_end(text, k, rust, go)
+            if end is None or end > len(text) or text[end - 1] != c or "\n" in text[k:end]:
+                return start
+            k = end
+            continue
+        depth += {"{": 1, "}": -1}.get(c, 0)
+        k += 1
+        if depth == 0:
+            return k
+    return start
 
 
 def _verbatim_end(text: str, j: int) -> int:

@@ -19,6 +19,8 @@ check resolves imports against the files in the repository:
   ``include`` of ``__DIR__`` paths, must name a file or folder that exists.
 - Ruby ``require_relative``, Rust ``mod name;`` and C or C++ ``#include "x.h"``
   must name a file that exists.
+- Terraform: a module ``source`` that is a local path (``./modules/net``) must be
+  a folder of Terraform files.
 
 Imports from outside the project are left to ``clerk deps``.
 
@@ -56,6 +58,7 @@ _PHP_INCLUDE = re.compile(
 )
 _RUBY_RELATIVE = re.compile(r"""^\s*require_relative\s*\(?\s*["']([^"']+)["']""")
 _RUST_MOD = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
+_TF_LOCAL_SOURCE = re.compile(r'^\s*source\s*=\s*"(\.{1,2}/[^"]+)"')
 _C_INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 _JVM = (".java", ".kt", ".kts", ".scala")
 _C = (".c", ".h", ".cc", ".cpp", ".cxx", ".hpp")
@@ -299,6 +302,14 @@ def _c_missing(project: _Project, path: str, line: str) -> list[str]:
     return [] if found else [name]
 
 
+def _terraform_missing(project: _Project, path: str, line: str) -> list[str]:
+    match = _TF_LOCAL_SOURCE.match(line)
+    if not match:
+        return []
+    target = (project.root / path).parent / match.group(1)
+    return [] if target.is_dir() and any(target.glob("*.tf")) else [match.group(1)]
+
+
 _OTHER_LANGUAGES = (
     (".go", _go_missing),
     (_JVM, _jvm_missing),
@@ -307,6 +318,7 @@ _OTHER_LANGUAGES = (
     (".rb", _ruby_missing),
     (".rs", _rust_missing),
     (_C, _c_missing),
+    (".tf", _terraform_missing),
 )
 
 

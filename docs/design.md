@@ -10,7 +10,7 @@ This page records the decisions the code implements. [architecture.md](architect
 4. **Bring your own pipeline.** Plain exit codes and JSON output fit any CI.
 5. **Explain every block.** Each finding names the rule, the location and the fix.
 6. **Red lines do not move.** `secrets`, `forbidden-files`, `protected-paths` and `hook-bypass` always block.
-7. **Language agnostic.** Quality checks work in every common language: C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript. A check that cannot cover a language says so in its description, and a new check is not finished until it covers them or explains why it cannot.
+7. **Language agnostic.** Quality checks work in every common language: C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript, and Terraform for infrastructure. A check that cannot cover a language says so in its description, and a new check is not finished until it covers them or explains why it cannot.
 
 ## Layers
 
@@ -71,6 +71,12 @@ Dependency checks read manifests in the diff (package.json, requirements files, 
 ## Standards packs
 
 A pack is a folder in `src/clerk_of_works/packs/` with a `pack.toml` of settings and a `SKILL.md` of guidance. Settings merge between the defaults and the project's config, so a project can always loosen or tighten a pack (red lines excepted). Pack checks ship switched off and read only added lines, so existing pages never block a change; they are narrow patterns that are right when they fire, not a substitute for axe or manual accessibility testing. Guidance lives in a skill rather than `AGENTS.md`, so it costs tokens only when a task needs it, and it says which duties apply to whom instead of treating everything as mandatory everywhere.
+
+## Terraform
+
+Terraform is configuration, not a programming language, so the function rules do not apply: it has no functions. Everything else does, through a small reader (`terraform.py`) that finds modules, provider requirements, variables and locals by brace depth on the masked file. Strings, heredocs and `${...}` templates are masked first, including quotes nested inside templates. Dependency rules cover registry modules and providers without a version, git modules without `?ref=`, and providers added without updating `.terraform.lock.hcl`. `clerk deps` asks the Terraform Registry whether modules and providers exist, using the registry protocols' version lists, which any registry serves; addresses on other hosts, such as a private registry, are left alone. A local module `source` must be a folder of Terraform files, and a variable or local must be used as `var.name` or `local.name` in its own module folder. State files and `.terraform/` folders are red-line forbidden files, because state holds secrets in plain text. Infrastructure code is exempt from `untested-change` by default, because most teams do not test it yet; `!**/*.tf` under `[paths] tests_optional` turns that off.
+
+This was checked against terraform-aws-modules' VPC and EKS modules: no false made-up modules, unpinned dependencies or unused variables, and the commented-out code it found was real.
 
 ## Code shape
 

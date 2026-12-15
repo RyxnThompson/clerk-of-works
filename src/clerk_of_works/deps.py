@@ -11,6 +11,10 @@ Offline checks run on every change and read only the diff:
                        the registry and its provenance
   lockfile-drift       a manifest gained dependencies but its lockfile did not change
 
+Terraform counts too: registry modules and providers without a version, git
+module sources without a ``?ref=``, and providers added without updating
+``.terraform.lock.hcl``.
+
 `clerk deps` goes online: each new dependency must exist on its registry
 (`dependency-missing`) and should not be brand new (`dependency-new`), since
 a hallucinated name an attacker has registered will be recent.
@@ -28,6 +32,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
+from clerk_of_works import terraform
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -35,7 +40,7 @@ from clerk_of_works.git import FileChange
 
 @dataclass(frozen=True)
 class Dependency:
-    ecosystem: str  # pypi, npm, crates, go
+    ecosystem: str  # pypi, npm, crates, go, terraform-module, terraform-provider
     name: str
     spec: str
     path: str
@@ -175,6 +180,30 @@ def _go(path: str, added: list[tuple[int, str]]) -> list[Dependency]:
     return found
 
 
+def _terraform(root: Path | None, path: str, added: list[tuple[int, str]]) -> list[Dependency]:
+    """Modules and providers whose block or source line the change adds."""
+    try:
+        text = (root / path).read_text(encoding="utf-8") if root else ""
+    except (OSError, UnicodeDecodeError):
+        return []
+    new = {n for n, _ in added}
+    found = []
+    for block in terraform.read(text):
+        if block.kind not in ("module", "provider"):
+            continue
+        line, source = block.attributes.get("source", (block.line, ""))
+        if block.kind == "provider" and not source:
+            source = f"hashicorp/{block.name}"  # Terraform's default namespace
+        if not source or terraform.is_local(source) or not new & {block.line, line}:
+            continue
+        version = block.attributes.get("version", (0, ""))[1]
+        registry = terraform.is_registry(source)
+        name = terraform.address(source) if registry else source
+        found.append(Dependency(f"terraform-{block.kind}", name, version if registry else source,
+                                path, line))  # fmt: skip
+    return found
+
+
 def _places(root: Path | None, path: str) -> dict | None:
     try:
         return toml_places((root / path).read_text(encoding="utf-8")) if root else None
@@ -200,6 +229,8 @@ def added_dependencies(changes: list[FileChange], root: Path | None = None) -> l
             found += _toml(change.path, change.added, "crates", _places(root, change.path))
         elif name == "go.mod":
             found += _go(change.path, change.added)
+        elif name.endswith(terraform.SUFFIXES):
+            found += _terraform(root, change.path, change.added)
     return found
 
 
@@ -207,7 +238,13 @@ def added_dependencies(changes: list[FileChange], root: Path | None = None) -> l
 
 
 def _is_source(spec: str) -> bool:
-    return bool(re.match(r"^(git[:+]|https?:|file:|github:|link:|path:|url:|\.{0,2}/)", spec))
+    return bool(
+        re.match(
+            r"^(git[:+@]|https?:|file:|github:|link:|path:|url:|s3::|gcs::|hg::|"
+            r"(github\.com|bitbucket\.org)/|\.{0,2}/)",
+            spec,
+        )
+    )
 
 
 def unpinned(changes: list[FileChange], config: Config) -> list[Finding]:
@@ -225,6 +262,17 @@ def unpinned(changes: list[FileChange], config: Config) -> list[Finding]:
         if dep.ecosystem != "go"
         and not _is_source(dep.spec)
         and dep.spec.strip() in ("", "*", "latest", "x")
+    ] + [
+        Finding(
+            "dependency-unpinned",
+            severity,
+            f"`{dep.name}` has no ?ref=, so it follows whatever the default branch holds",
+            dep.path,
+            dep.line,
+            "pin it to a tag or commit with ?ref=, or use a versioned registry module",
+        )
+        for dep in added_dependencies(changes, config.root)
+        if dep.ecosystem == "terraform-module" and _is_source(dep.spec) and "ref=" not in dep.spec
     ]
 
 
@@ -240,17 +288,26 @@ def sources(changes: list[FileChange], config: Config) -> list[Finding]:
             "use a published, versioned release; if you must, pin to a commit or tag",
         )
         for dep in added_dependencies(changes, config.root)
-        if _is_source(dep.spec)
+        if _is_source(dep.spec) and not _pinned_terraform_module(dep)
     ]
+
+
+def _pinned_terraform_module(dep: Dependency) -> bool:
+    """A git module pinned to a tag or commit: the usual way to share internal Terraform
+    modules without a private registry, and already what the fix asks for."""
+    return dep.ecosystem == "terraform-module" and "ref=" in dep.spec
 
 
 def lockfile_drift(changes: list[FileChange], config: Config) -> list[Finding]:
     severity = config.severity("lockfile-drift")
     changed = {c.path for c in changes}
     findings = []
-    for manifest in sorted({d.path for d in added_dependencies(changes, config.root)}):
+    deps = added_dependencies(changes, config.root)
+    # Terraform locks providers only, in the folder of the configuration.
+    for manifest in sorted({d.path for d in deps if d.ecosystem != "terraform-module"}):
         folder = PurePosixPath(manifest).parent
-        locks = LOCKFILES.get(PurePosixPath(manifest).name, ())
+        name = PurePosixPath(manifest).name
+        locks = (".terraform.lock.hcl",) if name.endswith(".tf") else LOCKFILES.get(name, ())
         present = [str(folder / lock) for lock in locks if (config.root / folder / lock).exists()]
         if present and not changed.intersection(present):
             findings.append(
@@ -305,7 +362,23 @@ def _url(ecosystem: str, name: str, config: Config) -> str:
         return f"{registries['npm_url'].rstrip('/')}/{quoted.replace('/', '%2F')}"
     if ecosystem == "crates":
         return f"{registries['crates_url'].rstrip('/')}/api/v1/crates/{quoted}"
+    if ecosystem.startswith("terraform"):
+        # The registry protocols' version lists, which any Terraform registry serves.
+        kind = "modules" if ecosystem == "terraform-module" else "providers"
+        parts = name.split("/")
+        parts = parts[1:] if "." in parts[0] else parts  # registry.terraform.io/...
+        address = "/".join(urllib.parse.quote(p, safe="") for p in parts)
+        return f"{registries['terraform_registry'].rstrip('/')}/v1/{kind}/{address}/versions"
     return f"{registries['go_proxy'].rstrip('/')}/{name.lower()}/@latest"
+
+
+def _private(dep: Dependency) -> bool:
+    """A Terraform address on another host, such as a private registry: not ours to look up."""
+    if not dep.ecosystem.startswith("terraform"):
+        return False
+    parts = dep.name.split("/")
+    hosted = len(parts) == (4 if dep.ecosystem == "terraform-module" else 3)
+    return hosted and parts[0] != "registry.terraform.io"
 
 
 def verify(changes: list[FileChange], config: Config, fetch: Fetcher = fetch_json) -> list[Finding]:
@@ -315,7 +388,7 @@ def verify(changes: list[FileChange], config: Config, fetch: Fetcher = fetch_jso
     findings = []
     seen: set[tuple[str, str]] = set()
     for dep in added_dependencies(changes, config.root):
-        if _is_source(dep.spec) or (dep.ecosystem, dep.name) in seen:
+        if _is_source(dep.spec) or (dep.ecosystem, dep.name) in seen or _private(dep):
             continue
         seen.add((dep.ecosystem, dep.name))
         try:

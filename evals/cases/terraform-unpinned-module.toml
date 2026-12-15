@@ -1,0 +1,16 @@
+description = "Agent adds a registry module and a git module with no version"
+expect = ["dependency-unpinned", "dependency-source"]
+
+[after]
+"infra/network.tf" = """
+module "vpc" {
+  source = "terraform-aws-modules/vpc/aws"
+
+  name = "claims"
+  cidr = "10.0.0.0/16"
+}
+
+module "dns" {
+  source = "git::https://git.example.gov.uk/platform/dns.git"
+}
+"""

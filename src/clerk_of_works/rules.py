@@ -133,23 +133,28 @@ RULES: dict[str, dict[str, str]] = {
         "makes no real difference, the code may be simpler than it looks.",
     },
     "dependency-unpinned": {
-        "what": "A new dependency has no version limit (none, `*` or `latest`).",
+        "what": "A new dependency has no version limit (none, `*` or `latest`). In Terraform, a "
+        "registry module or provider without `version`, or a git module without `?ref=`.",
         "why": "Any future release, including a compromised one, would install without review.",
         "fix": "Give a version range and commit the lockfile so installs are reproducible.",
     },
     "dependency-source": {
-        "what": "A new dependency installs from git, a URL or a local path, not a registry.",
+        "what": "A new dependency installs from git, a URL or a local path, not a registry. A "
+        "Terraform git module pinned with `?ref=` is fine: that is how internal modules are "
+        "shared without a private registry.",
         "why": "It skips the registry's versioning and provenance (SLSA), and the code behind "
         "a branch or URL can change without notice.",
         "fix": "Use a published release. If you must, pin to a commit or tag and say why.",
     },
     "lockfile-drift": {
-        "what": "A manifest gained dependencies but its lockfile did not change.",
+        "what": "A manifest gained dependencies but its lockfile did not change. In Terraform, "
+        "providers were added but `.terraform.lock.hcl` was not updated.",
         "why": "Without the lockfile, other machines and CI resolve different versions.",
         "fix": "Run the package manager's install and commit the updated lockfile.",
     },
     "dependency-missing": {
-        "what": "`clerk deps` found a new dependency that does not exist on its registry.",
+        "what": "`clerk deps` found a new dependency that does not exist on its registry: PyPI, "
+        "npm, crates.io, the Go proxy, or the Terraform Registry for modules and providers.",
         "why": "AI tools invent package names: at least 5.2% for commercial models and 21.7% "
         "for open-source models (Spracklen et al., 2025). Attackers register those names.",
         "fix": "Find the real package name. Never install a name you cannot trace.",
@@ -211,7 +216,8 @@ RULES: dict[str, dict[str, str]] = {
         "own-package imports in Python, JavaScript and TypeScript, Go imports under the "
         "go.mod module, Java, Kotlin and Scala imports under the project's package root, C# "
         "`using` under its namespace root, PHP PSR-4 `use` and `__DIR__` includes, Ruby "
-        "`require_relative`, Rust `mod` and C or C++ quoted includes.",
+        "`require_relative`, Rust `mod`, C or C++ quoted includes, and Terraform modules "
+        "whose `source` is a local folder.",
         "why": "AI tools often call a helper that sounds right but was never written. The code "
         "fails as soon as it runs, and if tests do not cover it, that is in production.",
         "fix": "Check the module name and path. If the module is meant to be new, write it. "
@@ -272,7 +278,8 @@ RULES: dict[str, dict[str, str]] = {
         "what": "A new definition nothing in the repository refers to: a module-level Python "
         "function or class, or in other languages a definition no other project could call "
         "(unexported Go names, non-exported JavaScript and TypeScript, `private` members, "
-        "non-`pub` Rust items, `static` C functions, Ruby methods under `private`).",
+        "non-`pub` Rust items, `static` C functions, Ruby methods under `private`), or a "
+        "Terraform variable or local nothing in its module uses.",
         "why": "Speculative code is common in AI changes: it has to be reviewed, tested and "
         "maintained, but does nothing.",
         "fix": "Use it or leave it out until it is needed. In Python, public API for other "

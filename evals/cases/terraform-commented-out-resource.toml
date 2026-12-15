@@ -1,0 +1,13 @@
+description = "Agent switches off a Terraform resource with comments instead of removing it"
+expect = ["commented-out-code"]
+
+[after]
+"infra/storage.tf" = """
+resource "aws_s3_bucket" "uploads" {
+  bucket = "claims-uploads"
+}
+
+# resource "aws_s3_bucket" "logs" {
+#   bucket = "claims-logs"
+# }
+"""

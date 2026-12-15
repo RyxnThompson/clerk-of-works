@@ -89,7 +89,12 @@ def select(root: Path, changes: list, config: Config, limit: int) -> list[Mutant
     tests = config.section("paths")["tests"]
     per_file: list[list[Mutant]] = []
     for change in changes:
-        if change.deleted or not change.path.endswith(CODE_SUFFIXES):
+        # Terraform has no tests a mutant could fail in the usual sense: skip it.
+        if (
+            change.deleted
+            or not change.path.endswith(CODE_SUFFIXES)
+            or change.path.endswith((".tf", ".hcl"))
+        ):
             continue
         if matches_any(change.path, tests):
             continue
