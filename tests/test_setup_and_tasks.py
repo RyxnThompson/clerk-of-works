@@ -1,0 +1,257 @@
+import io
+import json
+import subprocess
+import unittest
+from contextlib import redirect_stdout
+
+from harness import adapters, cli, setup, stacks, tasks
+from tests.helpers import TempRepo
+
+
+def _init(repo, agents=("claude", "kiro"), ci=None, init_git=False):
+    actions = setup.plan(repo.root, list(agents), ci, init_git)
+    setup.apply(repo.root, actions)
+    return actions
+
+
+def _cli(repo, *args):
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = cli.main(["-C", str(repo.root), *args])
+    return code, out.getvalue()
+
+
+class NewProjectTests(unittest.TestCase):
+    def test_init_writes_core_files_and_both_adapters(self):
+        with TempRepo() as repo:
+            _init(repo)
+            for rel in (
+                "AGENTS.md",
+                ".harness/config.toml",
+                ".harness/bin/hook",
+                ".agents/skills/engineering-workflow/SKILL.md",
+                ".claude/settings.json",
+                ".claude/skills/engineering-workflow/SKILL.md",
+                "CLAUDE.md",
+                ".kiro/hooks/harness.json",
+                ".kiro/steering/engineering-workflow.md",
+            ):
+                with self.subTest(rel=rel):
+                    self.assertTrue((repo.root / rel).exists())
+            hook = (repo.root / ".git/hooks/pre-commit").read_text()
+            self.assertIn(setup.PRE_COMMIT_LINE, hook)
+            self.assertIn(".harness/local/", (repo.root / ".gitignore").read_text())
+
+    def test_empty_folder_can_be_set_up_with_init_git(self):
+        with TempRepo(init_git=False) as repo:
+            self.assertEqual(setup.plan(repo.root, ["claude"], None, init_git=False), [])
+            _init(repo, ["claude"], init_git=True)
+            self.assertTrue((repo.root / ".git").is_dir())
+            self.assertTrue((repo.root / ".git/hooks/pre-commit").exists())
+
+    def test_cli_without_git_explains_what_to_do(self):
+        with TempRepo(init_git=False) as repo:
+            code, out = _cli(repo, "init")
+            self.assertEqual(code, 2)
+            self.assertIn("--init-git", out)
+
+    def test_dry_run_changes_nothing(self):
+        with TempRepo() as repo:
+            code, out = _cli(repo, "init", "--dry-run", "--agents", "claude")
+            self.assertEqual(code, 0)
+            self.assertIn("create  AGENTS.md", out)
+            self.assertIn("Dry run", out)
+            self.assertFalse((repo.root / "AGENTS.md").exists())
+
+    def test_stack_commands_are_filled_into_agents_md(self):
+        with TempRepo() as repo:
+            repo.write(
+                "package.json", json.dumps({"scripts": {"test": "jest", "lint": "eslint ."}})
+            )
+            _init(repo, ["claude"])
+            text = (repo.root / "AGENTS.md").read_text()
+            self.assertIn("`npm test`", text)
+            self.assertIn("`npm run lint`", text)
+
+    def test_stack_detection_covers_common_ecosystems(self):
+        cases = {
+            "go.mod": "go test ./...",
+            "Cargo.toml": "cargo test",
+            "pom.xml": "mvn test",
+            "pyproject.toml": "python -m unittest discover",
+        }
+        for marker, expected in cases.items():
+            with self.subTest(marker=marker), TempRepo() as repo:
+                repo.write(marker, "")
+                self.assertEqual(stacks.detect(repo.root).test, expected)
+
+    def test_makefile_targets_take_priority(self):
+        with TempRepo() as repo:
+            repo.write("go.mod", "")
+            repo.write("Makefile", "test:\n\tgo test ./...\nlint:\n\tgolangci-lint run\n")
+            commands = stacks.detect(repo.root)
+            self.assertEqual((commands.test, commands.lint), ("make test", "make lint"))
+
+
+class ExistingProjectTests(unittest.TestCase):
+    def test_existing_agents_md_and_claude_md_are_kept_and_extended(self):
+        with TempRepo() as repo:
+            repo.write("AGENTS.md", "# Our rules\n\nUse tabs.\n")
+            repo.write("CLAUDE.md", "Be concise.\n")
+            _init(repo, ["claude"])
+            _init(repo, ["claude"])  # running twice adds nothing more
+            agents_md = (repo.root / "AGENTS.md").read_text()
+            self.assertTrue(agents_md.startswith("# Our rules\n\nUse tabs."))
+            self.assertEqual(agents_md.count(setup.START), 1)
+            claude_md = (repo.root / "CLAUDE.md").read_text()
+            self.assertTrue(claude_md.startswith("Be concise."))
+            self.assertIn("@AGENTS.md", claude_md)
+
+    def test_existing_claude_settings_are_kept_and_old_harness_hooks_replaced(self):
+        with TempRepo() as repo:
+            old = {"type": "command", "command": "harness hook pre-tool --agent claude"}
+            existing = {
+                "model": "x",
+                "hooks": {
+                    "PreToolUse": [
+                        {"matcher": "Bash", "hooks": [{"type": "command", "command": "my-check"}]},
+                        {"matcher": "*", "hooks": [old]},
+                    ]
+                },
+            }
+            repo.write(".claude/settings.json", json.dumps(existing))
+            _init(repo, ["claude"])
+            merged = json.loads((repo.root / ".claude/settings.json").read_text())
+            self.assertEqual(merged["model"], "x")
+            commands = [h["command"] for g in merged["hooks"]["PreToolUse"] for h in g["hooks"]]
+            self.assertEqual(commands, ["my-check", adapters.claude_command("pre-tool")])
+
+    def test_existing_plain_git_hook_is_extended(self):
+        with TempRepo() as repo:
+            repo.write(".git/hooks/pre-commit", "#!/bin/sh\nnpm run lint\n")
+            _init(repo, ["claude"])
+            hook = (repo.root / ".git/hooks/pre-commit").read_text()
+            self.assertIn("npm run lint", hook)
+            self.assertIn(setup.PRE_COMMIT_LINE, hook)
+
+    def test_older_harness_git_hook_is_upgraded(self):
+        with TempRepo() as repo:
+            old = "#!/bin/sh\n# Installed by engineering-harness.\nexec harness check --staged\n"
+            repo.write(".git/hooks/pre-commit", old)
+            _init(repo, ["claude"])
+            hook = (repo.root / ".git/hooks/pre-commit").read_text()
+            self.assertIn(setup.PRE_COMMIT_LINE, hook)
+            self.assertNotIn("exec harness", hook)
+
+    def test_husky_is_extended(self):
+        with TempRepo() as repo:
+            (repo.root / ".husky").mkdir()
+            _init(repo, ["claude"])
+            self.assertIn(setup.PRE_COMMIT_LINE, (repo.root / ".husky/pre-commit").read_text())
+
+    def test_pre_commit_framework_config_is_left_alone(self):
+        with TempRepo() as repo:
+            repo.write(".pre-commit-config.yaml", "repos: []\n")
+            actions = _init(repo, ["claude"])
+            [hint] = [a for a in actions if a.path == ".pre-commit-config.yaml"]
+            self.assertEqual(hint.kind, "skip")
+            self.assertEqual((repo.root / ".pre-commit-config.yaml").read_text(), "repos: []\n")
+
+    def test_existing_ci_selects_profile_a(self):
+        with TempRepo() as repo:
+            repo.write(".gitlab-ci.yml", "test: {}\n")
+            self.assertEqual(setup.detect_profile(repo.root)[0], "A")
+
+    def test_github_workflow_is_optional(self):
+        with TempRepo() as repo:
+            _init(repo, [], ci="github")
+            self.assertTrue((repo.root / ".github/workflows/harness.yml").exists())
+
+    def test_next_steps_reassure_existing_projects(self):
+        with TempRepo() as repo:
+            code, out = _cli(repo, "init", "--agents", "kiro")
+            self.assertEqual(code, 0)
+            self.assertIn("existing code will not block you", out)
+
+
+class LauncherAndUninstallTests(unittest.TestCase):
+    def test_launcher_lets_work_continue_when_harness_is_missing(self):
+        with TempRepo() as repo:
+            _init(repo, ["kiro"])
+            proc = subprocess.run(
+                ["/bin/sh", ".harness/bin/hook", "pre-tool", "kiro"],
+                cwd=repo.root,
+                input="{}",
+                capture_output=True,
+                text=True,
+                env={"PATH": "/nonexistent"},
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertIn("not installed", proc.stdout)
+
+    def test_uninstall_removes_hooks_but_keeps_user_content(self):
+        with TempRepo() as repo:
+            repo.write(".claude/settings.json", json.dumps({"model": "x"}))
+            _init(repo)
+            report = setup.uninstall(repo.root)
+            settings = json.loads((repo.root / ".claude/settings.json").read_text())
+            self.assertEqual(settings, {"model": "x"})
+            self.assertFalse((repo.root / ".kiro/hooks/harness.json").exists())
+            self.assertFalse((repo.root / ".git/hooks/pre-commit").exists())
+            self.assertTrue((repo.root / "AGENTS.md").exists())
+            self.assertIn("kept AGENTS.md", report[-1])
+
+    def test_kiro_hooks_use_the_documented_schema(self):
+        config = adapters.kiro_hooks()
+        self.assertEqual(config["version"], "v1")
+        triggers = {h["trigger"] for h in config["hooks"]}
+        self.assertEqual(triggers, {"PreToolUse", "PostToolUse", "Stop"})
+        self.assertTrue(all(h["action"]["type"] == "command" for h in config["hooks"]))
+
+
+class CheckAndExplainTests(unittest.TestCase):
+    def test_nothing_staged_gives_a_hint(self):
+        with TempRepo() as repo:
+            code, out = _cli(repo, "check")
+            self.assertEqual(code, 0)
+            self.assertIn("nothing staged", out)
+
+    def test_large_audits_are_summarised(self):
+        with TempRepo() as repo:
+            marker = "# " + "TO" + "DO later\n"
+            for i in range(30):
+                repo.stage(f"f{i}.py", marker)
+            code, out = _cli(repo, "check", "--all")
+            self.assertEqual(code, 0)
+            self.assertIn("30 findings", out)
+            self.assertIn("--full", out)
+
+    def test_explain_teaches_what_why_and_fix(self):
+        with TempRepo() as repo:
+            _, out = _cli(repo, "explain", "change-size")
+            self.assertIn("Why:", out)
+            _, listing = _cli(repo, "explain")
+            self.assertIn("secrets", listing)
+
+
+class TaskStateTests(unittest.TestCase):
+    def test_start_log_and_status(self):
+        with TempRepo() as repo:
+            tasks.start(repo.root, "PAY-12", "Refund flow")
+            tasks.log(repo.root, "PAY-12", "added refund model; next: API")
+            progress = (repo.root / ".harness/state/PAY-12/progress.md").read_text()
+            self.assertIn("next: API", progress)
+            expected = ["PAY-12: Refund flow (0/0 features passing)"]
+            self.assertEqual(tasks.status(repo.root), expected)
+
+    def test_invalid_or_duplicate_task_ids_are_rejected(self):
+        with TempRepo() as repo:
+            with self.assertRaises(tasks.TaskError):
+                tasks.start(repo.root, "../escape", "x")
+            tasks.start(repo.root, "T1", "x")
+            with self.assertRaises(tasks.TaskError):
+                tasks.start(repo.root, "T1", "x")
+
+
+if __name__ == "__main__":
+    unittest.main()

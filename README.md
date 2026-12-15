@@ -1,1 +1,75 @@
 # engineering-harness
+
+Model-agnostic guardrails and workflow for AI-assisted software delivery, designed for public sector teams and built to complement [ArcKit](https://github.com/tractorjuice/arc-kit): ArcKit governs the architecture, this harness governs the code written to it.
+
+> **Status: phase 1 (pre-release).** Being tested on the author's own projects before pilots. Interfaces may change.
+
+## What it does
+
+- **Stops AI slop at the source.** Deterministic checks run in agent hooks, git hooks and CI: secrets, forbidden files, oversized changes, weakened tests, debug leftovers, TODOs without tickets.
+- **Holds red lines no prompt can talk past.** Secrets, forbidden files, protected harness and CI files, and hook bypasses always block and cannot be switched off.
+- **Guards the session, not just the code.** Context budget warnings at 50%, 70% and 85%, loop detection on repeated tool calls, and a stop guard that will not let an agent claim done while blocking checks fail.
+- **Keeps state in the repository.** Task state under `.harness/state/<task-id>/` lets any session, on any model, resume where the last stopped. One folder per task, so parallel work does not collide.
+- **Works with any agent.** One core, thin adapters. Phase 1 ships Claude Code and Kiro; every check also runs as a git hook and in CI, so agents without hooks are still covered.
+- **Costs very little.** Checks are code, not model calls: a pass sends one line to the model, a failure sends one line per finding. See [token efficiency](docs/design.md#token-efficiency).
+
+## Quick start
+
+```sh
+pip install "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"
+```
+
+**New project:**
+
+```sh
+mkdir my-service && cd my-service
+harness init --init-git
+```
+
+**Existing project:**
+
+```sh
+cd existing-project
+harness init --dry-run     # preview every change first
+harness init
+```
+
+`init` works out which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod`, a Makefile and others, and never overwrites your files: it adds a marked section or tells you the one line to add. Your existing code will not block you, because checks only look at what you change.
+
+The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `harness init [--dry-run] [--init-git] [--agents claude,kiro] [--ci github]` | Set up the harness (start here) |
+| `harness check [--staged \| --worktree \| --base REF \| --all]` | Check changes. Exit 1 if anything blocks. `--format json` for tools |
+| `harness explain [rule]` | What a rule checks, why it exists and how to fix it |
+| `harness doctor` | What is set up, what is missing and how to fix it |
+| `harness task start <id> "<title>"` / `log <id> "<note>"` / `status` | Save progress so the next session can pick up |
+| `harness uninstall` | Remove hooks and generated files, keeping your own content |
+| `harness hook <event> --agent <name>` | Used by agent hooks; reads the event JSON on stdin |
+
+## Configuration
+
+`.harness/config.toml` overrides defaults. See [docs/configuration.md](docs/configuration.md).
+
+## Design and evidence
+
+- [docs/design.md](docs/design.md): architecture, guardrails and token efficiency
+- [docs/evidence.md](docs/evidence.md): the research behind each default
+
+## Development
+
+```sh
+pip install -e .
+python -m unittest discover -s tests -t .
+ruff check src tests && ruff format --check src tests
+harness check --worktree
+```
+
+The core uses only the Python standard library (3.11+) so it runs in locked-down environments.
+
+## Licence
+
+[MIT](LICENCE), the licence GDS and most government departments use for open source code.

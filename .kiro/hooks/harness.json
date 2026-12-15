@@ -1,0 +1,37 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "harness pre-tool",
+      "description": "Engineering harness guardrail (generated; configure in .harness/)",
+      "trigger": "PreToolUse",
+      "action": {
+        "type": "command",
+        "command": "sh .harness/bin/hook pre-tool kiro"
+      },
+      "timeout": 15,
+      "matcher": "*"
+    },
+    {
+      "name": "harness post-tool",
+      "description": "Engineering harness guardrail (generated; configure in .harness/)",
+      "trigger": "PostToolUse",
+      "action": {
+        "type": "command",
+        "command": "sh .harness/bin/hook post-tool kiro"
+      },
+      "timeout": 15,
+      "matcher": "*"
+    },
+    {
+      "name": "harness stop",
+      "description": "Engineering harness guardrail (generated; configure in .harness/)",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "sh .harness/bin/hook stop kiro"
+      },
+      "timeout": 60
+    }
+  ]
+}

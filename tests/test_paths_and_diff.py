@@ -1,0 +1,56 @@
+import unittest
+
+from harness.git import parse_diff
+from harness.paths import matches, matches_any
+
+
+class PathMatchingTests(unittest.TestCase):
+    def test_double_star_matches_nested_paths(self):
+        self.assertTrue(matches(".kiro/hooks/a/b.json", ".kiro/hooks/**"))
+        self.assertTrue(matches("src/app/test_x.py", "**/test_*.py"))
+        self.assertTrue(matches("test_x.py", "**/test_*.py"))
+
+    def test_basename_patterns_match_anywhere(self):
+        self.assertTrue(matches("certs/server.pem", "*.pem"))
+        self.assertFalse(matches("src/pem.py", "*.pem"))
+
+    def test_leading_dot_slash_is_ignored(self):
+        self.assertTrue(matches_any("./AGENTS.md", ["AGENTS.md"]))
+
+
+class DiffParsingTests(unittest.TestCase):
+    def test_added_lines_carry_new_file_line_numbers(self):
+        diff = (
+            "diff --git a/app.py b/app.py\n"
+            "--- a/app.py\n"
+            "+++ b/app.py\n"
+            "@@ -3,0 +4,2 @@\n"
+            "+first\n"
+            "+second\n"
+            "@@ -10 +12 @@\n"
+            "-old\n"
+            "+new\n"
+        )
+        [change] = parse_diff(diff)
+        self.assertEqual(change.path, "app.py")
+        self.assertEqual(change.added, [(4, "first"), (5, "second"), (12, "new")])
+        self.assertEqual(change.removed, ["old"])
+        self.assertEqual(change.size, 4)
+
+    def test_header_lines_are_not_counted_as_changes(self):
+        diff = (
+            "diff --git a/x b/x\nnew file mode 100644\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+a\n"
+        )
+        [change] = parse_diff(diff)
+        self.assertEqual(change.added, [(1, "a")])
+        self.assertEqual(change.removed, [])
+
+    def test_deleted_file_is_marked(self):
+        diff = "diff --git a/t.py b/t.py\n--- a/t.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-assert x\n"
+        [change] = parse_diff(diff)
+        self.assertTrue(change.deleted)
+        self.assertEqual(change.removed, ["assert x"])
+
+
+if __name__ == "__main__":
+    unittest.main()

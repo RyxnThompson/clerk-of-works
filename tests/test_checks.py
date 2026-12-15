@@ -1,0 +1,150 @@
+import unittest
+
+from harness import checks, config, git
+from harness.checks import quality, secrets
+from harness.git import FileChange
+from tests.helpers import (
+    FAKE_AWS_KEY,
+    FAKE_GITHUB_TOKEN,
+    PRIVATE_KEY_HEADER,
+    TODO_WORD,
+    TempRepo,
+)
+
+
+def _cfg(**checks_override):
+    cfg = config.Config(root=config.Path("."), data=config._merge(config.DEFAULTS, {}))
+    cfg.data["checks"].update(checks_override)
+    return cfg
+
+
+class SecretTests(unittest.TestCase):
+    def test_known_token_formats_are_detected(self):
+        for line in (
+            f'key = "{FAKE_AWS_KEY}"',
+            f"token: {FAKE_GITHUB_TOKEN}",
+            PRIVATE_KEY_HEADER,
+            "DATABASE_URL=postgres://admin:" + "S3cr3tP4ss" + "@db.internal:5432/app",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNotNone(secrets.scan_line(line))
+
+    def test_high_entropy_assignment_is_detected(self):
+        self.assertIsNotNone(secrets.scan_line('api_key = "' + "Zq8vL2mN9xR4tY7w" + '"'))
+
+    def test_placeholders_and_env_lookups_are_not_flagged(self):
+        for line in (
+            'password = "changeme123"',
+            'api_key = "your-api-key-here"',
+            "password = os.environ['DB_PASSWORD']",
+            'secret = "${SECRET}"',
+            "postgres://user:${DB_PASS}@localhost/db",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(secrets.scan_line(line))
+
+    def test_allow_marker_suppresses_a_line(self):
+        self.assertIsNone(secrets.scan_line(f'k = "{FAKE_AWS_KEY}"  # harness:allow-secret'))
+
+    def test_finding_never_contains_the_secret_value(self):
+        [finding] = secrets.scan_text("app.py", [(3, f'key = "{FAKE_AWS_KEY}"')])
+        self.assertNotIn(FAKE_AWS_KEY, finding.render())
+        self.assertEqual((finding.line, finding.severity), (3, "block"))
+
+
+class QualityTests(unittest.TestCase):
+    def test_change_size_warns_then_blocks(self):
+        cfg = _cfg()
+        medium = [FileChange("a.py", added=[(i, "x") for i in range(500)])]
+        large = [FileChange("a.py", added=[(i, "x") for i in range(900)])]
+        self.assertEqual(quality.change_size(medium, cfg)[0].severity, "warn")
+        self.assertEqual(quality.change_size(large, cfg)[0].severity, "block")
+
+    def test_lockfiles_do_not_count_towards_change_size(self):
+        changes = [FileChange("package-lock.json", added=[(i, "x") for i in range(5000)])]
+        self.assertEqual(quality.change_size(changes, _cfg()), [])
+
+    def test_removing_assertions_while_changing_source_is_flagged(self):
+        changes = [
+            FileChange("src/app.py", added=[(1, "return 2")]),
+            FileChange("tests/test_app.py", removed=["    assert add(1, 1) == 2"]),
+        ]
+        [finding] = quality.test_weakening(changes, _cfg())
+        self.assertEqual(finding.rule, "test-weakening")
+
+    def test_skipping_a_test_is_flagged(self):
+        changes = [FileChange("tests/test_app.py", added=[(5, "@pytest.mark." + "skip")])]
+        self.assertEqual(len(quality.test_weakening(changes, _cfg())), 1)
+
+    def test_todo_needs_a_ticket(self):
+        bare = [FileChange("a.py", added=[(1, f"# {TODO_WORD} tidy this")])]
+        linked = [FileChange("a.py", added=[(1, f"# {TODO_WORD} ABC-123 tidy this")])]
+        self.assertEqual(len(quality.todo_without_ticket(bare, _cfg())), 1)
+        self.assertEqual(quality.todo_without_ticket(linked, _cfg()), [])
+
+    def test_debug_statements_flagged_in_source_not_tests(self):
+        line = [(1, "print" + "('here')")]
+        self.assertEqual(len(quality.debug_statements([FileChange("a.py", added=line)], _cfg())), 1)
+        self.assertEqual(
+            quality.debug_statements([FileChange("tests/t.py", added=line)], _cfg()), []
+        )
+
+    def test_todo_outside_a_comment_is_ignored(self):
+        for text in (f"Explain {TODO_WORD} usage in prose", f'_RE = r"({TODO_WORD}|FIXME)"'):
+            with self.subTest(text=text):
+                changes = [FileChange("a.py", added=[(1, text)])]
+                self.assertEqual(quality.todo_without_ticket(changes, _cfg()), [])
+
+    def test_cli_modules_may_print(self):
+        line = [(1, "print" + "('usage')")]
+        changes = [FileChange("src/tool/cli.py", added=line)]
+        self.assertEqual(quality.debug_statements(changes, _cfg()), [])
+
+    def test_off_switches_a_check_off(self):
+        changes = [FileChange("a.py", added=[(1, f"# {TODO_WORD} later")])]
+        findings, _ = checks.run_all(changes, _cfg(**{"todo-without-ticket": "off"}))
+        self.assertEqual(findings, [])
+
+
+class ConfigTests(unittest.TestCase):
+    def test_red_lines_cannot_be_switched_off(self):
+        with TempRepo() as repo:
+            repo.write(".harness/config.toml", '[checks]\nsecrets = "off"\n')
+            cfg = config.load(repo.root)
+            self.assertEqual(cfg.severity("secrets"), "block")
+            self.assertTrue(any("red line" in w for w in cfg.warnings))
+
+    def test_invalid_toml_falls_back_to_defaults(self):
+        with TempRepo() as repo:
+            repo.write(".harness/config.toml", "[limits\n")
+            cfg = config.load(repo.root)
+            self.assertEqual(cfg.section("limits")["change_warn_lines"], 400)
+            self.assertTrue(cfg.warnings)
+
+
+class EndToEndCheckTests(unittest.TestCase):
+    def test_staged_secret_and_env_file_block(self):
+        with TempRepo() as repo:
+            repo.stage("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
+            repo.stage(".env", "X=1\n")
+            changes = git.collect(repo.root, "staged")
+            findings, _ = checks.run_all(changes, config.load(repo.root))
+            rules = {f.rule for f in findings if f.severity == "block"}
+            self.assertEqual(rules, {"secrets", "forbidden-files"})
+
+    def test_clean_change_passes(self):
+        with TempRepo() as repo:
+            repo.stage("app.py", "def add(a, b):\n    return a + b\n")
+            findings, ran = checks.run_all(git.collect(repo.root, "staged"), config.load(repo.root))
+            self.assertEqual(findings, [])
+            self.assertGreater(ran, 0)
+
+    def test_worktree_mode_includes_untracked_files(self):
+        with TempRepo() as repo:
+            repo.write("new.py", f'TOKEN = "{FAKE_GITHUB_TOKEN}"\n')
+            findings, _ = checks.run_all(git.collect(repo.root, "worktree"), config.load(repo.root))
+            self.assertEqual([f.rule for f in findings], ["secrets"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,25 @@
+# Engineering harness configuration.
+# Defaults are documented in docs/configuration.md. Only override what you need.
+# Red lines (secrets, forbidden-files, protected-paths, hook-bypass) cannot be switched off.
+
+[limits]
+change_warn_lines = 400   # review effectiveness drops beyond 200 to 400 lines
+change_block_lines = 800
+
+[context]
+window_tokens = 200000    # set to your model's context window
+advisory = 0.50
+warning = 0.70
+stop = 0.85
+
+[paths]
+# Changes here force extra care and human review.
+high_risk = []            # e.g. ["src/auth/**", "src/payments/**"]
+
+[checks]
+# "block", "warn" or "off"
+change-size = "warn"
+test-weakening = "warn"
+todo-without-ticket = "warn"
+debug-statements = "warn"
+agents-md-size = "warn"

@@ -1,0 +1,78 @@
+# Getting started
+
+The harness sits alongside your coding agent (Claude Code or Kiro) and checks its work as it goes. You do not need to change how you work: set it up once, then use your agent as normal.
+
+You need Python 3.11 or newer and git.
+
+```sh
+pip install "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"
+```
+
+## Starting a new project
+
+```sh
+mkdir my-service && cd my-service
+harness init --init-git
+```
+
+`--init-git` creates a git repository first, so every change an agent makes can be undone. Then:
+
+1. Open `AGENTS.md` and fill in how to run tests and lint, if the harness could not work it out.
+2. Commit: `git add -A && git commit -m "Add engineering harness"`.
+3. Start your agent. Ask it to build something. The harness steps in only when something is wrong.
+
+## Adding it to an existing project
+
+```sh
+cd existing-project
+harness init --dry-run      # see exactly what would change
+harness init
+```
+
+What happens to things you already have:
+
+| You already have | What the harness does |
+| --- | --- |
+| `AGENTS.md` or `CLAUDE.md` | Keeps your content and adds a short, clearly marked section at the end |
+| `.claude/settings.json` | Keeps your settings and adds its hooks alongside yours |
+| A git pre-commit hook | Adds one line to it. If the hook uses `exec`, it tells you where to add the line instead |
+| Husky | Adds one line to `.husky/pre-commit` |
+| The pre-commit framework | Leaves your config alone and tells you the one entry to add |
+| CI (GitHub, GitLab, Azure, Jenkins) | Leaves it alone. Use `--ci github` if you want a ready-made workflow |
+
+**Your existing code will not block you.** Checks look only at what you change, so years of history do not suddenly fail. For a one-off health check of the whole codebase:
+
+```sh
+harness check --all
+```
+
+Large audits are summarised by rule. Add `--full` to see every finding.
+
+## Day to day
+
+| You want to | Run |
+| --- | --- |
+| Check your work before committing | `harness check --worktree` |
+| Understand why something was blocked | `harness explain <rule>` (or `harness explain` to list rules) |
+| See what is set up | `harness doctor` |
+| Save progress for the next session | `harness task start PAY-12 "Refund flow"` then `harness task log PAY-12 "what changed, what is next"` |
+
+Commits run the checks automatically. If something blocks, the message says what, where and how to fix it.
+
+## Working in a team
+
+Commit the harness files so everyone gets the same rules. Teammates who have not installed the harness are not locked out: their hooks say the harness is missing and let them carry on, and CI still checks every pull request.
+
+## Removing it
+
+```sh
+harness uninstall
+```
+
+This removes the hooks and generated files. It keeps `AGENTS.md`, `.harness/config.toml` and task notes, because those may hold your own content.
+
+## If something looks wrong
+
+- **A false alarm on a secret:** add the comment `harness:allow-secret` to that line.
+- **A CLI or script that is meant to print:** list it under `paths.debug_allow` in `.harness/config.toml`.
+- **A check is too strict for your team:** set it to `"warn"` or `"off"` under `[checks]`. The four red lines (secrets, key files, protected files, skipping hooks) cannot be turned off.

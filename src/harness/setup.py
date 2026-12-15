@@ -1,0 +1,387 @@
+"""`harness init`, `uninstall` and `doctor`.
+
+`init` first builds a plan of file actions, so `--dry-run` can show exactly
+what would change. It never overwrites a file the user wrote: it appends a
+clearly marked section or explains what to add by hand.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from dataclasses import dataclass
+from importlib import resources
+from pathlib import Path
+
+from harness import adapters, git, stacks
+from harness.config import CONFIG_PATH, load
+
+START, END = "<!-- engineering-harness:start -->", "<!-- engineering-harness:end -->"
+AGENTS_SECTION = f"""
+{START}
+## Engineering harness
+
+- Never commit secrets, `.env` files, keys or state files.
+- Never edit `AGENTS.md`, `.harness/config.toml`, agent hook settings or CI config. Ask a human.
+- Never skip hooks (`--no-verify`) or weaken tests to make code pass.
+- Run `harness check --worktree` before saying you are done.
+- Workflow skill: `{adapters.SKILL_PATH}` (load when starting or resuming a task).
+{END}
+"""
+GITIGNORE_MARKER = "# engineering-harness"
+GITIGNORE_BLOCK = f"""
+{GITIGNORE_MARKER}
+.harness/local/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+"""
+PRE_COMMIT_LINE = f"sh {adapters.LAUNCHER_PATH} pre-commit"
+PRE_COMMIT = (
+    f"#!/bin/sh\n# engineering-harness: deterministic checks on staged changes\n{PRE_COMMIT_LINE}\n"
+)
+CI_FILES = {
+    "GitHub Actions": ".github/workflows",
+    "GitLab CI": ".gitlab-ci.yml",
+    "Azure Pipelines": "azure-pipelines.yml",
+    "Jenkins": "Jenkinsfile",
+}
+OPTIONAL_TOOLS = {
+    "gitleaks": "deeper secret scanning in CI",
+    "semgrep": "static analysis for security issues",
+}
+
+
+@dataclass
+class Action:
+    path: str
+    kind: str  # create, update, append, skip, run
+    note: str = ""
+    content: str = ""
+    executable: bool = False
+
+    def describe(self) -> str:
+        verbs = {
+            "create": "create",
+            "update": "update",
+            "append": "add to",
+            "skip": "leave",
+            "run": "run",
+        }
+        note = f" ({self.note})" if self.note else ""
+        return f"{verbs[self.kind]:<7} {self.path}{note}"
+
+
+def template(name: str) -> str:
+    return (resources.files("harness") / "templates" / name).read_text(encoding="utf-8")
+
+
+def detect_profile(root: Path) -> tuple[str, str]:
+    if not git.is_repo(root):
+        return "C", "no git repository yet"
+    found = [name for name, rel in CI_FILES.items() if (root / rel).exists()]
+    if found:
+        return "A", f"uses {', '.join(found)}; the harness adds checks and leaves your CI alone"
+    return "B", "no CI found; checks run in agent hooks and before each commit"
+
+
+def detect_agents(root: Path) -> list[str]:
+    found = []
+    if (root / ".claude").exists() or (root / "CLAUDE.md").exists() or shutil.which("claude"):
+        found.append("claude")
+    if (root / ".kiro").exists() or shutil.which("kiro") or shutil.which("kiro-cli"):
+        found.append("kiro")
+    return found or ["claude", "kiro"]
+
+
+# --- planning ---------------------------------------------------------------
+
+
+def _read(root: Path, rel: str) -> str | None:
+    path = root / rel
+    return path.read_text(encoding="utf-8", errors="replace") if path.exists() else None
+
+
+def _owned(root: Path, rel: str, content: str, executable: bool = False) -> Action:
+    """A file the harness owns outright: create it or refresh it."""
+    current = _read(root, rel)
+    if current is None:
+        return Action(rel, "create", content=content, executable=executable)
+    if current == content:
+        return Action(rel, "skip", "already up to date")
+    return Action(rel, "update", "harness file refreshed", content, executable)
+
+
+def _agents_md(root: Path) -> Action:
+    current = _read(root, "AGENTS.md")
+    if current is None:
+        text = template("AGENTS.md")
+        commands = stacks.detect(root)
+        note = "commands left for you to fill in"
+        if commands:
+            if commands.test:
+                text = text.replace("(add your test command)", f"`{commands.test}`")
+            if commands.lint:
+                text = text.replace("(add your lint command)", f"`{commands.lint}`")
+            note = f"{commands.stack} commands filled in; check they are right"
+        return Action("AGENTS.md", "create", note, text)
+    if START in current:
+        return Action("AGENTS.md", "skip", "harness section already present")
+    return Action(
+        "AGENTS.md",
+        "append",
+        "your content kept; harness section added at the end",
+        current.rstrip("\n") + "\n" + AGENTS_SECTION,
+    )
+
+
+def _claude(root: Path) -> list[Action]:
+    actions = []
+    current = _read(root, ".claude/settings.json")
+    try:
+        existing = json.loads(current) if current else None
+    except json.JSONDecodeError:
+        actions.append(
+            Action(".claude/settings.json", "skip", "not valid JSON; fix it, then run init again")
+        )
+        existing = False
+    if existing is not False:
+        merged = json.dumps(adapters.claude_settings(existing), indent=2) + "\n"
+        if current == merged:
+            actions.append(Action(".claude/settings.json", "skip", "already up to date"))
+        else:
+            kind = "update" if current else "create"
+            note = "your settings kept; harness hooks added" if current else ""
+            actions.append(Action(".claude/settings.json", kind, note, merged))
+    claude_md = _read(root, "CLAUDE.md")
+    if claude_md is None:
+        actions.append(Action("CLAUDE.md", "create", "imports AGENTS.md", adapters.CLAUDE_MD))
+    elif "AGENTS.md" not in claude_md:
+        actions.append(
+            Action(
+                "CLAUDE.md",
+                "append",
+                "adds an import of AGENTS.md",
+                claude_md.rstrip("\n") + "\n\n" + adapters.CLAUDE_MD,
+            )
+        )
+    skill = template("skills/engineering-workflow/SKILL.md")
+    actions.append(_owned(root, ".claude/skills/engineering-workflow/SKILL.md", skill))
+    return actions
+
+
+def _kiro(root: Path) -> list[Action]:
+    return [
+        _owned(
+            root, ".kiro/hooks/harness.json", json.dumps(adapters.kiro_hooks(), indent=2) + "\n"
+        ),
+        _owned(root, ".kiro/steering/engineering-workflow.md", adapters.KIRO_STEERING),
+    ]
+
+
+def _git_hook(root: Path) -> Action:
+    if (root / ".pre-commit-config.yaml").exists():
+        return Action(
+            ".pre-commit-config.yaml",
+            "skip",
+            f"you use pre-commit: add a local hook with entry `{PRE_COMMIT_LINE}`",
+        )
+    if (root / ".husky").is_dir():
+        rel = ".husky/pre-commit"
+        current = _read(root, rel)
+        if current and PRE_COMMIT_LINE in current:
+            return Action(rel, "skip", "already runs the harness")
+        text = (current.rstrip("\n") + "\n" if current else "") + PRE_COMMIT_LINE + "\n"
+        return Action(rel, "append" if current else "create", "husky hook", text, True)
+    hook = _pre_commit_path(root)
+    rel = os.path.relpath(hook, root)
+    current = hook.read_text(errors="replace") if hook.exists() else None
+    if current is None:
+        return Action(rel, "create", "runs checks before each commit", PRE_COMMIT, True)
+    if PRE_COMMIT_LINE in current:
+        return Action(rel, "skip", "already runs the harness")
+    if "engineering-harness" in current:
+        return Action(rel, "update", "older harness hook upgraded", PRE_COMMIT, True)
+    if "exec " in current:
+        return Action(rel, "skip", f"existing hook uses exec; add `{PRE_COMMIT_LINE}` before it")
+    return Action(
+        rel,
+        "append",
+        "your hook kept; harness check added",
+        current.rstrip("\n") + "\n" + PRE_COMMIT_LINE + " || exit 1\n",
+        True,
+    )
+
+
+def plan(root: Path, agents: list[str], ci: str | None, init_git: bool) -> list[Action]:
+    actions: list[Action] = []
+    if not git.is_repo(root):
+        if not init_git:
+            return []
+        actions.append(Action(".git", "run", "git init: so every agent change can be undone"))
+    actions.append(_agents_md(root))
+    if _read(root, str(CONFIG_PATH)) is None:
+        actions.append(
+            Action(
+                str(CONFIG_PATH),
+                "create",
+                "settings with sensible defaults",
+                template("config.toml"),
+            )
+        )
+    actions.append(_owned(root, adapters.LAUNCHER_PATH, adapters.LAUNCHER, executable=True))
+    actions.append(
+        _owned(root, adapters.SKILL_PATH, template("skills/engineering-workflow/SKILL.md"))
+    )
+    gitignore = _read(root, ".gitignore") or ""
+    if GITIGNORE_MARKER not in gitignore:
+        actions.append(
+            Action(
+                ".gitignore",
+                "append" if gitignore else "create",
+                "keeps secrets and local state out of git",
+                gitignore.rstrip("\n") + "\n" + GITIGNORE_BLOCK,
+            )
+        )
+    if "claude" in agents:
+        actions.extend(_claude(root))
+    if "kiro" in agents:
+        actions.extend(_kiro(root))
+    if git.is_repo(root):
+        actions.append(_git_hook(root))
+    else:
+        actions.append(
+            Action(
+                ".git/hooks/pre-commit",
+                "create",
+                "runs checks before each commit",
+                PRE_COMMIT,
+                True,
+            )
+        )
+    if ci == "github":
+        rel = ".github/workflows/harness.yml"
+        if _read(root, rel) is None:
+            actions.append(
+                Action(
+                    rel,
+                    "create",
+                    "runs the same checks on pull requests",
+                    template("github-workflow.yml"),
+                )
+            )
+    return actions
+
+
+def apply(root: Path, actions: list[Action]) -> None:
+    for action in actions:
+        if action.kind == "run":
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        elif action.kind in ("create", "update", "append"):
+            path = root / action.path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(action.content, encoding="utf-8")
+            if action.executable:
+                path.chmod(path.stat().st_mode | 0o111)
+
+
+def _pre_commit_path(root: Path) -> Path:
+    hooks_dir = Path(git.run(root, "rev-parse", "--git-path", "hooks").strip())
+    return (hooks_dir if hooks_dir.is_absolute() else root / hooks_dir) / "pre-commit"
+
+
+# --- uninstall ----------------------------------------------------------------
+
+
+def uninstall(root: Path) -> list[str]:
+    report = []
+    settings_text = _read(root, ".claude/settings.json")
+    if settings_text:
+        try:
+            cleaned = adapters.remove_claude_hooks(json.loads(settings_text))
+            (root / ".claude/settings.json").write_text(json.dumps(cleaned, indent=2) + "\n")
+            report.append("removed harness hooks from .claude/settings.json")
+        except json.JSONDecodeError:
+            report.append("left .claude/settings.json: not valid JSON")
+    for rel in (
+        ".kiro/hooks/harness.json",
+        ".kiro/steering/engineering-workflow.md",
+        adapters.LAUNCHER_PATH,
+    ):
+        if (root / rel).exists():
+            (root / rel).unlink()
+            report.append(f"removed {rel}")
+    for rel in (".claude/skills/engineering-workflow", ".agents/skills/engineering-workflow"):
+        if (root / rel).exists():
+            shutil.rmtree(root / rel)
+            report.append(f"removed {rel}")
+    if git.is_repo(root):
+        report.extend(_remove_git_hook(root))
+    report.append(
+        "kept AGENTS.md, .harness/config.toml and .harness/state: delete them if unwanted"
+    )
+    return report
+
+
+def _remove_git_hook(root: Path) -> list[str]:
+    for hook in (_pre_commit_path(root), root / ".husky/pre-commit"):
+        if not hook.exists():
+            continue
+        lines = hook.read_text(errors="replace").splitlines()
+        kept = [ln for ln in lines if PRE_COMMIT_LINE not in ln and "engineering-harness" not in ln]
+        if kept == lines:
+            continue
+        if all(not ln.strip() or ln.startswith("#!") for ln in kept):
+            hook.unlink()
+        else:
+            hook.write_text("\n".join(kept) + "\n")
+        return [f"removed harness from {os.path.relpath(hook, root)}"]
+    return []
+
+
+# --- doctor -------------------------------------------------------------------
+
+
+def _status(ok: bool, label: str, missing: str = "info", hint: str = "") -> str:
+    if ok:
+        return f"ok   {label}"
+    return f"{missing:<4} {label}" + (f": {hint}" if hint else "")
+
+
+def doctor(root: Path) -> list[str]:
+    config = load(root)
+    profile, reason = detect_profile(root)
+    setup_hint = "run `harness init`"
+    lines = [
+        f"profile {profile}: {reason}",
+        _status(
+            shutil.which("harness") is not None,
+            "harness command",
+            "fix",
+            "install it, then open a new terminal",
+        ),
+        _status((root / CONFIG_PATH).exists(), str(CONFIG_PATH), "fix", setup_hint),
+        _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
+    ]
+    lines.extend(f"warn {w}" for w in config.warnings)
+    expected = {
+        "AGENTS.md": (root / "AGENTS.md", setup_hint),
+        "Claude Code hooks": (root / ".claude/settings.json", "harness init --agents claude"),
+        "Kiro hooks": (root / ".kiro/hooks/harness.json", "harness init --agents kiro"),
+        "shared workflow skill": (root / adapters.SKILL_PATH, setup_hint),
+    }
+    lines.extend(
+        _status(path.exists(), label, hint=f"not set up ({hint})")
+        for label, (path, hint) in expected.items()
+    )
+    if git.is_repo(root):
+        hooks = [_pre_commit_path(root), root / ".husky/pre-commit"]
+        ours = any(h.exists() and PRE_COMMIT_LINE in h.read_text(errors="replace") for h in hooks)
+        lines.append(_status(ours, "checks run before each commit", "fix", setup_hint))
+    for tool, purpose in OPTIONAL_TOOLS.items():
+        lines.append(_status(shutil.which(tool) is not None, tool, hint=f"optional, {purpose}"))
+    return lines

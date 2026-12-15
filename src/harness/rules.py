@@ -1,0 +1,84 @@
+"""Plain-English explanations for `harness explain <rule>`.
+
+Every block should teach: what the rule is, why it exists and how to fix it.
+"""
+
+from __future__ import annotations
+
+RULES: dict[str, dict[str, str]] = {
+    "secrets": {
+        "what": "A line looks like a password, token, key or credentials in a URL.",
+        "why": "Anything committed to git stays in its history. A leaked secret has to be "
+        "treated as compromised, even if you delete it later.",
+        "fix": "Remove it and load it from a secret manager or environment variable instead. "
+        "If it was real, rotate it now. For a genuine false positive, add the comment "
+        "`harness:allow-secret` to that line.",
+    },
+    "forbidden-files": {
+        "what": "A file type that usually holds secrets or state, such as .env, a private key "
+        "or Terraform state.",
+        "why": "These files are a common source of leaked credentials and should never be in git.",
+        "fix": "Unstage it, add it to .gitignore, and commit a .env.example with placeholder "
+        "values instead.",
+    },
+    "protected-paths": {
+        "what": "An attempt to change the harness rules, agent hooks, CI config or AGENTS.md.",
+        "why": "If an agent could edit its own guardrails, the guardrails would mean nothing.",
+        "fix": "A person makes this change and gets it reviewed, like any other change to "
+        "team rules.",
+    },
+    "hook-bypass": {
+        "what": "Skipping git hooks (--no-verify) or force-pushing to a main branch.",
+        "why": "Bypassing a failing check hides the problem instead of fixing it.",
+        "fix": "Fix what the check found, or push to a branch and open a pull request.",
+    },
+    "change-size": {
+        "what": "More changed lines than the team's limit (default: warn above 400, block above "
+        "800).",
+        "why": "Studies of code review show reviewers find far fewer problems once a change "
+        "goes beyond 200 to 400 lines.",
+        "fix": "Split the work into smaller steps that each make sense on their own. Lockfiles "
+        "and snapshots do not count.",
+    },
+    "test-weakening": {
+        "what": "Assertions removed while source code changed, a test file deleted, or a test "
+        "skipped.",
+        "why": "AI agents sometimes make tests pass by weakening them. That gives false "
+        "confidence.",
+        "fix": "Keep the test and fix the code. Change a test only when the requirement "
+        "really changed, and say so in the commit.",
+    },
+    "todo-without-ticket": {
+        "what": "A TODO, FIXME, XXX or HACK comment with no ticket reference.",
+        "why": "Untracked TODOs pile up and are never done.",
+        "fix": "Link a ticket (for example ABC-123 or #42), or do the work now.",
+    },
+    "debug-statements": {
+        "what": "print(), console.log(), debugger or a breakpoint left in source code.",
+        "why": "Leftover debug output leaks data into logs and clutters the code.",
+        "fix": "Remove it or use your logger. Files whose job is printing, such as a CLI, can "
+        "be listed under paths.debug_allow in .harness/config.toml.",
+    },
+    "agents-md-size": {
+        "what": "AGENTS.md is longer than the limit (default 100 lines).",
+        "why": "Research found long context files make agents slower and more expensive "
+        "without making them more successful.",
+        "fix": "Keep only what an agent cannot work out from the code. Move detail into "
+        "skills that load when needed.",
+    },
+    "loop-detected": {
+        "what": "The agent made the same tool call three times in a row.",
+        "why": "Repeating the same action rarely gives a different result and burns time and "
+        "tokens.",
+        "fix": "Read the error again, change approach, or ask the user.",
+    },
+}
+
+
+def explain(rule: str) -> str:
+    if not rule:
+        return "Rules: " + ", ".join(sorted(RULES)) + "\nUsage: harness explain <rule>"
+    entry = RULES.get(rule)
+    if entry is None:
+        return f"unknown rule '{rule}'. Known rules: {', '.join(sorted(RULES))}"
+    return f"{rule}\n\nWhat: {entry['what']}\nWhy:  {entry['why']}\nFix:  {entry['fix']}"

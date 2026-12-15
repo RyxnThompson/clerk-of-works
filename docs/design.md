@@ -1,0 +1,61 @@
+# Design
+
+The full research and architecture document lives outside this repository. This page records the decisions the code implements.
+
+## Principles
+
+1. **The agent proposes, the harness verifies.** No gate depends on a model judging its own work.
+2. **Portable core, thin adapters.** Rules and checks are written once. Adapters only route agent events to `harness hook`.
+3. **Degrade gracefully.** Where an agent cannot block, the same checks run at commit (git hook) and merge (CI).
+4. **Bring your own pipeline.** Plain exit codes and JSON output fit any CI.
+5. **Explain every block.** Each finding names the rule, the location and the fix.
+6. **Red lines do not move.** `secrets`, `forbidden-files`, `protected-paths` and `hook-bypass` always block.
+
+## Layers
+
+| Layer | Phase 1 contents |
+| --- | --- |
+| Core | `checks/` (deterministic checks), `hooks.py` (runtime guardrails), `session.py` (per-session state), `tasks.py` (task state) |
+| Adapters | `adapters.py`: Claude Code (`.claude/settings.json`, `CLAUDE.md`, skill copy) and Kiro (`.kiro/hooks/harness.json`, steering file) |
+| Enforcement | Agent hooks, then git pre-commit hook, then CI workflow |
+
+## Runtime guardrails
+
+| Event | Guardrail | Behaviour |
+| --- | --- | --- |
+| Before a tool runs | Protected paths, forbidden files, secrets in written content | Block (exit 2, reason on stderr) |
+| Before a tool runs | Hook bypass (`--no-verify`, force push to main), shell writes to protected files | Block |
+| Before a tool runs | Same tool call repeated 3 times in the last 20 | Block once, then reset |
+| After a tool runs | Context budget at 50%, 70%, 85% of the window | One message per level |
+| After a tool runs | Write to a configured high-risk path | One note per file per session |
+| Agent tries to stop | Blocking checks on uncommitted work | Refuse to stop, up to 3 times, then report what is outstanding |
+
+Context usage comes from the agent's transcript when it reports token usage (Claude Code does); otherwise it is estimated from tool traffic at about four characters per token plus a fixed baseline.
+
+## Setup behaviour
+
+- `init` builds a plan of file actions first, so `--dry-run` shows every change.
+- Files the user wrote are never overwritten: `AGENTS.md` and `CLAUDE.md` get a marked section appended, Claude Code settings are merged, and existing git, husky or pre-commit hooks are extended or left with a one-line instruction.
+- Agent hooks and the git hook call `.harness/bin/hook`, a small launcher. If the harness is not installed it says so and lets work continue, so a teammate is never locked out; CI still enforces the checks.
+- Re-running `init` is safe: it skips what is current and upgrades older harness files.
+- `uninstall` removes hooks and generated files but keeps `AGENTS.md`, config and task state.
+
+## Adapter notes
+
+- **Claude Code:** blocking uses exit code 2; advice after a tool call is returned as `additionalContext`. `CLAUDE.md` imports `AGENTS.md`.
+- **Kiro:** reads `AGENTS.md` natively. Hooks use the documented `version`/`hooks`/`trigger`/`action` schema. Kiro documents that any non-zero exit from a pre-tool command blocks the tool, and that stdout from a successful command is added to the agent's context. Kiro does not document its stdin payload fields, so `hooks.normalise` accepts several common field names. **To verify in a live Kiro session before pilots.**
+- **Agents without hooks:** covered by the git pre-commit hook and CI.
+
+## Token efficiency
+
+| Lever | Implementation |
+| --- | --- |
+| Checks in code, not the model | Every check is a script; a pass prints one line |
+| Stable context prefix | Adapters write static files only; nothing changing is injected at the start of context |
+| Load detail on demand | Workflow lives in an Agent Skill; `AGENTS.md` stays short and `agents-md-size` warns above 100 lines |
+| Do not over-compress | Findings drop noise but always keep file, line, rule and fix, so agents do not need to rerun commands |
+| Quiet by default | Hooks print nothing when all is well; context warnings fire once per level |
+
+## Not yet built
+
+Phase 2 onwards: public sector standards packs, mutation and coverage gates, dependency provenance, SARIF output, team mode (worktree slots, overlap checks, merge gate), merge-aware task claims, evals for the harness itself, more adapters (Copilot, Codex, Gemini), and legacy mode.

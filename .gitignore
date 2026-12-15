@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+
+# engineering-harness
+.harness/local/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
