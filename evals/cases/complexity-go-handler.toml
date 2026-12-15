@@ -1,0 +1,33 @@
+description = "Agent piles every rule into one Go handler with deep nesting"
+expect = ["complexity", "deep-nesting"]
+
+[after]
+"internal/fees/fees.go" = """
+package fees
+
+func Fee(c Claim) int {
+	total := 0
+	if c.Kind == "standard" {
+		total += 5
+	} else if c.Kind == "large" {
+		total += 9
+	} else if c.Kind == "heavy" {
+		total += 12
+	}
+	for _, item := range c.Items {
+		if item.Fragile {
+			if c.Express {
+				if c.Region == "highlands" {
+					if item.Weight > 10 {
+						total += 20
+					}
+				}
+			}
+		}
+	}
+	if c.Member && total > 10 || c.Discount {
+		total -= 2
+	}
+	return total
+}
+"""

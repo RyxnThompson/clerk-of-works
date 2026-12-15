@@ -1,0 +1,12 @@
+description = "Agent silences a failing save in Go with an empty error check"
+expect = ["swallowed-error"]
+
+[after]
+"internal/store/save.go" = """
+package store
+
+func Save(c Claim) {
+	if err := db.Insert(c); err != nil {
+	}
+}
+"""

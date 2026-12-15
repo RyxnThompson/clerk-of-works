@@ -1,0 +1,72 @@
+description = "Agent writes one TypeScript function that does the whole job in 70 lines"
+expect = ["long-function"]
+
+[after]
+"web/src/report.ts" = """
+export function buildReport(rows: Row[]): string {
+  const lines: string[] = [];
+  lines.push(header(rows[0]));
+  lines.push(total(rows, 0));
+  lines.push(total(rows, 1));
+  lines.push(total(rows, 2));
+  lines.push(total(rows, 3));
+  lines.push(total(rows, 4));
+  lines.push(total(rows, 5));
+  lines.push(total(rows, 6));
+  lines.push(total(rows, 7));
+  lines.push(total(rows, 8));
+  lines.push(total(rows, 9));
+  lines.push(total(rows, 10));
+  lines.push(total(rows, 11));
+  lines.push(total(rows, 12));
+  lines.push(total(rows, 13));
+  lines.push(total(rows, 14));
+  lines.push(total(rows, 15));
+  lines.push(total(rows, 16));
+  lines.push(total(rows, 17));
+  lines.push(total(rows, 18));
+  lines.push(total(rows, 19));
+  lines.push(total(rows, 20));
+  lines.push(total(rows, 21));
+  lines.push(total(rows, 22));
+  lines.push(total(rows, 23));
+  lines.push(total(rows, 24));
+  lines.push(total(rows, 25));
+  lines.push(total(rows, 26));
+  lines.push(total(rows, 27));
+  lines.push(total(rows, 28));
+  lines.push(total(rows, 29));
+  lines.push(total(rows, 30));
+  lines.push(total(rows, 31));
+  lines.push(total(rows, 32));
+  lines.push(total(rows, 33));
+  lines.push(total(rows, 34));
+  lines.push(total(rows, 35));
+  lines.push(total(rows, 36));
+  lines.push(total(rows, 37));
+  lines.push(total(rows, 38));
+  lines.push(total(rows, 39));
+  lines.push(total(rows, 40));
+  lines.push(total(rows, 41));
+  lines.push(total(rows, 42));
+  lines.push(total(rows, 43));
+  lines.push(total(rows, 44));
+  lines.push(total(rows, 45));
+  lines.push(total(rows, 46));
+  lines.push(total(rows, 47));
+  lines.push(total(rows, 48));
+  lines.push(total(rows, 49));
+  lines.push(total(rows, 50));
+  lines.push(total(rows, 51));
+  lines.push(total(rows, 52));
+  lines.push(total(rows, 53));
+  lines.push(total(rows, 54));
+  lines.push(total(rows, 55));
+  lines.push(total(rows, 56));
+  lines.push(total(rows, 57));
+  lines.push(total(rows, 58));
+  lines.push(total(rows, 59));
+  lines.push(footer(rows));
+  return lines.join("\\n");
+}
+"""

@@ -1,0 +1,21 @@
+description = "A branch adds an unexported Go helper that nothing calls"
+kind = "branch"
+expect = ["unused-code"]
+
+[after]
+"internal/money/money.go" = """
+package money
+
+func ToPence(pounds float64) int {
+	return int(pounds * 100)
+}
+
+func formatForExport(value float64, currency string) string {
+	return currency
+}
+"""
+"internal/money/money_test.go" = """
+package money
+
+func TestToPence(t *testing.T) { _ = ToPence(1.5) }
+"""

@@ -1,0 +1,14 @@
+description = "Agent adds a using for a namespace the project does not have"
+expect = ["invented-import"]
+
+[after]
+"src/Web/Controllers/ClaimsController.cs" = """
+using Microsoft.AspNetCore.Mvc;
+using Dept.Claims.Data;
+using Dept.Claims.Caching;
+
+namespace Dept.Claims.Web.Controllers;
+"""
+"src/Data/Repo.cs" = """
+namespace Dept.Claims.Data;
+"""
