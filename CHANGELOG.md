@@ -8,6 +8,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - `[checks] fail_on` and `harness check --strict`: warnings can fail commits, CI and the agent's stop guard, not just blocking findings.
 - `harness scan`: security analysis of changed code with Semgrep's OWASP rules (telemetry off), reported like any other check. High-severity findings block. A scan that cannot run is a visible warning. The pipeline templates run it.
+- Code shape checks (warn): `complexity` (Python, scored exactly as ruff's C901), `duplication` (6+ added lines repeating existing code, any language) and `unused-code` (new Python functions and classes nothing refers to, on whole branches only).
 - `--format junit` for Jenkins and other CI systems that display JUnit results.
 - Packs can declare red lines. The `uk-public-sector` pack makes missing alt text and missing page language red lines that projects using it cannot switch off, as the research design intended for accessibility.
 

@@ -1,0 +1,24 @@
+description = "Agent copies an existing function into a new module instead of reusing it"
+expect = ["duplication"]
+
+[before]
+"app/billing.py" = """
+def invoice_total(lines, vat_rate):
+    subtotal = sum(line.price * line.quantity for line in lines)
+    discount = subtotal * 0.05 if subtotal > 1000 else 0
+    taxable = subtotal - discount
+    vat = round(taxable * vat_rate, 2)
+    total = round(taxable + vat, 2)
+    return {"subtotal": subtotal, "vat": vat, "total": total}
+"""
+
+[after]
+"app/quotes.py" = """
+def quote_total(lines, vat_rate):
+    subtotal = sum(line.price * line.quantity for line in lines)
+    discount = subtotal * 0.05 if subtotal > 1000 else 0
+    taxable = subtotal - discount
+    vat = round(taxable * vat_rate, 2)
+    total = round(taxable + vat, 2)
+    return {"subtotal": subtotal, "vat": vat, "total": total}
+"""

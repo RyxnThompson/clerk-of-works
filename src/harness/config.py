@@ -16,6 +16,10 @@ RED_LINES = frozenset({"secrets", "forbidden-files", "protected-paths", "hook-by
 
 DEFAULTS: dict[str, Any] = {
     "limits": {
+        # Cyclomatic complexity above this is flagged (McCabe's threshold is 10).
+        "complexity": 10,
+        # A run of this many added lines repeating existing code is flagged.
+        "duplicate_lines": 6,
         "change_warn_lines": 400,
         "change_block_lines": 800,
         "change_exclude": [
@@ -166,6 +170,9 @@ DEFAULTS: dict[str, Any] = {
         "debug-statements": "warn",
         "swallowed-error": "warn",
         "invented-import": "warn",
+        "complexity": "warn",
+        "duplication": "warn",
+        "unused-code": "warn",
         "security-issue": "block",
         "security-scan": "warn",
         "agents-md-size": "warn",

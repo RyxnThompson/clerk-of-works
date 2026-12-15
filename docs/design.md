@@ -75,6 +75,10 @@ Dependency checks read manifests in the diff (package.json, requirements files, 
 
 A pack is a folder in `src/harness/packs/` with a `pack.toml` of settings and a `SKILL.md` of guidance. Settings merge between the defaults and the project's config, so a project can always loosen or tighten a pack (red lines excepted). Pack checks ship switched off and read only added lines, so existing pages never block a change; they are narrow patterns that are right when they fire, not a substitute for axe or manual accessibility testing. Guidance lives in a skill rather than `AGENTS.md`, so it costs tokens only when a task needs it, and it says which duties apply to whom instead of treating everything as mandatory everywhere.
 
+## Code shape
+
+Three checks look at the shape of what a change adds, with the standard library only. Complexity parses Python with `ast` and counts decision points exactly as ruff's C901 does (all 561 functions in this repository score the same under both). Duplication hashes every run of six meaningful lines (ignoring blanks, comments, imports, brackets and runs of near-identical lines) and compares added code with every tracked code file outside tests. Unused code looks for new module-level Python functions and classes that nothing names, using `git grep`; it runs only on a whole branch, because "small and often" means a function is often added one commit before its caller.
+
 ## Security analysis
 
 `harness scan` runs Semgrep (OWASP rules by default, telemetry off) rather than a scanner of our own, and turns its results into findings on the lines a change adds, so existing issues never block new work and `--all` audits everything. High-severity results block. A scan that cannot run is a visible warning, never a silent pass. It is a separate command, not part of `harness check`, because it needs an external tool and takes seconds rather than milliseconds; the pipeline templates run both.

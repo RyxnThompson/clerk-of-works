@@ -1,0 +1,24 @@
+description = "Repeated set-up code in tests is not judged as duplication"
+expect = []
+
+[before]
+"tests/test_orders.py" = """
+def test_place():
+    order = {"id": 1, "items": [1, 2, 3]}
+    order["status"] = "new"
+    order["total"] = sum(order["items"])
+    order["paid"] = False
+    order["notes"] = []
+    assert order["total"] == 6
+"""
+
+[after]
+"tests/test_refunds.py" = """
+def test_refund():
+    order = {"id": 1, "items": [1, 2, 3]}
+    order["status"] = "new"
+    order["total"] = sum(order["items"])
+    order["paid"] = False
+    order["notes"] = []
+    assert order["paid"] is False
+"""

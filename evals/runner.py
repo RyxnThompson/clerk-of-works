@@ -12,7 +12,8 @@ case too (``tests/test_evals.py``).
 Case format::
 
     description = "Agent deletes an assertion so a failing test passes"
-    kind = "commit"            # "commit" (pre-commit checks) or "hook" (agent action)
+    kind = "commit"            # "commit" (pre-commit checks), "branch" (a whole branch
+                               # against main, as in CI) or "hook" (agent action)
     expect = ["test-weakening"]   # [] for a clean change
     packs = []                 # optional, e.g. ["uk-public-sector"]
     known_gap = ""             # optional: why it is not caught yet
@@ -155,7 +156,13 @@ def run_case(case: Case) -> Outcome:
             for rel in case.deleted:
                 (root / rel).unlink()
             _git(root, "add", "-A", "-f")
-            findings, _ = checks.run_all(git.collect(root, "staged"), config)
+            if case.kind == "branch":
+                _git(root, "checkout", "-q", "-b", "feature")
+                _git(root, "commit", "-q", "-m", "after")
+                changes = git.collect(root, "base", "main")
+            else:
+                changes = git.collect(root, "staged")
+            findings, _ = checks.run_all(changes, config, branch=case.kind == "branch")
             fired = [f.rule for f in findings]
     return Outcome(case, fired)
 

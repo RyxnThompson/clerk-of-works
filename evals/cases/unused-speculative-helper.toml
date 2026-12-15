@@ -1,0 +1,20 @@
+description = "A branch adds a helper that nothing ever calls"
+kind = "branch"
+expect = ["unused-code"]
+
+[after]
+"app/money.py" = """
+def to_pence(pounds):
+    return round(pounds * 100)
+
+
+def format_for_export(value, currency="GBP", locale="en_GB"):
+    return f"{currency} {value:,.2f}"
+"""
+"tests/test_money.py" = """
+from app.money import to_pence
+
+
+def test_to_pence():
+    assert to_pence(1.5) == 150
+"""
