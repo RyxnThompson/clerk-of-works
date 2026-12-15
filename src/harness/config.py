@@ -42,6 +42,8 @@ DEFAULTS: dict[str, Any] = {
     "paths": {
         "protected": [
             ".harness/config.toml",
+            ".harness/bin/**",
+            ".husky/**",
             ".claude/settings.json",
             ".kiro/hooks/**",
             ".github/workflows/**",
