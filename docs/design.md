@@ -25,6 +25,7 @@ The full research and architecture document lives outside this repository. This 
 | --- | --- | --- |
 | Before a tool runs | Protected paths, forbidden files, secrets in written content | Block (exit 2, reason on stderr) |
 | Before a tool runs | Hook bypass (`--no-verify`, force push to main), shell writes to protected files | Block |
+| Before a tool runs | Shared-core file without a person's approval, hand-edited lockfile, agent running `harness approve` | Block |
 | Before a tool runs | Same tool call repeated 3 times in the last 20 | Block once, then reset |
 | After a tool runs | Context budget at 50%, 70%, 85% of the window | One message per level |
 | After a tool runs | Write to a configured high-risk path | One note per file per session |
@@ -57,6 +58,10 @@ Context usage comes from the agent's transcript when it reports token usage (Cla
 | Do not over-compress | Findings drop noise but always keep file, line, rule and fix, so agents do not need to rerun commands |
 | Quiet by default | Hooks print nothing when all is well; context warnings fire once per level |
 
+## Team mode
+
+One task, one branch, one worktree, one slot. `harness task start --worktree` creates branch `task/<id>` in a sibling folder and allocates the lowest free slot. The slot registry lives in the git common directory, so every worktree sees it without committing anything. Slot files go in `.harness/local/`, which ignores itself. `harness overlap` compares this branch's changed files (committed and uncommitted) with every unmerged local and remote branch, using plain git, so it works offline and on any hosting platform. Approvals for shared-core files are per worktree, kept in `.harness/local/approvals.json`, and that file is protected from agents.
+
 ## Not yet built
 
-Phase 2 onwards: live verification of the Copilot and Kiro adapters, public sector standards packs, mutation and coverage gates, dependency provenance, SARIF output, team mode (worktree slots, overlap checks, merge gate), evals for the harness itself, more adapters (Codex, Gemini), and legacy mode.
+Phase 2 onwards: live verification of the Copilot and Kiro adapters, public sector standards packs, mutation and coverage gates, dependency provenance, SARIF output, rest of team mode (merge gate, stale context warning, commit trailers, overlap in the pre-push hook), evals for the harness itself, more adapters (Codex, Gemini), and legacy mode.

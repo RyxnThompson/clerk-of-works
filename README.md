@@ -59,6 +59,9 @@ The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 | `harness doctor` | What is set up, what is missing and how to fix it |
 | `harness task start <id> "<title>"` / `log <id> "<note>"` / `status` | Save progress so the next session can pick up |
 | `harness task feature <id> add "<desc>"` / `done <n>` / `list` | Track features; done means its tests pass |
+| `harness task start <id> "<title>" --worktree` / `task finish <id>` | Team mode: own branch, folder, ports and database suffix per task |
+| `harness overlap` | Warn if another branch changes the same files |
+| `harness approve <path>` | (People only) let agents edit a shared migration, schema or contract |
 | `harness uninstall` | Remove hooks and generated files, keeping your own content |
 | `harness hook <event> --agent <name>` | Used by agent hooks; reads the event JSON on stdin |
 

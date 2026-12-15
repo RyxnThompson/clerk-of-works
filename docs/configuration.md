@@ -13,6 +13,9 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `todo-without-ticket` | warn | A TODO, FIXME, XXX or HACK marker inside a comment without a ticket reference (`ticket_pattern`) |
 | `debug-statements` | warn | `print(`, `console.log(`, `debugger`, `breakpoint()` and similar in non-test source, except `paths.debug_allow` |
 | `agents-md-size` | warn | `AGENTS.md` longer than `context.agents_md_max_lines` |
+| `shared-core` | block | An agent editing a `paths.shared_core` file (migrations, schemas, API contracts) without a person's `harness approve` |
+| `lockfile-edit` | block | An agent writing a lockfile by hand instead of regenerating it |
+| `overlap` | warn | `harness overlap`: another unmerged branch changes the same files |
 
 Red lines always block and ignore config: `secrets`, `forbidden-files`, `protected-paths`, `hook-bypass`.
 
@@ -23,7 +26,8 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 | `[limits]` | `change_warn_lines` (400), `change_block_lines` (800), `change_exclude` (lockfiles, snapshots, minified files) |
 | `[context]` | `window_tokens` (200000), `advisory` (0.50), `warning` (0.70), `stop` (0.85), `agents_md_max_lines` (100) |
 | `[loops]` | `repeat_limit` (3), `window` (20), `stop_retries` (3) |
-| `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `debug_allow` exempts files whose job is console output, such as CLIs |
+| `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `debug_allow` exempts files whose job is console output, such as CLIs. `shared_core` and `lockfiles` drive team-mode guards |
+| `[team]` | `base` ("main"), `worktree_root` ("../{repo}-worktrees"), `slots` (20), `port_base` (3000), `port_step` (10). Slot n gets ports `port_base + n * port_step` onwards |
 
 ## Allowing a false positive
 
