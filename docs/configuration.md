@@ -31,6 +31,9 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `invented-import` | warn | An import of a project module that does not exist: Python relative imports and the project's own packages, JavaScript and TypeScript relative imports. Third-party packages, path aliases, generated code and git-ignored build output are skipped |
 | `security-issue` | block | `harness scan`: Semgrep found a likely security flaw in an added line. High-severity results block, others warn |
 | `security-scan` | warn | `harness scan` could not run (Semgrep missing, timed out, or rules unreachable), so it never looks like a pass |
+| `complexity` | warn | A new or changed Python function above `[limits] complexity` (10). Scores match ruff's C901; use your linter's rule for other languages |
+| `duplication` | warn | 6 or more added lines (`[limits] duplicate_lines`) repeating code already in the repository. Tests are not judged |
+| `unused-code` | warn | A new module-level Python function or class nothing refers to. Runs on whole branches only (`check --base`, CI), so adding a function in one commit and its caller in the next is fine |
 | `overlap` | warn | `harness overlap`: another unmerged branch changes the same files |
 
 **What fails a check.** `[checks] fail_on` is `"block"` by default: only blocking findings fail a commit, CI or the stop guard, and warnings are shown but let work through. Set `fail_on = "warn"` (strict) and warnings fail too. `harness check --strict` does the same for one run. A good path: start with the default while the team learns the checks, then switch CI to `--strict` once the warnings you see are ones you would fix.
@@ -45,7 +48,7 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 
 | Section | Keys |
 | --- | --- |
-| `[limits]` | `change_warn_lines` (400), `change_block_lines` (800), `change_exclude` (lockfiles, snapshots, minified files) |
+| `[limits]` | `change_warn_lines` (400), `change_block_lines` (800), `change_exclude` (lockfiles, snapshots, minified files), `complexity` (10), `duplicate_lines` (6) |
 | `[context]` | `window_tokens` (200000), `advisory` (0.50), `warning` (0.70), `stop` (0.85), `agents_md_max_lines` (100) |
 | `[loops]` | `repeat_limit` (3), `window` (20), `stop_retries` (3) |
 | `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `debug_allow` exempts files whose job is console output, such as CLIs. `shared_core` and `lockfiles` drive team-mode guards |

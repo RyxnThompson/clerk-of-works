@@ -7,8 +7,8 @@ python -m evals
 ```
 
 ```
-Caught 30 of 30 problems.
-Stayed quiet on 13 of 13 clean changes.
+Caught 33 of 33 problems.
+Stayed quiet on 16 of 16 clean changes.
 Known gaps: 1 (not caught yet; see each case's known_gap note).
 ```
 
@@ -45,7 +45,7 @@ def test_total():
 """
 ```
 
-Agent actions use `kind = "hook"` with a `[hook]` table (`tool` and `input`) instead of `[before]` and `[after]`. Use `deleted = [...]` for files the change removes.
+Whole-branch checks (as in CI) use `kind = "branch"`: the change is committed on a branch and compared with main. Agent actions use `kind = "hook"` with a `[hook]` table (`tool` and `input`) instead of `[before]` and `[after]`. Use `deleted = [...]` for files the change removes.
 
 Never put real-looking secrets or markers in a case, or this repository's own checks will flag them. Use the placeholders `{FAKE_GITHUB_TOKEN}`, `{FAKE_AWS_KEY}`, `{PRIVATE_KEY_HEADER}`, `{TODO}` and `{LINES:n}`.
 
