@@ -484,7 +484,7 @@ class Result:
 
 
 def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
-    if "\0" in json.dumps(event.tool_input):
+    if any("\0" in v for v in event.tool_input.values() if isinstance(v, str)):
         return Result(block_reason=_bypass("tool input contains a NUL character").render())
     findings: list[Finding] = []
     if not event.command:  # apply_patch-style tools carry the patch in another field
