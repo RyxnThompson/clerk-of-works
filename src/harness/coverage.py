@@ -90,6 +90,9 @@ def load_report(path: Path) -> Report:
     text = path.read_text(encoding="utf-8", errors="replace")
     try:
         if text.lstrip().startswith("<"):
+            # Reports come from the project's own test run. The bundled expat parser
+            # rejects entity-expansion ("billion laughs") attacks since Python 3.7.1,
+            # and the harness requires 3.11+.
             tree = ET.fromstring(text)
             return _jacoco(tree) if tree.tag == "report" else _cobertura(tree)
         return _lcov(text)

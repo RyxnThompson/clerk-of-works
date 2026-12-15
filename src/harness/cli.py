@@ -157,11 +157,7 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     for warning in config.warnings:
         print(f"harness: {warning}", file=sys.stderr)
     mode = _mode(args)
-    try:
-        changes = git.collect(config.root, mode, args.base)
-    except git.GitError as exc:
-        print(f"harness: {exc}", file=sys.stderr)
-        return 2
+    changes = git.collect(config.root, mode, args.base)
     if mode == "staged" and not changes and args.format == "text":
         print("harness: nothing staged. Try `harness check --worktree` for uncommitted work.")
         return 0
@@ -273,23 +269,19 @@ def _feature(args: argparse.Namespace, root: Path) -> None:
 
 
 def _task(args: argparse.Namespace, root: Path) -> int:
-    try:
-        if args.task_command == "start":
-            _start(args, root)
-        elif args.task_command == "finish":
-            path = team.finish(root, args.task_id, force=args.force)
-            print(f"harness: removed {path}; branch {team.BRANCH_PREFIX}{args.task_id} kept")
-        elif args.task_command == "log":
-            tasks.log(root, args.task_id, args.note)
-            print("harness: progress noted")
-        elif args.task_command == "feature":
-            _feature(args, root)
-        else:
-            lines = tasks.status(root)
-            print("\n".join(lines) if lines else "harness: no tasks yet")
-    except (tasks.TaskError, git.GitError) as exc:
-        print(f"harness: {exc}", file=sys.stderr)
-        return 2
+    if args.task_command == "start":
+        _start(args, root)
+    elif args.task_command == "finish":
+        path = team.finish(root, args.task_id, force=args.force)
+        print(f"harness: removed {path}; branch {team.BRANCH_PREFIX}{args.task_id} kept")
+    elif args.task_command == "log":
+        tasks.log(root, args.task_id, args.note)
+        print("harness: progress noted")
+    elif args.task_command == "feature":
+        _feature(args, root)
+    else:
+        lines = tasks.status(root)
+        print("\n".join(lines) if lines else "harness: no tasks yet")
     return 0
 
 
@@ -309,108 +301,69 @@ def _start(args: argparse.Namespace, root: Path) -> None:
     )
 
 
-def _overlap(args: argparse.Namespace, root: Path) -> int:
-    try:
-        findings = team.overlap(root, load(root), args.base)
-    except git.GitError as exc:
-        print(f"harness: {exc}", file=sys.stderr)
-        return 2
-    if not findings:
-        print("harness: no other branch changes the same files")
-        return 0
-    print("\n".join(f.render() for f in findings))
+def _report(findings: list, ok: str) -> int:
+    """Print findings, or the all-clear message. Exit 1 if anything blocks."""
+    print("\n".join(f.render() for f in findings) if findings else f"harness: {ok}")
     return 1 if has_blocking(findings) else 0
+
+
+def _branch_changes(root: Path, config, base: str | None, worktree: bool = False) -> list:
+    """What this branch changes compared with its base, or uncommitted work only."""
+    if worktree:
+        return git.collect(root, "worktree")
+    return git.collect(root, "base", team.resolve_base(root, base, config))
+
+
+def _overlap(args: argparse.Namespace, root: Path) -> int:
+    findings = team.overlap(root, load(root), args.base)
+    return _report(findings, "no other branch changes the same files")
 
 
 def _merge_check(args: argparse.Namespace, root: Path) -> int:
-    config = load(root)
-    try:
-        findings = gate.run(root, config, args.base)
-    except git.GitError as exc:
-        print(f"harness: {exc}", file=sys.stderr)
-        return 2
-    if not findings:
-        print("harness: merges cleanly and passes once merged")
-        return 0
-    print("\n".join(f.render() for f in findings))
-    return 1 if has_blocking(findings) else 0
+    findings = gate.run(root, load(root), args.base)
+    return _report(findings, "merges cleanly and passes once merged")
 
 
 def _decide(args: argparse.Namespace, root: Path) -> int:
-    try:
-        line = team.record_decision(root, args.text, args.task)
-    except tasks.TaskError as exc:
-        print(f"harness: {exc}", file=sys.stderr)
-        return 2
+    line = team.record_decision(root, args.text, args.task)
     print(f"harness: added to {team.DECISIONS}: {line}")
     return 0
 
 
 def _coverage(args: argparse.Namespace, root: Path) -> int:
     config = load(root)
-    try:
-        report_path = Path(args.report) if args.report else coverage.find_report(root, config)
-        report = coverage.load_report(report_path)
-        if args.worktree:
-            changes = git.collect(root, "worktree")
-        else:
-            changes = git.collect(root, "base", team.resolve_base(root, args.base, config))
-    except (coverage.ReportError, git.GitError, OSError) as exc:
-        print(f"harness: {exc}", file=sys.stderr)
-        return 2
-    findings = coverage.diff_coverage(changes, report, config)
-    if not findings:
-        print("harness: changed lines are well tested")
-        return 0
-    print("\n".join(f.render() for f in findings))
-    return 1 if has_blocking(findings) else 0
+    report_path = Path(args.report) if args.report else coverage.find_report(root, config)
+    report = coverage.load_report(report_path)
+    changes = _branch_changes(root, config, args.base, args.worktree)
+    return _report(coverage.diff_coverage(changes, report, config), "changed lines are well tested")
 
 
 def _mutate(args: argparse.Namespace, root: Path) -> int:
     config = load(root)
-    try:
-        changes = git.collect(root, "base", team.resolve_base(root, args.base, config))
-        if git.run(root, "status", "--porcelain", "--untracked-files=no").strip():
-            print("harness: uncommitted changes are not mutated; commit first", file=sys.stderr)
-        result = mutation.run(root, config, changes, args.max)
-    except git.GitError as exc:
-        print(f"harness: {exc}", file=sys.stderr)
-        return 2
-    if result.findings:
-        print("\n".join(f.render() for f in result.findings))
-    if result.tried:
-        print(f"harness: tests caught {result.caught} of {result.tried} mutants in changed code")
-    elif not result.findings:
-        print("harness: nothing to mutate in the changed code")
-    return 1 if has_blocking(result.findings) else 0
+    changes = _branch_changes(root, config, args.base)
+    if git.run(root, "status", "--porcelain", "--untracked-files=no").strip():
+        print("harness: uncommitted changes are not mutated; commit first", file=sys.stderr)
+    result = mutation.run(root, config, changes, args.max)
+    if not result.tried:
+        return _report(result.findings, "nothing to mutate in the changed code")
+    code = _report(result.findings, "every mutant was caught")
+    print(f"harness: tests caught {result.caught} of {result.tried} mutants in changed code")
+    return code
 
 
 def _deps(args: argparse.Namespace, root: Path) -> int:
     config = load(root)
-    try:
-        if args.worktree:
-            changes = git.collect(root, "worktree")
-        else:
-            changes = git.collect(root, "base", team.resolve_base(root, args.base, config))
-    except git.GitError as exc:
-        print(f"harness: {exc}", file=sys.stderr)
-        return 2
-    added = deps.added_dependencies(changes)
-    findings = deps.verify(changes, config)
-    if findings:
-        print("\n".join(f.render() for f in findings))
-    print(f"harness: checked {len(added)} new dependencies")
-    return 1 if has_blocking(findings) else 0
+    changes = _branch_changes(root, config, args.base, args.worktree)
+    count = len(deps.added_dependencies(changes))
+    return _report(deps.verify(changes, config), f"{count} new dependencies checked, all found")
 
 
 def _pre_push(root: Path) -> int:
     config = load(root)
     steps = {
-        "overlap": team.overlap,
-        "merge-check": gate.run,
-        "deps": lambda root, config: deps.verify(
-            git.collect(root, "base", team.resolve_base(root, None, config)), config
-        ),
+        "overlap": lambda: team.overlap(root, config),
+        "merge-check": lambda: gate.run(root, config),
+        "deps": lambda: deps.verify(_branch_changes(root, config, None), config),
     }
     findings = []
     for name in config.section("team")["pre_push"]:
@@ -418,7 +371,7 @@ def _pre_push(root: Path) -> int:
             print(f"harness: unknown pre_push step '{name}'", file=sys.stderr)
             continue
         try:
-            findings += steps[name](root, config)
+            findings += steps[name]()
         except git.GitError as exc:
             print(f"harness: {name} skipped: {exc}", file=sys.stderr)
     if findings:
@@ -444,6 +397,26 @@ def _approve(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _hook(args: argparse.Namespace, root: Path) -> int:
+    """Agent hooks fail open: a harness bug must never stop an agent's session.
+
+    Exit 2 means "block" to Claude Code, and Copilot denies a tool on any non-zero
+    exit, so an unexpected error is reported and the tool call allowed. The git
+    hooks and CI still check the change before it lands.
+    """
+    try:
+        return hooks.handle(args.agent, args.event, sys.stdin.read(), root)
+    except Exception as exc:
+        print(
+            f"harness: hook error ({type(exc).__name__}: {exc}); allowing this call. "
+            "Commit checks still apply. Please report it.",
+            file=sys.stderr,
+        )
+        if args.agent == "copilot":
+            print("{}")
+        return 0
+
+
 def _print(lines: list[str]) -> int:
     print("\n".join(lines))
     return 0
@@ -464,14 +437,22 @@ COMMANDS = {
     "pre-push": lambda args, root: _pre_push(root),
     "trailers": _trailers,
     "approve": _approve,
-    "hook": lambda args, root: hooks.handle(args.agent, args.event, sys.stdin.read(), root),
+    "hook": lambda args, root: _hook(args, root),
     "task": _task,
 }
 
 
+# Problems the user can fix: shown as one line, exit code 2, never a traceback.
+USER_ERRORS = (git.GitError, tasks.TaskError, coverage.ReportError, OSError)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    return COMMANDS[args.command](args, Path(args.root).resolve())
+    try:
+        return COMMANDS[args.command](args, Path(args.root).resolve())
+    except USER_ERRORS as exc:
+        print(f"harness: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
