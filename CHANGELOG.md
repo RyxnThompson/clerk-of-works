@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- The GitHub workflow from `clerk init --ci github` runs [zizmor](https://docs.zizmor.sh) on the workflow files a change touches, catching injection, leaked credentials and unpinned actions. Existing workflows are not checked, so they never block a team. Semgrep is now pinned there too.
+
 ## [0.4.0] - 2026-12-15
 
 First public release, under a new name. Runtime guards while agents work, security and code shape checks, one-off audited exceptions, update notices and safer pipeline templates.

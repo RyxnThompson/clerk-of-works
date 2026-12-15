@@ -114,6 +114,7 @@ Large audits are summarised by rule. Add `--full` to see every finding.
 | Check your new code is tested | Run your tests with coverage (for example `coverage run -m pytest && coverage xml`, or `jest --coverage`), then `clerk coverage`. It only judges the lines you changed |
 | Check your tests would catch a bug | `clerk mutate` makes up to 10 small deliberate bugs in your committed changes, in a throwaway copy, and lists any your tests miss. It runs your test suite once per mutant, so use it before review rather than on every commit |
 | Check new code for security flaws | `pip install semgrep`, then `clerk scan`. It reports injection, unsafe deserialisation, weak cryptography and similar flaws in the lines you changed. The pipelines from `init --ci` run it too |
+| Check GitHub Actions workflows for security flaws | The workflow from `clerk init --ci github` runs [zizmor](https://docs.zizmor.sh) on any workflow file a change touches. To check all of yours once: `pip install zizmor`, then `zizmor .github/workflows` |
 | Check new packages are real | `clerk deps` looks up each new dependency on PyPI, npm, crates.io or the Go proxy. Using a mirror such as Artifactory? Set the URLs under `[deps]` |
 | Work to UK public sector standards | `clerk init --pack uk-public-sector`. On an existing project, also add `packs = ["uk-public-sector"]` at the top of `.clerk/config.toml` |
 | Track what is done | `clerk task feature PAY-12 add "refund API"`, then `clerk task feature PAY-12 done 1` when its tests pass |
