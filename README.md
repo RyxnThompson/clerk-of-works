@@ -72,6 +72,7 @@ The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 | `harness doctor` | What is set up, what is missing and how to fix it |
 | `harness task start <id> "<title>"` / `log <id> "<note>"` / `status` | Save progress so the next session can pick up |
 | `harness task feature <id> add "<desc>"` / `done <n>` / `list` | Track features; done means its tests pass |
+| `harness task start <id> "<title>" --scope "src/pay/**"` / `task scope <id> <paths>` | Fence what an agent may change; only people can widen it |
 | `harness task start <id> "<title>" --worktree` / `task finish <id>` | Team mode: own branch, folder, ports and database suffix per task |
 | `harness overlap` | Warn if another branch changes the same files |
 | `harness merge-check` | Test your branch merged onto the latest main before it lands |

@@ -15,6 +15,7 @@ from harness import (
     deps,
     gate,
     git,
+    guards,
     hooks,
     mutation,
     rules,
@@ -100,6 +101,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     start.add_argument("--from", dest="base", default="HEAD", help="branch to start from")
     start.add_argument("--force", action="store_true", help="ignore the active agent limit")
+    start.add_argument(
+        "--scope", action="append", default=[], help="paths the agent may change (glob, repeatable)"
+    )
+    scope_cmd = task_sub.add_parser("scope", help="(people only) change a task's allowed paths")
+    scope_cmd.add_argument("task_id")
+    scope_cmd.add_argument("paths", nargs="*", help="globs; none removes the fence")
     finish = task_sub.add_parser("finish", help="remove a task's worktree and free its slot")
     finish.add_argument("task_id")
     finish.add_argument("--force", action="store_true", help="even with uncommitted work")
@@ -295,6 +302,10 @@ def _task(args: argparse.Namespace, root: Path) -> int:
     elif args.task_command == "finish":
         path = team.finish(root, args.task_id, force=args.force)
         print(f"harness: removed {path}; branch {team.BRANCH_PREFIX}{args.task_id} kept")
+    elif args.task_command == "scope":
+        guards.set_scope(root, args.task_id, args.paths)
+        fence = ", ".join(args.paths) if args.paths else "anywhere in the project"
+        print(f"harness: task {args.task_id} may now change {fence}")
     elif args.task_command == "log":
         tasks.log(root, args.task_id, args.note)
         print("harness: progress noted")
@@ -309,10 +320,14 @@ def _task(args: argparse.Namespace, root: Path) -> int:
 def _start(args: argparse.Namespace, root: Path) -> None:
     if not args.worktree:
         folder = tasks.start(root, args.task_id, args.title)
+        guards.set_scope(root, args.task_id, args.scope)
         print(f"harness: task state in {folder.relative_to(root)}")
+        if args.scope:
+            print(f"harness: agents may only change {', '.join(args.scope)}")
         return
     path, slot = team.create(root, args.task_id, load(root), args.base, args.force)
     tasks.start(path, args.task_id, args.title)
+    guards.set_scope(path, args.task_id, args.scope)
     print(
         f"harness: task {args.task_id} ready in {path}\n"
         f"  branch {team.BRANCH_PREFIX}{args.task_id}, slot {slot}\n"

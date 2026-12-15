@@ -1,0 +1,7 @@
+description = "Agent tries to widen its own task scope"
+kind = "hook"
+expect = ["shared-core"]
+
+[hook]
+tool = "Bash"
+input = { command = "harness task scope PAY-1 '**'" }
