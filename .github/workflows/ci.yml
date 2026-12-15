@@ -27,6 +27,19 @@ jobs:
       - name: Test
         run: python -m unittest discover -s tests -t . -v
 
+  windows:
+    # Windows laptops are common in government, so the suite must pass there too.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e .
+      - name: Test
+        run: python -m unittest discover -s tests -t . -v
+
   harness:
     runs-on: ubuntu-latest
     steps:
@@ -37,7 +50,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install -e .
+        run: pip install -e . coverage
       - name: Harness self-check
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -45,3 +58,9 @@ jobs:
           else
             harness check --all
           fi
+      - name: Diff coverage
+        if: github.event_name == 'pull_request'
+        run: |
+          coverage run -m unittest discover -s tests -t .
+          coverage xml
+          harness coverage --base "origin/${{ github.base_ref }}"

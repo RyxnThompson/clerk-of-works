@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 from harness import adapters, hooks, setup, tasks
-from tests.helpers import FAKE_AWS_KEY, TempRepo
+from tests.helpers import FAKE_AWS_KEY, TempRepo, sh_without_harness
 
 
 def _run(repo, agent, event, payload):
@@ -90,26 +90,28 @@ class CopilotSetupTests(unittest.TestCase):
         with TempRepo() as repo:
             setup.apply(repo.root, setup.plan(repo.root, ["claude"], None, False))
             command = adapters.claude_command("pre-tool")
+            sh, env = sh_without_harness()
             proc = subprocess.run(
-                ["/bin/sh", "-c", command],
+                [sh, "-c", command],
                 cwd=repo.root,
                 input="{}",
                 capture_output=True,
                 text=True,
-                env={"PATH": "/usr/bin:/bin"},
+                env=env,
             )
             self.assertEqual(proc.returncode, 0)
 
     def test_launcher_gives_copilot_valid_json_when_harness_is_missing(self):
         with TempRepo() as repo:
             setup.apply(repo.root, setup.plan(repo.root, ["copilot"], None, False))
+            sh, env = sh_without_harness()
             proc = subprocess.run(
-                ["/bin/sh", ".harness/bin/hook", "pre-tool", "copilot"],
+                [sh, ".harness/bin/hook", "pre-tool", "copilot"],
                 cwd=repo.root,
                 input="{}",
                 capture_output=True,
                 text=True,
-                env={"PATH": "/nonexistent"},
+                env=env,
             )
             self.assertEqual((proc.returncode, json.loads(proc.stdout)), (0, {}))
 

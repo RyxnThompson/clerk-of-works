@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 
 from harness import adapters, cli, setup, stacks, tasks
-from tests.helpers import TempRepo
+from tests.helpers import TempRepo, sh_without_harness
 
 
 def _init(repo, agents=("claude", "kiro"), ci=None, init_git=False):
@@ -178,13 +178,14 @@ class LauncherAndUninstallTests(unittest.TestCase):
     def test_launcher_lets_work_continue_when_harness_is_missing(self):
         with TempRepo() as repo:
             _init(repo, ["kiro"])
+            sh, env = sh_without_harness()
             proc = subprocess.run(
-                ["/bin/sh", ".harness/bin/hook", "pre-tool", "kiro"],
+                [sh, ".harness/bin/hook", "pre-tool", "kiro"],
                 cwd=repo.root,
                 input="{}",
                 capture_output=True,
                 text=True,
-                env={"PATH": "/nonexistent"},
+                env=env,
             )
             self.assertEqual(proc.returncode, 0)
             self.assertIn("not installed", proc.stdout)
