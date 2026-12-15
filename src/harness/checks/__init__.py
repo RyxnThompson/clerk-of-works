@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from harness import team
 from harness.checks import files, quality, secrets
 from harness.config import Config
 from harness.findings import Finding
@@ -18,11 +19,12 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "test-weakening": quality.test_weakening,
     "todo-without-ticket": quality.todo_without_ticket,
     "debug-statements": quality.debug_statements,
+    "decision-log": team.decision_log_edits,
 }
 
 
 # Checks that only make sense for a change, not for an audit of existing code.
-DIFF_ONLY = frozenset({"change-size", "test-weakening"})
+DIFF_ONLY = frozenset({"change-size", "test-weakening", "decision-log"})
 
 
 def run_all(

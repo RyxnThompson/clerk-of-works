@@ -9,16 +9,24 @@ Everything here is plain git, so it works without a hosting platform.
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 from pathlib import Path
 
-from harness import git
+from harness import git, trailers
 from harness.config import Config
 from harness.findings import Finding
 from harness.tasks import TaskError, task_dir
 
 SLOTS_FILE = "harness-slots.json"
+DECISIONS = ".harness/decisions.md"
+DECISIONS_HEADER = (
+    "# Team decisions\n\n"
+    "Append-only: add with `harness decide`, never edit or delete lines. "
+    "Merges keep both sides, so people can add at the same time.\n\n"
+)
+UNION_MERGE = f"{DECISIONS} merge=union"
 ENV_FILE = Path(".harness") / "local" / "slot.env"
 BRANCH_PREFIX = "task/"
 
@@ -93,8 +101,28 @@ def worktree_path(root: Path, task_id: str, config: Config) -> Path:
     return (root / pattern / task_id).resolve()
 
 
-def create(root: Path, task_id: str, config: Config, base: str = "HEAD") -> tuple[Path, int]:
+def active_agents(root: Path, config: Config) -> list[Path]:
+    """Worktrees of this repository where an agent was active recently."""
+    found = []
+    for line in git.run(root, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            path = Path(line[len("worktree ") :])
+            if trailers.active_tool(path, config, use_env=False):
+                found.append(path)
+    return found
+
+
+def create(
+    root: Path, task_id: str, config: Config, base: str = "HEAD", force: bool = False
+) -> tuple[Path, int]:
     task_dir(root, task_id)  # validates the id before anything touches git
+    limit = config.section("team")["max_agents"]
+    busy = active_agents(root, config)
+    if len(busy) >= limit and not force:
+        raise TaskError(
+            f"{len(busy)} agents are already active ({', '.join(p.name for p in busy)}); "
+            f"reviewing more than {limit} at once lowers quality. Finish one, or add --force"
+        )
     path = worktree_path(root, task_id, config)
     if path.exists():
         raise TaskError(f"{path} already exists")
@@ -130,6 +158,41 @@ def finish(root: Path, task_id: str, force: bool = False) -> Path:
     git.run(root, *args)
     release_slot(root, task_id)
     return path
+
+
+# --- decisions log -----------------------------------------------------------
+
+
+def record_decision(root: Path, text: str, task_id: str = "") -> str:
+    """Append a dated, attributed line to the team decisions log."""
+    text = " ".join(text.split())
+    if not text:
+        raise TaskError("say what was decided")
+    who = trailers.accountable(root) or "unknown"
+    task = f" ({task_id})" if task_id else ""
+    line = f"- {datetime.date.today().isoformat()} {who}{task}: {text}\n"
+    path = root / DECISIONS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    current = path.read_text(encoding="utf-8") if path.exists() else DECISIONS_HEADER
+    path.write_text(current.rstrip("\n") + "\n" + line, encoding="utf-8")
+    return line.strip()
+
+
+def decision_log_edits(changes: list, config: Config) -> list[Finding]:
+    """Block any change that removes or rewrites lines of the decisions log."""
+    findings = []
+    for change in changes:
+        if change.path == DECISIONS and (change.removed or change.deleted):
+            findings.append(
+                Finding(
+                    "decision-log",
+                    config.severity("decision-log"),
+                    "decisions log is append-only; lines were changed or removed",
+                    path=DECISIONS,
+                    fix="restore the old lines and record a new decision that supersedes them",
+                )
+            )
+    return findings
 
 
 # --- stale context -----------------------------------------------------------
