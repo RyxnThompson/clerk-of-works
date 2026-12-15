@@ -1,9 +1,9 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 
-from harness import deps
-from harness.config import load
-from harness.git import FileChange
+from clerk_of_works import deps
+from clerk_of_works.config import load
+from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
 
 
@@ -108,7 +108,7 @@ proptest = "1"
 
 
 class ContextTests(unittest.TestCase):
-    """Found when the harness checked its own pull request: project URLs were
+    """Found when the clerk checked its own pull request: project URLs were
     flagged as dependencies, and classifiers would have been looked up on PyPI."""
 
     def _added(self, name: str, text: str) -> list[tuple[str, str]]:
@@ -206,7 +206,7 @@ class VerifyTests(unittest.TestCase):
     def test_uses_configured_mirror_and_skips_git_sources(self):
         with TempRepo() as repo:
             repo.write(
-                ".harness/config.toml", '[deps]\nnpm_url = "https://mirror.example.gov.uk/npm/"\n'
+                ".clerk/config.toml", '[deps]\nnpm_url = "https://mirror.example.gov.uk/npm/"\n'
             )
             config = load(repo.root)
             registry = FakeRegistry({"@scope%2Ftool": {"time": {"created": _iso(900)}}})

@@ -1,7 +1,7 @@
 import unittest
 
-from harness.git import parse_diff
-from harness.paths import matches, matches_any
+from clerk_of_works.git import parse_diff
+from clerk_of_works.paths import matches, matches_any
 
 
 class PathMatchingTests(unittest.TestCase):

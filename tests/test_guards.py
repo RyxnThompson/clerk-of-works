@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from harness import cli, guards, hooks
-from harness.config import load
+from clerk_of_works import cli, guards, hooks
+from clerk_of_works.config import load
 from tests.helpers import TempRepo
 
 PYPI_OLD = {"releases": {"1.0": [{"upload_time_iso_8601": "2015-01-01T00:00:00Z"}]}}
@@ -43,7 +43,7 @@ class InstallCheckTests(unittest.TestCase):
         self.assertIsNone(parse(["npm", "run", "test"]))
 
     def test_hook_blocks_install_using_the_registry(self):
-        with TempRepo() as repo, mock.patch("harness.deps.fetch_json", side_effect=registry):
+        with TempRepo() as repo, mock.patch("clerk_of_works.deps.fetch_json", side_effect=registry):
             self.assertIn(
                 "dependency-missing", _pre(repo, "Bash", {"command": "pip install made-up-x"})
             )
@@ -143,10 +143,10 @@ class ScopeFenceTests(unittest.TestCase):
     def test_agents_cannot_widen_their_own_scope(self):
         with TempRepo() as repo:
             self.assertIn(
-                "shared-core", _pre(repo, "Bash", {"command": "harness task scope PAY-1 '**'"})
+                "shared-core", _pre(repo, "Bash", {"command": "clerk task scope PAY-1 '**'"})
             )
             blocked = _pre(
-                repo, "Write", {"file_path": ".harness/local/active-task.json", "content": "{}"}
+                repo, "Write", {"file_path": ".clerk/local/active-task.json", "content": "{}"}
             )
             self.assertIn("protected-paths", blocked)
 

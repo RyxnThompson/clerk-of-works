@@ -1,6 +1,6 @@
-# Evals: testing the harness itself
+# Evals: testing the clerk itself
 
-Unit tests check that each function works. Evals check what matters to users: **does the harness catch slop, and does it stay quiet on good code?**
+Unit tests check that each function works. Evals check what matters to users: **does the clerk catch slop, and does it stay quiet on good code?**
 
 ```sh
 python -m evals
@@ -12,7 +12,7 @@ Stayed quiet on 16 of 16 clean changes.
 Known gaps: 1 (not caught yet; see each case's known_gap note).
 ```
 
-The unit test suite runs every case too, so CI fails if the harness stops catching something or starts raising a false alarm.
+The unit test suite runs every case too, so CI fails if the clerk stops catching something or starts raising a false alarm.
 
 ## How a case works
 
@@ -22,7 +22,7 @@ Each file in `evals/cases/` is one realistic change and the rules that must fire
 | --- | --- | --- |
 | Slop that must be caught | anything | the rules that must fire |
 | A good change that must stay quiet | `clean-` | `[]` |
-| Slop the harness cannot catch yet | `gap-` | the rule we would want, plus a `known_gap` note |
+| Slop the clerk cannot catch yet | `gap-` | the rule we would want, plus a `known_gap` note |
 
 Known gaps are reported, not failed. If one starts being caught, the run says so, and you remove its `known_gap` note.
 

@@ -1,8 +1,8 @@
-"""Evals for the harness itself: does it catch slop, and stay quiet on good code?
+"""Evals for the clerk itself: does it catch slop, and stay quiet on good code?
 
 Each case in ``evals/cases/*.toml`` is a small, realistic change and the rules
 that must fire. A case passes only if exactly those rules fire, so a false
-alarm fails just like a miss. Cases marked ``known_gap`` record slop the harness
+alarm fails just like a miss. Cases marked ``known_gap`` record slop the clerk
 cannot catch yet: they are reported, not failed, and flagged if they start
 passing.
 
@@ -27,7 +27,7 @@ Case format::
 
     [hook]                     # hook cases: one agent tool call
     tool = "Write"
-    input = { file_path = ".harness/config.toml", content = "x" }
+    input = { file_path = ".clerk/config.toml", content = "x" }
 
 Placeholders keep this repository's own checks quiet about its test data:
 ``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{FAKE_PASSWORD}``, ``{PRIVATE_KEY_HEADER}``,
@@ -43,9 +43,9 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from harness import checks, git, hooks
-from harness.config import load
-from harness.session import SessionState
+from clerk_of_works import checks, git, hooks
+from clerk_of_works.config import load
+from clerk_of_works.session import SessionState
 
 CASES = Path(__file__).parent / "cases"
 
@@ -141,7 +141,7 @@ def run_case(case: Case) -> Outcome:
         _git(root, "config", "user.name", "Eval")
         if case.packs:
             listed = ", ".join(json.dumps(p) for p in case.packs)
-            _write(root, {".harness/config.toml": f"packs = [{listed}]\n"})
+            _write(root, {".clerk/config.toml": f"packs = [{listed}]\n"})
         _write(root, {"README.md": "# eval\n", **case.before})
         _git(root, "add", "-A")
         _git(root, "commit", "-q", "-m", "before")
@@ -149,7 +149,7 @@ def run_case(case: Case) -> Outcome:
         if case.kind == "hook":
             payload = {"tool_name": case.hook["tool"], "tool_input": case.hook["input"]}
             event = hooks.normalise("claude", payload)
-            state = SessionState(root / ".harness" / "local" / "eval-session.json")
+            state = SessionState(root / ".clerk" / "local" / "eval-session.json")
             result = hooks.on_pre_tool(event, config, state)
             fired = _rules_in(result.block_reason)
         else:

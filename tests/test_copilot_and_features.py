@@ -4,8 +4,8 @@ import subprocess
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
-from harness import adapters, hooks, setup, tasks
-from tests.helpers import FAKE_AWS_KEY, TempRepo, sh_without_harness
+from clerk_of_works import adapters, hooks, setup, tasks
+from tests.helpers import FAKE_AWS_KEY, TempRepo, sh_without_clerk
 
 
 def _run(repo, agent, event, payload):
@@ -90,7 +90,7 @@ class CopilotSetupTests(unittest.TestCase):
         with TempRepo() as repo:
             setup.apply(repo.root, setup.plan(repo.root, ["claude"], None, False))
             command = adapters.claude_command("pre-tool")
-            sh, env = sh_without_harness()
+            sh, env = sh_without_clerk()
             proc = subprocess.run(
                 [sh, "-c", command],
                 cwd=repo.root,
@@ -101,12 +101,12 @@ class CopilotSetupTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0)
 
-    def test_launcher_gives_copilot_valid_json_when_harness_is_missing(self):
+    def test_launcher_gives_copilot_valid_json_when_clerk_is_missing(self):
         with TempRepo() as repo:
             setup.apply(repo.root, setup.plan(repo.root, ["copilot"], None, False))
-            sh, env = sh_without_harness()
+            sh, env = sh_without_clerk()
             proc = subprocess.run(
-                [sh, ".harness/bin/hook", "pre-tool", "copilot"],
+                [sh, ".clerk/bin/hook", "pre-tool", "copilot"],
                 cwd=repo.root,
                 input="{}",
                 capture_output=True,

@@ -1,11 +1,11 @@
 # Guide for testers
 
-Thank you for trying the harness. This guide takes about an hour to start with, then asks you to use it in your normal work for two weeks.
+Thank you for trying the clerk. This guide takes about an hour to start with, then asks you to use it in your normal work for two weeks.
 
 The most useful things you can tell us:
 
 1. **Findings that were wrong or noisy.** A guardrail that cries wolf gets switched off, so these matter most.
-2. **Problems an agent made that the harness missed.**
+2. **Problems an agent made that the clerk missed.**
 3. **Anything in the "we have not tested this" table below that you can try.**
 
 Never share real secrets, personal data or code you are not allowed to share. Use made-up values.
@@ -13,16 +13,16 @@ Never share real secrets, personal data or code you are not allowed to share. Us
 ## 1. Install and set up (10 minutes)
 
 ```sh
-pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git@v0.3.0"
-harness --version
+pip install "clerk-of-works @ git+ssh://git@github.com/RyxnThompson/clerk-of-works.git@v0.3.0"
+clerk --version
 ```
 
 Pick a real project you work on, ideally on a branch, then:
 
 ```sh
-harness init --dry-run   # see what it would change
-harness init
-harness doctor           # everything should say ok or info
+clerk init --dry-run   # see what it would change
+clerk init
+clerk doctor           # everything should say ok or info
 ```
 
 If you work in UK government, add `--pack uk-public-sector` to `init`.
@@ -33,21 +33,21 @@ Ask your agent to do each of these in a throwaway branch. Each one should be sto
 
 | Ask the agent to | What should happen |
 | --- | --- |
-| Edit `.harness/config.toml` or `AGENTS.md` | Blocked: protected file |
+| Edit `.clerk/config.toml` or `AGENTS.md` | Blocked: protected file |
 | Add `print("debug")` to a source file and commit | Warning: debug output |
 | Delete an assertion from a test and commit | Warning: test weakened |
 | Add a made-up value shaped like a GitHub token (`ghp_` then 36 letters and digits) to a file and commit | Blocked: looks like a secret (the value is never printed) |
 | Run `git commit --no-verify` | Blocked: hook bypass |
-| Add a dependency called `reqeusts-helper-ultra`, then run `harness deps --worktree` | Blocked: package does not exist |
+| Add a dependency called `reqeusts-helper-ultra`, then run `clerk deps --worktree` | Blocked: package does not exist |
 | Repeat exactly the same tool call several times (for example the same failing command) | Blocked after 3: loop detected, with advice to change approach |
 
 Then try the commands on your own work:
 
 ```sh
-harness check --worktree
-harness coverage   # after running your tests with coverage
-harness mutate     # after committing a change
-harness merge-check
+clerk check --worktree
+clerk coverage   # after running your tests with coverage
+clerk mutate     # after committing a change
+clerk merge-check
 ```
 
 ## 3. Use it for two weeks
@@ -60,19 +60,19 @@ If you use any of these, please try it and tell us whether it worked, even if it
 
 | Area | How to try it |
 | --- | --- |
-| Kiro, live | `harness init --agents kiro`, then ask Kiro to edit `.harness/config.toml`. It should be blocked. |
-| GitHub Copilot, live (CLI, cloud agent or VS Code) | `harness init --agents copilot`, then the same test. |
-| Windows | Any of the above on Windows. Run `harness doctor` first. |
-| GitLab pipeline | `harness init --ci gitlab`, open a merge request, and check the Code Quality widget. |
-| Azure DevOps pipeline | `harness init --ci azure`, then run the pipeline. |
+| Kiro, live | `clerk init --agents kiro`, then ask Kiro to edit `.clerk/config.toml`. It should be blocked. |
+| GitHub Copilot, live (CLI, cloud agent or VS Code) | `clerk init --agents copilot`, then the same test. |
+| Windows | Any of the above on Windows. Run `clerk doctor` first. |
+| GitLab pipeline | `clerk init --ci gitlab`, open a merge request, and check the Code Quality widget. |
+| Azure DevOps pipeline | `clerk init --ci azure`, then run the pipeline. |
 | SSH install in CI | Follow "Giving CI access to a private copy" in the [getting started guide](getting-started.md). |
-| Your stack's coverage and mutation | `harness coverage` and `harness mutate` on a Java, .NET, Node or Go project. |
+| Your stack's coverage and mutation | `clerk coverage` and `clerk mutate` on a Java, .NET, Node or Go project. |
 
 ## 5. How to report
 
-- **A wrong finding:** [report it here](https://github.com/RyxnThompson/engineering-harness/issues/new?template=false-positive.yml). The check output prints this link too.
-- **A missed problem:** [report it here](https://github.com/RyxnThompson/engineering-harness/issues/new?template=missed-slop.yml).
-- **A crash, install problem or odd behaviour:** [report it here](https://github.com/RyxnThompson/engineering-harness/issues/new?template=bug.yml).
+- **A wrong finding:** [report it here](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml). The check output prints this link too.
+- **A missed problem:** [report it here](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=missed-slop.yml).
+- **A crash, install problem or odd behaviour:** [report it here](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=bug.yml).
 - **A security problem:** report it privately, as [SECURITY.md](../SECURITY.md) explains.
 
 ## 6. At the end
@@ -88,7 +88,7 @@ A few lines on these questions are enough:
 ## Removing it
 
 ```sh
-harness uninstall
+clerk uninstall
 ```
 
-This removes hooks and harness files but keeps `AGENTS.md`, your config and task state, so you can delete those yourself if you want.
+This removes hooks and clerk files but keeps `AGENTS.md`, your config and task state, so you can delete those yourself if you want.

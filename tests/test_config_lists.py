@@ -1,7 +1,7 @@
 import unittest
 
-from harness.checks import files
-from harness.config import CONFIG_PATH, DEFAULTS, load
+from clerk_of_works.checks import files
+from clerk_of_works.config import CONFIG_PATH, DEFAULTS, load
 from tests.helpers import TempRepo
 
 
@@ -28,8 +28,8 @@ class ListMergeTests(unittest.TestCase):
 
     def test_red_line_lists_can_only_grow(self):
         with TempRepo() as repo:
-            config = _load(repo, '[paths]\nprotected = ["!.harness/config.toml", "infra/**"]\n')
-            self.assertTrue(files.is_protected(".harness/config.toml", config))
+            config = _load(repo, '[paths]\nprotected = ["!.clerk/config.toml", "infra/**"]\n')
+            self.assertTrue(files.is_protected(".clerk/config.toml", config))
             self.assertTrue(files.is_protected("infra/main.tf", config))
             [warning] = config.warnings
             self.assertIn("red line", warning)
@@ -58,3 +58,13 @@ class ListMergeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OldNameTests(unittest.TestCase):
+    def test_a_project_still_on_the_old_folder_is_told_how_to_move(self):
+        with TempRepo() as repo:
+            repo.write(".harness/config.toml", "")
+            warnings = load(repo.root).warnings
+            self.assertTrue(any("git mv .harness .clerk" in w for w in warnings))
+            repo.write(".clerk/config.toml", "")
+            self.assertFalse(any(".harness" in w for w in load(repo.root).warnings))

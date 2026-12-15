@@ -1,5 +1,5 @@
 name: Something broke
-description: The harness crashed, stopped an agent, failed to install or behaved oddly.
+description: The clerk crashed, stopped an agent, failed to install or behaved oddly.
 title: "Bug: "
 labels: ["bug"]
 body:
@@ -17,13 +17,13 @@ body:
     id: output
     attributes:
       label: Output
-      description: Error messages, and the output of `harness doctor`.
+      description: Error messages, and the output of `clerk doctor`.
       render: text
   - type: input
     id: version
     attributes:
       label: Version
-      description: Output of `harness --version`.
+      description: Output of `clerk --version`.
     validations:
       required: true
   - type: dropdown

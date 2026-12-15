@@ -6,8 +6,8 @@ __pycache__/
 build/
 dist/
 
-# engineering-harness
-.harness/local/
+# clerk-of-works
+.clerk/local/
 .env
 .env.*
 !.env.example

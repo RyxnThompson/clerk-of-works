@@ -3,8 +3,8 @@ import subprocess
 import sys
 import unittest
 
-from harness import gate, hooks, team
-from harness.config import load
+from clerk_of_works import gate, hooks, team
+from clerk_of_works.config import load
 from tests.helpers import TempRepo
 
 PY = sys.executable
@@ -12,7 +12,7 @@ PY = sys.executable
 
 def _config(repo: TempRepo, commands: list[str]) -> None:
     listed = ", ".join(json.dumps(c) for c in commands)
-    repo.write(".harness/config.toml", f"[team]\ngate_commands = [{listed}]\n")
+    repo.write(".clerk/config.toml", f"[team]\ngate_commands = [{listed}]\n")
 
 
 def _commit(repo: TempRepo, rel: str, text: str, message: str) -> None:
@@ -73,7 +73,7 @@ class StaleContextTests(unittest.TestCase):
     def test_warns_once_when_agents_md_changes_on_main(self):
         with TempRepo() as repo:
             _commit(repo, "AGENTS.md", "# rules\n", "rules")
-            repo.write(".harness/config.toml", "[team]\ncontext_check_every = 1\n")
+            repo.write(".clerk/config.toml", "[team]\ncontext_check_every = 1\n")
             repo.git("checkout", "-q", "-b", "feature")
             config = load(repo.root)
             state = hooks.SessionState(repo.root / "state.json")
@@ -90,7 +90,8 @@ class StaleContextTests(unittest.TestCase):
         with TempRepo() as repo:
             _commit(repo, "AGENTS.md", "# rules\n", "rules")
             code = (
-                "import sys; from harness import team; from harness.config import load; "
+                "import sys; from clerk_of_works import team; "
+                "from clerk_of_works.config import load; "
                 "c = load(sys.argv[1]); print(team.context_fingerprint(c.root, c))"
             )
             runs = {

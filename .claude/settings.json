@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PROJECT_DIR:-.}/.harness/bin/hook\" pre-tool claude"
+            "command": "sh \"${CLAUDE_PROJECT_DIR:-.}/.clerk/bin/hook\" pre-tool claude"
           }
         ],
         "matcher": "*"
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PROJECT_DIR:-.}/.harness/bin/hook\" post-tool claude"
+            "command": "sh \"${CLAUDE_PROJECT_DIR:-.}/.clerk/bin/hook\" post-tool claude"
           }
         ],
         "matcher": "*"
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PROJECT_DIR:-.}/.harness/bin/hook\" stop claude"
+            "command": "sh \"${CLAUDE_PROJECT_DIR:-.}/.clerk/bin/hook\" stop claude"
           }
         ]
       }

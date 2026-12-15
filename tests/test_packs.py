@@ -1,10 +1,10 @@
 import tomllib
 import unittest
 
-from harness import checks, setup
-from harness.checks import web
-from harness.config import CONFIG_PATH, load
-from harness.git import FileChange
+from clerk_of_works import checks, setup
+from clerk_of_works.checks import web
+from clerk_of_works.config import CONFIG_PATH, load
+from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
 
 PACK = '[ "uk-public-sector" ]'
@@ -41,7 +41,7 @@ class WebCheckTests(unittest.TestCase):
     def setUp(self):
         self._repo = TempRepo()
         root = self._repo.__enter__().root
-        (root / ".harness").mkdir(exist_ok=True)
+        (root / ".clerk").mkdir(exist_ok=True)
         (root / str(CONFIG_PATH)).write_text(f"packs = {PACK}\n")
         self.config = load(root)
 

@@ -2,9 +2,9 @@ import json
 import sys
 import unittest
 
-from harness import mutation
-from harness.config import load
-from harness.git import FileChange
+from clerk_of_works import mutation
+from clerk_of_works.config import load
+from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
 
 PY = sys.executable
@@ -81,7 +81,7 @@ class RunTests(unittest.TestCase):
         # A tiny runner, so the test does not depend on pytest being installed.
         runner = "import test_app as t; [f() for n, f in vars(t).items() if n.startswith('test_')]"
         command = f'{PY} -c "{runner}"'
-        repo.write(".harness/config.toml", f"[mutation]\ntest_command = {json.dumps(command)}\n")
+        repo.write(".clerk/config.toml", f"[mutation]\ntest_command = {json.dumps(command)}\n")
         repo.git("checkout", "-q", "-b", "feature")
         repo.write("app.py", CODE)
         repo.write("test_app.py", test_text)

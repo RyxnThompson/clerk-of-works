@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "engineering-harness"
+name = "clerk-of-works"
 version = "0.4.0"
 description = "Model-agnostic guardrails and workflow for AI-assisted software delivery."
 readme = "README.md"
@@ -25,14 +25,14 @@ classifiers = [
 ]
 
 [project.urls]
-Source = "https://github.com/RyxnThompson/engineering-harness"
-Changelog = "https://github.com/RyxnThompson/engineering-harness/blob/main/CHANGELOG.md"
+Source = "https://github.com/RyxnThompson/clerk-of-works"
+Changelog = "https://github.com/RyxnThompson/clerk-of-works/blob/main/CHANGELOG.md"
 
 [project.scripts]
-harness = "harness.cli:main"
+clerk = "clerk_of_works.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/harness"]
+packages = ["src/clerk_of_works"]
 
 [tool.ruff]
 line-length = 100

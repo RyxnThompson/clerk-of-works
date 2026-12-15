@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from harness import setup
-from harness.findings import Finding, render_codequality
+from clerk_of_works import setup
+from clerk_of_works.findings import Finding, render_codequality
 from tests.helpers import TempRepo
 
 
@@ -54,7 +54,7 @@ class PipelineTemplateTests(unittest.TestCase):
             repo.write(".gitlab-ci.yml", "build:\n  script: make\n")
             actions = self._init(repo, "gitlab")
             self.assertEqual((repo.root / ".gitlab-ci.yml").read_text(), "build:\n  script: make\n")
-            self.assertTrue((repo.root / ".gitlab/harness.gitlab-ci.yml").exists())
+            self.assertTrue((repo.root / ".gitlab/clerk.gitlab-ci.yml").exists())
             [hint] = [a for a in actions if a.path == ".gitlab-ci.yml"]
             self.assertIn("include", hint.note)
 
@@ -70,14 +70,14 @@ class PipelineTemplateTests(unittest.TestCase):
             repo.write("azure-pipelines.yml", "steps: []\n")
             self._init(repo, "azure")
             self.assertEqual((repo.root / "azure-pipelines.yml").read_text(), "steps: []\n")
-            self.assertTrue((repo.root / ".azure/harness-pipeline.yml").exists())
+            self.assertTrue((repo.root / ".azure/clerk-pipeline.yml").exists())
 
     def test_templates_check_then_fail_on_blocking_findings(self):
         # The report step must not hide failures: the plain check runs after it.
         for name in ("gitlab-ci.yml", "azure-pipelines.yml"):
             text = setup.template(name)
             report = text.index("|| true")
-            self.assertIn('harness check --base "$BASE"\n', text[report:])
+            self.assertIn('clerk check --base "$BASE"\n', text[report:])
 
 
 TEMPLATES = ("github-workflow.yml", "gitlab-ci.yml", "azure-pipelines.yml")
@@ -87,9 +87,7 @@ def _install_script(name: str) -> str:
     """The shell lines of a template's install step, without YAML indentation."""
     lines = setup.template(name).splitlines()
     start = next(
-        i
-        for i, ln in enumerate(lines)
-        if "HARNESS_SSH_KEY" in ln and ("if [" in ln or "case" in ln)
+        i for i, ln in enumerate(lines) if "CLERK_SSH_KEY" in ln and ("if [" in ln or "case" in ln)
     )
     end = next(i for i in range(start, len(lines)) if lines[i].strip() == "fi")
     indent = len(lines[start]) - len(lines[start].lstrip())
@@ -107,26 +105,26 @@ class InstallStepTests(unittest.TestCase):
                 **os.environ,
                 "HOME": home,
                 "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}",
-                "HARNESS_REPO": "github.com/example/harness",
-                "HARNESS_PACKAGE": "engineering-harness @ git+https://github.com/example/harness",
-                "HARNESS_SSH_KEY": key,
+                "CLERK_REPO": "github.com/example/clerk",
+                "CLERK_PACKAGE": "clerk-of-works @ git+https://github.com/example/clerk",
+                "CLERK_SSH_KEY": key,
             }
             subprocess.run(["sh", "-ec", _install_script(name)], env=env, check=True)
             return Path(home, "calls").read_text()
 
     def test_installs_over_https_without_a_key(self):
         for name in TEMPLATES:
-            self.assertIn("git+https://github.com/example/harness", self._run(name, ""), name)
+            self.assertIn("git+https://github.com/example/clerk", self._run(name, ""), name)
 
     def test_azure_treats_an_undefined_secret_as_no_key(self):
-        self.assertIn("git+https://", self._run("azure-pipelines.yml", "$(HARNESS_SSH_KEY)"))
+        self.assertIn("git+https://", self._run("azure-pipelines.yml", "$(CLERK_SSH_KEY)"))
 
     def test_ssh_route_never_trusts_unknown_host_keys(self):
         for name in TEMPLATES:
             script = _install_script(name)
             self.assertIn("api.github.com/meta", script, name)
-            self.assertIn("chmod 600 ~/.ssh/harness_key", script, name)
-            self.assertIn("git+ssh://git@${HARNESS_REPO}.git", script, name)
+            self.assertIn("chmod 600 ~/.ssh/clerk_key", script, name)
+            self.assertIn("git+ssh://git@${CLERK_REPO}.git", script, name)
             self.assertNotIn("StrictHostKeyChecking", script, name)
             self.assertNotIn("ssh-keyscan", script, name)
 

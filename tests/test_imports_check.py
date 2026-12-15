@@ -1,8 +1,8 @@
 import unittest
 
-from harness.checks import imports
-from harness.config import load
-from harness.git import FileChange
+from clerk_of_works.checks import imports
+from clerk_of_works.config import load
+from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
 
 

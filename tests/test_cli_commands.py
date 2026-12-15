@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness import cli, hooks, team
-from harness.config import load
+from clerk_of_works import cli, hooks, team
+from clerk_of_works.config import load
 from tests.helpers import TempRepo
 
 
@@ -33,7 +33,7 @@ class BranchCommandTests(unittest.TestCase):
         with TempRepo() as repo:
             _feature_branch(repo, "mine")
             self.assertEqual(
-                _run(repo, "overlap")[:2], (0, "harness: no other branch changes the same files\n")
+                _run(repo, "overlap")[:2], (0, "clerk: no other branch changes the same files\n")
             )
             _feature_branch(repo, "theirs")
             repo.git("checkout", "-q", "mine")
@@ -43,22 +43,22 @@ class BranchCommandTests(unittest.TestCase):
 
     def test_merge_check_passes_a_clean_branch(self):
         with TempRepo() as repo:
-            repo.write(".harness/config.toml", '[team]\ngate_commands = ["git status"]\n')
+            repo.write(".clerk/config.toml", '[team]\ngate_commands = ["git status"]\n')
             _feature_branch(repo)
             code, out, _ = _run(repo, "merge-check")
-            self.assertEqual((code, out), (0, "harness: merges cleanly and passes once merged\n"))
+            self.assertEqual((code, out), (0, "clerk: merges cleanly and passes once merged\n"))
 
     def test_mutate_with_nothing_to_mutate(self):
         with TempRepo() as repo:
-            repo.write(".harness/config.toml", '[mutation]\ntest_command = "git status"\n')
+            repo.write(".clerk/config.toml", '[mutation]\ntest_command = "git status"\n')
             _feature_branch(repo, rel="notes.md")
             code, out, _ = _run(repo, "mutate")
-            self.assertEqual((code, out), (0, "harness: nothing to mutate in the changed code\n"))
+            self.assertEqual((code, out), (0, "clerk: nothing to mutate in the changed code\n"))
 
     def test_deps_with_no_new_dependencies_needs_no_network(self):
         with TempRepo() as repo:
             code, out, _ = _run(repo, "deps", "--worktree")
-            self.assertEqual((code, out), (0, "harness: 0 new dependencies checked, all found\n"))
+            self.assertEqual((code, out), (0, "clerk: 0 new dependencies checked, all found\n"))
 
     def test_unknown_base_is_one_line_exit_2(self):
         with TempRepo() as repo:
@@ -75,11 +75,11 @@ class TeamCommandTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("(T1): Use REST", out)
             self.assertEqual(_run(repo, "decide", "  ")[0], 2)
-            self.assertEqual(_run(repo, "approve")[1], "harness: no approvals\n")
+            self.assertEqual(_run(repo, "approve")[1], "clerk: no approvals\n")
 
     def test_task_lifecycle_with_worktree_and_features(self):
         with TempRepo() as repo:
-            repo.write(".harness/config.toml", '[team]\nworktree_root = ".worktrees"\n')
+            repo.write(".clerk/config.toml", '[team]\nworktree_root = ".worktrees"\n')
             self.assertEqual(_run(repo, "task", "start", "T1", "Refunds", "--worktree")[0], 0)
             # Task state lives on the task's own branch, in its worktree.
             self.assertEqual(_run(repo, "task", "feature", "T1", "list")[0], 2)
@@ -95,7 +95,7 @@ class TeamCommandTests(unittest.TestCase):
 
     def test_pre_push_warns_about_unknown_steps(self):
         with TempRepo() as repo:
-            repo.write(".harness/config.toml", '[team]\npre_push = ["lint-everything"]\n')
+            repo.write(".clerk/config.toml", '[team]\npre_push = ["lint-everything"]\n')
             code, _, err = _run(repo, "pre-push")
             self.assertEqual(code, 0)
             self.assertIn("unknown pre_push step 'lint-everything'", err)

@@ -3,8 +3,8 @@ import io
 import json
 import unittest
 
-from harness import cli, rules
-from harness.findings import Finding, render_sarif
+from clerk_of_works import cli, rules
+from clerk_of_works.findings import Finding, render_sarif
 from tests.helpers import FAKE_GITHUB_TOKEN, TempRepo
 
 

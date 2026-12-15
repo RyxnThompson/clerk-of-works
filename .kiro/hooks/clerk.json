@@ -1,0 +1,37 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "clerk pre-tool",
+      "description": "Engineering clerk guardrail (generated; configure in .clerk/)",
+      "trigger": "PreToolUse",
+      "action": {
+        "type": "command",
+        "command": "clerk hook pre-tool --agent kiro"
+      },
+      "timeout": 15,
+      "matcher": "*"
+    },
+    {
+      "name": "clerk post-tool",
+      "description": "Engineering clerk guardrail (generated; configure in .clerk/)",
+      "trigger": "PostToolUse",
+      "action": {
+        "type": "command",
+        "command": "clerk hook post-tool --agent kiro"
+      },
+      "timeout": 15,
+      "matcher": "*"
+    },
+    {
+      "name": "clerk stop",
+      "description": "Engineering clerk guardrail (generated; configure in .clerk/)",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "clerk hook stop --agent kiro"
+      },
+      "timeout": 60
+    }
+  ]
+}

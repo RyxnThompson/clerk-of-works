@@ -2,10 +2,10 @@ import os
 import unittest
 from unittest import mock
 
-from harness import adapters, hooks, setup
-from harness.checks import files
-from harness.config import load
-from harness.git import FileChange
+from clerk_of_works import adapters, hooks, setup
+from clerk_of_works.checks import files
+from clerk_of_works.config import load
+from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
 
 
@@ -24,12 +24,12 @@ class CaseInsensitiveRedLineTests(unittest.TestCase):
 
     def test_protected_files_in_any_case(self):
         with TempRepo() as repo:
-            for path in (".Harness/Config.toml", "agents.MD", ".GitHub/Workflows/ci.yml"):
+            for path in (".Clerk/Config.toml", "agents.MD", ".GitHub/Workflows/ci.yml"):
                 self.assertIn("protected-paths", _write_blocked(repo, path), path)
 
     def test_windows_separators_are_protected_too(self):
         with TempRepo() as repo:
-            self.assertIn("protected-paths", _write_blocked(repo, ".harness\\config.toml"))
+            self.assertIn("protected-paths", _write_blocked(repo, ".clerk\\config.toml"))
 
     def test_forbidden_files_in_any_case_but_examples_allowed(self):
         with TempRepo() as repo:
@@ -42,13 +42,13 @@ class CaseInsensitiveRedLineTests(unittest.TestCase):
 
     def test_ordinary_files_are_unaffected(self):
         with TempRepo() as repo:
-            self.assertEqual(_write_blocked(repo, "src/Harness/config_loader.py"), "")
+            self.assertEqual(_write_blocked(repo, "src/Clerk/config_loader.py"), "")
 
 
 class WindowsHookTests(unittest.TestCase):
     def test_kiro_command_works_without_sh(self):
         command = adapters.kiro_command("pre-tool")
-        self.assertEqual(command, "harness hook pre-tool --agent kiro")
+        self.assertEqual(command, "clerk hook pre-tool --agent kiro")
         self.assertNotIn("sh ", command)
 
     def test_doctor_checks_git_bash_only_on_windows(self):

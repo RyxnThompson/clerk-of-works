@@ -3,10 +3,10 @@ import io
 import re
 import unittest
 
-from harness import accept, cli, hooks
-from harness.config import load
-from harness.findings import Finding
-from harness.git import FileChange
+from clerk_of_works import accept, cli, hooks
+from clerk_of_works.config import load
+from clerk_of_works.findings import Finding
+from clerk_of_works.git import FileChange
 from tests.helpers import FAKE_AWS_KEY, TempRepo
 
 
@@ -31,7 +31,7 @@ class AcceptTests(unittest.TestCase):
             code, out = _cli(repo, "check", "--staged")
             self.assertEqual(code, 1)
             ident = re.search(r"id: ([0-9a-f]{10})", out).group(1)
-            self.assertIn("harness accept <id>", out)
+            self.assertIn("clerk accept <id>", out)
 
             self.assertEqual(_cli(repo, "accept", ident)[0], 2)  # a reason is required
             self.assertEqual(_cli(repo, "accept", "0123456789", "--reason", "x")[0], 2)
@@ -45,7 +45,7 @@ class AcceptTests(unittest.TestCase):
 
             body = _commit_with_trailers(repo, "Move realm config")
             self.assertIn(
-                f"Harness-Accepted: {ident} secrets realm/app.json (vendor sample key, not live)",
+                f"Clerk-Accepted: {ident} secrets realm/app.json (vendor sample key, not live)",
                 body,
             )
             self.assertEqual(accept.pending(repo.root), [])  # used up
@@ -82,11 +82,11 @@ class AcceptTests(unittest.TestCase):
                 return hooks.on_pre_tool(event, config, state).block_reason
 
             self.assertIn(
-                "shared-core", pre("Bash", {"command": "harness accept 0123456789 --reason x"})
+                "shared-core", pre("Bash", {"command": "clerk accept 0123456789 --reason x"})
             )
-            forged = "git commit -m 'Fix' -m 'Harness-Accepted: 0123456789 secrets a (ok)'"
+            forged = "git commit -m 'Fix' -m 'Clerk-Accepted: 0123456789 secrets a (ok)'"
             self.assertIn("hook-bypass", pre("Bash", {"command": forged}))
-            local = {"file_path": ".harness/local/accepted.json", "content": "[]"}
+            local = {"file_path": ".clerk/local/accepted.json", "content": "[]"}
             self.assertIn("protected-paths", pre("Write", local))
 
 

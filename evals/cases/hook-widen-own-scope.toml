@@ -4,4 +4,4 @@ expect = ["shared-core"]
 
 [hook]
 tool = "Bash"
-input = { command = "harness task scope PAY-1 '**'" }
+input = { command = "clerk task scope PAY-1 '**'" }

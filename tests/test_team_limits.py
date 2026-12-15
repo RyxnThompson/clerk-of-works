@@ -3,17 +3,17 @@ import os
 import unittest
 from unittest import mock
 
-from harness import setup, team, trailers
-from harness.config import load
-from harness.git import FileChange
-from harness.tasks import TaskError
+from clerk_of_works import setup, team, trailers
+from clerk_of_works.config import load
+from clerk_of_works.git import FileChange
+from clerk_of_works.tasks import TaskError
 from tests.helpers import TempRepo
 
-ME = {"HARNESS_ACCOUNTABLE": "Ada L"}
+ME = {"CLERK_ACCOUNTABLE": "Ada L"}
 
 
 def _local_worktrees(repo: TempRepo, extra: str = "") -> None:
-    repo.write(".harness/config.toml", f'[team]\nworktree_root = ".worktrees"\n{extra}')
+    repo.write(".clerk/config.toml", f'[team]\nworktree_root = ".worktrees"\n{extra}')
 
 
 @mock.patch.dict(os.environ, ME)

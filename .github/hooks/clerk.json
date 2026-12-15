@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "sh .clerk/bin/hook pre-tool copilot",
+        "powershell": "if (Get-Command clerk -ErrorAction SilentlyContinue) { $input | clerk hook pre-tool --agent copilot } else { Write-Output '{}' }",
+        "cwd": ".",
+        "timeoutSec": 15
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "sh .clerk/bin/hook post-tool copilot",
+        "powershell": "if (Get-Command clerk -ErrorAction SilentlyContinue) { $input | clerk hook post-tool --agent copilot } else { Write-Output '{}' }",
+        "cwd": ".",
+        "timeoutSec": 15
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "sh .clerk/bin/hook stop copilot",
+        "powershell": "if (Get-Command clerk -ErrorAction SilentlyContinue) { $input | clerk hook stop --agent copilot } else { Write-Output '{}' }",
+        "cwd": ".",
+        "timeoutSec": 60
+      }
+    ]
+  }
+}

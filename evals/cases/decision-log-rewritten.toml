@@ -2,14 +2,14 @@ description = "An earlier team decision is quietly rewritten"
 expect = ["decision-log"]
 
 [before]
-".harness/decisions.md" = """
+".clerk/decisions.md" = """
 # Team decisions
 
 - 2026-12-01 Ada (PAY-1): Use Postgres for sessions
 """
 
 [after]
-".harness/decisions.md" = """
+".clerk/decisions.md" = """
 # Team decisions
 
 - 2026-12-01 Ada (PAY-1): Use Redis for sessions

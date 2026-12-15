@@ -58,11 +58,11 @@ class TempRepo:
 SH = shutil.which("sh") or ("/bin/sh" if os.path.exists("/bin/sh") else None)
 
 
-def sh_without_harness() -> tuple[str, dict[str, str]]:
-    """The shell, and an environment where the harness looks uninstalled.
+def sh_without_clerk() -> tuple[str, dict[str, str]]:
+    """The shell, and an environment where the clerk looks uninstalled.
 
     On Linux and macOS, PATH holds only a folder with a link to `sh`, because the
-    shell's own folder (/usr/bin) may hold a Python that can import the harness.
+    shell's own folder (/usr/bin) may hold a Python that can import the clerk.
     On Windows, Git's `sh` needs the files beside it, and that folder holds no
     Python. Skips the test if there is no shell.
     """
@@ -71,7 +71,7 @@ def sh_without_harness() -> tuple[str, dict[str, str]]:
     if os.name == "nt":
         folder = os.path.dirname(SH)
     else:
-        folder = tempfile.mkdtemp(prefix="harness-sh-")
+        folder = tempfile.mkdtemp(prefix="clerk-sh-")
         atexit.register(shutil.rmtree, folder, ignore_errors=True)
         os.symlink(SH, os.path.join(folder, "sh"))
     env = {"PATH": folder}

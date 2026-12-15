@@ -3,7 +3,7 @@ import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
-from harness import hooks
+from clerk_of_works import hooks
 from tests.helpers import FAKE_AWS_KEY, TempRepo
 
 
@@ -36,7 +36,7 @@ class PreToolTests(unittest.TestCase):
 
     def test_editing_protected_files_is_blocked(self):
         with TempRepo() as repo:
-            for path in ("AGENTS.md", ".harness/config.toml", ".github/workflows/ci.yml"):
+            for path in ("AGENTS.md", ".clerk/config.toml", ".github/workflows/ci.yml"):
                 with self.subTest(path=path):
                     code, _, err = _run(repo, "claude", "pre-tool", _write(path, "x"))
                     self.assertEqual(code, 2)
@@ -85,7 +85,7 @@ class PreToolTests(unittest.TestCase):
 class PostToolTests(unittest.TestCase):
     def test_context_warning_fires_once_per_level(self):
         with TempRepo() as repo:
-            repo.write(".harness/config.toml", "[context]\nwindow_tokens = 20000\n")
+            repo.write(".clerk/config.toml", "[context]\nwindow_tokens = 20000\n")
             big = {
                 "tool_name": "Read",
                 "tool_input": {"file_path": "a"},
@@ -113,7 +113,7 @@ class PostToolTests(unittest.TestCase):
 
     def test_high_risk_zone_is_noted_once(self):
         with TempRepo() as repo:
-            repo.write(".harness/config.toml", '[paths]\nhigh_risk = ["src/auth/**"]\n')
+            repo.write(".clerk/config.toml", '[paths]\nhigh_risk = ["src/auth/**"]\n')
             payload = _write("src/auth/login.py", "x = 1")
             _, first, _ = _run(repo, "kiro", "post-tool", payload)
             _, second, _ = _run(repo, "kiro", "post-tool", payload)

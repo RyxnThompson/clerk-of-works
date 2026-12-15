@@ -1,8 +1,8 @@
 import unittest
 
-from harness import checks, config, git
-from harness.checks import quality, secrets
-from harness.git import FileChange
+from clerk_of_works import checks, config, git
+from clerk_of_works.checks import quality, secrets
+from clerk_of_works.git import FileChange
 from tests.helpers import (
     FAKE_AWS_KEY,
     FAKE_GITHUB_TOKEN,
@@ -63,13 +63,13 @@ class SecretTests(unittest.TestCase):
             f'"clientSecret": "{value}",',
             f"access_token = '{value}'",
             f'"apiKeyValue": "{value}"',
-            f'"secret": "https://hooks.internal/x?sig={value}"',  # harness:allow-secret
+            f'"secret": "https://hooks.internal/x?sig={value}"',  # clerk:allow-secret
         ):
             with self.subTest(line=line):
                 self.assertIsNotNone(secrets.scan_line(line))
 
     def test_allow_marker_suppresses_a_line(self):
-        self.assertIsNone(secrets.scan_line(f'k = "{FAKE_AWS_KEY}"  # harness:allow-secret'))
+        self.assertIsNone(secrets.scan_line(f'k = "{FAKE_AWS_KEY}"  # clerk:allow-secret'))
 
     def test_finding_never_contains_the_secret_value(self):
         [finding] = secrets.scan_text("app.py", [(3, f'key = "{FAKE_AWS_KEY}"')])
@@ -148,14 +148,14 @@ class QualityTests(unittest.TestCase):
 class ConfigTests(unittest.TestCase):
     def test_red_lines_cannot_be_switched_off(self):
         with TempRepo() as repo:
-            repo.write(".harness/config.toml", '[checks]\nsecrets = "off"\n')
+            repo.write(".clerk/config.toml", '[checks]\nsecrets = "off"\n')
             cfg = config.load(repo.root)
             self.assertEqual(cfg.severity("secrets"), "block")
             self.assertTrue(any("red line" in w for w in cfg.warnings))
 
     def test_invalid_toml_falls_back_to_defaults(self):
         with TempRepo() as repo:
-            repo.write(".harness/config.toml", "[limits\n")
+            repo.write(".clerk/config.toml", "[limits\n")
             cfg = config.load(repo.root)
             self.assertEqual(cfg.section("limits")["change_warn_lines"], 400)
             self.assertTrue(cfg.warnings)

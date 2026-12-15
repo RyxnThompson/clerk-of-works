@@ -1,5 +1,5 @@
 name: Missed problem
-description: An agent produced poor or unsafe code and the harness did not notice.
+description: An agent produced poor or unsafe code and the clerk did not notice.
 title: "Missed: "
 labels: ["missed detection"]
 body:
@@ -35,4 +35,4 @@ body:
     id: version
     attributes:
       label: Version
-      description: Output of `harness --version`.
+      description: Output of `clerk --version`.

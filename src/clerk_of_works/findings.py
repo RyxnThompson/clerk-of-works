@@ -1,0 +1,167 @@
+"""Findings and their compact rendering.
+
+Output is deliberately terse to keep model token use low, but every
+finding keeps what is needed to act: file, line, rule, reason and fix.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import asdict, dataclass
+
+
+@dataclass(frozen=True)
+class Finding:
+    rule: str
+    severity: str  # "block" or "warn"
+    message: str
+    path: str = ""
+    line: int = 0
+    fix: str = ""
+    fingerprint: str = ""  # stable id a person can accept once (see accept.py)
+
+    def render(self, show_id: bool = False) -> str:
+        where = f"{self.path}:{self.line}" if self.line else self.path
+        prefix = f"{where} " if where else ""
+        fix = f" | fix: {self.fix}" if self.fix else ""
+        ident = f" | id: {self.fingerprint}" if show_id and self.fingerprint else ""
+        return f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
+
+
+def render_text(findings: list[Finding], checks_run: int, show_ids: bool = False) -> str:
+    if not findings:
+        return f"clerk: {checks_run} checks passed"
+    blocks = sum(1 for f in findings if f.severity == "block")
+    warns = len(findings) - blocks
+    lines = [f.render(show_ids and f.severity == "block") for f in findings]
+    lines.append(f"clerk: {blocks} blocking, {warns} warnings")
+    return "\n".join(lines)
+
+
+def render_summary(findings: list[Finding], checks_run: int, top: int = 3) -> str:
+    """Grouped view for large audits, so a legacy codebase is not a wall of text."""
+    if not findings:
+        return render_text(findings, checks_run)
+    by_rule: dict[str, list[Finding]] = {}
+    for finding in findings:
+        by_rule.setdefault(finding.rule, []).append(finding)
+    lines = []
+    for rule, items in sorted(by_rule.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        files: dict[str, int] = {}
+        for item in items:
+            files[item.path or "(change)"] = files.get(item.path or "(change)", 0) + 1
+        worst = sorted(files.items(), key=lambda kv: -kv[1])[:top]
+        where = ", ".join(f"{path} ({n})" for path, n in worst)
+        lines.append(f"[{items[0].severity}] {rule}: {len(items)} findings, most in {where}")
+    blocks = sum(1 for f in findings if f.severity == "block")
+    lines.append(f"clerk: {blocks} blocking, {len(findings) - blocks} warnings (summary view)")
+    return "\n".join(lines)
+
+
+def render_json(findings: list[Finding], checks_run: int) -> str:
+    return json.dumps(
+        {"checks_run": checks_run, "findings": [asdict(f) for f in findings]},
+        indent=2,
+    )
+
+
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+_LEVELS = {"block": "error", "warn": "warning"}
+
+
+def _sarif_result(finding: Finding) -> dict:
+    location: dict = {"artifactLocation": {"uri": finding.path or "."}}
+    if finding.line:
+        location["region"] = {"startLine": finding.line}
+    text = finding.message + (f" Fix: {finding.fix}" if finding.fix else "")
+    return {
+        "ruleId": finding.rule,
+        "level": _LEVELS.get(finding.severity, "note"),
+        "message": {"text": text},
+        "locations": [{"physicalLocation": location}],
+    }
+
+
+def render_sarif(findings: list[Finding], rules: dict[str, dict[str, str]], version: str) -> str:
+    """SARIF 2.1.0, the format GitHub code scanning, Azure DevOps and many IDEs read."""
+    used = sorted({f.rule for f in findings})
+    descriptors = [
+        {
+            "id": rule,
+            "shortDescription": {"text": rules.get(rule, {}).get("what", rule)},
+            "fullDescription": {"text": rules.get(rule, {}).get("why", rule)},
+            "help": {"text": rules.get(rule, {}).get("fix", f"clerk explain {rule}")},
+        }
+        for rule in used
+    ]
+    run = {
+        "tool": {
+            "driver": {
+                "name": "clerk-of-works",
+                "version": version,
+                "informationUri": "https://github.com/RyxnThompson/clerk-of-works",
+                "rules": descriptors,
+            }
+        },
+        "results": [_sarif_result(f) for f in findings],
+    }
+    return json.dumps({"$schema": SARIF_SCHEMA, "version": "2.1.0", "runs": [run]}, indent=2)
+
+
+_CODEQUALITY_SEVERITY = {"block": "critical", "warn": "minor"}
+
+
+def render_codequality(findings: list[Finding]) -> str:
+    """GitLab Code Quality report (a subset of the CodeClimate format), free on every tier."""
+    issues = []
+    for finding in findings:
+        text = finding.message + (f" Fix: {finding.fix}" if finding.fix else "")
+        # Stable across runs and line shifts, so GitLab can tell new issues from old.
+        key = f"{finding.rule}|{finding.path}|{finding.message}".encode()
+        issues.append(
+            {
+                "description": text,
+                "check_name": finding.rule,
+                "fingerprint": hashlib.sha256(key).hexdigest(),
+                "severity": _CODEQUALITY_SEVERITY.get(finding.severity, "info"),
+                "location": {"path": finding.path or ".", "lines": {"begin": finding.line or 1}},
+            }
+        )
+    return json.dumps(issues, indent=2)
+
+
+def fails(finding: Finding, fail_on: str = "block") -> bool:
+    """True if this finding should fail the check: blocks always, warnings when strict."""
+    return finding.severity == "block" or (fail_on == "warn" and finding.severity == "warn")
+
+
+def has_blocking(findings: list[Finding], fail_on: str = "block") -> bool:
+    return any(fails(f, fail_on) for f in findings)
+
+
+def render_junit(findings: list[Finding], checks_run: int, fail_on: str = "block") -> str:
+    """JUnit XML, which Jenkins, GitLab, Azure DevOps and most CI systems display."""
+    from xml.sax.saxutils import escape, quoteattr
+
+    failing = [f for f in findings if fails(f, fail_on)]
+    cases = []
+    for f in findings:
+        where = f"{f.path}:{f.line}" if f.line else (f.path or "change")
+        name = quoteattr(f"{f.rule} {where}")
+        detail = escape(f.message + (f" Fix: {f.fix}" if f.fix else ""))
+        if fails(f, fail_on):
+            body = f'<failure message={quoteattr(f.message)} type="{f.severity}">{detail}</failure>'
+        else:
+            body = f"<system-out>[{f.severity}] {detail}</system-out>"
+        cases.append(f'    <testcase classname="clerk.{f.rule}" name={name}>{body}</testcase>')
+    if not findings:
+        cases.append(f'    <testcase classname="clerk" name="{checks_run} checks passed"/>')
+    header = (
+        f'  <testsuite name="clerk-of-works" tests="{max(len(findings), 1)}" '
+        f'failures="{len(failing)}" errors="0">'
+    )
+    return "\n".join(
+        ['<?xml version="1.0" encoding="UTF-8"?>', "<testsuites>", header, *cases,
+         "  </testsuite>", "</testsuites>"]
+    )  # fmt: skip

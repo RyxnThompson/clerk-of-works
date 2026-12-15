@@ -6,11 +6,11 @@ import time
 import unittest
 from unittest import mock
 
-from harness import cli, hooks, setup, trailers
-from harness.config import load
+from clerk_of_works import cli, hooks, setup, trailers
+from clerk_of_works.config import load
 from tests.helpers import TempRepo
 
-CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith(("HARNESS_", "CLAUDECODE"))}
+CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLERK_", "CLAUDECODE"))}
 
 
 def _message(repo: TempRepo, text: str = "Add thing\n") -> str:
@@ -46,7 +46,7 @@ class TrailerTests(unittest.TestCase):
             self.assertEqual(trailers.add(repo.root, load(repo.root), _message(repo)), "")
 
     def test_includes_model_and_never_duplicates(self):
-        with TempRepo() as repo, mock.patch.dict(os.environ, {"HARNESS_MODEL": "m-1"}):
+        with TempRepo() as repo, mock.patch.dict(os.environ, {"CLERK_MODEL": "m-1"}):
             trailers.record_activity(repo.root, "copilot")
             path = _message(repo)
             trailers.add(repo.root, load(repo.root), path)
@@ -56,7 +56,7 @@ class TrailerTests(unittest.TestCase):
             self.assertEqual(body.count("AI-Assisted-By"), 1)
 
     def test_accountable_person_can_be_overridden(self):
-        with TempRepo() as repo, mock.patch.dict(os.environ, {"HARNESS_ACCOUNTABLE": "Ada L"}):
+        with TempRepo() as repo, mock.patch.dict(os.environ, {"CLERK_ACCOUNTABLE": "Ada L"}):
             trailers.record_activity(repo.root, "claude")
             path = _message(repo)
             trailers.add(repo.root, load(repo.root), path)
@@ -72,7 +72,7 @@ class TrailerTests(unittest.TestCase):
             with contextlib.redirect_stderr(err):
                 cli.main(["-C", str(repo.root), "trailers", path])
             self.assertIn("Accountable-Human: unknown", _body(path))
-            self.assertIn("HARNESS_ACCOUNTABLE", err.getvalue())
+            self.assertIn("CLERK_ACCOUNTABLE", err.getvalue())
 
     def test_bot_detection(self):
         self.assertTrue(

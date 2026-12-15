@@ -1,10 +1,10 @@
 import ast
 import unittest
 
-from harness import checks
-from harness.checks import shape
-from harness.config import CONFIG_PATH, load
-from harness.git import FileChange
+from clerk_of_works import checks
+from clerk_of_works.checks import shape
+from clerk_of_works.config import CONFIG_PATH, load
+from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
 
 

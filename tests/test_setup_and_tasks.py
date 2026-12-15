@@ -4,8 +4,8 @@ import subprocess
 import unittest
 from contextlib import redirect_stdout
 
-from harness import adapters, cli, setup, stacks, tasks
-from tests.helpers import TempRepo, sh_without_harness
+from clerk_of_works import adapters, cli, setup, stacks, tasks
+from tests.helpers import TempRepo, sh_without_clerk
 
 
 def _init(repo, agents=("claude", "kiro"), ci=None, init_git=False):
@@ -27,20 +27,20 @@ class NewProjectTests(unittest.TestCase):
             _init(repo)
             for rel in (
                 "AGENTS.md",
-                ".harness/config.toml",
-                ".harness/bin/hook",
+                ".clerk/config.toml",
+                ".clerk/bin/hook",
                 ".agents/skills/engineering-workflow/SKILL.md",
                 ".claude/settings.json",
                 ".claude/skills/engineering-workflow/SKILL.md",
                 "CLAUDE.md",
-                ".kiro/hooks/harness.json",
+                ".kiro/hooks/clerk.json",
                 ".kiro/steering/engineering-workflow.md",
             ):
                 with self.subTest(rel=rel):
                     self.assertTrue((repo.root / rel).exists())
             hook = (repo.root / ".git/hooks/pre-commit").read_text()
             self.assertIn(setup.PRE_COMMIT_LINE, hook)
-            self.assertIn(".harness/local/", (repo.root / ".gitignore").read_text())
+            self.assertIn(".clerk/local/", (repo.root / ".gitignore").read_text())
 
     def test_empty_folder_can_be_set_up_with_init_git(self):
         with TempRepo(init_git=False) as repo:
@@ -107,9 +107,9 @@ class ExistingProjectTests(unittest.TestCase):
             self.assertTrue(claude_md.startswith("Be concise."))
             self.assertIn("@AGENTS.md", claude_md)
 
-    def test_existing_claude_settings_are_kept_and_old_harness_hooks_replaced(self):
+    def test_existing_claude_settings_are_kept_and_old_clerk_hooks_replaced(self):
         with TempRepo() as repo:
-            old = {"type": "command", "command": "harness hook pre-tool --agent claude"}
+            old = {"type": "command", "command": "clerk hook pre-tool --agent claude"}
             existing = {
                 "model": "x",
                 "hooks": {
@@ -134,14 +134,14 @@ class ExistingProjectTests(unittest.TestCase):
             self.assertIn("npm run lint", hook)
             self.assertIn(setup.PRE_COMMIT_LINE, hook)
 
-    def test_older_harness_git_hook_is_upgraded(self):
+    def test_older_clerk_git_hook_is_upgraded(self):
         with TempRepo() as repo:
-            old = "#!/bin/sh\n# Installed by engineering-harness.\nexec harness check --staged\n"
+            old = "#!/bin/sh\n# Installed by clerk-of-works.\nexec clerk check --staged\n"
             repo.write(".git/hooks/pre-commit", old)
             _init(repo, ["claude"])
             hook = (repo.root / ".git/hooks/pre-commit").read_text()
             self.assertIn(setup.PRE_COMMIT_LINE, hook)
-            self.assertNotIn("exec harness", hook)
+            self.assertNotIn("exec clerk", hook)
 
     def test_husky_is_extended(self):
         with TempRepo() as repo:
@@ -165,7 +165,7 @@ class ExistingProjectTests(unittest.TestCase):
     def test_github_workflow_is_optional(self):
         with TempRepo() as repo:
             _init(repo, [], ci="github")
-            self.assertTrue((repo.root / ".github/workflows/harness.yml").exists())
+            self.assertTrue((repo.root / ".github/workflows/clerk.yml").exists())
 
     def test_next_steps_reassure_existing_projects(self):
         with TempRepo() as repo:
@@ -175,12 +175,12 @@ class ExistingProjectTests(unittest.TestCase):
 
 
 class LauncherAndUninstallTests(unittest.TestCase):
-    def test_launcher_lets_work_continue_when_harness_is_missing(self):
+    def test_launcher_lets_work_continue_when_clerk_is_missing(self):
         with TempRepo() as repo:
             _init(repo, ["kiro"])
-            sh, env = sh_without_harness()
+            sh, env = sh_without_clerk()
             proc = subprocess.run(
-                [sh, ".harness/bin/hook", "pre-tool", "kiro"],
+                [sh, ".clerk/bin/hook", "pre-tool", "kiro"],
                 cwd=repo.root,
                 input="{}",
                 capture_output=True,
@@ -197,7 +197,7 @@ class LauncherAndUninstallTests(unittest.TestCase):
             report = setup.uninstall(repo.root)
             settings = json.loads((repo.root / ".claude/settings.json").read_text())
             self.assertEqual(settings, {"model": "x"})
-            self.assertFalse((repo.root / ".kiro/hooks/harness.json").exists())
+            self.assertFalse((repo.root / ".kiro/hooks/clerk.json").exists())
             self.assertFalse((repo.root / ".git/hooks/pre-commit").exists())
             self.assertTrue((repo.root / "AGENTS.md").exists())
             self.assertIn("kept AGENTS.md", report[-1])
@@ -240,7 +240,7 @@ class TaskStateTests(unittest.TestCase):
         with TempRepo() as repo:
             tasks.start(repo.root, "PAY-12", "Refund flow")
             tasks.log(repo.root, "PAY-12", "added refund model; next: API")
-            progress = (repo.root / ".harness/state/PAY-12/progress.md").read_text()
+            progress = (repo.root / ".clerk/state/PAY-12/progress.md").read_text()
             self.assertIn("next: API", progress)
             expected = ["PAY-12: Refund flow (0/0 features passing)"]
             self.assertEqual(tasks.status(repo.root), expected)

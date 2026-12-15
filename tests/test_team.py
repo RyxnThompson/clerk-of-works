@@ -4,10 +4,10 @@ import json
 import unittest
 from pathlib import Path
 
-from harness import cli, hooks, team
-from harness.checks import files
-from harness.config import load
-from harness.tasks import TaskError
+from clerk_of_works import cli, hooks, team
+from clerk_of_works.checks import files
+from clerk_of_works.config import load
+from clerk_of_works.tasks import TaskError
 from tests.helpers import TempRepo
 
 
@@ -26,7 +26,7 @@ def _pre_tool(root: Path, payload: dict) -> hooks.Result:
 
 def _local_worktrees(repo: TempRepo) -> None:
     """Keep test worktrees inside the temp folder so they are cleaned up."""
-    repo.write(".harness/config.toml", '[team]\nworktree_root = ".worktrees"\n')
+    repo.write(".clerk/config.toml", '[team]\nworktree_root = ".worktrees"\n')
 
 
 class WorktreeTests(unittest.TestCase):
@@ -36,10 +36,10 @@ class WorktreeTests(unittest.TestCase):
             code, out = _run("-C", str(repo.root), "task", "start", "T1", "First", "--worktree")
             self.assertEqual(code, 0, out)
             path = team.worktree_path(repo.root, "T1", load(repo.root))
-            self.assertTrue((path / ".harness/state/T1/progress.md").exists())
+            self.assertTrue((path / ".clerk/state/T1/progress.md").exists())
             env = (path / team.ENV_FILE).read_text()
-            self.assertIn("HARNESS_SLOT=1", env)
-            self.assertIn("HARNESS_PORT=3010", env)
+            self.assertIn("CLERK_SLOT=1", env)
+            self.assertIn("CLERK_PORT=3010", env)
             self.assertIn("task/T1", repo.git("branch"))
 
     def test_slots_are_unique_and_reused_after_finish(self):
@@ -123,15 +123,15 @@ class SharedCoreTests(unittest.TestCase):
     def test_agent_cannot_approve_itself(self):
         with TempRepo() as repo:
             for command in (
-                "harness approve db/migrations/**",
-                "echo '[]' > .harness/local/approvals.json",
+                "clerk approve db/migrations/**",
+                "echo '[]' > .clerk/local/approvals.json",
             ):
                 payload = {"tool_name": "Bash", "tool_input": {"command": command}}
                 self.assertTrue(_pre_tool(repo.root, payload).block_reason, command)
 
     def test_can_be_switched_off(self):
         with TempRepo() as repo:
-            repo.write(".harness/config.toml", '[checks]\nshared-core = "off"\n')
+            repo.write(".clerk/config.toml", '[checks]\nshared-core = "off"\n')
             payload = {
                 "tool_name": "Write",
                 "tool_input": {"file_path": "api/openapi.yaml", "content": "x: 1\n"},

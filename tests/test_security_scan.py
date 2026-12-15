@@ -4,9 +4,9 @@ import subprocess
 import unittest
 from unittest import mock
 
-from harness import security
-from harness.config import CONFIG_PATH, load
-from harness.git import FileChange
+from clerk_of_works import security
+from clerk_of_works.config import CONFIG_PATH, load
+from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
 
 RULES = """rules:
@@ -110,9 +110,9 @@ class ParseTests(unittest.TestCase):
 class RealSemgrepTests(unittest.TestCase):
     def test_new_flaw_reported_old_one_left_for_audits(self):
         with TempRepo() as repo:
-            repo.write(".harness/semgrep/rules.yml", RULES)
+            repo.write(".clerk/semgrep/rules.yml", RULES)
             repo.write(
-                str(CONFIG_PATH), '[security]\nsemgrep_configs = [".harness/semgrep/rules.yml"]\n'
+                str(CONFIG_PATH), '[security]\nsemgrep_configs = [".clerk/semgrep/rules.yml"]\n'
             )
             old = "import subprocess\n\ndef old(c):\n    subprocess.run(c, shell=True)\n"
             new = old + "\ndef new(c):\n    subprocess.run('ls ' + c, shell=True)\n"

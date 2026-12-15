@@ -3,9 +3,9 @@ import io
 import unittest
 import xml.etree.ElementTree as ET
 
-from harness import cli, hooks
-from harness.config import CONFIG_PATH, load
-from harness.findings import Finding, render_junit
+from clerk_of_works import cli, hooks
+from clerk_of_works.config import CONFIG_PATH, load
+from clerk_of_works.findings import Finding, render_junit
 from tests.helpers import TempRepo
 
 PACK = 'packs = ["uk-public-sector"]\n'

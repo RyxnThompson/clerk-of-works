@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness import update
+from clerk_of_works import update
 
 TAGS = "\n".join(
     f"{i}abc\trefs/tags/{tag}"
@@ -54,14 +54,14 @@ class UpdateTests(unittest.TestCase):
         text = update.message("0.10.0", src, current="0.9.0")
         self.assertIn("0.9.0 -> 0.10.0", text)
         self.assertIn(
-            'pip install --upgrade "engineering-harness @ git+ssh://git@github.com/o/r.git"', text
+            'pip install --upgrade "clerk-of-works @ git+ssh://git@github.com/o/r.git"', text
         )
 
     def test_off_in_ci_hooks_pipes_and_by_choice(self):
         self.assertTrue(update.enabled("check", {}, Tty()))
         self.assertFalse(update.enabled("check", {}, io.StringIO()))
         self.assertFalse(update.enabled("check", {"GITHUB_ACTIONS": "true"}, Tty()))
-        self.assertFalse(update.enabled("check", {"HARNESS_NO_UPDATE_CHECK": "1"}, Tty()))
+        self.assertFalse(update.enabled("check", {"CLERK_NO_UPDATE_CHECK": "1"}, Tty()))
         self.assertFalse(update.enabled("hook", {}, Tty()))
 
     def test_notice_reads_the_cache_and_refreshes_in_the_background(self):
