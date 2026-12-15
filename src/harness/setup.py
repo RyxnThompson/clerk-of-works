@@ -95,7 +95,10 @@ def detect_agents(root: Path) -> list[str]:
         found.append("claude")
     if (root / ".kiro").exists() or shutil.which("kiro") or shutil.which("kiro-cli"):
         found.append("kiro")
-    return found or ["claude", "kiro"]
+    copilot_markers = (".github/copilot-instructions.md", ".github/hooks", ".github/copilot")
+    if any((root / m).exists() for m in copilot_markers) or shutil.which("copilot"):
+        found.append("copilot")
+    return found or ["claude", "kiro", "copilot"]
 
 
 # --- planning ---------------------------------------------------------------
@@ -183,6 +186,16 @@ def _kiro(root: Path) -> list[Action]:
     ]
 
 
+def _copilot(root: Path, also_claude: bool) -> list[Action]:
+    hooks = json.dumps(adapters.copilot_hooks(), indent=2) + "\n"
+    actions = [_owned(root, adapters.COPILOT_HOOKS_PATH, hooks)]
+    if not also_claude:
+        # Copilot reads .claude/skills already; only add its own copy when needed.
+        skill = template("skills/engineering-workflow/SKILL.md")
+        actions.append(_owned(root, ".github/skills/engineering-workflow/SKILL.md", skill))
+    return actions
+
+
 def _git_hook(root: Path) -> Action:
     if (root / ".pre-commit-config.yaml").exists():
         return Action(
@@ -217,6 +230,17 @@ def _git_hook(root: Path) -> Action:
     )
 
 
+def _agent_actions(root: Path, agents: list[str]) -> list[Action]:
+    actions: list[Action] = []
+    if "claude" in agents:
+        actions.extend(_claude(root))
+    if "kiro" in agents:
+        actions.extend(_kiro(root))
+    if "copilot" in agents:
+        actions.extend(_copilot(root, also_claude="claude" in agents))
+    return actions
+
+
 def plan(root: Path, agents: list[str], ci: str | None, init_git: bool) -> list[Action]:
     actions: list[Action] = []
     if not git.is_repo(root):
@@ -247,10 +271,7 @@ def plan(root: Path, agents: list[str], ci: str | None, init_git: bool) -> list[
                 gitignore.rstrip("\n") + "\n" + GITIGNORE_BLOCK,
             )
         )
-    if "claude" in agents:
-        actions.extend(_claude(root))
-    if "kiro" in agents:
-        actions.extend(_kiro(root))
+    actions.extend(_agent_actions(root, agents))
     if git.is_repo(root):
         actions.append(_git_hook(root))
     else:
@@ -310,12 +331,18 @@ def uninstall(root: Path) -> list[str]:
     for rel in (
         ".kiro/hooks/harness.json",
         ".kiro/steering/engineering-workflow.md",
+        adapters.COPILOT_HOOKS_PATH,
         adapters.LAUNCHER_PATH,
     ):
         if (root / rel).exists():
             (root / rel).unlink()
             report.append(f"removed {rel}")
-    for rel in (".claude/skills/engineering-workflow", ".agents/skills/engineering-workflow"):
+    skill_dirs = (
+        ".claude/skills/engineering-workflow",
+        ".github/skills/engineering-workflow",
+        ".agents/skills/engineering-workflow",
+    )
+    for rel in skill_dirs:
         if (root / rel).exists():
             shutil.rmtree(root / rel)
             report.append(f"removed {rel}")
@@ -371,7 +398,14 @@ def doctor(root: Path) -> list[str]:
     expected = {
         "AGENTS.md": (root / "AGENTS.md", setup_hint),
         "Claude Code hooks": (root / ".claude/settings.json", "harness init --agents claude"),
-        "Kiro hooks": (root / ".kiro/hooks/harness.json", "harness init --agents kiro"),
+        "Kiro hooks (not yet tested in a live Kiro session)": (
+            root / ".kiro/hooks/harness.json",
+            "harness init --agents kiro",
+        ),
+        "GitHub Copilot hooks (not yet tested in a live Copilot session)": (
+            root / adapters.COPILOT_HOOKS_PATH,
+            "harness init --agents copilot",
+        ),
         "shared workflow skill": (root / adapters.SKILL_PATH, setup_hint),
     }
     lines.extend(

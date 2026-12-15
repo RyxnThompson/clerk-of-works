@@ -10,8 +10,9 @@ from harness import __version__, checks, git, hooks, rules, setup, tasks
 from harness.config import load
 from harness.findings import has_blocking, render_json, render_summary, render_text
 
-AGENTS = ("claude", "kiro")
-AGENT_NAMES = {"claude": "Claude Code", "kiro": "Kiro"}
+AGENTS = ("claude", "kiro", "copilot")
+AGENT_NAMES = {"claude": "Claude Code", "kiro": "Kiro", "copilot": "GitHub Copilot"}
+UNVERIFIED = {"kiro", "copilot"}
 SUMMARY_THRESHOLD = 25
 
 
@@ -25,7 +26,9 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True, metavar="command")
 
     init = sub.add_parser("init", help="set up the harness in this project (start here)")
-    init.add_argument("--agents", help="claude, kiro or both (default: detect what you use)")
+    init.add_argument(
+        "--agents", help="any of claude, kiro, copilot, comma-separated (default: detect)"
+    )
     init.add_argument("--ci", choices=("github",), help="also add a GitHub Actions workflow")
     init.add_argument(
         "--dry-run", action="store_true", help="show what would change, change nothing"
@@ -56,6 +59,10 @@ def _parser() -> argparse.ArgumentParser:
     note.add_argument("task_id")
     note.add_argument("note")
     task_sub.add_parser("status", help="list tasks")
+    feature = task_sub.add_parser("feature", help="track features: add, done, undo, list")
+    feature.add_argument("task_id")
+    feature.add_argument("action", choices=("add", "done", "undo", "list"))
+    feature.add_argument("value", nargs="?", help="description (add) or number (done, undo)")
 
     hook = sub.add_parser("hook", help="(used by agent hooks) handle an event from stdin")
     hook.add_argument("event", choices=sorted(hooks.HANDLERS))
@@ -99,6 +106,12 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     return 1 if has_blocking(findings) else 0
 
 
+def _join(items: list[str]) -> str:
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
 def _ask(question: str) -> bool:
     if not sys.stdin.isatty():
         return False
@@ -111,7 +124,7 @@ def _init(args: argparse.Namespace, root: Path) -> int:
         agents = [a.strip() for a in args.agents.split(",") if a.strip()]
         unknown = [a for a in agents if a not in AGENTS]
         if unknown:
-            print(f"harness: unknown agent(s): {', '.join(unknown)}. Use claude, kiro or both.")
+            print(f"harness: unknown agent(s): {', '.join(unknown)}. Use claude, kiro or copilot.")
             return 2
     else:
         agents = setup.detect_agents(root)
@@ -124,10 +137,14 @@ def _init(args: argparse.Namespace, root: Path) -> int:
             print("Run `harness init --init-git` (or `git init`) so every change can be undone.")
             return 2
     actions = setup.plan(root, agents, args.ci, init_git)
-    names = " and ".join(AGENT_NAMES[a] for a in agents) or "git hooks only"
+    names = _join([AGENT_NAMES[a] for a in agents]) or "git hooks only"
     print(f"Setting up for {names}. Project: {reason}.")
     if not args.agents and len(agents) < len(AGENTS):
-        print("(Detected automatically. Use --agents claude,kiro to set up both.)")
+        print("(Detected automatically. Use --agents claude,kiro,copilot to choose.)")
+    untested = [AGENT_NAMES[a] for a in agents if a in UNVERIFIED]
+    if untested:
+        print(f"Note: {_join(untested)} support follows the published hook format but has")
+        print("not yet been tested in a live session. Commit checks and CI still apply.")
     print()
     for action in actions:
         print(f"  {action.describe()}")
@@ -156,6 +173,24 @@ def _next_steps(root: Path, profile: str) -> str:
     return "\n".join(lines)
 
 
+def _feature(args: argparse.Namespace, root: Path) -> None:
+    if args.action == "list":
+        lines = tasks.list_features(root, args.task_id)
+        print("\n".join(lines) if lines else "harness: no features yet")
+        return
+    if not args.value:
+        raise tasks.TaskError(f"`feature {args.action}` needs a value")
+    if args.action == "add":
+        number = tasks.add_feature(root, args.task_id, args.value)
+        print(f"harness: added feature {number}")
+        return
+    if not args.value.isdigit():
+        raise tasks.TaskError("give the feature number, e.g. `harness task feature T1 done 2`")
+    done = args.action == "done"
+    tasks.set_passing(root, args.task_id, int(args.value), passes=done)
+    print(f"harness: feature {args.value} marked {'passing' if done else 'not passing'}")
+
+
 def _task(args: argparse.Namespace, root: Path) -> int:
     try:
         if args.task_command == "start":
@@ -164,6 +199,8 @@ def _task(args: argparse.Namespace, root: Path) -> int:
         elif args.task_command == "log":
             tasks.log(root, args.task_id, args.note)
             print("harness: progress noted")
+        elif args.task_command == "feature":
+            _feature(args, root)
         else:
             lines = tasks.status(root)
             print("\n".join(lines) if lines else "harness: no tasks yet")
