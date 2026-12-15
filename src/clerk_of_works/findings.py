@@ -151,10 +151,14 @@ def render_junit(findings: list[Finding], checks_run: int, fail_on: str = "block
         name = quoteattr(f"{f.rule} {where}")
         detail = escape(f.message + (f" Fix: {f.fix}" if f.fix else ""))
         if fails(f, fail_on):
-            body = f'<failure message={quoteattr(f.message)} type="{f.severity}">{detail}</failure>'
+            sev = quoteattr(f.severity)
+            msg = quoteattr(f.message)
+            body = f"<failure message={msg} type={sev}>{detail}</failure>"
         else:
-            body = f"<system-out>[{f.severity}] {detail}</system-out>"
-        cases.append(f'    <testcase classname="clerk.{f.rule}" name={name}>{body}</testcase>')
+            body = f"<system-out>[{escape(f.severity)}] {detail}</system-out>"
+        cases.append(
+            f"    <testcase classname={quoteattr('clerk.' + f.rule)} name={name}>{body}</testcase>"
+        )
     if not findings:
         cases.append(f'    <testcase classname="clerk" name="{checks_run} checks passed"/>')
     header = (

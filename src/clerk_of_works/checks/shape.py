@@ -28,15 +28,14 @@ import ast
 import functools
 import hashlib
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from clerk_of_works import code, git, terraform
-from clerk_of_works.checks.quality import CODE_SUFFIXES
+from clerk_of_works.checks.quality import CODE_SUFFIXES, is_test
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
-from clerk_of_works.paths import matches_any
 
 _TRIVIAL = re.compile(r"^([\])}({\[;,]*|(import|from|#|//|/\*|\*|@|package|using)\b.*|)$")
 
@@ -61,10 +60,6 @@ def _python_tree(config: Config, change: FileChange) -> ast.AST | None:
         return None
 
 
-def _is_test(path: str, config: Config) -> bool:
-    return matches_any(path, config.section("paths")["tests"])
-
-
 # --- function shape ----------------------------------------------------------
 
 
@@ -73,12 +68,14 @@ def _functions_in(path: str, text: str) -> tuple[code.Function, ...]:
     return tuple(code.functions(path, text))
 
 
-def _changed_functions(changes: list[FileChange], config: Config):
+def _changed_functions(
+    changes: list[FileChange], config: Config
+) -> Iterator[tuple[str, code.Function]]:
     """(path, function) for each new or changed function outside tests."""
     for change in changes:
         if change.deleted or not change.added or not code.supported(change.path):
             continue
-        if _is_test(change.path, config):
+        if is_test(change.path, config):
             continue
         text = _source(config, change.path)
         if text is None:
@@ -123,7 +120,7 @@ _SHAPES = {
 }
 
 
-def _shape_check(rule: str):
+def _shape_check(rule: str) -> Callable[[list[FileChange], Config], list[Finding]]:
     key, measure, message, fix = _SHAPES[rule]
 
     def check(changes: list[FileChange], config: Config) -> list[Finding]:
@@ -172,7 +169,7 @@ def _existing_blocks(config: Config, size: int, skip: set[str]) -> dict[str, str
     """Block hash -> where it is, for every tracked code file except ``skip``."""
     blocks: dict[str, str] = {}
     for rel in git.ls_files(config.root):
-        if rel in skip or not rel.endswith(CODE_SUFFIXES) or _is_test(rel, config):
+        if rel in skip or not rel.endswith(CODE_SUFFIXES) or is_test(rel, config):
             continue
         text = _source(config, rel)
         if text is None or len(text) > 500_000:
@@ -190,7 +187,7 @@ def duplication(changes: list[FileChange], config: Config) -> list[Finding]:
         for c in changes
         if not c.deleted
         and c.path.endswith(CODE_SUFFIXES)
-        and not _is_test(c.path, config)
+        and not is_test(c.path, config)
         and len(c.added) >= size
     ]
     if not candidates:
@@ -261,7 +258,7 @@ def _references(config: Config, name: str) -> int:
 def unused_code(changes: list[FileChange], config: Config) -> list[Finding]:
     findings = []
     for change in changes:
-        if change.deleted or not change.added or _is_test(change.path, config):
+        if change.deleted or not change.added or is_test(change.path, config):
             continue
         added = {n for n, _ in change.added}
         for kind, name, line in _new_unused_candidates(config, change, added):
@@ -280,7 +277,9 @@ def unused_code(changes: list[FileChange], config: Config) -> list[Finding]:
     return findings
 
 
-def _terraform_unused(config: Config, change: FileChange, added: set[int]):
+def _terraform_unused(
+    config: Config, change: FileChange, added: set[int]
+) -> Iterator[tuple[str, str, int]]:
     """(kind, name, line) for new Terraform variables and locals nothing in the module
     uses as var.name or local.name."""
     text = _source(config, change.path)
@@ -297,7 +296,9 @@ def _terraform_unused(config: Config, change: FileChange, added: set[int]):
             yield f"Terraform {block.kind}", block.name, block.line
 
 
-def _python_unused(config: Config, change: FileChange, added: set[int]):
+def _python_unused(
+    config: Config, change: FileChange, added: set[int]
+) -> Iterator[tuple[str, str, int]]:
     if Path(change.path).name == "__init__.py":
         return
     tree = _python_tree(config, change)
@@ -310,14 +311,18 @@ def _python_unused(config: Config, change: FileChange, added: set[int]):
             yield kind, node.name, node.lineno
 
 
-def _private_unused(config: Config, change: FileChange, added: set[int]):
+def _private_unused(
+    config: Config, change: FileChange, added: set[int]
+) -> Iterator[tuple[str, str, int]]:
     text = _source(config, change.path) if code.supported(change.path) else None
     for name, line in code.private_definitions(change.path, text) if text else ():
         if line in added:
             yield "private definition", name, line
 
 
-def _new_unused_candidates(config: Config, change: FileChange, added: set[int]):
+def _new_unused_candidates(
+    config: Config, change: FileChange, added: set[int]
+) -> Iterator[tuple[str, str, int]]:
     """(kind, name, line) for new definitions that only this repository could call."""
     if change.path.endswith(".tf"):
         return _terraform_unused(config, change, added)

@@ -150,7 +150,7 @@ def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> 
         total += len(executable)
         if missed:
             gaps.append((change.path, missed))
-    if severity == "off" or total < settings["min_lines"]:
+    if severity == "off" or total < settings["min_lines"] or total == 0:
         return findings
     percent = round(100 * covered / total)
     if percent >= settings["warn_below"]:

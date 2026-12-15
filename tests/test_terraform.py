@@ -158,7 +158,7 @@ class CheckTests(unittest.TestCase):
         config = load(Path("."))
         change = FileChange("infra/main.tf", added=[(n, f"x{n} = 1") for n in range(1, 40)])
         self.assertEqual(quality.untested_change([change], config), [])
-        self.assertTrue(quality._is_test("tests/vpc.tftest.hcl", config))
+        self.assertTrue(quality.is_test("tests/vpc.tftest.hcl", config))
 
     def test_terraform_projects_are_detected(self):
         with TempRepo() as repo:

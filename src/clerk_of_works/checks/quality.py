@@ -47,7 +47,7 @@ CODE_SUFFIXES = (
 )
 
 
-def _is_test(path: str, config: Config) -> bool:
+def is_test(path: str, config: Config) -> bool:
     return matches_any(path, config.section("paths")["tests"])
 
 
@@ -55,7 +55,9 @@ def _is_code(path: str) -> bool:
     return path.endswith(CODE_SUFFIXES)
 
 
-def _finding(config: Config, rule: str, message: str, fix: str, path: str = "", line: int = 0):
+def _finding(
+    config: Config, rule: str, message: str, fix: str, path: str = "", line: int = 0
+) -> Finding:
     return Finding(rule, config.severity(rule), message, path, line, fix)
 
 
@@ -113,7 +115,7 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
     source code changed in the same commit (an agent often deletes the failing
     assertion on its own).
     """
-    tests = [c for c in changes if _is_test(c.path, config)]
+    tests = [c for c in changes if is_test(c.path, config)]
     findings: list[Finding] = []
     total_removed = total_added = 0
     for change in tests:
@@ -169,7 +171,7 @@ def debug_statements(changes: list[FileChange], config: Config) -> list[Finding]
     for change in changes:
         if (
             not _is_code(change.path)
-            or _is_test(change.path, config)
+            or is_test(change.path, config)
             or matches_any(change.path, config.section("paths")["debug_allow"])
         ):
             continue
@@ -215,7 +217,7 @@ _COMMENT_ONLY = re.compile(r"^\s*(#|//|/\*|\*|--|<!--)")
 
 def untested_change(changes: list[FileChange], config: Config) -> list[Finding]:
     """New code with no test change at all. One warning for the whole change."""
-    if any(_is_test(c.path, config) for c in changes):
+    if any(is_test(c.path, config) for c in changes):
         return []
     optional = config.section("paths")["tests_optional"]
     counted = {}
