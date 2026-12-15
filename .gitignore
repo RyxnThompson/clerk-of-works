@@ -13,3 +13,10 @@ dist/
 !.env.example
 *.pem
 *.key
+
+# Test and tool output
+.coverage
+coverage.xml
+htmlcov/
+.ruff_cache/
+.pytest_cache/

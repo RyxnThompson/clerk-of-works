@@ -1,3 +1,3 @@
 """Engineering harness: model-agnostic guardrails for AI-assisted delivery."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
