@@ -4,6 +4,15 @@ Model-agnostic guardrails and workflow for AI-assisted software delivery, design
 
 > **Status: phase 1 complete (pre-release).** Being used on the author's own projects before pilots. Interfaces may change.
 
+## Standards packs
+
+Packs add sector-specific guidance and checks on top of the industry baseline. `harness init --pack uk-public-sector` adds:
+
+- a skill agents load when relevant, setting out which duties apply to whom: the accessibility regulations (WCAG 2.2 AA), Secure by Design, the Algorithmic Transparency Recording Standard, the Service Standard and Technology Code of Practice, the Software Security Code of Practice, UK GDPR and PECR
+- checks on every change: images without alt text and pages without a language (block), positive tabindex, analytics loaded without consent and unencrypted `http://` links (warn)
+
+Your own `.harness/config.toml` always wins over a pack.
+
 ## Agent support
 
 | Agent | How it is wired | Status |
@@ -53,7 +62,7 @@ The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 
 | Command | Purpose |
 | --- | --- |
-| `harness init [--dry-run] [--init-git] [--agents claude,kiro,copilot] [--ci github\|gitlab\|azure]` | Set up the harness (start here) |
+| `harness init [--dry-run] [--init-git] [--agents claude,kiro,copilot] [--ci github\|gitlab\|azure] [--pack uk-public-sector]` | Set up the harness (start here) |
 | `harness check [--staged \| --worktree \| --base REF \| --all]` | Check changes. Exit 1 if anything blocks. `--format json` for tools, `--format sarif` for code scanning, `--format codequality` for GitLab |
 | `harness explain [rule]` | What a rule checks, why it exists and how to fix it |
 | `harness doctor` | What is set up, what is missing and how to fix it |
