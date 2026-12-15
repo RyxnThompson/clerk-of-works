@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/). Until 1.0, minor versions may change interfaces.
+
+## [0.2.0] - 2026-12-15
+
+Phase 2: teams, quality gates, supply chain, platforms and standards packs.
+
+### Added
+
+- **Team mode:** `task start --worktree` gives each task its own branch, folder and slot (ports, database suffix, temp folder); `task finish`; `harness overlap`, which also runs before each push; shared-core files that need a person's `harness approve`; agents blocked from hand-editing lockfiles; `harness merge-check`; a once-per-session warning when team rules change on main; an active-agent limit; and an append-only decisions log (`harness decide`) that merges without conflicts.
+- **Accountability:** commits made soon after agent activity get `AI-Assisted-By` and `Accountable-Human` trailers. Bot identities are recorded as `unknown` rather than named as accountable.
+- **Quality gates:** `harness coverage` (diff coverage from Cobertura, JaCoCo or LCOV reports) and `harness mutate` (mutation testing on changed lines in a throwaway worktree).
+- **Supply chain:** offline checks for unpinned, git or URL sourced dependencies and lockfile drift; `harness deps` blocks invented package names and warns on brand-new packages, with configurable registry mirrors.
+- **Platforms:** `--format sarif` and `--format codequality`; `init --ci gitlab` and `init --ci azure`, which never edit an existing pipeline.
+- **Standards packs:** `packs = [...]` in config and `init --pack`. The first pack, `uk-public-sector`, adds a guidance skill and accessibility, consent and transport security checks.
+- `SECURITY.md`, `CONTRIBUTING.md` and this changelog.
+
+### Changed
+
+- Agent hooks fail open if the harness itself errors, so a harness bug cannot stop an agent; git hooks and CI still apply. Previously an unexpected error made Copilot deny every tool call.
+- The CLI reports every user-fixable error as one line with exit code 2.
+
+## [0.1.0] - 2026-12-15
+
+Phase 1: the core.
+
+### Added
+
+- Deterministic checks: secrets, forbidden and protected files, change size, test weakening, markers without tickets, debug statements, `AGENTS.md` size.
+- Runtime guardrails for agents: context budget warnings, loop detection, a stop guard, and high-risk path advice.
+- Task state for handing work between sessions (`harness task`).
+- Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
+- `harness init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
+
+[0.2.0]: https://github.com/RyxnThompson/engineering-harness/compare/4c69eee...main
+[0.1.0]: https://github.com/RyxnThompson/engineering-harness/commit/4c69eee
