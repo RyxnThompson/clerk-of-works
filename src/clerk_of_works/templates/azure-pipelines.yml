@@ -50,7 +50,7 @@ steps:
       # Once your team is used to the checks, add --strict so warnings fail too.
       clerk check --base "$BASE"
       # Security analysis of the changed lines with Semgrep's OWASP rules.
-      pip install --quiet semgrep
+      pip install --quiet semgrep==1.189.0
       clerk scan --base "$BASE"
     displayName: Check changes
   - task: PublishBuildArtifacts@1

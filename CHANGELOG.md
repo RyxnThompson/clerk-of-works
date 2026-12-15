@@ -4,6 +4,11 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Changed
+
+- The GitLab and Azure DevOps pipeline templates pin Semgrep, as the GitHub one does.
+- Docs brought up to date after a full review: the runtime-guard rules and `clerk accept` in the configuration guide, new guardrails for testers to try, and current eval numbers.
+
 ### Added
 
 - [Try it in 10 minutes](docs/quickstart.md): install, see a bad commit stopped, accept a wrong finding, use an agent and add the pipeline.

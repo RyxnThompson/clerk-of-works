@@ -7,10 +7,12 @@ python -m evals
 ```
 
 ```
-Caught 33 of 33 problems.
-Stayed quiet on 16 of 16 clean changes.
+Caught 36 of 36 problems.
+Stayed quiet on 17 of 17 clean changes.
 Known gaps: 1 (not caught yet; see each case's known_gap note).
 ```
+
+The numbers grow as cases are added; any miss or false alarm fails the run.
 
 The unit test suite runs every case too, so CI fails if the clerk stops catching something or starts raising a false alarm.
 
@@ -47,7 +49,7 @@ def test_total():
 
 Whole-branch checks (as in CI) use `kind = "branch"`: the change is committed on a branch and compared with main. Agent actions use `kind = "hook"` with a `[hook]` table (`tool` and `input`) instead of `[before]` and `[after]`. Use `deleted = [...]` for files the change removes.
 
-Never put real-looking secrets or markers in a case, or this repository's own checks will flag them. Use the placeholders `{FAKE_GITHUB_TOKEN}`, `{FAKE_AWS_KEY}`, `{PRIVATE_KEY_HEADER}`, `{TODO}` and `{LINES:n}`.
+Never put real-looking secrets or markers in a case, or this repository's own checks will flag them. Use the placeholders `{FAKE_GITHUB_TOKEN}`, `{FAKE_AWS_KEY}`, `{FAKE_PASSWORD}`, `{PRIVATE_KEY_HEADER}`, `{TODO}` and `{LINES:n}`.
 
 ## Turning tester reports into cases
 
