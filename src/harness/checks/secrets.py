@@ -39,18 +39,47 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
 ]
 
+# A quoted value assigned to a key. The key is judged by its name below, so
+# `tokenUrl` and `clientSecretEnv` are not secrets but `DB_PASSWORD` is.
 _ASSIGNMENT = re.compile(
-    r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key"
-    r"|client[_-]?secret|auth[_-]?token)\w*[\"']?\s*[:=]\s*[\"']([^\"'\s]{8,})[\"']"
+    r"(?P<key>[A-Za-z_][\w.-]*)[\"']?\s*[:=]\s*[\"'](?P<value>[^\"'\s]{8,})[\"']"
 )
+# Normalised key names (lower case, letters and digits only) that hold secrets
+# when they end the key, optionally followed by a word that still means the value.
+_SECRET_KEYS = (
+    "password", "passwd", "pwd", "secret", "token", "apikey", "accesskey", "privatekey",
+    "clientsecret", "authtoken", "secretkey",
+)  # fmt: skip
+_VALUE_WORDS = ("", "value", "str", "string")
 _PLACEHOLDER = re.compile(
-    r"(?i)(example|sample|dummy|changeme|change_me|placeholder|your[_-]|xxx|\*\*\*|<|\$\{|\{\{|%s|redacted|test|fake|not-a-real)"
+    r"(?i)(example|sample|dummy|changeme|change_me|placeholder|your[_-]|xxx|\*\*\*|<"
+    r"|\$\{|\$\(|\{\{|%s|redacted|test|fake|not-a-real|not-for-prod)"
 )
+# The name of an environment variable, such as IDP_CLIENT_SECRET, is not the secret.
+_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
+# A plain URL with no query string. Credentials in URLs have their own pattern above.
+_PLAIN_URL = re.compile(r"^[a-z][a-z0-9+.-]*://[^@?\s]+$", re.I)
 
 
 def _entropy(value: str) -> float:
     counts = Counter(value)
     return -sum(n / len(value) * math.log2(n / len(value)) for n in counts.values())
+
+
+def _secret_key(key: str) -> str:
+    """The secret word a key name ends with, or "" if it does not name a secret."""
+    name = re.sub(r"[^a-z0-9]", "", key.lower())
+    for word in _SECRET_KEYS:
+        for tail in _VALUE_WORDS:
+            if name.endswith(word + tail):
+                return word
+    return ""
+
+
+def _looks_secret(value: str) -> bool:
+    if _PLACEHOLDER.search(value) or _ENV_NAME.match(value) or _PLAIN_URL.match(value):
+        return False
+    return _entropy(value) >= 3.0
 
 
 def scan_line(text: str) -> str | None:
@@ -61,11 +90,10 @@ def scan_line(text: str) -> str | None:
         match = pattern.search(text)
         if match and not _PLACEHOLDER.search(match.group(0)):
             return kind
-    match = _ASSIGNMENT.search(text)
-    if match:
-        value = match.group(2)
-        if not _PLACEHOLDER.search(value) and _entropy(value) >= 3.0:
-            return f"hard-coded {match.group(1).lower()}"
+    for match in _ASSIGNMENT.finditer(text):
+        word = _secret_key(match.group("key"))
+        if word and _looks_secret(match.group("value")):
+            return f"hard-coded {word}"
     return None
 
 

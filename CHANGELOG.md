@@ -6,6 +6,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Added
 
+- `harness accept <id> --reason`: a person can let the next commit past one wrong finding. It is recorded as a `Harness-Accepted` trailer, and CI honours it (#30).
 - Runtime guards in the agent hooks: package installs checked against the registry before they run, a once-per-session notice for untrusted web and MCP content, a names-only notice for credentials in the environment, a test retry budget (`retry-budget`), and a scope fence for writes outside the project or outside a task's `--scope` (`scope-fence`).
 - `harness task start --scope` and `harness task scope` (people only).
 - `[checks] fail_on` and `harness check --strict`: warnings can fail commits, CI and the agent's stop guard, not just blocking findings.
@@ -16,6 +17,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- Secrets: key names are matched by how they end, so `tokenUrl` and `clientSecretEnv` are no longer flagged and prefixed keys such as `DB_PASSWORD` now are. `$(env:...)` substitutions, environment variable names and plain URLs are not treated as secrets (#30).
+- `change-size`: `"warn"` now only warns, and whole deleted files are not counted (#30).
 - `test-weakening` no longer flags conditional skips (`skipIf`, `skipUnless`, pytest's `skipif`), which skip for a stated reason such as a missing tool. Unconditional skips are still flagged. Found when the harness flagged one of its own tests.
 
 ## [0.3.0] - 2026-12-15

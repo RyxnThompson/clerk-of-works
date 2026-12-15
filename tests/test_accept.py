@@ -1,0 +1,94 @@
+import contextlib
+import io
+import re
+import unittest
+
+from harness import accept, cli, hooks
+from harness.config import load
+from harness.findings import Finding
+from harness.git import FileChange
+from tests.helpers import FAKE_AWS_KEY, TempRepo
+
+
+def _cli(repo, *args):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = cli.main(["-C", str(repo.root), *args])
+    return code, out.getvalue()
+
+
+def _commit_with_trailers(repo, message):
+    msg = repo.write(".git/COMMIT_MSG_TEST", message + "\n")
+    _cli(repo, "trailers", str(msg), "message")
+    repo.git("commit", "-q", "-F", str(msg))
+    return repo.git("log", "-1", "--format=%B")
+
+
+class AcceptTests(unittest.TestCase):
+    def test_a_person_accepts_one_finding_for_one_commit_on_record(self):
+        with TempRepo() as repo:
+            repo.stage("realm/app.json", f'{{"key": "{FAKE_AWS_KEY}"}}\n')
+            code, out = _cli(repo, "check", "--staged")
+            self.assertEqual(code, 1)
+            ident = re.search(r"id: ([0-9a-f]{10})", out).group(1)
+            self.assertIn("harness accept <id>", out)
+
+            self.assertEqual(_cli(repo, "accept", ident)[0], 2)  # a reason is required
+            self.assertEqual(_cli(repo, "accept", "0123456789", "--reason", "x")[0], 2)
+            code, out = _cli(repo, "accept", ident, "--reason", "vendor sample key, not live")
+            self.assertEqual(code, 0)
+            self.assertIn("next commit only", out)
+
+            code, out = _cli(repo, "check", "--staged")
+            self.assertEqual(code, 0)
+            self.assertIn("accepted by a person", out)
+
+            body = _commit_with_trailers(repo, "Move realm config")
+            self.assertIn(
+                f"Harness-Accepted: {ident} secrets realm/app.json (vendor sample key, not live)",
+                body,
+            )
+            self.assertEqual(accept.pending(repo.root), [])  # used up
+
+    def test_ci_honours_the_trailer_on_the_branch(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.stage("realm/app.json", f'{{"key": "{FAKE_AWS_KEY}"}}\n')
+            ident = re.search(r"id: ([0-9a-f]{10})", _cli(repo, "check", "--staged")[1]).group(1)
+            repo.git("commit", "-q", "-m", "Add realm")
+            self.assertEqual(_cli(repo, "check", "--base", "main")[0], 1)
+            repo.git("reset", "-q", "--soft", "HEAD~1")
+            _cli(repo, "accept", ident, "--reason", "sample key")
+            _commit_with_trailers(repo, "Add realm")
+            code, out = _cli(repo, "check", "--base", "main")
+            self.assertEqual(code, 0, out)
+
+    def test_ids_survive_lines_moving_but_not_the_line_changing(self):
+        finding = Finding("secrets", "block", "x", "a.json", 3)
+        moved = Finding("secrets", "block", "x", "a.json", 9)
+        first = accept.fingerprint(finding, [FileChange("a.json", added=[(3, '  "k": "v"')])])
+        same = accept.fingerprint(moved, [FileChange("a.json", added=[(9, '"k": "v"')])])
+        changed = accept.fingerprint(moved, [FileChange("a.json", added=[(9, '"k": "w"')])])
+        self.assertEqual(first, same)
+        self.assertNotEqual(first, changed)
+
+    def test_agents_cannot_accept_or_forge_the_record(self):
+        with TempRepo() as repo:
+            state = hooks.SessionState(repo.root / "s.json")
+            config = load(repo.root)
+
+            def pre(tool, tool_input):
+                event = hooks.normalise("claude", {"tool_name": tool, "tool_input": tool_input})
+                return hooks.on_pre_tool(event, config, state).block_reason
+
+            self.assertIn(
+                "shared-core", pre("Bash", {"command": "harness accept 0123456789 --reason x"})
+            )
+            forged = "git commit -m 'Fix' -m 'Harness-Accepted: 0123456789 secrets a (ok)'"
+            self.assertIn("hook-bypass", pre("Bash", {"command": forged}))
+            local = {"file_path": ".harness/local/accepted.json", "content": "[]"}
+            self.assertIn("protected-paths", pre("Write", local))
+
+
+if __name__ == "__main__":
+    unittest.main()

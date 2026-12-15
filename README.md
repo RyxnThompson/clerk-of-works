@@ -81,6 +81,7 @@ The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 | `harness scan` | Security analysis of your changed code with Semgrep's OWASP rules |
 | `harness deps` | Check new dependencies exist on their registry and are not brand new (catches invented package names) |
 | `harness decide "<decision>"` | Add a dated, attributed line to the team decisions log |
+| `harness accept <id> --reason "..."` | (People only) let the next commit past one wrong finding, recorded in the commit for reviewers and CI |
 | `harness approve <path>` | (People only) let agents edit a shared migration, schema or contract |
 
 Git hooks also warn about overlapping branches before each push and label AI-assisted commits with the tool and the accountable person.

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from harness import checks, git, guards, team, trailers
+from harness import accept, checks, git, guards, team, trailers
 from harness import config as config_mod
 from harness.checks import files, secrets
 from harness.config import Config
@@ -38,7 +38,8 @@ _CONTENT_KEYS = ("content", "new_string", "new_str", "file_text", "text", "conte
 _COMMAND_KEYS = ("command", "cmd", "script")
 _NO_VERIFY = re.compile(r"\bgit\b[^|;&\n]*\b(commit|push|merge|rebase|am)\b[^|;&\n]*--no-verify")
 _COMMIT_N = re.compile(r"\bgit\b[^|;&\n]*\bcommit\b[^|;&\n]*\s-[a-zA-Z]*n[a-zA-Z]*\b")
-_APPROVE = re.compile(r"\bharness\b[^|;&\n]*\b(approve|task\s+scope)\b")
+_APPROVE = re.compile(r"\bharness\b[^|;&\n]*\b(approve|accept|task\s+scope)\b")
+_ACCEPT_TRAILER = re.compile(r"(?i)harness-accepted")
 _WRITE_OPS = re.compile(r"(>>?|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bchmod\b)")
 
 
@@ -168,6 +169,15 @@ def guard_command(event: Event, config: Config) -> list[Finding]:
                 "block",
                 "force push to a protected branch",
                 fix="push to a branch and open a pull request",
+            )
+        )
+    if _ACCEPT_TRAILER.search(command):
+        findings.append(
+            Finding(
+                "hook-bypass",
+                "block",
+                "agents cannot record that a finding was accepted",
+                fix="fix the finding, or ask a person to run `harness accept`",
             )
         )
     if _APPROVE.search(command):
@@ -311,6 +321,7 @@ def on_stop(event: Event, config: Config, state: SessionState) -> Result:
     except git.GitError:
         return Result()
     findings, ran = checks.run_all(changes, config)
+    findings, _ = accept.apply(findings, accept.accepted_for(config.root, "worktree", None))
     fail_on = config.section("checks")["fail_on"]
     blocking = [f for f in findings if fails(f, fail_on)]
     if not blocking:

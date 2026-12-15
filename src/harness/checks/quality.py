@@ -58,16 +58,23 @@ def _finding(config: Config, rule: str, message: str, fix: str, path: str = "", 
 
 def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     limits = config.section("limits")
-    counted = [c for c in changes if not matches_any(c.path, limits["change_exclude"])]
+    kept = [c for c in changes if not matches_any(c.path, limits["change_exclude"])]
+    # Removing a whole file is reviewed in seconds, not line by line, so it does
+    # not count. Lines removed from files that remain still count.
+    counted = [c for c in kept if not c.deleted]
+    removed_files = len(kept) - len(counted)
     total = sum(c.size for c in counted)
     if total <= limits["change_warn_lines"]:
         return []
     rule = "change-size"
+    # "block" (the default) warns above the warn limit and blocks above the block
+    # limit. "warn" only ever warns.
     severity = config.severity(rule)
-    if total > limits["change_block_lines"] and severity != "off":
-        severity = "block"
+    if severity == "block" and total <= limits["change_block_lines"]:
+        severity = "warn"
+    deleted = f", not counting {removed_files} deleted files" if removed_files else ""
     message = (
-        f"{total} changed lines across {len(counted)} files "
+        f"{total} changed lines across {len(counted)} files{deleted} "
         f"(warn above {limits['change_warn_lines']}, block above {limits['change_block_lines']})"
     )
     fix = "split into smaller changes; review effectiveness drops beyond 200 to 400 lines"

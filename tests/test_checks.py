@@ -43,6 +43,31 @@ class SecretTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIsNone(secrets.scan_line(line))
 
+    def test_config_that_names_but_does_not_hold_a_secret_is_not_flagged(self):
+        # Issue #30: keycloak-config-cli realm JSON, where comments are not possible.
+        for line in (
+            '"tokenUrl": "https://login.example.com/oauth2/v2.0/token",',
+            '"clientSecret": "$(env:IDP_CLIENT_SECRET)",',
+            '"clientSecretEnv": "IDP_CLIENT_SECRET",',
+            'client_secret: "idp-secret-not-for-production",',
+            '"passwordPolicy": "length(12) and digits(1)",',
+            '"tokenEndpoint": "https://idp.internal/realms/app/protocol/openid-connect/token"',
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(secrets.scan_line(line))
+
+    def test_secret_keys_with_prefixes_and_any_case_are_detected(self):
+        value = "Zq8vL2mN" + "9xR4tY7w"
+        for line in (
+            f'DB_PASSWORD="{value}"',
+            f'"clientSecret": "{value}",',
+            f"access_token = '{value}'",
+            f'"apiKeyValue": "{value}"',
+            f'"secret": "https://hooks.internal/x?sig={value}"',  # harness:allow-secret
+        ):
+            with self.subTest(line=line):
+                self.assertIsNotNone(secrets.scan_line(line))
+
     def test_allow_marker_suppresses_a_line(self):
         self.assertIsNone(secrets.scan_line(f'k = "{FAKE_AWS_KEY}"  # harness:allow-secret'))
 
@@ -53,6 +78,20 @@ class SecretTests(unittest.TestCase):
 
 
 class QualityTests(unittest.TestCase):
+    def test_change_size_warn_means_warn(self):
+        cfg = _cfg(**{"change-size": "warn"})
+        large = [FileChange("a.py", added=[(i, "x") for i in range(900)])]
+        self.assertEqual(quality.change_size(large, cfg)[0].severity, "warn")
+
+    def test_deleted_files_do_not_count_towards_change_size(self):
+        gone = FileChange("old/component.py", removed=["x"] * 5000, deleted=True)
+        small = FileChange("a.py", added=[(i, "x") for i in range(10)])
+        self.assertEqual(quality.change_size([gone, small], _cfg()), [])
+        edited = FileChange("b.py", removed=["x"] * 900)
+        [finding] = quality.change_size([gone, edited], _cfg())
+        self.assertEqual(finding.severity, "block")
+        self.assertIn("not counting 1 deleted files", finding.message)
+
     def test_change_size_warns_then_blocks(self):
         cfg = _cfg()
         medium = [FileChange("a.py", added=[(i, "x") for i in range(500)])]

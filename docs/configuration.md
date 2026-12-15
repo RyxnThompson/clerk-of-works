@@ -8,7 +8,7 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 
 | Check | Default | What it catches |
 | --- | --- | --- |
-| `change-size` | warn (blocks above `change_block_lines`) | Changes too large to review well |
+| `change-size` | block: warns above `change_warn_lines`, blocks above `change_block_lines`. Set `"warn"` to never block. Whole deleted files are not counted | Changes too large to review well |
 | `test-weakening` | warn | Net assertions removed while source changed, deleted test files, skipped tests |
 | `todo-without-ticket` | warn | A TODO, FIXME, XXX or HACK marker inside a comment without a ticket reference (`ticket_pattern`) |
 | `debug-statements` | warn | `print(`, `console.log(`, `debugger`, `breakpoint()` and similar in non-test source, except `paths.debug_allow` |

@@ -1,0 +1,20 @@
+description = "Identity provider config that names secrets but holds none (issue #30)"
+expect = []
+
+[after]
+"realm/app-realm.json" = """
+{
+  "realm": "app",
+  "identityProviders": [
+    {
+      "alias": "corporate",
+      "config": {
+        "tokenUrl": "https://login.example.com/oauth2/v2.0/token",
+        "clientId": "app-portal",
+        "clientSecret": "$(env:IDP_CLIENT_SECRET)",
+        "clientSecretEnv": "IDP_CLIENT_SECRET"
+      }
+    }
+  ]
+}
+"""

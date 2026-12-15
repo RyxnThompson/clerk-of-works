@@ -9,6 +9,7 @@ from pathlib import Path
 
 from harness import (
     __version__,
+    accept,
     adapters,
     checks,
     coverage,
@@ -154,6 +155,11 @@ def _parser() -> argparse.ArgumentParser:
     trailer.add_argument("message_file")
     trailer.add_argument("source", nargs="?", default="")
 
+    accept_cmd = sub.add_parser(
+        "accept", help="(people only) let the next commit past one wrong finding, on record"
+    )
+    accept_cmd.add_argument("id", nargs="?", help="the finding's id; leave out to list")
+    accept_cmd.add_argument("--reason", help="why the finding is wrong; goes in the commit")
     approve = sub.add_parser("approve", help="(people only) let agents edit a shared-core file")
     approve.add_argument("path", nargs="?", help="file or glob; leave out to list approvals")
     approve.add_argument("--revoke", action="store_true", help="remove the approval")
@@ -185,25 +191,42 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         print("harness: nothing staged. Try `harness check --worktree` for uncommitted work.")
         return 0
     findings, ran = checks.run_all(changes, config, audit=mode == "all", branch=mode == "base")
-    if args.format == "json":
-        print(render_json(findings, ran))
-    elif args.format == "sarif":
-        print(render_sarif(findings, rules.RULES, __version__))
-    elif args.format == "codequality":
-        print(render_codequality(findings))
-    elif args.format == "junit":
-        print(render_junit(findings, ran, fail_on))
-    elif len(findings) > SUMMARY_THRESHOLD and not args.full:
+    findings, skipped = accept.apply(findings, accept.accepted_for(root, mode, args.base))
+    if skipped and args.format == "text":
+        names = _join(sorted({f"{f.rule} {f.path}".strip() for f in skipped}))
+        print(f"harness: accepted by a person for this change: {names}")
+    _print_findings(args, findings, ran, fail_on, mode)
+    return 1 if has_blocking(findings, fail_on) else 0
+
+
+def _print_findings(
+    args: argparse.Namespace, findings: list, ran: int, fail_on: str, mode: str
+) -> None:
+    formats = {
+        "json": lambda: render_json(findings, ran),
+        "sarif": lambda: render_sarif(findings, rules.RULES, __version__),
+        "codequality": lambda: render_codequality(findings),
+        "junit": lambda: render_junit(findings, ran, fail_on),
+    }
+    if args.format in formats:
+        print(formats[args.format]())
+        return
+    if len(findings) > SUMMARY_THRESHOLD and not args.full:
         print(render_summary(findings, ran))
         print("Add --full to list every finding, or --format json for tools.")
     else:
-        print(render_text(findings, ran))
-    if findings and args.format == "text":
-        print("Run `harness explain <rule>` to see why a rule exists and how to fix it.")
-        if fail_on == "warn" and findings and not has_blocking(findings):
-            print("Strict mode: warnings fail this check.")
-        print(f"Finding wrong? Report it: {REPORT_URL}")
-    return 1 if has_blocking(findings, fail_on) else 0
+        print(render_text(findings, ran, show_ids=True))
+    if not findings:
+        return
+    print("Run `harness explain <rule>` to see why a rule exists and how to fix it.")
+    if has_blocking(findings) and mode in ("staged", "worktree"):
+        print(
+            "If a blocking finding is wrong, a person can accept it for the next commit: "
+            'harness accept <id> --reason "why". It is recorded in the commit.'
+        )
+    if fail_on == "warn" and not has_blocking(findings):
+        print("Strict mode: warnings fail this check.")
+    print(f"Finding wrong? Report it: {REPORT_URL}")
 
 
 def _join(items: list[str]) -> str:
@@ -428,6 +451,10 @@ def _pre_push(root: Path) -> int:
 def _trailers(args: argparse.Namespace, root: Path) -> int:
     # Never fail a commit over labelling.
     with contextlib.suppress(OSError, git.GitError):
+        accepted = accept.trailer_lines(root)
+        if accepted:
+            pairs = [a for value in accepted for a in ("--trailer", f"{accept.TRAILER}: {value}")]
+            git.run(root, "interpret-trailers", "--in-place", *pairs, args.message_file)
         tool = trailers.add(root, load(root), args.message_file, args.source)
         if tool and trailers.accountable(root) == trailers.UNKNOWN:
             print(
@@ -436,6 +463,33 @@ def _trailers(args: argparse.Namespace, root: Path) -> int:
                 file=sys.stderr,
             )
     return 0
+
+
+def _accept(args: argparse.Namespace, root: Path) -> int:
+    if not args.id:
+        entries = accept.pending(root)
+        for e in entries:
+            print(f"{e['id']} {e['rule']} {e.get('path', '')} ({e.get('reason', '')})")
+        if not entries:
+            print("harness: nothing accepted for the next commit")
+        return 0
+    if not args.reason or not args.reason.strip():
+        print('harness: say why with --reason "...". It goes into the commit for reviewers.')
+        return 2
+    config = load(root)
+    for mode in ("staged", "worktree"):
+        findings, _ = checks.run_all(git.collect(config.root, mode), config)
+        match = [f for f in findings if f.fingerprint == args.id]
+        if match:
+            accept.add(root, match[0], args.reason.strip())
+            where = f" in {match[0].path}" if match[0].path else ""
+            print(
+                f"harness: accepted {match[0].rule}{where} for your next commit only. "
+                f"The commit will say so in a {accept.TRAILER} trailer."
+            )
+            return 0
+    print(f"harness: no current finding has id {args.id}. Run `harness check` to see the ids.")
+    return 2
 
 
 def _approve(args: argparse.Namespace, root: Path) -> int:
@@ -489,6 +543,7 @@ COMMANDS = {
     "scan": _scan,
     "pre-push": lambda args, root: _pre_push(root),
     "trailers": _trailers,
+    "accept": _accept,
     "approve": _approve,
     "hook": lambda args, root: _hook(args, root),
     "task": _task,

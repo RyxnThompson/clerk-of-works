@@ -66,6 +66,7 @@ DEFAULTS: dict[str, Any] = {
             ".git/**",
             ".harness/local/approvals.json",
             ".harness/local/active-task.json",
+            ".harness/local/accepted.json",
         ],
         "tests": [
             "tests/**",
@@ -167,7 +168,7 @@ DEFAULTS: dict[str, Any] = {
         "max_agents": 3,
     },
     "checks": {
-        "change-size": "warn",
+        "change-size": "block",
         "test-weakening": "warn",
         "todo-without-ticket": "warn",
         "debug-statements": "warn",

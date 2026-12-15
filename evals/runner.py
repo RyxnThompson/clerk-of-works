@@ -30,7 +30,7 @@ Case format::
     input = { file_path = ".harness/config.toml", content = "x" }
 
 Placeholders keep this repository's own checks quiet about its test data:
-``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{PRIVATE_KEY_HEADER}``,
+``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{FAKE_PASSWORD}``, ``{PRIVATE_KEY_HEADER}``,
 ``{TODO}`` and ``{LINES:n}`` (n lines of filler code).
 """
 
@@ -55,6 +55,7 @@ PLACEHOLDERS = {
     "{FAKE_AWS_KEY}": "AKIA" + "Q7RZ3MXK2LPV9NWT",
     "{PRIVATE_KEY_HEADER}": "-----BEGIN " + "RSA PRIVATE KEY-----",
     "{TODO}": "TO" + "DO",
+    "{FAKE_PASSWORD}": "Zq8vL2mN" + "9xR4tY7w",
 }
 
 

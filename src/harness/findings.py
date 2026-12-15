@@ -19,20 +19,22 @@ class Finding:
     path: str = ""
     line: int = 0
     fix: str = ""
+    fingerprint: str = ""  # stable id a person can accept once (see accept.py)
 
-    def render(self) -> str:
+    def render(self, show_id: bool = False) -> str:
         where = f"{self.path}:{self.line}" if self.line else self.path
         prefix = f"{where} " if where else ""
         fix = f" | fix: {self.fix}" if self.fix else ""
-        return f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}"
+        ident = f" | id: {self.fingerprint}" if show_id and self.fingerprint else ""
+        return f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
 
 
-def render_text(findings: list[Finding], checks_run: int) -> str:
+def render_text(findings: list[Finding], checks_run: int, show_ids: bool = False) -> str:
     if not findings:
         return f"harness: {checks_run} checks passed"
     blocks = sum(1 for f in findings if f.severity == "block")
     warns = len(findings) - blocks
-    lines = [f.render() for f in findings]
+    lines = [f.render(show_ids and f.severity == "block") for f in findings]
     lines.append(f"harness: {blocks} blocking, {warns} warnings")
     return "\n".join(lines)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from harness import deps, team
+from harness import accept, deps, team
 from harness.checks import errors, files, imports, quality, secrets, shape, web
 from harness.config import Config
 from harness.findings import Finding
@@ -62,6 +62,6 @@ def run_all(
     if config.severity("agents-md-size") != "off":
         ran += 1
         findings.extend(quality.agents_md_size(config))
-    findings = [f for f in findings if f.severity != "off"]
+    findings = accept.label([f for f in findings if f.severity != "off"], changes)
     findings.sort(key=lambda f: (f.severity != "block", f.path, f.line))
     return findings, ran
