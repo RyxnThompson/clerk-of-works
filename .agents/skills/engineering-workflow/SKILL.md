@@ -26,6 +26,7 @@ description: Spec, test-first, small-change delivery loop with harness checks an
 - Run `harness overlap` and `harness merge-check` before pushing and tell the user about any problems.
 - If the harness says team rules changed on main, re-read AGENTS.md and rebase before continuing.
 - Never edit migrations, schemas or lockfiles without approval. Ask the user.
+- When the user makes a design decision, record it with `harness decide "<decision and why>" --task <id>`. Never edit past decisions.
 
 ## Before stopping
 

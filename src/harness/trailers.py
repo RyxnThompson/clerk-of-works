@@ -37,9 +37,9 @@ def record_activity(root: Path, agent: str) -> None:
         pass  # labelling is best effort; never break the agent over it
 
 
-def active_tool(root: Path, config: Config) -> str:
+def active_tool(root: Path, config: Config, use_env: bool = True) -> str:
     """Display name of the AI tool behind this commit, or "" for a human-only commit."""
-    if os.environ.get("HARNESS_AI_TOOL"):
+    if use_env and os.environ.get("HARNESS_AI_TOOL"):
         return os.environ["HARNESS_AI_TOOL"]
     window = config.section("team")["ai_window_minutes"] * 60
     try:
@@ -50,12 +50,12 @@ def active_tool(root: Path, config: Config) -> str:
         recent, agent = False, ""
     if recent and agent:
         return adapters.AGENT_NAMES.get(agent, "an AI coding agent")
-    if os.environ.get("CLAUDECODE") == "1":
+    if use_env and os.environ.get("CLAUDECODE") == "1":
         return adapters.AGENT_NAMES["claude"]
     return ""
 
 
-def _human(root: Path) -> str:
+def accountable(root: Path) -> str:
     # For shared or bot git identities, name the person who answers for the work.
     if os.environ.get("HARNESS_ACCOUNTABLE"):
         return os.environ["HARNESS_ACCOUNTABLE"]
@@ -73,7 +73,7 @@ def add(root: Path, config: Config, message_file: str, source: str = "") -> str:
         return ""
     model = os.environ.get("HARNESS_MODEL", "")
     args = ["--trailer", f"{TOOL_TRAILER}: {tool}" + (f" ({model})" if model else "")]
-    human = _human(root)
+    human = accountable(root)
     if human:
         args += ["--trailer", f"{HUMAN_TRAILER}: {human}"]
     command = ["git", "interpret-trailers", "--in-place", "--if-exists", "doNothing"]

@@ -68,12 +68,13 @@ When several people (or several agents) work on one codebase at once:
 
 | You want to | Run |
 | --- | --- |
-| Start a task without stepping on anyone | `harness task start PAY-12 "Refund flow" --worktree`, then `cd` into the folder it prints |
+| Start a task without stepping on anyone | `harness task start PAY-12 "Refund flow" --worktree`, then `cd` into the folder it prints. With three agents already active it asks you to finish one first (`--force` to override) |
 | Avoid port and database clashes | Read `.harness/local/slot.env` in your worktree: each task gets its own port range, database suffix and temp folder |
 | See if anyone else is changing the same files | `harness overlap` (also runs automatically before each push) |
 | Check your branch still works once merged with everyone else's | `harness merge-check` (run `git fetch` first to test against the latest main) |
 | Let an agent change a migration, schema or API contract | A person runs `harness approve db/migrations/**`, then `--revoke` afterwards |
 | Know which commits had AI help | Nothing to do: commits made soon after an agent was active get `AI-Assisted-By` and `Accountable-Human` trailers. Set `HARNESS_ACCOUNTABLE` if your git identity is shared or a bot |
+| Record a team decision | `harness decide "Use Postgres for sessions because..." --task PAY-12`. The log only grows; to change a decision, add a new one |
 | Tidy up after merging | `harness task finish PAY-12` (the branch is kept) |
 
 ## Removing it

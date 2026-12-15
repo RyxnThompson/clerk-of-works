@@ -73,6 +73,7 @@ def _parser() -> argparse.ArgumentParser:
         "--worktree", action="store_true", help="own branch, folder and slot (team mode)"
     )
     start.add_argument("--from", dest="base", default="HEAD", help="branch to start from")
+    start.add_argument("--force", action="store_true", help="ignore the active agent limit")
     finish = task_sub.add_parser("finish", help="remove a task's worktree and free its slot")
     finish.add_argument("task_id")
     finish.add_argument("--force", action="store_true", help="even with uncommitted work")
@@ -90,6 +91,10 @@ def _parser() -> argparse.ArgumentParser:
 
     merge = sub.add_parser("merge-check", help="test this branch merged onto the latest main")
     merge.add_argument("--base", help="base branch (default: [team] base, usually main)")
+
+    decide = sub.add_parser("decide", help="add a line to the team decisions log")
+    decide.add_argument("text", help="what was decided and why, in one sentence")
+    decide.add_argument("--task", default="", help="task id the decision belongs to")
 
     sub.add_parser("pre-push", help="(used by the git hook) checks before a push")
     trailer = sub.add_parser("trailers", help="(used by the git hook) label AI-assisted commits")
@@ -253,7 +258,7 @@ def _start(args: argparse.Namespace, root: Path) -> None:
         folder = tasks.start(root, args.task_id, args.title)
         print(f"harness: task state in {folder.relative_to(root)}")
         return
-    path, slot = team.create(root, args.task_id, load(root), args.base)
+    path, slot = team.create(root, args.task_id, load(root), args.base, args.force)
     tasks.start(path, args.task_id, args.title)
     print(
         f"harness: task {args.task_id} ready in {path}\n"
@@ -289,6 +294,16 @@ def _merge_check(args: argparse.Namespace, root: Path) -> int:
         return 0
     print("\n".join(f.render() for f in findings))
     return 1 if has_blocking(findings) else 0
+
+
+def _decide(args: argparse.Namespace, root: Path) -> int:
+    try:
+        line = team.record_decision(root, args.text, args.task)
+    except tasks.TaskError as exc:
+        print(f"harness: {exc}", file=sys.stderr)
+        return 2
+    print(f"harness: added to {team.DECISIONS}: {line}")
+    return 0
 
 
 def _pre_push(root: Path) -> int:
@@ -339,6 +354,7 @@ COMMANDS = {
     "uninstall": lambda args, root: _print(setup.uninstall(root)),
     "overlap": _overlap,
     "merge-check": _merge_check,
+    "decide": _decide,
     "pre-push": lambda args, root: _pre_push(root),
     "trailers": _trailers,
     "approve": _approve,

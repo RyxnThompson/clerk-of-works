@@ -129,6 +129,8 @@ DEFAULTS: dict[str, Any] = {
         "ai_window_minutes": 30,
         # Run before each push: "overlap" (fast) and optionally "merge-check" (runs tests).
         "pre_push": ["overlap"],
+        # Writing agents active at once on one machine before `task start` asks you to wait.
+        "max_agents": 3,
     },
     "checks": {
         "change-size": "warn",
@@ -139,6 +141,7 @@ DEFAULTS: dict[str, Any] = {
         "shared-core": "block",
         "lockfile-edit": "block",
         "overlap": "warn",
+        "decision-log": "block",
         "ticket_pattern": r"([A-Z][A-Z0-9]+-\d+|#\d+|https?://\S+)",
     },
 }

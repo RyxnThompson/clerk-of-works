@@ -88,6 +88,13 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Change the manifest and run the package manager. On a merge conflict, take "
         "either side and regenerate.",
     },
+    "decision-log": {
+        "what": "A change removed or rewrote lines in .harness/decisions.md.",
+        "why": "The log is the team's shared memory of why things are the way they are. "
+        "Rewriting history hides past reasoning and causes merge conflicts.",
+        "fix": "Restore the old lines. To change a decision, add a new one with "
+        "`harness decide` that says it supersedes the old one.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",
