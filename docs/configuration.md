@@ -18,6 +18,11 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `decision-log` | block | A change that edits or removes lines in `.harness/decisions.md` (it is append-only) |
 | `diff-coverage` | block | `harness coverage`: under `[coverage] block_below` (60%) of changed lines are tested; warns under `warn_below` (75%) |
 | `mutation` | warn | `harness mutate`: a deliberate bug in a changed line did not fail any test |
+| `dependency-unpinned` | warn | A new dependency with no version, `*` or `latest` |
+| `dependency-source` | warn | A new dependency from git, a URL or a path instead of a registry |
+| `lockfile-drift` | warn | A manifest gained dependencies but its lockfile did not change |
+| `dependency-missing` | block | `harness deps`: a new dependency does not exist on its registry |
+| `dependency-new` | warn | `harness deps`: a new dependency was first published under `min_age_days` ago |
 | `overlap` | warn | `harness overlap`: another unmerged branch changes the same files |
 
 Red lines always block and ignore config: `secrets`, `forbidden-files`, `protected-paths`, `hook-bypass`.
@@ -32,7 +37,8 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 | `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `debug_allow` exempts files whose job is console output, such as CLIs. `shared_core` and `lockfiles` drive team-mode guards |
 | `[coverage]` | `report` ("" = look for coverage.xml, lcov.info, coverage/lcov.info, coverage/cobertura-coverage.xml and the usual JaCoCo paths), `warn_below` (75), `block_below` (60), `min_lines` (5: smaller changes are not judged) |
 | `[mutation]` | `test_command` ("" = detected test command), `max_mutants` (10) |
-| `[team]` | `base` ("main"), `worktree_root` ("../{repo}-worktrees"), `slots` (20), `port_base` (3000), `port_step` (10). Slot n gets ports `port_base + n * port_step` onwards. `gate_commands` ([] = detected test and lint) and `gate_timeout` (900 seconds) drive `harness merge-check`. `context_files` and `context_check_every` (20 tool calls) drive the stale-context warning. `ai_window_minutes` (30) decides how soon after agent activity a commit is labelled AI-assisted. `max_agents` (3) is how many agents can be active across worktrees before `task start --worktree` asks you to finish one. `pre_push` (`["overlap"]`) lists what runs before each push; add `"merge-check"` to run the merge gate too |
+| `[deps]` | `pypi_url`, `npm_url`, `crates_url`, `go_proxy` (public registries by default; point them at your mirror), `min_age_days` (30) |
+| `[team]` | `base` ("main"), `worktree_root` ("../{repo}-worktrees"), `slots` (20), `port_base` (3000), `port_step` (10). Slot n gets ports `port_base + n * port_step` onwards. `gate_commands` ([] = detected test and lint) and `gate_timeout` (900 seconds) drive `harness merge-check`. `context_files` and `context_check_every` (20 tool calls) drive the stale-context warning. `ai_window_minutes` (30) decides how soon after agent activity a commit is labelled AI-assisted. `max_agents` (3) is how many agents can be active across worktrees before `task start --worktree` asks you to finish one. `pre_push` (`["overlap"]`) lists what runs before each push; add `"merge-check"` to run the merge gate, and `"deps"` to check new dependencies online |
 
 Environment overrides for commit trailers: `HARNESS_AI_TOOL` (name the tool), `HARNESS_MODEL` (add the model) and `HARNESS_ACCOUNTABLE` (name the accountable person when the git identity is shared or a bot).
 

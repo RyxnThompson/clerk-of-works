@@ -12,6 +12,7 @@ from harness import (
     adapters,
     checks,
     coverage,
+    deps,
     gate,
     git,
     hooks,
@@ -113,6 +114,10 @@ def _parser() -> argparse.ArgumentParser:
     mut = sub.add_parser("mutate", help="would the tests notice if changed code were wrong?")
     mut.add_argument("--base", help="compare with this branch (default: [team] base)")
     mut.add_argument("--max", type=int, help="most mutants to try (default 10)")
+
+    dep = sub.add_parser("deps", help="check new dependencies exist and are not brand new")
+    dep.add_argument("--base", help="compare with this branch (default: [team] base)")
+    dep.add_argument("--worktree", action="store_true", help="uncommitted changes only")
 
     sub.add_parser("pre-push", help="(used by the git hook) checks before a push")
     trailer = sub.add_parser("trailers", help="(used by the git hook) label AI-assisted commits")
@@ -365,9 +370,33 @@ def _mutate(args: argparse.Namespace, root: Path) -> int:
     return 1 if has_blocking(result.findings) else 0
 
 
+def _deps(args: argparse.Namespace, root: Path) -> int:
+    config = load(root)
+    try:
+        if args.worktree:
+            changes = git.collect(root, "worktree")
+        else:
+            changes = git.collect(root, "base", team.resolve_base(root, args.base, config))
+    except git.GitError as exc:
+        print(f"harness: {exc}", file=sys.stderr)
+        return 2
+    added = deps.added_dependencies(changes)
+    findings = deps.verify(changes, config)
+    if findings:
+        print("\n".join(f.render() for f in findings))
+    print(f"harness: checked {len(added)} new dependencies")
+    return 1 if has_blocking(findings) else 0
+
+
 def _pre_push(root: Path) -> int:
     config = load(root)
-    steps = {"overlap": team.overlap, "merge-check": gate.run}
+    steps = {
+        "overlap": team.overlap,
+        "merge-check": gate.run,
+        "deps": lambda root, config: deps.verify(
+            git.collect(root, "base", team.resolve_base(root, None, config)), config
+        ),
+    }
     findings = []
     for name in config.section("team")["pre_push"]:
         if name not in steps:
@@ -416,6 +445,7 @@ COMMANDS = {
     "decide": _decide,
     "coverage": _coverage,
     "mutate": _mutate,
+    "deps": _deps,
     "pre-push": lambda args, root: _pre_push(root),
     "trailers": _trailers,
     "approve": _approve,

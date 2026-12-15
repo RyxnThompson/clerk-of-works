@@ -125,6 +125,14 @@ DEFAULTS: dict[str, Any] = {
         "test_command": "",
         "max_mutants": 10,
     },
+    # Online dependency checks. Point these at your mirror (Artifactory, Nexus) if you use one.
+    "deps": {
+        "pypi_url": "https://pypi.org",
+        "npm_url": "https://registry.npmjs.org",
+        "crates_url": "https://crates.io",
+        "go_proxy": "https://proxy.golang.org",
+        "min_age_days": 30,
+    },
     "team": {
         "base": "main",
         "worktree_root": "../{repo}-worktrees",
@@ -156,6 +164,11 @@ DEFAULTS: dict[str, Any] = {
         "decision-log": "block",
         "diff-coverage": "block",
         "mutation": "warn",
+        "dependency-unpinned": "warn",
+        "dependency-source": "warn",
+        "lockfile-drift": "warn",
+        "dependency-missing": "block",
+        "dependency-new": "warn",
         "ticket_pattern": r"([A-Z][A-Z0-9]+-\d+|#\d+|https?://\S+)",
     },
 }
