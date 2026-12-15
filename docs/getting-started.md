@@ -139,6 +139,10 @@ steps:
 
 Keep the plain `harness check` step as well, so blocking findings still fail the build.
 
+**Jenkins and other CI.** `harness check --base origin/main --format junit > harness.xml` writes JUnit XML, which Jenkins (`junit 'harness.xml'`), GitLab and Azure DevOps display as test results.
+
+**Making warnings fail.** Once your team is used to the checks, change the pipeline's check step to `harness check --strict --base ...`, or set `fail_on = "warn"` in `.harness/config.toml` to apply it everywhere, including commits and the agent's stop guard.
+
 ## Removing it
 
 ```sh

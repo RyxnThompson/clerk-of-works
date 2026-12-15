@@ -36,6 +36,7 @@ harness:
         BASE="HEAD~1"
       fi
       harness check --base "$BASE" --format codequality > gl-code-quality-report.json || true
+      # Once your team is used to the checks, add --strict so warnings fail too.
       harness check --base "$BASE"
   artifacts:
     when: always

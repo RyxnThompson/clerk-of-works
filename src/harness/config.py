@@ -178,6 +178,8 @@ DEFAULTS: dict[str, Any] = {
         "a11y-positive-tabindex": "off",
         "tracking-consent": "off",
         "insecure-http": "off",
+        # What fails a check: "block" findings only, or "warn" findings too (strict).
+        "fail_on": "block",
         "ticket_pattern": r"([A-Z][A-Z0-9]+-\d+|#\d+|https?://\S+)",
     },
 }
@@ -244,8 +246,8 @@ class Config:
         return self.data.get(name, {})
 
     def severity(self, rule: str) -> str:
-        """Severity for a rule. Red lines always block."""
-        if rule in RED_LINES:
+        """Severity for a rule. Red lines, including a pack's, always block."""
+        if rule in RED_LINES or rule in self.data.get("pack_red_lines", []):
             return "block"
         value = self.section("checks").get(rule, "warn")
         return value if value in SEVERITIES else "warn"
@@ -265,6 +267,14 @@ def pack_settings(name: str) -> dict[str, Any] | None:
     return settings
 
 
+def pack_red_lines(name: str) -> list[str]:
+    """Rules a pack makes red lines: projects using the pack cannot weaken them."""
+    pack = resources.files("harness") / "packs" / name / "pack.toml"
+    if not pack.is_file():
+        return []
+    return list(tomllib.loads(pack.read_text(encoding="utf-8")).get("red_lines", []))
+
+
 def load(root: Path | str = ".") -> Config:
     """Defaults, then standards packs, then the project's own config (which wins)."""
     root = Path(root).resolve()
@@ -277,16 +287,25 @@ def load(root: Path | str = ".") -> Config:
         except tomllib.TOMLDecodeError as exc:
             user = {}
             warnings.append(f"{CONFIG_PATH}: invalid TOML ({exc}); using defaults")
+        pack_reds: list[str] = []
         for name in user.get("packs", []):
             settings = pack_settings(str(name))
+            if settings is not None:
+                settings.pop("red_lines", None)
+                pack_reds.extend(pack_red_lines(str(name)))
             if settings is None:
                 choices = ", ".join(available_packs())
                 warnings.append(f"unknown pack '{name}' (available: {choices})")
                 continue
             data = _merge(data, settings, warnings)
         data = _merge(data, user, warnings)
-    for rule in RED_LINES:
+        # Set after the project's config, so a project cannot overwrite them.
+        data["pack_red_lines"] = pack_reds
+    for rule in [*RED_LINES, *data.get("pack_red_lines", [])]:
         if data["checks"].get(rule, "block") != "block":
             warnings.append(f"{rule} is a red line and cannot be changed; it stays 'block'")
             data["checks"][rule] = "block"
+    if data["checks"].get("fail_on") not in ("block", "warn"):
+        warnings.append("checks.fail_on must be 'block' or 'warn'; using 'block'")
+        data["checks"]["fail_on"] = "block"
     return Config(root=root, data=data, warnings=warnings)

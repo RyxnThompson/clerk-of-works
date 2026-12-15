@@ -129,5 +129,37 @@ def render_codequality(findings: list[Finding]) -> str:
     return json.dumps(issues, indent=2)
 
 
-def has_blocking(findings: list[Finding]) -> bool:
-    return any(f.severity == "block" for f in findings)
+def fails(finding: Finding, fail_on: str = "block") -> bool:
+    """True if this finding should fail the check: blocks always, warnings when strict."""
+    return finding.severity == "block" or (fail_on == "warn" and finding.severity == "warn")
+
+
+def has_blocking(findings: list[Finding], fail_on: str = "block") -> bool:
+    return any(fails(f, fail_on) for f in findings)
+
+
+def render_junit(findings: list[Finding], checks_run: int, fail_on: str = "block") -> str:
+    """JUnit XML, which Jenkins, GitLab, Azure DevOps and most CI systems display."""
+    from xml.sax.saxutils import escape, quoteattr
+
+    failing = [f for f in findings if fails(f, fail_on)]
+    cases = []
+    for f in findings:
+        where = f"{f.path}:{f.line}" if f.line else (f.path or "change")
+        name = quoteattr(f"{f.rule} {where}")
+        detail = escape(f.message + (f" Fix: {f.fix}" if f.fix else ""))
+        if fails(f, fail_on):
+            body = f'<failure message={quoteattr(f.message)} type="{f.severity}">{detail}</failure>'
+        else:
+            body = f"<system-out>[{f.severity}] {detail}</system-out>"
+        cases.append(f'    <testcase classname="harness.{f.rule}" name={name}>{body}</testcase>')
+    if not findings:
+        cases.append(f'    <testcase classname="harness" name="{checks_run} checks passed"/>')
+    header = (
+        f'  <testsuite name="engineering-harness" tests="{max(len(findings), 1)}" '
+        f'failures="{len(failing)}" errors="0">'
+    )
+    return "\n".join(
+        ['<?xml version="1.0" encoding="UTF-8"?>', "<testsuites>", header, *cases,
+         "  </testsuite>", "</testsuites>"]
+    )  # fmt: skip

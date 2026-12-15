@@ -39,6 +39,7 @@ jobs:
           else
             pip install --quiet "$HARNESS_PACKAGE"
           fi
+      # Once your team is used to the checks, add --strict so warnings fail too.
       - name: Check changes
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
