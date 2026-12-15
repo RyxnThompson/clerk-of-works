@@ -11,6 +11,7 @@ from harness import (
     __version__,
     adapters,
     checks,
+    coverage,
     gate,
     git,
     hooks,
@@ -95,6 +96,12 @@ def _parser() -> argparse.ArgumentParser:
     decide = sub.add_parser("decide", help="add a line to the team decisions log")
     decide.add_argument("text", help="what was decided and why, in one sentence")
     decide.add_argument("--task", default="", help="task id the decision belongs to")
+
+    cov = sub.add_parser("coverage", help="how much of the changed code the tests run")
+    cov.add_argument("--report", help="coverage report (Cobertura, JaCoCo or LCOV)")
+    cov_scope = cov.add_mutually_exclusive_group()
+    cov_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
+    cov_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
 
     sub.add_parser("pre-push", help="(used by the git hook) checks before a push")
     trailer = sub.add_parser("trailers", help="(used by the git hook) label AI-assisted commits")
@@ -306,6 +313,26 @@ def _decide(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _coverage(args: argparse.Namespace, root: Path) -> int:
+    config = load(root)
+    try:
+        report_path = Path(args.report) if args.report else coverage.find_report(root, config)
+        report = coverage.load_report(report_path)
+        if args.worktree:
+            changes = git.collect(root, "worktree")
+        else:
+            changes = git.collect(root, "base", team.resolve_base(root, args.base, config))
+    except (coverage.ReportError, git.GitError, OSError) as exc:
+        print(f"harness: {exc}", file=sys.stderr)
+        return 2
+    findings = coverage.diff_coverage(changes, report, config)
+    if not findings:
+        print("harness: changed lines are well tested")
+        return 0
+    print("\n".join(f.render() for f in findings))
+    return 1 if has_blocking(findings) else 0
+
+
 def _pre_push(root: Path) -> int:
     config = load(root)
     steps = {"overlap": team.overlap, "merge-check": gate.run}
@@ -355,6 +382,7 @@ COMMANDS = {
     "overlap": _overlap,
     "merge-check": _merge_check,
     "decide": _decide,
+    "coverage": _coverage,
     "pre-push": lambda args, root: _pre_push(root),
     "trailers": _trailers,
     "approve": _approve,

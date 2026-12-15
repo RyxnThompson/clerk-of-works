@@ -26,7 +26,7 @@ _DEBUG = re.compile(
     r"(^\s*(print\(|console\.(log|debug)\(|debugger;?\s*$|breakpoint\(\)|pdb\.set_trace\(\)"
     r"|System\.out\.println\(|fmt\.Println\(|var_dump\(|dd\())"
 )
-_CODE_SUFFIXES = (
+CODE_SUFFIXES = (
     ".py",
     ".js",
     ".jsx",
@@ -47,7 +47,7 @@ def _is_test(path: str, config: Config) -> bool:
 
 
 def _is_code(path: str) -> bool:
-    return path.endswith(_CODE_SUFFIXES)
+    return path.endswith(CODE_SUFFIXES)
 
 
 def _finding(config: Config, rule: str, message: str, fix: str, path: str = "", line: int = 0):

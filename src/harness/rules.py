@@ -95,6 +95,15 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Restore the old lines. To change a decision, add a new one with "
         "`harness decide` that says it supersedes the old one.",
     },
+    "diff-coverage": {
+        "what": "Too few of the lines this change adds are run by the tests, measured from "
+        "your test tool's coverage report.",
+        "why": "Untested new code is where defects land. Judging only changed lines keeps old "
+        "code from blocking you and stops new gaps hiding in a healthy overall number. "
+        "Google's guidance: 60% acceptable, 75% commendable.",
+        "fix": "Add tests that run and check the listed lines. Thresholds are in [coverage]. "
+        "Coverage shows code ran, not that it was checked, so pair it with real assertions.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",

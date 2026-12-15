@@ -113,6 +113,13 @@ DEFAULTS: dict[str, Any] = {
             "**/composer.lock",
         ],
     },
+    # Diff coverage: share of changed lines the tests run (Google: 60 acceptable, 75 commendable).
+    "coverage": {
+        "report": "",
+        "warn_below": 75,
+        "block_below": 60,
+        "min_lines": 5,
+    },
     "team": {
         "base": "main",
         "worktree_root": "../{repo}-worktrees",
@@ -142,6 +149,7 @@ DEFAULTS: dict[str, Any] = {
         "lockfile-edit": "block",
         "overlap": "warn",
         "decision-log": "block",
+        "diff-coverage": "block",
         "ticket_pattern": r"([A-Z][A-Z0-9]+-\d+|#\d+|https?://\S+)",
     },
 }
