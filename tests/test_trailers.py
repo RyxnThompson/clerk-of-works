@@ -1,0 +1,117 @@
+import contextlib
+import io
+import json
+import os
+import time
+import unittest
+from unittest import mock
+
+from harness import cli, hooks, setup, trailers
+from harness.config import load
+from tests.helpers import TempRepo
+
+CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith(("HARNESS_", "CLAUDECODE"))}
+
+
+def _message(repo: TempRepo, text: str = "Add thing\n") -> str:
+    return str(repo.write(".git/COMMIT_EDITMSG_TEST", text))
+
+
+def _body(path: str) -> str:
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+@mock.patch.dict(os.environ, CLEAN_ENV, clear=True)
+class TrailerTests(unittest.TestCase):
+    def test_labels_commit_after_recent_agent_activity(self):
+        with TempRepo() as repo:
+            trailers.record_activity(repo.root, "claude")
+            path = _message(repo)
+            self.assertEqual(trailers.add(repo.root, load(repo.root), path), "Claude Code")
+            body = _body(path)
+            self.assertIn("AI-Assisted-By: Claude Code", body)
+            self.assertIn("Accountable-Human: Test <test@example.com>", body)
+
+    def test_human_only_commit_is_not_labelled(self):
+        with TempRepo() as repo:
+            path = _message(repo)
+            self.assertEqual(trailers.add(repo.root, load(repo.root), path), "")
+            self.assertEqual(_body(path), "Add thing\n")
+
+    def test_old_activity_does_not_count(self):
+        with TempRepo() as repo:
+            stale = {"agent": "copilot", "time": time.time() - 31 * 60}
+            repo.write(str(trailers.ACTIVITY), json.dumps(stale))
+            self.assertEqual(trailers.add(repo.root, load(repo.root), _message(repo)), "")
+
+    def test_includes_model_and_never_duplicates(self):
+        with TempRepo() as repo, mock.patch.dict(os.environ, {"HARNESS_MODEL": "m-1"}):
+            trailers.record_activity(repo.root, "copilot")
+            path = _message(repo)
+            trailers.add(repo.root, load(repo.root), path)
+            trailers.add(repo.root, load(repo.root), path)  # e.g. git commit --amend
+            body = _body(path)
+            self.assertIn("AI-Assisted-By: GitHub Copilot (m-1)", body)
+            self.assertEqual(body.count("AI-Assisted-By"), 1)
+
+    def test_accountable_person_can_be_overridden(self):
+        with TempRepo() as repo, mock.patch.dict(os.environ, {"HARNESS_ACCOUNTABLE": "Ada L"}):
+            trailers.record_activity(repo.root, "claude")
+            path = _message(repo)
+            trailers.add(repo.root, load(repo.root), path)
+            self.assertIn("Accountable-Human: Ada L", _body(path))
+
+    def test_merge_commits_are_skipped(self):
+        with TempRepo() as repo:
+            trailers.record_activity(repo.root, "claude")
+            self.assertEqual(trailers.add(repo.root, load(repo.root), _message(repo), "merge"), "")
+
+    def test_agent_hooks_record_activity(self):
+        with TempRepo() as repo:
+            hooks.handle("kiro", "post-tool", "{}", repo.root)
+            self.assertEqual(trailers.active_tool(repo.root, load(repo.root)), "Kiro")
+
+    def test_real_commit_gets_trailers_through_git_hook(self):
+        with TempRepo() as repo:
+            setup.apply(repo.root, setup.plan(repo.root, [], None, False))
+            trailers.record_activity(repo.root, "claude")
+            repo.write("app.py", "x = 1\n")
+            repo.git("add", "app.py")
+            repo.git("commit", "-q", "-m", "Add app")
+            self.assertIn("AI-Assisted-By: Claude Code", repo.git("log", "-1", "--format=%B"))
+
+
+class GitHookSetupTests(unittest.TestCase):
+    def test_init_installs_and_uninstall_removes_all_hooks(self):
+        with TempRepo() as repo:
+            setup.apply(repo.root, setup.plan(repo.root, [], None, False))
+            for name in setup.GIT_HOOKS:
+                self.assertTrue(setup._hook_path(repo.root, name).exists(), name)
+            setup.uninstall(repo.root)
+            for name in setup.GIT_HOOKS:
+                self.assertFalse(setup._hook_path(repo.root, name).exists(), name)
+
+    def test_pre_commit_framework_gets_one_hint_for_every_stage(self):
+        with TempRepo() as repo:
+            repo.write(".pre-commit-config.yaml", "repos: []\n")
+            hints = [a for a in setup.plan(repo.root, [], None, False) if a.kind == "skip"]
+            self.assertEqual(len(hints), 1)
+            for name in setup.GIT_HOOKS:
+                self.assertIn(name, hints[0].note)
+
+    def test_pre_push_warns_but_does_not_block_on_overlap(self):
+        with TempRepo() as repo:
+            for branch in ("theirs", "mine"):
+                repo.git("checkout", "-q", "-b", branch, "main")
+                repo.write("README.md", f"# {branch}\n")
+                repo.git("commit", "-q", "-am", branch)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cli.main(["-C", str(repo.root), "pre-push"])
+            self.assertEqual(code, 0)
+            self.assertIn("overlap", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
