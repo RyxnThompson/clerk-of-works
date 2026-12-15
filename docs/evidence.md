@@ -2,6 +2,25 @@
 
 The strength of evidence decides whether a practice is a hard gate, a default or coaching.
 
+## What shaped the design
+
+Across AI labs, Google and practitioner write-ups, the consistent finding is that the environment around a coding agent matters more than which model it uses. These findings set the harness's overall shape. The table further down covers individual defaults.
+
+| Finding | Source | What the harness does |
+| --- | --- | --- |
+| A short map beats a long manual: one large instruction file became non-guidance and went stale | [OpenAI](https://openai.com/blog/harness-engineering); [Gloaguen et al., 2026](https://arxiv.org/abs/2602.11988) | A short `AGENTS.md`, with detail in skills and docs loaded when needed |
+| Recall falls as context grows, so context is a budget | [Anthropic](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) | Context warnings, terse findings, no model calls in checks |
+| Agents declare work done early and mark their own work generously | [Anthropic](https://anthropic.com/engineering/effective-harnesses-for-long-running-agents); [Anthropic](https://www.anthropic.com/engineering/harness-design-long-running-apps) | Done means the checks pass. No gate relies on a model judging its own work |
+| Rules in prompts get ignored; rules in hooks run whatever the prompt said | [Anthropic](https://anthropic.com/engineering/effective-harnesses-for-long-running-agents) | Guardrails are code in hooks, git hooks and CI, not prose |
+| AI amplifies what is already there, and raises throughput and instability together. Small batches and strong version control help | [DORA 2025](https://dora.dev/dora-report-2025/); [DORA AI Capabilities Model](https://cloud.google.com/blog/products/ai-machine-learning/introducing-doras-inaugural-ai-capabilities-model) | The harness supplies foundations: change-size limits, tests on changed lines, easy rollback |
+| Oversight should match risk: freedom for prototypes, close control for authentication, personal data and secrets | [NCSC, the vibe coding spectrum](https://www.ncsc.gov.uk/blogs/the-vibe-coding-spectrum-approach-to-AI-assisted-software-development) | High-risk paths get extra notes, shared files need a person's approval, red lines never move |
+| Coding agents hold private data, read untrusted content and can send data out, the conditions for leaking it | [NVIDIA AI Red Team](https://developer.nvidia.com/blog/practical-security-guidance-for-sandboxing-agentic-workflows-and-managing-execution-risk) | Untrusted content notice, secrets kept out of output, agents blocked from config, hooks and scope |
+| AI-assisted code shows more duplication and less refactoring | [GitClear, 2025](https://www.gitclear.com/ai_assistant_code_quality_2025_research) | Duplication, complexity and unused code checks |
+| Evaluate discrete behaviours, not one benchmark score, and watch trends rather than single noisy runs | [Google, the anatomy of harness engineering](https://developers.googleblog.com/en/the-anatomy-of-harness-engineering-how-to-evaluate-iterate-and-guard-ai-coding-agents/) | The harness ships its own evals: problems it must catch and clean changes it must stay quiet on |
+| Harnesses encode assumptions about what models cannot do, and those go stale | [Anthropic](https://www.anthropic.com/engineering/harness-design-long-running-apps) | Each rule records why it exists (`harness explain`), so it can be retired when the failure stops |
+
+## Evidence for each default
+
 | Default | Evidence | Strength |
 | --- | --- | --- |
 | Warn above 400 changed lines, block above 800 | Cisco code review study: review effectiveness drops beyond 200 to 400 lines ([SmartBear](https://smartbear.com/learn/code-review/best-practices-for-peer-code-review/)); Google favours small changes ([Sadowski et al., 2018](https://research.google/pubs/modern-code-review-a-case-study-at-google/)) | Moderate |

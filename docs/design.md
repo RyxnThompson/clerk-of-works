@@ -1,6 +1,6 @@
 # Design
 
-The full research and architecture document lives outside this repository. This page records the decisions the code implements.
+This page records the decisions the code implements. [architecture.md](architecture.md) shows how the parts fit together, and [evidence.md](evidence.md) the research behind the defaults.
 
 ## Principles
 
@@ -13,11 +13,7 @@ The full research and architecture document lives outside this repository. This 
 
 ## Layers
 
-| Layer | Phase 1 contents |
-| --- | --- |
-| Core | `checks/` (deterministic checks), `hooks.py` (runtime guardrails), `session.py` (per-session state), `tasks.py` (task state) |
-| Adapters | `adapters.py`: Claude Code (`.claude/settings.json`, `CLAUDE.md`, skill copy), GitHub Copilot (`.github/hooks/harness.json`) and Kiro (`.kiro/hooks/harness.json`, steering file) |
-| Enforcement | Agent hooks, then git pre-commit hook, then CI workflow |
+Core checks and guardrails, thin adapters per agent, and three enforcement points: agent hooks, git hooks and CI. See [architecture.md](architecture.md) for the diagram and module map.
 
 ## Runtime guardrails
 

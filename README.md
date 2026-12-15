@@ -94,7 +94,8 @@ Git hooks also warn about overlapping branches before each push and label AI-ass
 
 ## Design and evidence
 
-- [docs/design.md](docs/design.md): architecture, guardrails and token efficiency
+- [docs/architecture.md](docs/architecture.md): how the parts fit together, with a diagram
+- [docs/design.md](docs/design.md): the decisions behind guardrails, teams and token efficiency
 - [docs/evidence.md](docs/evidence.md): the research behind each default
 
 ## Development
