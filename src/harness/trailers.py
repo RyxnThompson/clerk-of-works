@@ -1,0 +1,85 @@
+"""Label AI-assisted commits with the tool used and the accountable person.
+
+Agent hooks record which agent was last active in this worktree. When a
+commit follows soon after, the git ``prepare-commit-msg`` hook adds trailers:
+
+    AI-Assisted-By: Claude Code (claude-opus-5-5)
+    Accountable-Human: Ada Lovelace <ada@example.gov.uk>
+
+Trailers are standard git metadata, so reviewers, `git log` and audit tools
+can see which changes had AI help and who answers for them.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+
+from harness import adapters, git
+from harness.config import Config
+
+ACTIVITY = Path(".harness") / "local" / "agent-activity.json"
+TOOL_TRAILER = "AI-Assisted-By"
+HUMAN_TRAILER = "Accountable-Human"
+SKIP_SOURCES = {"merge", "squash"}
+
+
+def record_activity(root: Path, agent: str) -> None:
+    """Called on every agent hook event. One small write, no model tokens."""
+    path = root / ACTIVITY
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"agent": agent, "time": time.time()}), encoding="utf-8")
+    except OSError:
+        pass  # labelling is best effort; never break the agent over it
+
+
+def active_tool(root: Path, config: Config) -> str:
+    """Display name of the AI tool behind this commit, or "" for a human-only commit."""
+    if os.environ.get("HARNESS_AI_TOOL"):
+        return os.environ["HARNESS_AI_TOOL"]
+    window = config.section("team")["ai_window_minutes"] * 60
+    try:
+        data = json.loads((root / ACTIVITY).read_text(encoding="utf-8"))
+        recent = time.time() - float(data.get("time", 0)) <= window
+        agent = str(data.get("agent", ""))
+    except (OSError, ValueError, json.JSONDecodeError):
+        recent, agent = False, ""
+    if recent and agent:
+        return adapters.AGENT_NAMES.get(agent, "an AI coding agent")
+    if os.environ.get("CLAUDECODE") == "1":
+        return adapters.AGENT_NAMES["claude"]
+    return ""
+
+
+def _human(root: Path) -> str:
+    # For shared or bot git identities, name the person who answers for the work.
+    if os.environ.get("HARNESS_ACCOUNTABLE"):
+        return os.environ["HARNESS_ACCOUNTABLE"]
+    name = git.run(root, "config", "user.name", check=False).strip()
+    email = git.run(root, "config", "user.email", check=False).strip()
+    return f"{name} <{email}>" if email else name
+
+
+def add(root: Path, config: Config, message_file: str, source: str = "") -> str:
+    """Add trailers to the commit message file. Returns the tool named, or ""."""
+    if source in SKIP_SOURCES:
+        return ""
+    tool = active_tool(root, config)
+    if not tool:
+        return ""
+    model = os.environ.get("HARNESS_MODEL", "")
+    args = ["--trailer", f"{TOOL_TRAILER}: {tool}" + (f" ({model})" if model else "")]
+    human = _human(root)
+    if human:
+        args += ["--trailer", f"{HUMAN_TRAILER}: {human}"]
+    command = ["git", "interpret-trailers", "--in-place", "--if-exists", "doNothing"]
+    subprocess.run(
+        [*command, *args, message_file],
+        cwd=root,
+        capture_output=True,
+    )
+    return tool

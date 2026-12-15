@@ -63,6 +63,8 @@ The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 | `harness overlap` | Warn if another branch changes the same files |
 | `harness merge-check` | Test your branch merged onto the latest main before it lands |
 | `harness approve <path>` | (People only) let agents edit a shared migration, schema or contract |
+
+Git hooks also warn about overlapping branches before each push and label AI-assisted commits with the tool and the accountable person.
 | `harness uninstall` | Remove hooks and generated files, keeping your own content |
 | `harness hook <event> --agent <name>` | Used by agent hooks; reads the event JSON on stdin |
 

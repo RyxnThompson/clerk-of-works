@@ -3,16 +3,29 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 from pathlib import Path
 
-from harness import __version__, checks, gate, git, hooks, rules, setup, tasks, team
+from harness import (
+    __version__,
+    adapters,
+    checks,
+    gate,
+    git,
+    hooks,
+    rules,
+    setup,
+    tasks,
+    team,
+    trailers,
+)
 from harness.checks import files
 from harness.config import load
 from harness.findings import has_blocking, render_json, render_summary, render_text
 
 AGENTS = ("claude", "kiro", "copilot")
-AGENT_NAMES = {"claude": "Claude Code", "kiro": "Kiro", "copilot": "GitHub Copilot"}
+AGENT_NAMES = adapters.AGENT_NAMES
 UNVERIFIED = {"kiro", "copilot"}
 SUMMARY_THRESHOLD = 25
 
@@ -77,6 +90,11 @@ def _parser() -> argparse.ArgumentParser:
 
     merge = sub.add_parser("merge-check", help="test this branch merged onto the latest main")
     merge.add_argument("--base", help="base branch (default: [team] base, usually main)")
+
+    sub.add_parser("pre-push", help="(used by the git hook) checks before a push")
+    trailer = sub.add_parser("trailers", help="(used by the git hook) label AI-assisted commits")
+    trailer.add_argument("message_file")
+    trailer.add_argument("source", nargs="?", default="")
 
     approve = sub.add_parser("approve", help="(people only) let agents edit a shared-core file")
     approve.add_argument("path", nargs="?", help="file or glob; leave out to list approvals")
@@ -273,6 +291,30 @@ def _merge_check(args: argparse.Namespace, root: Path) -> int:
     return 1 if has_blocking(findings) else 0
 
 
+def _pre_push(root: Path) -> int:
+    config = load(root)
+    steps = {"overlap": team.overlap, "merge-check": gate.run}
+    findings = []
+    for name in config.section("team")["pre_push"]:
+        if name not in steps:
+            print(f"harness: unknown pre_push step '{name}'", file=sys.stderr)
+            continue
+        try:
+            findings += steps[name](root, config)
+        except git.GitError as exc:
+            print(f"harness: {name} skipped: {exc}", file=sys.stderr)
+    if findings:
+        print("\n".join(f.render() for f in findings))
+    return 1 if has_blocking(findings) else 0
+
+
+def _trailers(args: argparse.Namespace, root: Path) -> int:
+    # Never fail a commit over labelling.
+    with contextlib.suppress(OSError, git.GitError):
+        trailers.add(root, load(root), args.message_file, args.source)
+    return 0
+
+
 def _approve(args: argparse.Namespace, root: Path) -> int:
     if not args.path:
         current = files.approvals(root)
@@ -284,31 +326,30 @@ def _approve(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _print(lines: list[str]) -> int:
+    print("\n".join(lines))
+    return 0
+
+
+COMMANDS = {
+    "init": _init,
+    "check": _check,
+    "explain": lambda args, root: _print([rules.explain(args.rule or "")]),
+    "doctor": lambda args, root: _print(setup.doctor(root)),
+    "uninstall": lambda args, root: _print(setup.uninstall(root)),
+    "overlap": _overlap,
+    "merge-check": _merge_check,
+    "pre-push": lambda args, root: _pre_push(root),
+    "trailers": _trailers,
+    "approve": _approve,
+    "hook": lambda args, root: hooks.handle(args.agent, args.event, sys.stdin.read(), root),
+    "task": _task,
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    root = Path(args.root).resolve()
-    if args.command == "init":
-        return _init(args, root)
-    if args.command == "check":
-        return _check(args, root)
-    if args.command == "explain":
-        print(rules.explain(args.rule or ""))
-        return 0
-    if args.command == "doctor":
-        print("\n".join(setup.doctor(root)))
-        return 0
-    if args.command == "uninstall":
-        print("\n".join(setup.uninstall(root)))
-        return 0
-    if args.command == "overlap":
-        return _overlap(args, root)
-    if args.command == "merge-check":
-        return _merge_check(args, root)
-    if args.command == "approve":
-        return _approve(args, root)
-    if args.command == "hook":
-        return hooks.handle(args.agent, args.event, sys.stdin.read(), root)
-    return _task(args, root)
+    return COMMANDS[args.command](args, Path(args.root).resolve())
 
 
 if __name__ == "__main__":
