@@ -9,8 +9,8 @@ handled. The check is deliberately narrow, so it is right when it fires:
   C# or Kotlin), not narrow ones such as ``except FileNotFoundError: pass``;
 - only when the handler body is empty, ``pass`` or ``...``;
 - not when a comment explains why, which makes the choice visible to a reviewer;
-- not when the ``try`` block raises the error itself, as tests of clean-up
-  code do on purpose.
+- not when the ``try`` block is a single ``raise``, as tests of clean-up code
+  do on purpose.
 
 It reads added lines only, so existing code never blocks a change.
 """
@@ -47,7 +47,7 @@ _PY_RAISE = re.compile(r"^\s*raise\b")
 
 
 def _raises_on_purpose(lines: dict[int, str], number: int, indent: int) -> bool:
-    """True if the try block for the except at ``number`` raises an error itself."""
+    """True if the try block for the except at ``number`` only raises an error on purpose."""
     for previous in range(number - 1, 0, -1):
         text = lines.get(previous)
         if text is None:
@@ -58,7 +58,9 @@ def _raises_on_purpose(lines: dict[int, str], number: int, indent: int) -> bool:
 
 
 def _any_raise(lines: dict[int, str], start: int, end: int) -> bool:
-    return any(_PY_RAISE.match(lines.get(n, "")) for n in range(start + 1, end))
+    """True if the try block is exactly one statement, and it is a raise."""
+    body = [lines.get(n, "") for n in range(start + 1, end) if lines.get(n, "").strip()]
+    return len(body) == 1 and bool(_PY_RAISE.match(body[0]))
 
 
 def _python(change: FileChange) -> list[int]:

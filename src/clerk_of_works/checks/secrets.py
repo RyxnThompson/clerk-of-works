@@ -14,6 +14,7 @@ from collections import Counter
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
+from clerk_of_works.paths import matches_any
 
 RULE = "secrets"
 ALLOW_MARKER = "clerk:allow-secret"
@@ -45,7 +46,7 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 # Kinds that are usually examples in documentation (a real key still matches its own pattern).
 _EXAMPLE_KINDS_IN_DOCS = {"JSON web token"}
-_DOCS = re.compile(r"\.(md|markdown|rst|adoc|txt)$", re.I)
+_DOCS = re.compile(r"\.(md|markdown|rst|adoc)$", re.I)
 _FILLER_PASSWORDS = {"pass", "password", "passwd", "pwd", "secret", "changeme", "xxx", "***"}
 _LOCAL_HOSTS = re.compile(r"^(localhost|127\.0\.0\.1|0\.0\.0\.0|host|hostname|::1)$", re.I)
 # Password hashes (argon2, bcrypt, scrypt, pbkdf2, crypt) are stored safely, not secrets.
@@ -95,14 +96,33 @@ def _looks_secret(value: str) -> bool:
 
 
 def _example_url(match: re.Match[str]) -> bool:
-    """user:pass@host, postgres:postgres@localhost and the like are examples, not secrets."""
-    password = match.group("password")
-    words = re.findall(r"[a-z*]+", urllib.parse.unquote(password).lower())
-    return (
-        (bool(words) and all(w in _FILLER_PASSWORDS for w in words))
-        or password == match.group("user")
-        or bool(_LOCAL_HOSTS.match(match.group("host")))
+    """user:pass@host and postgres:postgres@localhost are examples, not secrets.
+
+    Only a password made of filler words (pass, password, secret...), or one equal
+    to the user name on a local host. Password2024 or root:root on a server count.
+    """
+    password = urllib.parse.unquote(match.group("password")).lower()
+    words = re.findall(r"[a-z*]+", password)
+    filler = bool(words) and not re.search(r"\d", password)
+    filler = filler and all(w in _FILLER_PASSWORDS for w in words)
+    local_default = password == match.group("user").lower() and bool(
+        _LOCAL_HOSTS.match(match.group("host"))
     )
+    return filler or local_default
+
+
+def _strong_match(text: str, docs: bool) -> str | None:
+    """The kind of the first known secret format in the line, skipping clear examples."""
+    for kind, pattern in PATTERNS:
+        if docs and kind in _EXAMPLE_KINDS_IN_DOCS:
+            continue
+        for match in pattern.finditer(text):  # every match: one example must not hide a secret
+            if _PLACEHOLDER.search(match.group(0)):
+                continue
+            if kind == "credentials in URL" and _example_url(match):
+                continue
+            return kind
+    return None
 
 
 def scan_line(text: str, docs: bool = False) -> str | None:
@@ -114,20 +134,12 @@ def scan_line(text: str, docs: bool = False) -> str | None:
     """
     if ALLOW_MARKER in text:
         return None
-    for kind, pattern in PATTERNS:
-        if docs and kind in _EXAMPLE_KINDS_IN_DOCS:
-            continue
-        match = pattern.search(text)
-        if not match or _PLACEHOLDER.search(match.group(0)):
-            continue
-        if kind == "credentials in URL" and _example_url(match):
-            continue
+    kind = _strong_match(text, docs)
+    if kind or docs:
         return kind
-    if docs:
-        return None
     for match in _ASSIGNMENT.finditer(text):
         key, value = match.group("key"), match.group("value")
-        if "hash" in key.lower() or _PASSWORD_HASH.match(value):
+        if _PASSWORD_HASH.match(value):
             continue
         word = _secret_key(key)
         if word and _looks_secret(value):
@@ -154,9 +166,10 @@ def scan_text(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
     return findings
 
 
-def check(changes: list[FileChange], config: Config) -> list[Finding]:
+def check(changes: list[FileChange], config: Config | None) -> list[Finding]:
+    allowed = config.section("paths").get("secrets_allow", []) if config else []
     findings: list[Finding] = []
     for change in changes:
-        if not change.deleted:
+        if not change.deleted and not matches_any(change.path, allowed):
             findings.extend(scan_text(change.path, change.added))
     return findings

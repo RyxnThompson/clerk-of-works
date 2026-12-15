@@ -99,29 +99,49 @@ def _header_path(raw: str) -> str | None:
     return unquote(rest[second + 1 :])[2:]
 
 
+def _named(raw: str) -> str:
+    """The path in a `--- a/x`, `+++ b/x` or `rename to x` line, decoding quotes."""
+    if raw.startswith("rename to "):
+        return unquote(raw[len("rename to ") :])
+    name = unquote(raw[4:].rstrip("\t"))  # git adds a tab after names with spaces
+    return name[2:] if name.startswith(("a/", "b/")) else name
+
+
+def _header_line(raw: str, current: FileChange, old: list[str]) -> bool:
+    """Read one line of a file's diff header. Returns True when the first hunk starts.
+
+    The ---, +++ and rename lines name the file unambiguously, so they win over
+    the `diff --git` line, which cannot tell where a name containing ` b/` ends.
+    """
+    if raw == "+++ /dev/null":
+        current.deleted = True
+        current.path = old[0] if old else current.path
+    elif raw.startswith("--- ") and raw != "--- /dev/null":
+        old[:] = [_named(raw)]
+    elif raw.startswith(("+++ ", "rename to ")):
+        current.path = _named(raw)
+    return raw.startswith("@@")
+
+
 def parse_diff(diff: str) -> list[FileChange]:
     """Parse a unified diff (ideally -U0) into per-file added and removed lines."""
     changes: list[FileChange] = []
     current: FileChange | None = None
-    in_header = False
-    line_no = 0
-    for raw in diff.splitlines():
+    in_header, line_no, old = False, 0, []
+    # Split on newlines only: splitlines() also breaks on form feeds and other
+    # separators inside a line, which would drop the rest of an added line.
+    for raw in diff.split("\n"):
         if raw.startswith("diff --git "):
-            path = _header_path(raw)
             # A header we cannot read must not let its lines join the previous file.
-            current = FileChange(path=path or "(unreadable file name)")
+            current = FileChange(path=_header_path(raw) or "(unreadable file name)")
             changes.append(current)
-            in_header = True
+            in_header, old = True, []
             continue
         if current is None:
             continue
-        if in_header:
-            if raw == "+++ /dev/null":
-                current.deleted = True
-            elif (m := _HUNK.match(raw)) is not None:
-                in_header = False
-                line_no = int(m.group(1))
+        if in_header and not _header_line(raw, current, old):
             continue
+        in_header = False
         if (m := _HUNK.match(raw)) is not None:
             line_no = int(m.group(1))
         elif raw.startswith("+"):
@@ -150,7 +170,7 @@ def _whole_file(root: Path, rel: str) -> FileChange:
         text = (root / rel).read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
         return change
-    change.added = [(i, line) for i, line in enumerate(text.splitlines(), start=1)]
+    change.added = [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line]
     return change
 
 
