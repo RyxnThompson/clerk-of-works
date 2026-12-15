@@ -22,7 +22,8 @@ def _targets(command: str, cwd: str = "/repo") -> list[tuple[str, bool, str]]:
     out = []
     for simple in shell.commands(command, Path(cwd)):
         for target, tree in shell.write_targets(simple):
-            out.append((target, tree, str(shell.resolve(simple, target))))
+            path = shell.resolve(simple, target)
+            out.append((target, tree, path.as_posix() if path else "None"))
     return out
 
 
@@ -38,7 +39,9 @@ class ShellTests(unittest.TestCase):
         self.assertIn(["rm", "b"], inner)
 
     def test_follows_cd_and_gives_up_on_cd_minus(self):
-        self.assertEqual(_targets("cd src/pay && echo x > ../a.py")[0][2], "/repo/src/pay/../a.py")
+        self.assertTrue(
+            _targets("cd src/pay && echo x > ../a.py")[0][2].endswith("/repo/src/pay/../a.py")
+        )
         self.assertEqual(_targets("cd - && rm x")[0][2], "None")
 
     def test_quoted_text_is_not_a_command(self):
@@ -71,7 +74,9 @@ class ShellTests(unittest.TestCase):
             self.assertEqual(shell.program(word), name)
 
     def test_fixed_folder(self):
-        self.assertEqual(shell.fixed_folder(Path("/r/src/*.py")), Path("/r/src"))
+        self.assertEqual(
+            shell.fixed_folder(Path("/r/src/*.py")).as_posix(), Path("/r/src").as_posix()
+        )
 
 
 class FindRootTests(unittest.TestCase):
