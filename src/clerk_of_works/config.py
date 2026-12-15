@@ -19,6 +19,12 @@ DEFAULTS: dict[str, Any] = {
     "limits": {
         # Cyclomatic complexity above this is flagged (McCabe's threshold is 10).
         "complexity": 10,
+        # Lines of code in one function (blank and comment lines not counted).
+        "function_lines": 60,
+        # Control blocks inside one another (if, for, while, try...) in one function.
+        "nesting": 4,
+        # Parameters one function takes (self, this and receivers not counted).
+        "parameters": 5,
         # A run of this many added lines repeating existing code is flagged.
         "duplicate_lines": 6,
         "change_warn_lines": 400,
@@ -188,6 +194,9 @@ DEFAULTS: dict[str, Any] = {
         "swallowed-error": "warn",
         "invented-import": "warn",
         "complexity": "warn",
+        "long-function": "warn",
+        "deep-nesting": "warn",
+        "many-parameters": "warn",
         "duplication": "warn",
         "unused-code": "warn",
         "security-issue": "block",
