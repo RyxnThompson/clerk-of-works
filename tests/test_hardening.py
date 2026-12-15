@@ -680,6 +680,7 @@ class ReviewRegressionTests(unittest.TestCase):
         key, name = "kQ9" + "vLm2Xp7RtZ4", "hash_" + "secret"
         for path, line in (
             ("app/db.py", "DB = 'postgres://app:" + "hunter2Pass9" + "@db.internal/app'"),
+            ("app/url.py", "DB = 'postgres://app:" + "password123" + "@db.internal/app'"),
             ("app/keys.py", f"{name} = '{key}wE8nYc'"),
             ("app/two.py", f"x = 'not a key'; token = '{FAKE_AWS_KEY}'"),
             ("notes.txt", f"aws key {FAKE_AWS_KEY}"),
@@ -757,6 +758,14 @@ class ReviewRegressionTests(unittest.TestCase):
             ):
                 blocked = _pre_tool(repo.root, f"echo x > {target.as_posix()}")
             self.assertEqual(blocked, not str(target).startswith(("/tmp/", "/var/tmp/")))
+
+    def test_removing_the_whole_project_touches_protected_files(self):
+        from clerk_of_works.checks import files
+
+        config = load(".")
+        self.assertTrue(files.covers_protected(".", config))
+        self.assertTrue(files.covers_protected(".clerk", config))
+        self.assertFalse(files.covers_protected("src/pay", config))
 
     def test_read_only_commands_may_name_protected_files(self):
         def simple(command):

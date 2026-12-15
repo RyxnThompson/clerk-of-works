@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import re
 import unittest
 
@@ -110,6 +111,12 @@ class AcceptTests(unittest.TestCase):
             self.assertIn("hook-bypass", pre("Bash", {"command": forged}))
             local = {"file_path": ".clerk/local/accepted.json", "content": "[]"}
             self.assertIn("protected-paths", pre("Write", local))
+
+    def test_pending_ignores_entries_that_are_not_acceptances(self):
+        with TempRepo() as repo:
+            good = {"id": "0123456789", "rule": "change-size", "reason": "generated"}
+            repo.write(str(accept.LOCAL), json.dumps([{"id": "not-an-id"}, "text", good]))
+            self.assertEqual(accept.pending(repo.root), [good])
 
 
 if __name__ == "__main__":
