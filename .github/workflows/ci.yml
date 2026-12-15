@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: pip install -e . ruff==0.16.9
+      - name: Lint
+        run: ruff check src tests && ruff format --check src tests
+      - name: Test
+        run: python -m unittest discover -s tests -t . -v
+      - name: Harness self-check
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            harness check --base "origin/${{ github.base_ref }}"
+          else
+            harness check --all
+          fi
