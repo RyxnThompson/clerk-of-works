@@ -14,9 +14,7 @@ from __future__ import annotations
 
 import io
 import re
-import shutil
 import subprocess
-import tempfile
 import time
 import tokenize
 from dataclasses import dataclass
@@ -191,9 +189,7 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
     mutants = select(root, changes, config, limit or settings["max_mutants"])
     if not mutants:
         return Result([])
-    work = Path(tempfile.mkdtemp(prefix="harness-mutate-"))
-    try:
-        git.run(root, "worktree", "add", "-q", "--detach", str(work), "HEAD")
+    with git.temp_worktree(root, "HEAD", "harness-mutate-") as work:
         env = gate.environment(work, root)
         passed, took = _run(command, work, env, config.section("team")["gate_timeout"])
         if not passed:
@@ -218,7 +214,3 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
                     )
                 )
         return Result(findings, len(mutants), len(mutants) - len(findings))
-    finally:
-        git.run(root, "worktree", "remove", "--force", str(work), check=False)
-        shutil.rmtree(work, ignore_errors=True)
-        git.run(root, "worktree", "prune", check=False)

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
+import shutil
 import subprocess
+import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -128,3 +132,16 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
     if mode == "all":
         return [_whole_file(root, rel) for rel in run(root, "ls-files").splitlines()]
     raise GitError(f"unknown mode: {mode}")
+
+
+@contextlib.contextmanager
+def temp_worktree(root: Path, ref: str, prefix: str) -> Iterator[Path]:
+    """A throwaway detached worktree at ``ref``, always removed afterwards."""
+    work = Path(tempfile.mkdtemp(prefix=prefix))
+    try:
+        run(root, "worktree", "add", "-q", "--detach", str(work), ref)
+        yield work
+    finally:
+        run(root, "worktree", "remove", "--force", str(work), check=False)
+        shutil.rmtree(work, ignore_errors=True)
+        run(root, "worktree", "prune", check=False)
