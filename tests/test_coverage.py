@@ -38,6 +38,16 @@ class ReportParsingTests(unittest.TestCase):
         report = self._load(_cobertura(range(1, 3), range(3, 4)), "coverage.xml")
         self.assertEqual(report["app/core.py"], {1: True, 2: True, 3: False})
 
+    def test_line_counts_as_covered_if_any_entry_ran_it(self):
+        # Cobertura can list a line under more than one class, e.g. nested classes.
+        twice = COBERTURA.replace(
+            '<class filename="app/core.py"><lines>{lines}</lines></class>',
+            '<class filename="app/core.py"><lines>{lines}</lines></class>'
+            '<class filename="app/core.py"><lines><line number="1" hits="0"/></lines></class>',
+        )
+        report = self._load(twice.format(lines='<line number="1" hits="3"/>'), "coverage.xml")
+        self.assertEqual(report["app/core.py"], {1: True})
+
     def test_reads_jacoco(self):
         report = self._load(JACOCO, "jacoco.xml")
         self.assertEqual(report["gov/app/Core.java"], {3: True, 4: False})
