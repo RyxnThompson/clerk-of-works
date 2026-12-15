@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from harness import deps, team
-from harness.checks import files, quality, secrets
+from harness.checks import files, quality, secrets, web
 from harness.config import Config
 from harness.findings import Finding
 from harness.git import FileChange
@@ -23,6 +23,11 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "dependency-unpinned": deps.unpinned,
     "dependency-source": deps.sources,
     "lockfile-drift": deps.lockfile_drift,
+    "a11y-img-alt": web.img_alt,
+    "a11y-html-lang": web.html_lang,
+    "a11y-positive-tabindex": web.positive_tabindex,
+    "tracking-consent": web.tracking_consent,
+    "insecure-http": web.insecure_http,
 }
 
 
