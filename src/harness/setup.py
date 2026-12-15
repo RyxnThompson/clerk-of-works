@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -316,7 +317,11 @@ def _pack_actions(root: Path, packs: list[str], agents: list[str], actions: list
     if START in current_md and updated != current_md:
         extra.append(Action("AGENTS.md", "update", "standards pack listed", updated))
     current_config = _read(root, str(CONFIG_PATH))
-    if current_config is not None and not all(f'"{p}"' in current_config for p in packs):
+    try:  # read the setting itself: the template mentions packs in a comment
+        enabled = tomllib.loads(current_config or "").get("packs", [])
+    except tomllib.TOMLDecodeError:
+        enabled = []
+    if current_config is not None and not set(packs) <= set(enabled):
         extra.append(Action(str(CONFIG_PATH), "skip", f"add `{listed}` at the top to turn it on"))
     return extra
 

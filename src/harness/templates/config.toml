@@ -23,3 +23,19 @@ test-weakening = "warn"
 todo-without-ticket = "warn"
 debug-statements = "warn"
 agents-md-size = "warn"
+
+# --- Optional settings: uncomment what you need. ---
+# Standards packs must be listed at the very top of this file, before any [section]:
+#   packs = ["uk-public-sector"]
+
+# [coverage]
+# warn_below = 75           # % of changed lines the tests run (Google: 75 commendable)
+# block_below = 60          # (Google: 60 acceptable)
+
+# [deps]
+# pypi_url = "https://artifactory.example.gov.uk/api/pypi/pypi"   # your package mirror
+# npm_url = "https://artifactory.example.gov.uk/api/npm/npm"
+
+# [team]
+# base = "main"
+# pre_push = ["overlap", "merge-check"]   # "merge-check" runs your tests before each push

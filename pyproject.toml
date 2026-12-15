@@ -4,18 +4,29 @@ build-backend = "hatchling.build"
 
 [project]
 name = "engineering-harness"
-version = "0.1.0"
+version = "0.2.0"
 description = "Model-agnostic guardrails and workflow for AI-assisted software delivery."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENCE"]
 dependencies = []
+keywords = ["ai", "coding-agents", "guardrails", "code-quality", "public-sector"]
 classifiers = [
-  "Programming Language :: Python :: 3",
+  "Development Status :: 3 - Alpha",
   "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Software Development :: Quality Assurance",
 ]
+
+[project.urls]
+Source = "https://github.com/RyxnThompson/engineering-harness"
+Changelog = "https://github.com/RyxnThompson/engineering-harness/blob/main/CHANGELOG.md"
 
 [project.scripts]
 harness = "harness.cli:main"

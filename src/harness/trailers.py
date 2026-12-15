@@ -55,12 +55,32 @@ def active_tool(root: Path, config: Config, use_env: bool = True) -> str:
     return ""
 
 
+# Identities that belong to tools, not people. GitHub's private
+# "users.noreply.github.com" addresses are real people, so they are not listed.
+BOT_EMAILS = {"noreply@anthropic.com", "noreply@github.com", "action@github.com"}
+BOT_NAMES = {"claude", "copilot", "kiro", "github-actions", "gitlab-ci"}
+UNKNOWN = "unknown"
+
+
+def is_bot(name: str, email: str) -> bool:
+    return (
+        "[bot]" in name or "[bot]" in email
+        or email.lower() in BOT_EMAILS or name.strip().lower() in BOT_NAMES
+    )  # fmt: skip
+
+
 def accountable(root: Path) -> str:
-    # For shared or bot git identities, name the person who answers for the work.
+    """The person who answers for the work: HARNESS_ACCOUNTABLE, else the git identity.
+
+    A bot identity never counts as accountable: the trailer then says "unknown",
+    so the gap is visible in history rather than hidden behind a tool's name.
+    """
     if os.environ.get("HARNESS_ACCOUNTABLE"):
         return os.environ["HARNESS_ACCOUNTABLE"]
     name = git.run(root, "config", "user.name", check=False).strip()
     email = git.run(root, "config", "user.email", check=False).strip()
+    if is_bot(name, email):
+        return UNKNOWN
     return f"{name} <{email}>" if email else name
 
 

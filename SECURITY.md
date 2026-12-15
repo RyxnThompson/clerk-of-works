@@ -1,0 +1,35 @@
+# Security policy
+
+The harness guards other people's code, so a flaw in it matters. Thank you for reporting one responsibly.
+
+## Reporting a vulnerability
+
+Please do not open a public issue for a security problem.
+
+- Use GitHub's private vulnerability reporting: the **Security** tab, then **Report a vulnerability**.
+- If that is not available, contact the maintainer privately through their GitHub profile and ask for a secure way to send details.
+
+Include what you found, how to reproduce it, and the impact you expect. A proof of concept helps, but please do not include real secrets or personal data.
+
+## What to expect
+
+- An acknowledgement, aiming for within 5 working days.
+- An assessment and a plan, kept private until a fix is available.
+- Credit in the changelog when the fix is released, if you would like it.
+
+## Supported versions
+
+The harness is pre-release. Only the latest release and `main` receive security fixes.
+
+## Scope
+
+Examples of what counts:
+
+- a way for an agent, file or payload to bypass a red line (secrets, forbidden files, protected paths, hook bypass)
+- a detected secret's value appearing in any output, including SARIF, Code Quality or JSON
+- code execution or file writes outside the repository through hooks, the launcher, the merge gate or mutation testing
+- dependency checks that can be tricked into passing an invented package
+
+Hooks fail open by design when the harness itself errors, so that a harness bug cannot stop someone's work: git hooks and CI still check every change. A report showing that this design can be abused is in scope.
+
+This policy follows the vulnerability disclosure expectations in the UK [Software Security Code of Practice](https://www.gov.uk/government/publications/software-security-code-of-practice).

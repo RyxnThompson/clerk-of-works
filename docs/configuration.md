@@ -29,7 +29,7 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `insecure-http` | off (warn in uk-public-sector) | An `http://` link to a real host (local, example and namespace URLs are ignored) |
 | `overlap` | warn | `harness overlap`: another unmerged branch changes the same files |
 
-Red lines always block and ignore config: `secrets`, `forbidden-files`, `protected-paths`, `hook-bypass`.
+Red lines always block and ignore config: `secrets`, `forbidden-files`, `protected-paths`, `hook-bypass`. Two more rules have no severity setting: `loop-detected` (tuned under `[loops]`) and `merge-gate` (it only runs when you ask, with `harness merge-check`).
 
 ## Sections
 

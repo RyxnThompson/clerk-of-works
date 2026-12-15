@@ -74,6 +74,65 @@ class ParsingTests(unittest.TestCase):
         )
 
 
+PYPROJECT = """[project]
+name = "app"
+keywords = ["ai", "guardrails"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+]
+dependencies = [
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.urls]
+Source = "https://github.com/example/app"
+
+[tool.poetry.dependencies]
+django = "^5.0"
+"""
+
+CARGO = """[package]
+name = "app"
+repository = "https://github.com/example/app"
+
+[dependencies]
+serde = "1.0"
+
+[dev-dependencies]
+proptest = "1"
+"""
+
+
+class ContextTests(unittest.TestCase):
+    """Found when the harness checked its own pull request: project URLs were
+    flagged as dependencies, and classifiers would have been looked up on PyPI."""
+
+    def _added(self, name: str, text: str) -> list[tuple[str, str]]:
+        with TempRepo() as repo:
+            repo.write(name, text)
+            change = _change(name, *text.splitlines())
+            return [(d.name, d.spec) for d in deps.added_dependencies([change], repo.root)]
+
+    def test_pyproject_reads_only_dependency_tables(self):
+        self.assertEqual(
+            self._added("pyproject.toml", PYPROJECT),
+            [("httpx", ">=0.27"), ("pytest", ">=8"), ("django", "^5.0")],
+        )
+
+    def test_cargo_reads_only_dependency_tables(self):
+        self.assertEqual(self._added("Cargo.toml", CARGO), [("serde", "1.0"), ("proptest", "1")])
+
+    def test_toml_places_track_tables_and_open_arrays(self):
+        places = deps.toml_places(PYPROJECT)
+        self.assertEqual(places[5], ("project", "classifiers"))
+        self.assertEqual(places[9], ("project", "dependencies"))
+        self.assertEqual(places[16], ("project.urls", ""))
+
+
 class OfflineCheckTests(unittest.TestCase):
     def test_unpinned_and_source_dependencies(self):
         with TempRepo() as repo:
