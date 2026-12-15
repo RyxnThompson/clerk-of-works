@@ -340,13 +340,12 @@ def _ignored(root: Path, rel: str) -> bool:
 
 
 def _temporary(path: Path) -> bool:
-    """True for the system's temp folders, wherever they are (macOS keeps them elsewhere)."""
-    folders = {tempfile.gettempdir(), "/tmp", "/var/tmp", os.environ.get("TMPDIR", "")}
-    for folder in filter(None, folders):
-        temp = Path(folder).resolve()
-        if path == temp or temp in path.parents:
-            return True
-    return False
+    """True for the system's temp folders, wherever they are (macOS keeps them elsewhere).
+    /tmp and /var/tmp are taken on the path's own drive, as a shell on Windows reads them."""
+    folders = [tempfile.gettempdir(), os.environ.get("TMPDIR", "")]
+    temps = [Path(f).resolve() for f in folders if f]
+    temps += [Path(path.anchor, *parts).resolve() for parts in (("tmp",), ("var", "tmp"))]
+    return any(path == temp or temp in path.parents for temp in temps)
 
 
 def _holds_scope(rel: str, scope: list[str]) -> bool:
