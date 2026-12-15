@@ -86,7 +86,7 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     if mode == "staged" and not changes and args.format == "text":
         print("harness: nothing staged. Try `harness check --worktree` for uncommitted work.")
         return 0
-    findings, ran = checks.run_all(changes, config)
+    findings, ran = checks.run_all(changes, config, audit=mode == "all")
     if args.format == "json":
         print(render_json(findings, ran))
     elif len(findings) > SUMMARY_THRESHOLD and not args.full:

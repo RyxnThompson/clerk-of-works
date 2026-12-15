@@ -139,6 +139,14 @@ class EndToEndCheckTests(unittest.TestCase):
             self.assertEqual(findings, [])
             self.assertGreater(ran, 0)
 
+    def test_audit_of_a_large_codebase_is_not_a_change_size_failure(self):
+        with TempRepo() as repo:
+            repo.stage("big.py", "x = 1\n" * 2000)
+            repo.git("commit", "-q", "-m", "big")
+            changes = git.collect(repo.root, "all")
+            findings, _ = checks.run_all(changes, config.load(repo.root), audit=True)
+            self.assertEqual(findings, [])
+
     def test_worktree_mode_includes_untracked_files(self):
         with TempRepo() as repo:
             repo.write("new.py", f'TOKEN = "{FAKE_GITHUB_TOKEN}"\n')
