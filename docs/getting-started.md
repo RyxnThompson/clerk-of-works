@@ -2,11 +2,33 @@
 
 The harness sits alongside your coding agent (Claude Code, GitHub Copilot or Kiro) and checks its work as it goes. You do not need to change how you work: set it up once, then use your agent as normal.
 
-You need Python 3.11 or newer and git.
+## Installing
+
+You need Python 3.11 or newer and git. The simplest way uses your GitHub SSH key:
 
 ```sh
-pip install "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"
+pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"
 ```
+
+| If you | Use |
+| --- | --- |
+| Want it isolated from your project's packages | `pipx install "git+ssh://git@github.com/RyxnThompson/engineering-harness.git"` |
+| Have no SSH key set up | `pip install "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"` (asks for a token while the repository is private) |
+| Want a newer version | Add `--upgrade` to the same command |
+| Work inside a department mirror | Install from the mirror and set `HARNESS_PACKAGE` in your pipeline to match |
+
+Check it worked with `harness doctor`.
+
+### Giving CI access to a private copy
+
+The pipelines `harness init --ci` creates install the harness over HTTPS. While the repository is private, give them read-only SSH access instead:
+
+1. Make a key pair just for this: `ssh-keygen -t ed25519 -N "" -C harness-ci -f harness-ci`.
+2. On the engineering-harness repository, add `harness-ci.pub` as a **deploy key**, with write access left off.
+3. In your project, add the contents of `harness-ci` as a secret called `HARNESS_SSH_KEY`: a repository secret on GitHub, a masked CI/CD variable on GitLab, or a secret pipeline variable on Azure DevOps.
+4. Delete both key files from your machine.
+
+When the secret is present, the pipeline installs over SSH. It trusts only GitHub's published host keys, fetched over HTTPS from `api.github.com/meta`, never whatever key the server first offers. If that lookup fails, the install stops rather than continuing unchecked. The lookup is unauthenticated, so very busy shared runners could occasionally hit GitHub's rate limit; a rerun fixes it.
 
 ## Starting a new project
 

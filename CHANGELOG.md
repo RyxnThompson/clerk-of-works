@@ -2,6 +2,13 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/). Until 1.0, minor versions may change interfaces.
 
+## [Unreleased]
+
+### Added
+
+- Install over SSH, using your GitHub key, so the private repository needs no token: `pip install "engineering-harness @ git+ssh://git@github.com/RyxnThompson/engineering-harness.git"`.
+- Pipelines from `init --ci` install over SSH when a `HARNESS_SSH_KEY` secret (a read-only deploy key) is set, trusting only GitHub's published host keys.
+
 ## [0.2.0] - 2026-12-15
 
 Phase 2: teams, quality gates, supply chain, platforms and standards packs.
