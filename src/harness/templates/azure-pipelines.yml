@@ -49,6 +49,9 @@ steps:
       harness check --base "$BASE" --format sarif > "$(Build.ArtifactStagingDirectory)/harness.sarif" || true
       # Once your team is used to the checks, add --strict so warnings fail too.
       harness check --base "$BASE"
+      # Security analysis of the changed lines with Semgrep's OWASP rules.
+      pip install --quiet semgrep
+      harness scan --base "$BASE"
     displayName: Check changes
   - task: PublishBuildArtifacts@1
     condition: always()

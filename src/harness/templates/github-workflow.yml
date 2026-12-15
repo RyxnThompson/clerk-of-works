@@ -47,3 +47,14 @@ jobs:
           else
             harness check --base HEAD~1
           fi
+      # Security analysis of the changed lines with Semgrep's OWASP rules.
+      # High-severity issues fail the build. Locked-down networks: see the getting
+      # started guide for using local rule files.
+      - name: Security scan
+        run: |
+          pip install --quiet semgrep
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            harness scan --base "origin/${{ github.base_ref }}"
+          else
+            harness scan --base HEAD~1
+          fi
