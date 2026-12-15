@@ -12,16 +12,15 @@ Mutants are made in a throwaway worktree, never in the developer's files.
 
 from __future__ import annotations
 
-import io
 import re
 import subprocess
 import time
-import tokenize
 from dataclasses import dataclass
 from pathlib import Path
 
 from clerk_of_works import gate, git, stacks
 from clerk_of_works.checks.quality import CODE_SUFFIXES
+from clerk_of_works.code import mask
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.paths import matches_any
@@ -62,39 +61,9 @@ class Mutant:
     change: str  # e.g. "`<` to `>=`"
 
 
-def _blank(lines: list[str], start: tuple[int, int], end: tuple[int, int]) -> None:
-    """Replace a span (1-based rows, 0-based columns) with filler of the same length."""
-    (row, col), (end_row, end_col) = start, end
-    while row <= end_row:
-        text = lines[row - 1]
-        stop = end_col if row == end_row else len(text)
-        lines[row - 1] = text[:col] + "_" * (stop - col) + text[stop:]
-        row, col = row + 1, 0
-
-
-def _mask_python(text: str) -> list[str]:
-    lines = text.split("\n")
-    prose = {tokenize.STRING, tokenize.COMMENT}
-    prose |= {getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING)}
-    try:
-        for token in tokenize.generate_tokens(io.StringIO(text).readline):
-            if token.type in prose:
-                _blank(lines, token.start, token.end)
-    except (tokenize.TokenError, IndentationError, SyntaxError):
-        pass  # fall back to the per-line masking below
-    return lines
-
-
-def _mask_block_comments(text: str) -> list[str]:
-    masked = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", "_", m.group(0)), text, flags=re.S)
-    return masked.split("\n")
-
-
 def code_view(path: str, text: str) -> list[str]:
     """The file with strings, docstrings and comments blanked, line for line."""
-    if path.endswith(".py"):
-        return _mask_python(text)
-    return _mask_block_comments(text)
+    return mask(path, text)
 
 
 def mutants_for_line(path: str, number: int, text: str, masked: str | None = None) -> list[Mutant]:

@@ -187,6 +187,14 @@ def _literal_at(text: str, i: int, lang: _Lang, previous: str) -> tuple[int, str
     return None
 
 
+def read_masked(root: Path, path: str) -> list[str] | None:
+    """A file in the repository, masked as ``mask`` does; None if it cannot be read."""
+    try:
+        return mask(path, (root / path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
 def _mask_python(text: str) -> list[str]:
     lines = text.split("\n")
     try:

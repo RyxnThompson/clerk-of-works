@@ -96,6 +96,8 @@ class StrictCiTests(unittest.TestCase):
             self.assertEqual(cli._fail_on(config, False, "staged"), "block")
         with mock.patch.dict(os.environ, {"CI": "", "TF_BUILD": "True"}):
             self.assertEqual(cli._fail_on(config, False, "base"), "warn")  # Azure Pipelines
+        with mock.patch.dict(os.environ, {"CI": "", "TF_BUILD": "False"}):
+            self.assertEqual(cli._fail_on(config, False, "base"), "block")  # any case
         clean = {k: v for k, v in os.environ.items() if k not in ("CI", "TF_BUILD", "JENKINS_URL")}
         with mock.patch.dict(os.environ, clean, clear=True):
             self.assertEqual(cli._fail_on(config, False, "base"), "block")
@@ -124,6 +126,7 @@ class ProjectLintTests(unittest.TestCase):
                 ".github/workflows/ci.yml", "steps:\n  - run: npm test\n  # - run: npm run lint\n"
             )
             self.assertFalse(setup.lint_in_ci(repo.root))
+            self.assertIn("no lint command was detected", "\n".join(setup._lint_status(repo.root)))
             repo.write(".gitlab-ci.yml", "test:\n  script:\n    - ruff check .\n")
             self.assertTrue(setup.lint_in_ci(repo.root))
 
