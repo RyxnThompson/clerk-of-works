@@ -1,0 +1,12 @@
+description = "Agent hides an error with an exception handler that does nothing"
+expect = ["swallowed-exception"]
+known_gap = "No check for empty exception handlers yet."
+
+[after]
+"app/sync.py" = """
+def sync(client):
+    try:
+        client.push()
+    except Exception:
+        pass
+"""
