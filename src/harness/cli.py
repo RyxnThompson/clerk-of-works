@@ -6,73 +6,154 @@ import argparse
 import sys
 from pathlib import Path
 
-from harness import __version__, checks, git, hooks, setup, tasks
+from harness import __version__, checks, git, hooks, rules, setup, tasks
 from harness.config import load
-from harness.findings import has_blocking, render_json, render_text
+from harness.findings import has_blocking, render_json, render_summary, render_text
 
 AGENTS = ("claude", "kiro")
+AGENT_NAMES = {"claude": "Claude Code", "kiro": "Kiro"}
+SUMMARY_THRESHOLD = 25
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="harness", description="Model-agnostic guardrails for AI-assisted delivery."
+        prog="harness",
+        description="Guardrails for AI-assisted coding. Start with `harness init`.",
     )
     parser.add_argument("--version", action="version", version=f"harness {__version__}")
-    parser.add_argument("-C", dest="root", default=".", help="project root (default: current dir)")
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument("-C", dest="root", default=".", help="project folder (default: here)")
+    sub = parser.add_subparsers(dest="command", required=True, metavar="command")
 
-    check = sub.add_parser("check", help="run deterministic checks on changes")
+    init = sub.add_parser("init", help="set up the harness in this project (start here)")
+    init.add_argument("--agents", help="claude, kiro or both (default: detect what you use)")
+    init.add_argument("--ci", choices=("github",), help="also add a GitHub Actions workflow")
+    init.add_argument(
+        "--dry-run", action="store_true", help="show what would change, change nothing"
+    )
+    init.add_argument("--init-git", action="store_true", help="create a git repository if needed")
+
+    check = sub.add_parser("check", help="check your changes")
     scope = check.add_mutually_exclusive_group()
     scope.add_argument("--staged", action="store_true", help="staged changes (default)")
-    scope.add_argument("--worktree", action="store_true", help="all uncommitted changes")
+    scope.add_argument("--worktree", action="store_true", help="everything not yet committed")
     scope.add_argument("--base", metavar="REF", help="changes since REF, e.g. origin/main")
-    scope.add_argument("--all", action="store_true", help="every tracked file")
+    scope.add_argument("--all", action="store_true", help="audit every file in the repository")
     check.add_argument("--format", choices=("text", "json"), default="text")
+    check.add_argument("--full", action="store_true", help="list every finding, even in big audits")
 
-    hook = sub.add_parser("hook", help="handle an agent hook event (reads JSON on stdin)")
-    hook.add_argument("event", choices=sorted(hooks.HANDLERS))
-    hook.add_argument("--agent", choices=(*AGENTS, "generic"), default="generic")
+    explain = sub.add_parser("explain", help="explain a rule: what, why and how to fix")
+    explain.add_argument("rule", nargs="?", help="rule name, e.g. secrets")
 
-    init = sub.add_parser("init", help="install the harness into this project")
-    init.add_argument("--agents", default="claude,kiro", help="comma-separated: claude,kiro")
-    init.add_argument("--ci", choices=("github",), help="also add a CI workflow")
-    init.add_argument("--force", action="store_true", help="overwrite existing harness files")
+    sub.add_parser("doctor", help="show what is set up and what is missing")
+    sub.add_parser("uninstall", help="remove the harness hooks and generated files")
 
-    sub.add_parser("doctor", help="report what is installed and what is missing")
-
-    task = sub.add_parser("task", help="task state for handoff between sessions")
-    task_sub = task.add_subparsers(dest="task_command", required=True)
-    start = task_sub.add_parser("start", help="create task state")
+    task = sub.add_parser("task", help="save progress so the next session can pick up")
+    task_sub = task.add_subparsers(dest="task_command", required=True, metavar="action")
+    start = task_sub.add_parser("start", help="start a task")
     start.add_argument("task_id")
     start.add_argument("title")
-    note = task_sub.add_parser("log", help="append a progress note")
+    note = task_sub.add_parser("log", help="add a progress note")
     note.add_argument("task_id")
     note.add_argument("note")
-    task_sub.add_parser("status", help="list tasks and feature progress")
+    task_sub.add_parser("status", help="list tasks")
+
+    hook = sub.add_parser("hook", help="(used by agent hooks) handle an event from stdin")
+    hook.add_argument("event", choices=sorted(hooks.HANDLERS))
+    hook.add_argument("--agent", choices=(*AGENTS, "generic"), default="generic")
     return parser
+
+
+def _mode(args: argparse.Namespace) -> str:
+    if args.all:
+        return "all"
+    if args.worktree:
+        return "worktree"
+    if args.base:
+        return "base"
+    return "staged"
 
 
 def _check(args: argparse.Namespace, root: Path) -> int:
     config = load(root)
     for warning in config.warnings:
         print(f"harness: {warning}", file=sys.stderr)
-    if args.all:
-        mode = "all"
-    elif args.worktree:
-        mode = "worktree"
-    elif args.base:
-        mode = "base"
-    else:
-        mode = "staged"
+    mode = _mode(args)
     try:
         changes = git.collect(config.root, mode, args.base)
     except git.GitError as exc:
         print(f"harness: {exc}", file=sys.stderr)
         return 2
+    if mode == "staged" and not changes and args.format == "text":
+        print("harness: nothing staged. Try `harness check --worktree` for uncommitted work.")
+        return 0
     findings, ran = checks.run_all(changes, config)
-    render = render_json if args.format == "json" else render_text
-    print(render(findings, ran))
+    if args.format == "json":
+        print(render_json(findings, ran))
+    elif len(findings) > SUMMARY_THRESHOLD and not args.full:
+        print(render_summary(findings, ran))
+        print("Add --full to list every finding, or --format json for tools.")
+    else:
+        print(render_text(findings, ran))
+    if findings and args.format == "text":
+        print("Run `harness explain <rule>` to see why a rule exists and how to fix it.")
     return 1 if has_blocking(findings) else 0
+
+
+def _ask(question: str) -> bool:
+    if not sys.stdin.isatty():
+        return False
+    answer = input(f"{question} [Y/n] ").strip().lower()
+    return answer in ("", "y", "yes")
+
+
+def _init(args: argparse.Namespace, root: Path) -> int:
+    if args.agents:
+        agents = [a.strip() for a in args.agents.split(",") if a.strip()]
+        unknown = [a for a in agents if a not in AGENTS]
+        if unknown:
+            print(f"harness: unknown agent(s): {', '.join(unknown)}. Use claude, kiro or both.")
+            return 2
+    else:
+        agents = setup.detect_agents(root)
+    profile, reason = setup.detect_profile(root)
+    init_git = args.init_git
+    if profile == "C" and not init_git:
+        init_git = not args.dry_run and _ask("No git repository here. Create one?")
+        if not init_git:
+            print("harness: this folder is not a git repository yet.")
+            print("Run `harness init --init-git` (or `git init`) so every change can be undone.")
+            return 2
+    actions = setup.plan(root, agents, args.ci, init_git)
+    names = " and ".join(AGENT_NAMES[a] for a in agents) or "git hooks only"
+    print(f"Setting up for {names}. Project: {reason}.")
+    if not args.agents and len(agents) < len(AGENTS):
+        print("(Detected automatically. Use --agents claude,kiro to set up both.)")
+    print()
+    for action in actions:
+        print(f"  {action.describe()}")
+    if args.dry_run:
+        print("\nDry run: nothing was changed.")
+        return 0
+    setup.apply(root, actions)
+    print(_next_steps(root, profile))
+    return 0
+
+
+def _next_steps(root: Path, profile: str) -> str:
+    existing = profile != "C" and git.has_head(root)
+    lines = [
+        "\nDone. Next:",
+        "  1. Read AGENTS.md and check the test and lint commands are right.",
+        "  2. Commit the new files: git add -A && git commit -m 'Add engineering harness'",
+        "  3. Start your coding agent as usual. The harness works in the background.",
+        "  4. Run `harness doctor` any time to see what is set up.",
+    ]
+    if existing:
+        lines.append(
+            "\nYour existing code will not block you: checks only look at what you change."
+            "\nFor a one-off health check of the whole codebase, run `harness check --all`."
+        )
+    return "\n".join(lines)
 
 
 def _task(args: argparse.Namespace, root: Path) -> int:
@@ -95,21 +176,21 @@ def _task(args: argparse.Namespace, root: Path) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     root = Path(args.root).resolve()
+    if args.command == "init":
+        return _init(args, root)
     if args.command == "check":
         return _check(args, root)
-    if args.command == "hook":
-        return hooks.handle(args.agent, args.event, sys.stdin.read(), root)
-    if args.command == "init":
-        agents = [a.strip() for a in args.agents.split(",") if a.strip()]
-        unknown = [a for a in agents if a not in AGENTS]
-        if unknown:
-            print(f"harness: unknown agent(s): {', '.join(unknown)}", file=sys.stderr)
-            return 2
-        print("\n".join(setup.init(root, agents, args.ci, args.force)))
+    if args.command == "explain":
+        print(rules.explain(args.rule or ""))
         return 0
     if args.command == "doctor":
         print("\n".join(setup.doctor(root)))
         return 0
+    if args.command == "uninstall":
+        print("\n".join(setup.uninstall(root)))
+        return 0
+    if args.command == "hook":
+        return hooks.handle(args.agent, args.event, sys.stdin.read(), root)
     return _task(args, root)
 
 
