@@ -50,7 +50,7 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 | --- | --- |
 | `[limits]` | `change_warn_lines` (400), `change_block_lines` (800), `change_exclude` (lockfiles, snapshots, minified files), `complexity` (10), `duplicate_lines` (6) |
 | `[context]` | `window_tokens` (200000), `advisory` (0.50), `warning` (0.70), `stop` (0.85), `agents_md_max_lines` (100) |
-| `[loops]` | `repeat_limit` (3), `window` (20), `stop_retries` (3) |
+| `[loops]` | `repeat_limit` (3), `window` (20), `stop_retries` (3), `retry_budget` (5 failed runs of the same test command before the agent is told to stop; blocked at twice this) |
 | `[paths]` | `protected`, `tests`, `forbidden`, `forbidden_allow`, `high_risk`, `debug_allow` (glob lists; `**` supported). `debug_allow` exempts files whose job is console output, such as CLIs. `shared_core` and `lockfiles` drive team-mode guards |
 | `packs` (top-level) | Standards packs to apply, for example `packs = ["uk-public-sector"]`. It must come before any `[section]`. Settings apply in order: defaults, then packs, then this file |
 | `[coverage]` | `report` ("" = look for coverage.xml, lcov.info, coverage/lcov.info, coverage/cobertura-coverage.xml and the usual JaCoCo paths), `warn_below` (75), `block_below` (60), `min_lines` (5: smaller changes are not judged) |
