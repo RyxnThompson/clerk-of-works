@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from harness import checks, git, team, trailers
+from harness import checks, git, guards, team, trailers
 from harness import config as config_mod
 from harness.checks import files, secrets
 from harness.config import Config
@@ -38,7 +38,7 @@ _CONTENT_KEYS = ("content", "new_string", "new_str", "file_text", "text", "conte
 _COMMAND_KEYS = ("command", "cmd", "script")
 _NO_VERIFY = re.compile(r"\bgit\b[^|;&\n]*\b(commit|push|merge|rebase|am)\b[^|;&\n]*--no-verify")
 _COMMIT_N = re.compile(r"\bgit\b[^|;&\n]*\bcommit\b[^|;&\n]*\s-[a-zA-Z]*n[a-zA-Z]*\b")
-_APPROVE = re.compile(r"\bharness\b[^|;&\n]*\bapprove\b")
+_APPROVE = re.compile(r"\bharness\b[^|;&\n]*\b(approve|task\s+scope)\b")
 _WRITE_OPS = re.compile(r"(>>?|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bchmod\b)")
 
 
@@ -280,8 +280,12 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
     findings: list[Finding] = []
     if event.path:
         findings += guard_write(event, config)
+        findings += guards.scope_fence(event.path, _relative(event.path, config.root), config)
     if event.command:
         findings += guard_command(event, config)
+        findings += guards.retry_before_run(event.command, config, state)
+        if not has_blocking(findings):  # only go online when nothing else blocks
+            findings += guards.install_check(event.command, config)
     findings += guard_loop(event, config, state)
     if has_blocking(findings):
         return Result(block_reason="\n".join(f.render() for f in findings))
@@ -293,6 +297,9 @@ def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
         context_advice(event, config, state),
         risk_advice(event, config, state),
         stale_context_advice(config, state),
+        guards.untrusted_notice(event.tool, state),
+        guards.secrets_notice(state),
+        guards.retry_after_run(event.command, event.tool_output, config, state),
     )
     notes = [n for n in advice if n]
     return Result(advice="\n".join(notes))

@@ -171,6 +171,7 @@ def _rules_in(block_reason: str) -> list[str]:
     """Hook results are text for the agent; pull out the rule names."""
     names = set(checks.CHANGE_CHECKS) | {
         "protected-paths", "hook-bypass", "loop-detected", "shared-core", "lockfile-edit",
+        "scope-fence", "retry-budget", "dependency-missing",
     }  # fmt: skip
     return sorted(n for n in names if f"{n}:" in block_reason or f"[{n}]" in block_reason)
 
