@@ -6,17 +6,18 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Security
 
-- Agents can no longer get round the guardrails with shell commands. Protected files and the scope fence now apply to redirects, `tee`, `cp`, `mv`, `rm`, `sed -i`, `git rm` and `find -delete`, including after `cd`, inside `sh -c`, behind `sudo` or `env`, and without spaces (`echo x >file`). Removing a folder counts as touching the protected files in it.
-- When an agent's shell was in a subfolder, the hooks loaded no config: protected files and the scope fence were silently off. Config is now found from any folder in the project.
+- **Red lines can no longer be accepted with `clerk accept` or a `Clerk-Accepted` trailer.** An independent review showed an agent could get git to write the trailer itself (`git -c trailer.<x>.key=Clerk-Accepted`) and pass a secret through CI, which cannot tell who wrote a trailer. Exceptions to red lines now always show in the change: a `clerk:allow-secret` comment, or the new `[paths] secrets_allow` and existing `forbidden_allow` lists in the protected config. An acceptance for any other rule now counts only for the rule it names. This changes behaviour: a secret accepted the old way now blocks.
+- Agents can no longer get round the guardrails with shell commands. Protected files and the scope fence now apply to redirects, `tee`, `cp`, `mv`, `rm`, `sed -i`, `git rm` and `find -delete`, including after `cd`, inside `sh -c`, behind `sudo` or `env`, and without spaces (`echo x >file`). Removing a folder counts as touching the protected files in it. Any command that is not read-only and names a protected file is blocked, by word, quoted fragment or wildcard, and text fed to a shell (`| sh`, `eval`, `<<<`, heredocs) is checked as code. Patches given to `apply_patch` or `git apply` are read for the files they change.
+- When an agent's shell was in a subfolder, the hooks loaded no config: protected files and the scope fence were silently off. The project root is now the top of the git repository, from any folder, including inside `.git`, and a nested `.clerk/config.toml` cannot replace the project's.
 - A secret in a file whose name git quotes (accents, quote marks) was not scanned at commit or in CI, and its lines could be reported against another file. Quoted names are now read correctly.
-- Agents cannot redirect git hooks with `core.hooksPath`, force-push with a `+` refspec, run `clerk accept`, `clerk uninstall` or `clerk task scope` by any spelling, set or reset a task's scope, or write a `Clerk-Accepted` trailer through any tool.
-- The install check covers `uv pip`, `pdm`, `pipenv`, `bun`, `cargo install`, and tools that download and run a package (`npx`, `uvx`, `pipx`, `pnpm dlx`, `yarn dlx`, `bunx`), sees through `sudo` and `sh -c`, and checks scoped npm packages, which it used to skip.
+- Agents cannot redirect git hooks with `core.hooksPath`, skip hooks with any abbreviation of `--no-verify` or a `-n` cluster, force-push a protected branch (including the current one with no refspec), run `clerk accept`, `clerk uninstall` or `clerk task scope` by any spelling, set or reset a task's scope, or write a `Clerk-Accepted` trailer through any tool.
+- The install check covers `uv pip`, `pdm`, `pipenv`, `bun`, `cargo install`, and tools that download and run a package (`npx`, `uvx`, `pipx`, `pnpm dlx`, `yarn dlx`, `bunx`), sees through `sudo` and `sh -c`, checks scoped npm packages, which it used to skip, and reads packages after options such as `--platform`, `--with` and `--from`. Local wheels and archives are not looked up.
 - Notebook edits are guarded like other writes.
 - File names are passed after `--` to Semgrep and git, so a file named like an option stays a file.
 
 ### Added
 
-- [Try it in 10 minutes](docs/quickstart.md): install, see a bad commit stopped, accept a wrong finding, use an agent and add the pipeline.
+- [Try it in 10 minutes](docs/quickstart.md): install, see a bad commit stopped, deal with a wrong finding, use an agent and add the pipeline.
 - The GitHub workflow from `clerk init --ci github` runs [zizmor](https://docs.zizmor.sh) on the workflow files a change touches, catching injection, leaked credentials and unpinned actions. Existing workflows are not checked, so they never block a team. Semgrep is now pinned there too.
 
 ### Changed
@@ -31,6 +32,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - `clerk` commands run from a subfolder use the project's config, not the defaults.
 - A setting of the wrong type, or `packs` that is not a list, now warns and keeps the default instead of crashing the hook.
 - Fewer false alarms, found by running the clerk over requests, flask, express and fastapi: example credentials in URLs, password hashes, sample secrets and JWTs in documentation, tests that raise and catch an error on purpose, and printing in `examples/` and `docs/`.
+- Six secret patterns that the false-alarm work had quietened too far are caught again: passwords in URLs with digits, keys named `hash`, every match on a line, `.txt` files and lines split by a form feed.
+- A `try` block holding a conditional `raise` no longer hides a swallowed error.
+- A file path containing ` b/` in a diff header is read from the `+++` line, not guessed.
 - Leftover "Engineering clerk" wording from the rename in generated files, templates and `clerk init`'s suggested commit message.
 
 ## [0.4.0] - 2026-12-15

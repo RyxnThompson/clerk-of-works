@@ -30,7 +30,7 @@ Examples of what counts:
 - code execution or file writes outside the repository through hooks, the launcher, the merge gate or mutation testing
 - dependency checks that can be tricked into passing an invented package
 
-Known limits, not vulnerabilities: the agent hooks read commands, not running programs, so a file written by a script or `python -c` is not seen until commit and CI ([design notes](docs/design.md#runtime-guards)). Reports of a way round the command reader are still welcome.
+Known limits, not vulnerabilities: the agent hooks read commands, not running programs, so a file written by a script, or a protected path built at run time, is not seen until commit and CI ([design notes](docs/design.md#runtime-guards)). Reports of a way round the command reader are still welcome. Red lines cannot be accepted with a commit trailer, because CI cannot tell who wrote one; a way to get a red-line finding past CI without a visible exception in the change is in scope.
 
 Hooks fail open by design when the clerk itself errors, so that a clerk bug cannot stop someone's work: git hooks and CI still check every change. A report showing that this design can be abused is in scope.
 

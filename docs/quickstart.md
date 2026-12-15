@@ -76,13 +76,18 @@ Fix it: read the key from the environment with `os.environ["API_KEY"]`, and log 
 
 ## 4. If a finding is wrong (1 minute)
 
-No check is perfect. If a blocking finding is wrong, a person can let one finding through one commit, on the record. Use the `id` from your own output:
+No check is perfect. What to do depends on the finding:
 
-```sh
-clerk accept 5b47dc7673 --reason "test fixture, not a real key"
-```
+- **A value that looks like a secret but is not:** add the comment `clerk:allow-secret` to that line, where reviewers will see it. For a file that cannot hold comments, such as JSON, add its path to `secrets_allow` under `[paths]` in `.clerk/config.toml`.
+- **Any other wrong blocking finding,** such as a change that must be large: a person can let that one finding through one commit, using the `id` from the output:
 
-The commit records it, so reviewers and CI can see it. Agents cannot do this. Never use `git commit --no-verify`: it skips every check, not just the wrong one. Please [report wrong findings](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml) so they get fixed for everyone.
+  ```sh
+  clerk accept 3f9a2c1b7e --reason "generated lookup table"
+  ```
+
+  The commit records it, so reviewers and CI can see it. Agents cannot do this.
+
+Red lines such as secrets cannot be accepted that way, because CI cannot tell who wrote a commit message; their exceptions always show up in the change itself. Never use `git commit --no-verify`: it skips every check, not just the wrong one. Please [report wrong findings](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml) so they get fixed for everyone.
 
 ## 5. Use your agent as normal (2 minutes)
 
