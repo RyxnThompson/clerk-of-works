@@ -46,6 +46,25 @@ class MutantTests(unittest.TestCase):
         self.assertEqual(mutation.mutants_for_line("m.py", 2, "keep this and that", view[1]), [])
         self.assertEqual(len(mutation.mutants_for_line("m.py", 4, "ok = a and b", view[3])), 1)
 
+    def test_code_view_blanks_exactly_the_prose(self):
+        source = 'x = 1\n"""Doc\nmore"""\ny = a  # note\n'
+        self.assertEqual(
+            mutation.code_view("m.py", source),
+            ["x = 1", "______", "_______", "y = a  ______", ""],
+        )
+        self.assertEqual(
+            mutation.code_view("m.ts", "a /* b\nc */ d"),
+            ["a ____", "____ d"],
+        )
+
+    def test_skips_deleted_and_non_code_files(self):
+        with TempRepo() as repo:
+            changes = [
+                FileChange("README.md", added=[(1, "if a == b")]),
+                FileChange("gone.py", added=[(1, "x = a == b")], deleted=True),
+            ]
+            self.assertEqual(mutation.select(repo.root, changes, load(repo.root), 5), [])
+
     def test_selection_spreads_across_files_and_respects_limit(self):
         with TempRepo() as repo:
             changes = [
