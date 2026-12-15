@@ -1,8 +1,26 @@
 # Clerk of Works
 
+[![CI](https://github.com/RyxnThompson/clerk-of-works/actions/workflows/ci.yml/badge.svg)](https://github.com/RyxnThompson/clerk-of-works/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/RyxnThompson/clerk-of-works)](https://github.com/RyxnThompson/clerk-of-works/releases/latest)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENCE)
+
 On a building project, the clerk of works inspects the contractor's work for the client, against the spec. This tool does the same for code written by AI agents: it checks every change, blocks what must never land and explains how to fix the rest.
 
 It is model-agnostic, designed for public sector teams and built to complement [ArcKit](https://github.com/tractorjuice/arc-kit): ArcKit governs the architecture, Clerk of Works governs the code written to it. The command is `clerk`.
+
+## What it looks like
+
+An agent, or a person, tries to commit a hard-coded key and an error that is silently swallowed:
+
+```text
+$ git commit -m "Add fetch"
+fetch.py:3 [block] secrets: possible Stripe live key (value withheld) | fix: remove it, load from a secret manager or env var, rotate it if real | id: 5b47dc7673
+fetch.py:8 [warn] swallowed-error: catches every error and does nothing, so failures disappear silently | fix: handle or log the error, catch only the error you expect, or add a comment saying why ignoring it is safe
+clerk: 1 blocking, 1 warnings
+```
+
+The commit is stopped. Every finding says where, which rule and how to fix it, and the secret is never printed. The same checks run inside the agent as it works, before each commit and in CI. **[Try it in 10 minutes](docs/quickstart.md).**
 
 > **Status: 0.4.0, first public release.** Guardrails while agents work, quality and security gates, team mode, GitHub, GitLab and Azure DevOps support, and the first standards pack are built. Its own [evals](docs/evals.md) check it catches realistic slop and stays quiet on good code. Until 1.0, interfaces may change. See [CHANGELOG.md](CHANGELOG.md).
 
@@ -28,9 +46,11 @@ Every check also runs before each commit and in CI, so an untested or missing ad
 
 ## What it does
 
-- **Stops AI slop at the source.** Deterministic checks run in agent hooks, git hooks and CI: secrets, forbidden files, oversized changes, weakened tests, debug leftovers, TODOs without tickets.
+- **Stops AI slop at the source.** Deterministic checks run in agent hooks, git hooks and CI: secrets, forbidden files, oversized changes, weakened tests, swallowed errors, imports of modules that do not exist, tangled or copied code, debug leftovers and TODOs without tickets.
+- **Checks security and supply chain.** A Semgrep scan of changed code, new packages checked against their registry for invented or brand-new names, and unpinned dependencies flagged.
 - **Holds red lines no prompt can talk past.** Secrets, forbidden files, protected clerk and CI files, and hook bypasses always block and cannot be switched off.
-- **Guards the session, not just the code.** Context budget warnings at 50%, 70% and 85%, loop detection on repeated tool calls, and a stop guard that will not let an agent claim done while blocking checks fail.
+- **Guards the session, not just the code.** Package installs checked before they run, writes fenced to the project and the task's scope, a retry budget for failing tests, context warnings at 50%, 70% and 85%, loop detection, and a stop guard that will not let an agent claim done while blocking checks fail.
+- **Leaves people in charge.** Only a person can approve edits to shared files, widen a task's scope or accept a wrong finding, and each acceptance is recorded in the commit.
 - **Keeps state in the repository.** Task state under `.clerk/state/<task-id>/` lets any session, on any model, resume where the last stopped. One folder per task, so parallel work does not collide.
 - **Works with any agent.** One core, thin adapters for Claude Code, GitHub Copilot and Kiro. Every check also runs as a git hook and in CI, so agents without hooks are still covered.
 - **Costs very little.** Checks are code, not model calls: a pass sends one line to the model, a failure sends one line per finding. See [token efficiency](docs/design.md#token-efficiency).
@@ -62,7 +82,7 @@ clerk init
 
 `init` works out which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod`, a Makefile and others, and never overwrites your files: it adds a marked section or tells you the one line to add. Your existing code will not block you, because checks only look at what you change.
 
-The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
+New to it? [Try it in 10 minutes](docs/quickstart.md). The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 
 ## Commands
 

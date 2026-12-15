@@ -1,0 +1,105 @@
+# Try it in 10 minutes
+
+This walks you through installing Clerk of Works, watching it stop a bad commit, and putting it in your pipeline. You need Python 3.11 or newer, git, and a project you can try it on. A throwaway copy is fine.
+
+## 1. Install it (1 minute)
+
+```sh
+pip install "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works"
+clerk --version
+```
+
+If `clerk` is not found, open a new terminal. On Windows, check the folder pip installs scripts into is on your `PATH`.
+
+## 2. Set it up in your project (1 minute)
+
+From your project's folder:
+
+```sh
+clerk init
+```
+
+It looks for the coding agents you use (Claude Code, GitHub Copilot or Kiro) and adds:
+
+- hooks, so the clerk checks each agent action as it happens
+- git hooks, so every commit is checked, whoever or whatever wrote it
+- a short `AGENTS.md` with your project's test and lint commands, and `.clerk/config.toml` for settings
+
+Read `AGENTS.md`, fix the commands if they are wrong, then commit the new files:
+
+```sh
+git add -A && git commit -m "Add Clerk of Works"
+```
+
+Your existing code will not block you. The clerk only looks at what you change from now on.
+
+## 3. Watch it stop a bad commit (2 minutes)
+
+Make a file with two common AI mistakes: a hard-coded key and an error that is silently swallowed.
+
+```python
+# fetch.py
+import requests
+
+API_KEY = "sk_live_..."  # replace ... with 24 made-up letters and digits
+
+def fetch(url):
+    try:
+        return requests.get(url, headers={"key": API_KEY}).json()
+    except Exception:
+        pass
+```
+
+Try to commit it:
+
+```sh
+git add fetch.py && git commit -m "Add fetch"
+```
+
+The commit is stopped:
+
+```text
+fetch.py:3 [block] secrets: possible Stripe live key (value withheld) | fix: remove it, load from a secret manager or env var, rotate it if real | id: 5b47dc7673
+fetch.py:8 [warn] swallowed-error: catches every error and does nothing, so failures disappear silently | fix: handle or log the error, catch only the error you expect, or add a comment saying why ignoring it is safe
+clerk: 1 blocking, 1 warnings
+```
+
+Every finding says where it is, which rule it broke and how to fix it. The key itself is never printed, so it does not end up in logs or in an agent's context. A **block** stops the commit; a **warn** lets it through but tells you.
+
+To see why a rule exists:
+
+```sh
+clerk explain secrets
+```
+
+Fix it: read the key from the environment with `os.environ["API_KEY"]`, and log the error instead of passing. Commit again and it goes through.
+
+## 4. If a finding is wrong (1 minute)
+
+No check is perfect. If a blocking finding is wrong, a person can let one finding through one commit, on the record. Use the `id` from your own output:
+
+```sh
+clerk accept 5b47dc7673 --reason "test fixture, not a real key"
+```
+
+The commit records it, so reviewers and CI can see it. Agents cannot do this. Never use `git commit --no-verify`: it skips every check, not just the wrong one. Please [report wrong findings](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml) so they get fixed for everyone.
+
+## 5. Use your agent as normal (2 minutes)
+
+Start Claude Code, Copilot or Kiro and ask it to build something. You will mostly not notice the clerk. When the agent tries something it should not, such as writing a secret, editing a protected file, skipping hooks or installing a package that does not exist, the action is blocked and the agent is told why and how to fix it. It also warns the agent as its context fills up, and will not let it say it is finished while blocking checks fail.
+
+## 6. Put it in your pipeline (2 minutes)
+
+```sh
+clerk init --ci github   # or gitlab, or azure
+```
+
+This adds a pipeline that runs the same checks on every pull request, plus a security scan of changed code with Semgrep and, on GitHub, a check of any changed workflow files with zizmor. Commit it and open a pull request to see it run. If an agent's hooks ever fail, this is the backstop.
+
+## 7. Where next
+
+- `clerk doctor` shows what is set up and what is missing.
+- `clerk check --all` gives a one-off health check of the whole codebase, grouped so it is not a wall of text.
+- `clerk init --pack uk-public-sector` adds accessibility and public sector standards.
+- When your team is used to it, `clerk check --strict` (or `fail_on = "warn"` in config) makes warnings fail too.
+- [Getting started](getting-started.md) covers teams, worktrees, coverage, mutation testing and more.

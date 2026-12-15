@@ -3,7 +3,7 @@
   "hooks": [
     {
       "name": "clerk pre-tool",
-      "description": "Engineering clerk guardrail (generated; configure in .clerk/)",
+      "description": "Clerk of Works guardrail (generated; configure in .clerk/)",
       "trigger": "PreToolUse",
       "action": {
         "type": "command",
@@ -14,7 +14,7 @@
     },
     {
       "name": "clerk post-tool",
-      "description": "Engineering clerk guardrail (generated; configure in .clerk/)",
+      "description": "Clerk of Works guardrail (generated; configure in .clerk/)",
       "trigger": "PostToolUse",
       "action": {
         "type": "command",
@@ -25,7 +25,7 @@
     },
     {
       "name": "clerk stop",
-      "description": "Engineering clerk guardrail (generated; configure in .clerk/)",
+      "description": "Clerk of Works guardrail (generated; configure in .clerk/)",
       "trigger": "Stop",
       "action": {
         "type": "command",

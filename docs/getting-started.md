@@ -73,7 +73,7 @@ clerk init --init-git
 `--init-git` creates a git repository first, so every change an agent makes can be undone. Then:
 
 1. Open `AGENTS.md` and fill in how to run tests and lint, if the clerk could not work it out.
-2. Commit: `git add -A && git commit -m "Add engineering clerk"`.
+2. Commit: `git add -A && git commit -m "Add Clerk of Works"`.
 3. Start your agent. Ask it to build something. The clerk steps in only when something is wrong.
 
 ## Adding it to an existing project

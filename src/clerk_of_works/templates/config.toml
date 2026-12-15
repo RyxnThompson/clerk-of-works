@@ -1,4 +1,4 @@
-# Engineering clerk configuration.
+# Clerk of Works configuration.
 # Defaults are documented in docs/configuration.md. Only override what you need.
 # Red lines (secrets, forbidden-files, protected-paths, hook-bypass) cannot be switched off.
 
