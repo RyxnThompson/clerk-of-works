@@ -62,6 +62,24 @@ class TrailerTests(unittest.TestCase):
             trailers.add(repo.root, load(repo.root), path)
             self.assertIn("Accountable-Human: Ada L", _body(path))
 
+    def test_bot_identity_is_never_named_accountable(self):
+        with TempRepo() as repo:
+            repo.git("config", "user.name", "Claude")
+            repo.git("config", "user.email", "noreply@anthropic.com")
+            trailers.record_activity(repo.root, "claude")
+            path = _message(repo)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                trailers.add(repo.root, load(repo.root), path)
+            self.assertIn("Accountable-Human: unknown", _body(path))
+            self.assertIn("HARNESS_ACCOUNTABLE", err.getvalue())
+
+    def test_bot_detection(self):
+        self.assertTrue(
+            trailers.is_bot("dependabot[bot]", "49699333+dependabot[bot]@users.noreply.github.com")
+        )
+        self.assertTrue(trailers.is_bot("github-actions", "x@example.com"))
+        self.assertFalse(trailers.is_bot("Ada L", "12345+ada@users.noreply.github.com"))
+
     def test_merge_commits_are_skipped(self):
         with TempRepo() as repo:
             trailers.record_activity(repo.root, "claude")
