@@ -133,7 +133,7 @@ class ReaderTests(unittest.TestCase):
     def test_triple_quotes_do_not_bleed_into_brace_languages(self):
         java = 'String a = ""; String b = "x";'
         masked = code.mask("A.java", java)
-        self.assertIn('String b = ___', masked[0])
+        self.assertIn("String b = ___", masked[0])
         c = 'printf(""); printf("");'
         masked = code.mask("a.c", c)
         self.assertEqual(masked[0].count("_"), 4)
