@@ -34,7 +34,7 @@ src/auth/login.py [block] scope-fence: outside task PAY-12's scope (src/pay/**) 
 tests/test_refund.py [warn] test-weakening: 2 assertions removed and not replaced | fix: do not weaken tests to make code pass; change tests only when the spec changed
 ```
 
-The same checks run inside the agent as it works, before each commit and in CI, so nothing depends on one layer working. **[Try it in 10 minutes](docs/quickstart.md).**
+The same checks run inside the agent as it works, before each commit and in CI, so nothing depends on one layer working. **[Try it in 10 minutes](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md).**
 
 ## Standards packs
 
@@ -65,17 +65,17 @@ Every check also runs before each commit and in CI, so an untested or missing ad
 - **Leaves people in charge.** Only a person can approve edits to shared files, widen a task's scope or accept a wrong finding, and each acceptance is recorded in the commit.
 - **Keeps state in the repository.** Task state under `.clerk/state/<task-id>/` lets any session, on any model, resume where the last stopped. One folder per task, so parallel work does not collide.
 - **Works with any agent.** One core, thin adapters for Claude Code, GitHub Copilot and Kiro. Every check also runs as a git hook and in CI, so agents without hooks are still covered.
-- **Costs very little.** Checks are code, not model calls: a pass sends one line to the model, a failure sends one line per finding. See [token efficiency](docs/design.md#token-efficiency).
+- **Costs very little.** Checks are code, not model calls: a pass sends one line to the model, a failure sends one line per finding. See [token efficiency](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/design.md#token-efficiency).
 
-**Testing it?** Start with the [guide for testers](docs/testing-guide.md). **How well does it work?** See the [evals](docs/evals.md): realistic slop it must catch, clean changes it must stay quiet on, and its known gaps.
+**Testing it?** Start with the [guide for testers](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/testing-guide.md). **How well does it work?** See the [evals](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/evals.md): realistic slop it must catch, clean changes it must stay quiet on, and its known gaps.
 
 ## Quick start
 
 ```sh
-pip install "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works"
+pip install clerk-of-works
 ```
 
-Other ways to install, including pipx and department mirrors, are in [getting started](docs/getting-started.md#installing).
+Other ways to install, including pipx and department mirrors, are in [getting started](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md#installing).
 
 **New project:**
 
@@ -94,7 +94,7 @@ clerk init
 
 `init` works out which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod`, a Makefile and others, and never overwrites your files: it adds a marked section or tells you the one line to add. Your existing code will not block you, because checks only look at what you change.
 
-New to it? [Try it in 10 minutes](docs/quickstart.md). The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
+New to it? [Try it in 10 minutes](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md). The full walkthrough is in [docs/getting-started.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md).
 
 ## Commands
 
@@ -124,13 +124,13 @@ Git hooks also warn about overlapping branches before each push and label AI-ass
 
 ## Configuration
 
-`.clerk/config.toml` overrides defaults. See [docs/configuration.md](docs/configuration.md).
+`.clerk/config.toml` overrides defaults. See [docs/configuration.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/configuration.md).
 
 ## Design and evidence
 
-- [docs/architecture.md](docs/architecture.md): how the parts fit together, with a diagram
-- [docs/design.md](docs/design.md): the decisions behind guardrails, teams and token efficiency
-- [docs/evidence.md](docs/evidence.md): the research behind each default
+- [docs/architecture.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/architecture.md): how the parts fit together, with a diagram
+- [docs/design.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/design.md): the decisions behind guardrails, teams and token efficiency
+- [docs/evidence.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/evidence.md): the research behind each default
 
 ## Development
 

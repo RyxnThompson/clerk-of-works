@@ -27,7 +27,7 @@ jobs:
       # Where to install the clerk from. With a CLERK_SSH_KEY secret (a read-only
       # deploy key), it installs over SSH from CLERK_REPO, for private copies.
       CLERK_REPO: github.com/RyxnThompson/clerk-of-works
-      CLERK_PACKAGE: "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works"
+      CLERK_PACKAGE: "clerk-of-works"
       CLERK_SSH_KEY: ${{ secrets.CLERK_SSH_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

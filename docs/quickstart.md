@@ -5,7 +5,7 @@ This walks you through installing Clerk of Works, watching it stop a bad commit,
 ## 1. Install it (1 minute)
 
 ```sh
-pip install "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works"
+pip install clerk-of-works
 clerk --version
 ```
 

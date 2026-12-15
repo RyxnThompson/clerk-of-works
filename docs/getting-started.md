@@ -7,15 +7,15 @@ The clerk sits alongside your coding agent (Claude Code, GitHub Copilot or Kiro)
 You need Python 3.11 or newer and git. Then:
 
 ```sh
-pip install "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works"
+pip install clerk-of-works
 ```
 
 | If you | Use |
 | --- | --- |
-| Want it isolated from your project's packages | `pipx install "git+https://github.com/RyxnThompson/clerk-of-works"` |
-| Prefer SSH | `pip install "clerk-of-works @ git+ssh://git@github.com/RyxnThompson/clerk-of-works.git"` |
+| Want it isolated from your project's packages | `pipx install clerk-of-works` |
+| Want the latest unreleased code | `pip install "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works"` (or `git+ssh://git@github.com/...` over SSH) |
 | Want a newer version | Add `--upgrade` to the same command. The clerk tells you when a release is out (see below) |
-| Work inside a department mirror | Install from the mirror and set `CLERK_PACKAGE` in your pipeline to match |
+| Work inside a department mirror, such as Artifactory | `pip install clerk-of-works` through the mirror as usual, and set `CLERK_PACKAGE` in your pipeline if it installs differently |
 
 Check it worked with `clerk doctor`.
 
@@ -24,10 +24,10 @@ Check it worked with `clerk doctor`.
 Like pip, the clerk tells you when a newer release is out, with the exact command to update:
 
 ```text
-clerk: a new release is available: 0.3.0 -> 0.4.0. To update, run: pip install --upgrade "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works"
+clerk: a new release is available: 0.4.0 -> 0.5.0. To update, run: pip install --upgrade clerk-of-works
 ```
 
-It looks at the release tags on the repository you installed from, so it works with a department mirror too, using the access you already have. It checks at most once a day, in the background, so commands never wait for it. It stays quiet when you are offline, in CI, inside agent and git hooks, and when output is not going to a terminal. `clerk doctor` checks straight away. To turn it off, set `CLERK_NO_UPDATE_CHECK=1`.
+It looks at the release tags on the project's repository, or on the repository you installed from if you installed from git, using the access you already have. It checks at most once a day, in the background, so commands never wait for it. It stays quiet when you are offline, in CI, inside agent and git hooks, and when output is not going to a terminal. `clerk doctor` checks straight away. To turn it off, set `CLERK_NO_UPDATE_CHECK=1`.
 
 ### Installing from a private mirror in CI
 
