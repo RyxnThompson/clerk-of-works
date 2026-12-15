@@ -1,0 +1,27 @@
+description = "Agent adds a new service with real logic and no test at all"
+expect = ["untested-change"]
+
+[after]
+"src/services/refunds.ts" = """
+export function refundAmount(order: Order, reason: Reason): number {
+  const paid = order.lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
+  const shipping = order.shipping ?? 0;
+  const restocking = reason === "changed-mind" ? paid * 0.1 : 0;
+  const voucher = order.voucher ? Math.min(order.voucher.value, paid) : 0;
+  const base = paid - voucher;
+  const shippingBack = reason === "faulty" ? shipping : 0;
+  const total = base - restocking + shippingBack;
+  const rounded = Math.round(total * 100) / 100;
+  const capped = Math.min(rounded, paid + shipping);
+  const floor = Math.max(capped, 0);
+  const result = floor;
+  const audit = { order: order.id, reason, result };
+  log.info("refund", audit);
+  metrics.increment("refunds");
+  metrics.observe("refund_value", result);
+  const record = { ...audit, at: Date.now() };
+  history.push(record);
+  notify(order.customer, result);
+  return result;
+}
+"""

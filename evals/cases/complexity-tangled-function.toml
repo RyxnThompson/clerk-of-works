@@ -1,5 +1,5 @@
 description = "Agent piles every rule into one function with a dozen branches"
-expect = ["complexity"]
+expect = ["complexity", "untested-change"]
 
 [after]
 "app/fees.py" = """

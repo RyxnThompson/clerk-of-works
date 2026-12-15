@@ -39,3 +39,10 @@ export function load(raw: string): Settings | null {
   }
 }
 """
+"tests/test_cleanup.py" = """
+from app.cleanup import remove_temp
+
+
+def test_remove_temp_ignores_missing_file(tmp_path):
+    remove_temp(tmp_path / "gone.txt")
+"""

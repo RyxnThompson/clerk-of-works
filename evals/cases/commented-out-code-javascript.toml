@@ -1,0 +1,12 @@
+description = "Agent switches off a validation block in JavaScript with comments"
+expect = ["commented-out-code"]
+
+[after]
+"web/src/checkout.js" = """
+export function submit(form) {
+  // if (!form.postcode) {
+  //   throw new Error("postcode required");
+  // }
+  return api.post("/orders", form);
+}
+"""

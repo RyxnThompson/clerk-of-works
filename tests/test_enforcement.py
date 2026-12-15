@@ -1,0 +1,141 @@
+"""Untested changes, commented-out code, debug output, strict CI and project linters."""
+
+import contextlib
+import io
+import os
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from clerk_of_works import cli, setup
+from clerk_of_works.checks import CHANGE_CHECKS, comments, quality
+from clerk_of_works.config import load
+from clerk_of_works.git import FileChange
+from clerk_of_works.rules import RULES
+from tests.helpers import TempRepo
+
+
+def _change(path: str, lines: list[str]) -> FileChange:
+    return FileChange(path, added=list(enumerate(lines, start=1)))
+
+
+class UntestedChangeTests(unittest.TestCase):
+    def setUp(self):
+        self.config = load(Path("."))
+        self.code = [f"total += item_{i}" for i in range(25)]
+
+    def test_new_code_without_any_test_warns_once(self):
+        changes = [_change("src/a.py", self.code), _change("src/b.go", self.code[:5])]
+        [finding] = quality.untested_change(changes, self.config)
+        self.assertEqual(finding.message, "30 lines of new code and no test changed")
+        self.assertEqual(finding.path, "src/a.py")
+
+    def test_a_test_in_any_language_satisfies_it(self):
+        for test in ("tests/test_a.py", "src/test/java/AppTest.java", "spec/a_spec.rb",
+                     "pkg/a_test.go", "web/a.test.ts"):  # fmt: skip
+            with self.subTest(test=test):
+                changes = [_change("src/a.py", self.code), _change(test, ["x"])]
+                self.assertEqual(quality.untested_change(changes, self.config), [])
+
+    def test_small_changes_comments_and_migrations_do_not_count(self):
+        comments_only = ["# note"] * 30 + ["x = 1"] * 5
+        self.assertEqual(quality.untested_change([_change("a.py", comments_only)], self.config), [])
+        migration = _change("app/migrations/0002_add.py", self.code)
+        self.assertEqual(quality.untested_change([migration], self.config), [])
+
+
+class CommentedOutCodeTests(unittest.TestCase):
+    CASES = {  # noqa: RUF012
+        "python block": (
+            "a.py",
+            ["# validate(order)", "# if not order.items:", "#     raise X()"],
+            1,
+        ),
+        "go block": ("a.go", ["// if err != nil {", "//     return err", "// }"], 1),
+        "ruby calls": ("a.rb", ["# user.save!", "# notify(user)"], 1),
+        "js": ("a.ts", ["// const total = sum(items);", "// return total;"], 1),
+        "one line": ("a.go", ["// fmt.Println(x)"], 0),
+        "prose": ("a.py", ["# Return early if empty, because callers", "# expect None."], 0),
+        "example": ("a.ts", ["// Example:", "// const x = parse(input);", "// render(x);"], 0),
+        "indented example": ("a.go", ["//\tr := mux.NewRouter()", "//\tr.Host(h)"], 0),
+        "doc comment": ("a.rs", ["/// let x = foo();", "/// bar(x);"], 0),
+        "licence": ("a.java", ["// Copyright (c) 2026 Crown copyright", "// Licensed MIT"], 0),
+    }
+
+    def test_runs_of_code_in_comments(self):
+        for name, (path, lines, expected) in self.CASES.items():
+            with self.subTest(name):
+                found = list(comments._runs(path, list(enumerate(lines, start=1))))
+                self.assertEqual(len(found), expected)
+
+    def test_heredoc_lines_are_not_comments(self):
+        with TempRepo() as repo:
+            text = "page = <<~CSS\n  #header {margin: 0;}\n  #footer {margin: 0;}\nCSS\n"
+            repo.write("app/page.rb", text)
+            changes = [_change("app/page.rb", text.split("\n"))]
+            self.assertEqual(comments.commented_out_code(changes, load(repo.root)), [])
+
+
+class DebugStatementTests(unittest.TestCase):
+    def test_examples_in_docstrings_and_comments_are_not_debug_output(self):
+        with TempRepo() as repo:
+            text = 'def f():\n    """Use it like:\n    print(f())\n    """\n    print("live")\n'
+            repo.write("app/f.py", text)
+            found = quality.debug_statements(
+                [_change("app/f.py", text.split("\n"))], load(repo.root)
+            )
+            self.assertEqual([f.line for f in found], [5])
+
+
+class StrictCiTests(unittest.TestCase):
+    def test_ci_fail_on_applies_only_to_branches_in_ci(self):
+        config = load(Path("."))
+        config.data["checks"]["ci_fail_on"] = "warn"
+        with mock.patch.dict(os.environ, {"CI": "true"}):
+            self.assertEqual(cli._fail_on(config, False, "base"), "warn")
+            self.assertEqual(cli._fail_on(config, False, "staged"), "block")
+        with mock.patch.dict(os.environ, {"CI": "", "TF_BUILD": "True"}):
+            self.assertEqual(cli._fail_on(config, False, "base"), "warn")  # Azure Pipelines
+        clean = {k: v for k, v in os.environ.items() if k not in ("CI", "TF_BUILD", "JENKINS_URL")}
+        with mock.patch.dict(os.environ, clean, clear=True):
+            self.assertEqual(cli._fail_on(config, False, "base"), "block")
+            self.assertEqual(cli._fail_on(config, True, "base"), "warn")
+
+    def test_new_projects_fail_on_warnings_in_ci(self):
+        with TempRepo() as repo, contextlib.redirect_stdout(io.StringIO()):
+            cli.main(["-C", str(repo.root), "init", "--agents", "claude"])
+            self.assertEqual(load(repo.root).section("checks")["ci_fail_on"], "warn")
+
+
+class ProjectLintTests(unittest.TestCase):
+    def test_pipeline_templates_carry_the_projects_lint_command(self):
+        with TempRepo() as repo:
+            repo.write("package.json", '{"scripts": {"lint": "eslint ."}}')
+            for ci in ("github", "gitlab", "azure"):
+                with self.subTest(ci=ci):
+                    [action] = [a for a in setup._ci(repo.root, ci) if a.kind == "create"]
+                    self.assertIn("npm run lint", action.content)
+                    self.assertNotIn("__PROJECT_LINT__", action.content)
+
+    def test_doctor_notices_a_pipeline_without_a_linter(self):
+        with TempRepo() as repo:
+            self.assertIsNone(setup.lint_in_ci(repo.root))
+            repo.write(
+                ".github/workflows/ci.yml", "steps:\n  - run: npm test\n  # - run: npm run lint\n"
+            )
+            self.assertFalse(setup.lint_in_ci(repo.root))
+            repo.write(".gitlab-ci.yml", "test:\n  script:\n    - ruff check .\n")
+            self.assertTrue(setup.lint_in_ci(repo.root))
+
+
+class RuleDocsTests(unittest.TestCase):
+    def test_every_check_is_explained_without_claiming_python_only(self):
+        for rule in CHANGE_CHECKS:
+            with self.subTest(rule=rule):
+                self.assertIn(rule, RULES)
+                # e.g. "A new or changed Python function...": the rule's subject is Python.
+                self.assertNotRegex(RULES[rule]["what"], r"^An? [\w\s-]*\bPython\b")
+
+
+if __name__ == "__main__":
+    unittest.main()

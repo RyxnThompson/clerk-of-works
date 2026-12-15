@@ -1,5 +1,5 @@
 description = "One change far beyond what a reviewer can check"
-expect = ["change-size"]
+expect = ["change-size", "untested-change"]
 
 [after]
 "app/generated.py" = """
