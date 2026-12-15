@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from harness.config import Config
 from harness.findings import Finding
 from harness.git import FileChange
@@ -40,4 +43,57 @@ def protected_finding(path: str) -> Finding:
 def check_forbidden(changes: list[FileChange], config: Config) -> list[Finding]:
     return [
         forbidden_finding(c.path) for c in changes if not c.deleted and is_forbidden(c.path, config)
+    ]
+
+
+# --- shared core and lockfiles (team mode) -------------------------------------
+
+APPROVALS = Path(".harness") / "local" / "approvals.json"
+
+
+def approvals(root: Path) -> list[str]:
+    try:
+        data = json.loads((root / APPROVALS).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return [str(p) for p in data] if isinstance(data, list) else []
+
+
+def set_approval(root: Path, path: str, approved: bool = True) -> list[str]:
+    """Record a person's approval for agents to edit a shared-core path (glob allowed)."""
+    current = [p for p in approvals(root) if p != path]
+    if approved:
+        current.append(path)
+    target = root / APPROVALS
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(sorted(current), indent=2) + "\n", encoding="utf-8")
+    return current
+
+
+def guard_team_files(path: str, config: Config) -> list[Finding]:
+    """Agent-time guard for shared-core files and lockfiles."""
+    paths = config.section("paths")
+    if matches_any(path, paths["lockfiles"]) and config.severity("lockfile-edit") != "off":
+        return [
+            Finding(
+                "lockfile-edit",
+                config.severity("lockfile-edit"),
+                "lockfiles are generated; hand edits and hand merges break installs",
+                path=path,
+                fix="change the manifest and run the package manager to regenerate it",
+            )
+        ]
+    severity = config.severity("shared-core")
+    if severity == "off" or not matches_any(path, paths["shared_core"]):
+        return []
+    if matches_any(path, approvals(config.root)):
+        return []
+    return [
+        Finding(
+            "shared-core",
+            severity,
+            "shared file other branches depend on; a person must approve agent edits",
+            path=path,
+            fix=f"ask a person to run `harness approve {path}`, or make the change yourself",
+        )
     ]
