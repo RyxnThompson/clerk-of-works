@@ -68,8 +68,9 @@ class TrailerTests(unittest.TestCase):
             repo.git("config", "user.email", "noreply@anthropic.com")
             trailers.record_activity(repo.root, "claude")
             path = _message(repo)
-            with contextlib.redirect_stderr(io.StringIO()) as err:
-                trailers.add(repo.root, load(repo.root), path)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                cli.main(["-C", str(repo.root), "trailers", path])
             self.assertIn("Accountable-Human: unknown", _body(path))
             self.assertIn("HARNESS_ACCOUNTABLE", err.getvalue())
 

@@ -395,7 +395,7 @@ def _deps(args: argparse.Namespace, root: Path) -> int:
     except git.GitError as exc:
         print(f"harness: {exc}", file=sys.stderr)
         return 2
-    added = deps.added_dependencies(changes)
+    added = deps.added_dependencies(changes, config.root)
     findings = deps.verify(changes, config)
     if findings:
         print("\n".join(f.render() for f in findings))
@@ -429,7 +429,13 @@ def _pre_push(root: Path) -> int:
 def _trailers(args: argparse.Namespace, root: Path) -> int:
     # Never fail a commit over labelling.
     with contextlib.suppress(OSError, git.GitError):
-        trailers.add(root, load(root), args.message_file, args.source)
+        tool = trailers.add(root, load(root), args.message_file, args.source)
+        if tool and trailers.accountable(root) == trailers.UNKNOWN:
+            print(
+                "harness: your git identity is a tool, not a person, so this commit says "
+                "Accountable-Human: unknown. Set HARNESS_ACCOUNTABLE to name who answers for it.",
+                file=sys.stderr,
+            )
     return 0
 
 

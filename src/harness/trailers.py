@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -81,11 +80,6 @@ def accountable(root: Path) -> str:
     name = git.run(root, "config", "user.name", check=False).strip()
     email = git.run(root, "config", "user.email", check=False).strip()
     if is_bot(name, email):
-        print(
-            f"harness: git identity '{name}' is a tool, not a person, so the commit says "
-            "Accountable-Human: unknown. Set HARNESS_ACCOUNTABLE to name who answers for it.",
-            file=sys.stderr,
-        )
         return UNKNOWN
     return f"{name} <{email}>" if email else name
 
