@@ -43,7 +43,9 @@ DEFAULTS: dict[str, Any] = {
         "stop": 0.85,
         "agents_md_max_lines": 100,
     },
-    "loops": {"repeat_limit": 3, "window": 20, "stop_retries": 3},
+    # retry_budget: consecutive failures of the same test command before the agent is
+    # told to stop and ask; at twice the budget, re-running it is blocked.
+    "loops": {"repeat_limit": 3, "window": 20, "stop_retries": 3, "retry_budget": 5},
     "paths": {
         "protected": [
             ".harness/config.toml",
@@ -63,6 +65,7 @@ DEFAULTS: dict[str, Any] = {
             "AGENTS.md",
             ".git/**",
             ".harness/local/approvals.json",
+            ".harness/local/active-task.json",
         ],
         "tests": [
             "tests/**",
@@ -175,6 +178,8 @@ DEFAULTS: dict[str, Any] = {
         "unused-code": "warn",
         "security-issue": "block",
         "security-scan": "warn",
+        "retry-budget": "block",
+        "scope-fence": "block",
         "agents-md-size": "warn",
         "shared-core": "block",
         "lockfile-edit": "block",

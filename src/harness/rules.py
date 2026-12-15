@@ -229,6 +229,21 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Use it or leave it out until it is needed. If it is public API for other "
         "projects, list it in `__all__` or switch this check off for libraries.",
     },
+    "retry-budget": {
+        "what": "The same test command has failed many times in a row in one agent session.",
+        "why": "After a few failed attempts, an agent usually starts guessing: weakening tests, "
+        "adding special cases or rewriting working code. A person is cheaper than that.",
+        "fix": "Stop and summarise what was tried. A person can pick a new approach, then start "
+        "a fresh session. Tune it with [loops] retry_budget.",
+    },
+    "scope-fence": {
+        "what": "An agent tried to write outside the project, or outside the paths its task "
+        "allows (`harness task start ... --scope`).",
+        "why": "Silent scope creep is a common way AI changes go wrong: small edits to unrelated "
+        "code that nobody asked for and nobody reviews closely.",
+        "fix": "Keep to the task's scope. A person can widen it with `harness task scope <id> "
+        "<paths>`. The system temp folder is always allowed.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",

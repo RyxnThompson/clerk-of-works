@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,8 @@ class SessionState:
     calls: int = 0
     context_hash: str = ""
     context_warned: bool = False
+    notices: list[str] = field(default_factory=list)
+    test_failures: dict[str, int] = field(default_factory=dict)
 
     def is_duplicate(self, key: str, agent: str, window: float = DUPLICATE_WINDOW_SECONDS) -> bool:
         """The same event delivered again through another agent's hook config.
@@ -54,40 +56,23 @@ class SessionState:
         safe = _SAFE_ID.sub("_", session_id or "default")[:80]
         path = root / SESSIONS_DIR / f"{safe}.json"
         state = cls(path=path)
-        if path.exists():
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                data = {}
-            for key in ("recent_calls", "levels_fired", "risk_files_noted"):
-                setattr(state, key, list(data.get(key, [])))
-            state.estimated_chars = int(data.get("estimated_chars", 0))
-            state.last_key = str(data.get("last_key", ""))
-            state.last_time = float(data.get("last_time", 0.0))
-            state.last_block = str(data.get("last_block", ""))
-            state.last_agent = str(data.get("last_agent", ""))
-            state.stop_blocks = int(data.get("stop_blocks", 0))
-            state.calls = int(data.get("calls", 0))
-            state.context_hash = str(data.get("context_hash", ""))
-            state.context_warned = bool(data.get("context_warned", False))
+        try:
+            data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        except (OSError, json.JSONDecodeError):
+            data = {}
+        for item in fields(cls):
+            if item.name == "path" or item.name not in data:
+                continue
+            value, default = data[item.name], getattr(state, item.name)
+            if isinstance(default, float) and isinstance(value, int):
+                value = float(value)
+            if type(value) is type(default):  # ignore anything malformed
+                setattr(state, item.name, value)
         return state
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        data = {
-            "recent_calls": self.recent_calls,
-            "estimated_chars": self.estimated_chars,
-            "levels_fired": self.levels_fired,
-            "stop_blocks": self.stop_blocks,
-            "risk_files_noted": self.risk_files_noted,
-            "last_key": self.last_key,
-            "last_time": self.last_time,
-            "last_block": self.last_block,
-            "last_agent": self.last_agent,
-            "calls": self.calls,
-            "context_hash": self.context_hash,
-            "context_warned": self.context_warned,
-        }
+        data = {item.name: getattr(self, item.name) for item in fields(self) if item.name != "path"}
         self.path.write_text(json.dumps(data), encoding="utf-8")
 
 
