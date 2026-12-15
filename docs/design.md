@@ -32,6 +32,14 @@ The full research and architecture document lives outside this repository. This 
 
 Context usage comes from the agent's transcript when it reports token usage (Claude Code does); otherwise it is estimated from tool traffic at about four characters per token plus a fixed baseline.
 
+## Setup behaviour
+
+- `init` builds a plan of file actions first, so `--dry-run` shows every change.
+- Files the user wrote are never overwritten: `AGENTS.md` and `CLAUDE.md` get a marked section appended, Claude Code settings are merged, and existing git, husky or pre-commit hooks are extended or left with a one-line instruction.
+- Agent hooks and the git hook call `.harness/bin/hook`, a small launcher. If the harness is not installed it says so and lets work continue, so a teammate is never locked out; CI still enforces the checks.
+- Re-running `init` is safe: it skips what is current and upgrades older harness files.
+- `uninstall` removes hooks and generated files but keeps `AGENTS.md`, config and task state.
+
 ## Adapter notes
 
 - **Claude Code:** blocking uses exit code 2; advice after a tool call is returned as `additionalContext`. `CLAUDE.md` imports `AGENTS.md`.

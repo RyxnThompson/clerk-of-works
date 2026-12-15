@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "harness hook pre-tool --agent claude"
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.harness/bin/hook\" pre-tool claude"
           }
         ],
         "matcher": "*"
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "harness hook post-tool --agent claude"
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.harness/bin/hook\" post-tool claude"
           }
         ],
         "matcher": "*"
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "harness hook stop --agent claude"
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.harness/bin/hook\" stop claude"
           }
         ]
       }

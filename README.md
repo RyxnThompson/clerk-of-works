@@ -17,22 +17,38 @@ Model-agnostic guardrails and workflow for AI-assisted software delivery, design
 
 ```sh
 pip install "engineering-harness @ git+https://github.com/RyxnThompson/engineering-harness"
-cd your-project
-harness init --agents claude,kiro      # add --ci github for a CI workflow
-harness doctor
 ```
 
-`init` detects your setup and adapts: existing CI is left alone (profile A), no CI means hooks do the work (profile B), and no git repository stops with a prompt to create one so every agent change can be undone (profile C).
+**New project:**
+
+```sh
+mkdir my-service && cd my-service
+harness init --init-git
+```
+
+**Existing project:**
+
+```sh
+cd existing-project
+harness init --dry-run     # preview every change first
+harness init
+```
+
+`init` works out which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod`, a Makefile and others, and never overwrites your files: it adds a marked section or tells you the one line to add. Your existing code will not block you, because checks only look at what you change.
+
+The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
-| `harness check [--staged \| --worktree \| --base REF \| --all]` | Run checks. Exit 1 if anything blocks. `--format json` for machines |
-| `harness hook <pre-tool\|post-tool\|stop> --agent <claude\|kiro\|generic>` | Agent hook handler; reads the event JSON on stdin |
-| `harness init` | Install config, AGENTS.md, skills, agent adapters and the git hook |
-| `harness doctor` | Show what is installed and what is missing |
-| `harness task start <id> "<title>"` / `log <id> "<note>"` / `status` | Task state for handoff between sessions |
+| `harness init [--dry-run] [--init-git] [--agents claude,kiro] [--ci github]` | Set up the harness (start here) |
+| `harness check [--staged \| --worktree \| --base REF \| --all]` | Check changes. Exit 1 if anything blocks. `--format json` for tools |
+| `harness explain [rule]` | What a rule checks, why it exists and how to fix it |
+| `harness doctor` | What is set up, what is missing and how to fix it |
+| `harness task start <id> "<title>"` / `log <id> "<note>"` / `status` | Save progress so the next session can pick up |
+| `harness uninstall` | Remove hooks and generated files, keeping your own content |
+| `harness hook <event> --agent <name>` | Used by agent hooks; reads the event JSON on stdin |
 
 ## Configuration
 
