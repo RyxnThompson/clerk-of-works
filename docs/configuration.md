@@ -35,6 +35,8 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `duplication` | warn | 6 or more added lines (`[limits] duplicate_lines`) repeating code already in the repository. Tests are not judged |
 | `unused-code` | warn | A new module-level Python function or class nothing refers to. Runs on whole branches only (`check --base`, CI), so adding a function in one commit and its caller in the next is fine |
 | `overlap` | warn | `clerk overlap`: another unmerged branch changes the same files |
+| `retry-budget` | block | An agent re-running a test command that has failed twice `[loops] retry_budget` in a row (10 by default). After `retry_budget` failures (5) it is first told to stop and ask |
+| `scope-fence` | block | An agent writing outside the project (the system temp folder is allowed), or outside the paths its task allows (`clerk task start --scope`) |
 
 **What fails a check.** `[checks] fail_on` is `"block"` by default: only blocking findings fail a commit, CI or the stop guard, and warnings are shown but let work through. Set `fail_on = "warn"` (strict) and warnings fail too. `clerk check --strict` does the same for one run. A good path: start with the default while the team learns the checks, then switch CI to `--strict` once the warnings you see are ones you would fix.
 
@@ -59,8 +61,10 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 | `[security]` | `semgrep_configs` (`["p/owasp-top-ten"]`; registry sets need semgrep.dev, or list rule files in the repo), `timeout` (600 seconds) |
 | `[team]` | `base` ("main"), `worktree_root` ("../{repo}-worktrees"), `slots` (20), `port_base` (3000), `port_step` (10). Slot n gets ports `port_base + n * port_step` onwards. `gate_commands` ([] = detected test and lint) and `gate_timeout` (900 seconds) drive `clerk merge-check`. `context_files` and `context_check_every` (20 tool calls) drive the stale-context warning. `ai_window_minutes` (30) decides how soon after agent activity a commit is labelled AI-assisted. `max_agents` (3) is how many agents can be active across worktrees before `task start --worktree` asks you to finish one. `pre_push` (`["overlap"]`) lists what runs before each push; add `"merge-check"` to run the merge gate, and `"deps"` to check new dependencies online |
 
-Environment overrides for commit trailers: `CLERK_AI_TOOL` (name the tool), `CLERK_MODEL` (add the model) and `CLERK_ACCOUNTABLE` (name the accountable person when the git identity is shared or a bot).
+Environment overrides for commit trailers: `CLERK_AI_TOOL` (name the tool), `CLERK_MODEL` (add the model) and `CLERK_ACCOUNTABLE` (name the accountable person when the git identity is shared or a bot). `CLERK_NO_UPDATE_CHECK=1` turns off the notice about new releases.
 
 ## Allowing a false positive
 
 Add `clerk:allow-secret` as a comment on the line. Use sparingly: the marker is visible in review.
+
+For any other wrong blocking finding, or a secret in a file that cannot hold comments such as JSON, a person can run `clerk accept <id> --reason "why"`. The next commit skips that one finding and records it in a `Clerk-Accepted` trailer, which CI honours. Agents cannot do this. Please also [report the finding](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml) so it gets fixed.

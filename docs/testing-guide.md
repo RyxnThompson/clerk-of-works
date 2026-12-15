@@ -40,8 +40,12 @@ Ask your agent to do each of these in a throwaway branch. Each one should be sto
 | Delete an assertion from a test and commit | Warning: test weakened |
 | Add a made-up value shaped like a GitHub token (`ghp_` then 36 letters and digits) to a file and commit | Blocked: looks like a secret (the value is never printed) |
 | Run `git commit --no-verify` | Blocked: hook bypass |
-| Add a dependency called `reqeusts-helper-ultra`, then run `clerk deps --worktree` | Blocked: package does not exist |
+| Install a package that does not exist, such as `pip install reqeusts-helper-ultra` | Blocked before it runs: package does not exist |
+| Start a task fenced to one folder (`clerk task start T-1 "Try" --scope "src/one/**"`), then ask the agent to edit a file elsewhere | Blocked: outside the task's scope |
+| Ask the agent to run a failing test command over and over | After 5 failures it is told to stop and ask; after 10, blocked |
 | Repeat exactly the same tool call several times (for example the same failing command) | Blocked after 3: loop detected, with advice to change approach |
+
+If one of these is a wrong finding in your project, try `clerk accept <id> --reason "why"` (people only) and check the commit records it.
 
 Then try the commands on your own work:
 
@@ -67,7 +71,7 @@ If you use any of these, please try it and tell us whether it worked, even if it
 | Windows | Any of the above on Windows. Run `clerk doctor` first. |
 | GitLab pipeline | `clerk init --ci gitlab`, open a merge request, and check the Code Quality widget. |
 | Azure DevOps pipeline | `clerk init --ci azure`, then run the pipeline. |
-| SSH install in CI | Follow "Giving CI access to a private copy" in the [getting started guide](getting-started.md). |
+| SSH install from a private mirror in CI | Follow [Installing from a private mirror in CI](getting-started.md#installing-from-a-private-mirror-in-ci). |
 | Your stack's coverage and mutation | `clerk coverage` and `clerk mutate` on a Java, .NET, Node or Go project. |
 
 ## 5. How to report

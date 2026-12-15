@@ -6,7 +6,7 @@ Thank you for helping. This repository is built with the clerk itself, so the sa
 
 ```sh
 pip install -e .
-pip install ruff==0.16.9 coverage
+pip install ruff==0.16.9 coverage==7.18.0
 clerk init --agents claude,kiro,copilot   # installs the git hooks for this repository
 ```
 
