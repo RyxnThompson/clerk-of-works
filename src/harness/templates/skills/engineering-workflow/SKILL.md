@@ -20,6 +20,12 @@ description: Spec, test-first, small-change delivery loop with harness checks an
 5. Commit with a message that says why. Keep changes under 400 lines.
 6. Mark it passing with `harness task feature <id> done <n>` only when its tests pass.
 
+## Working alongside others
+
+- If the user works in a team, start tasks with `harness task start <id> "<title>" --worktree` and work only in that folder. Use the ports and database suffix in `.harness/local/slot.env`.
+- Run `harness overlap` before pushing and tell the user about any overlap.
+- Never edit migrations, schemas or lockfiles without approval. Ask the user.
+
 ## Before stopping
 
 - Run `harness task log <id> "<what changed, what is next, open questions>"`.

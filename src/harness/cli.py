@@ -6,7 +6,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from harness import __version__, checks, git, hooks, rules, setup, tasks
+from harness import __version__, checks, git, hooks, rules, setup, tasks, team
+from harness.checks import files
 from harness.config import load
 from harness.findings import has_blocking, render_json, render_summary, render_text
 
@@ -55,6 +56,13 @@ def _parser() -> argparse.ArgumentParser:
     start = task_sub.add_parser("start", help="start a task")
     start.add_argument("task_id")
     start.add_argument("title")
+    start.add_argument(
+        "--worktree", action="store_true", help="own branch, folder and slot (team mode)"
+    )
+    start.add_argument("--from", dest="base", default="HEAD", help="branch to start from")
+    finish = task_sub.add_parser("finish", help="remove a task's worktree and free its slot")
+    finish.add_argument("task_id")
+    finish.add_argument("--force", action="store_true", help="even with uncommitted work")
     note = task_sub.add_parser("log", help="add a progress note")
     note.add_argument("task_id")
     note.add_argument("note")
@@ -63,6 +71,13 @@ def _parser() -> argparse.ArgumentParser:
     feature.add_argument("task_id")
     feature.add_argument("action", choices=("add", "done", "undo", "list"))
     feature.add_argument("value", nargs="?", help="description (add) or number (done, undo)")
+
+    over = sub.add_parser("overlap", help="warn if other branches change the same files")
+    over.add_argument("--base", help="base branch (default: [team] base, usually main)")
+
+    approve = sub.add_parser("approve", help="(people only) let agents edit a shared-core file")
+    approve.add_argument("path", nargs="?", help="file or glob; leave out to list approvals")
+    approve.add_argument("--revoke", action="store_true", help="remove the approval")
 
     hook = sub.add_parser("hook", help="(used by agent hooks) handle an event from stdin")
     hook.add_argument("event", choices=sorted(hooks.HANDLERS))
@@ -194,8 +209,10 @@ def _feature(args: argparse.Namespace, root: Path) -> None:
 def _task(args: argparse.Namespace, root: Path) -> int:
     try:
         if args.task_command == "start":
-            folder = tasks.start(root, args.task_id, args.title)
-            print(f"harness: task state in {folder.relative_to(root)}")
+            _start(args, root)
+        elif args.task_command == "finish":
+            path = team.finish(root, args.task_id, force=args.force)
+            print(f"harness: removed {path}; branch {team.BRANCH_PREFIX}{args.task_id} kept")
         elif args.task_command == "log":
             tasks.log(root, args.task_id, args.note)
             print("harness: progress noted")
@@ -204,9 +221,49 @@ def _task(args: argparse.Namespace, root: Path) -> int:
         else:
             lines = tasks.status(root)
             print("\n".join(lines) if lines else "harness: no tasks yet")
-    except tasks.TaskError as exc:
+    except (tasks.TaskError, git.GitError) as exc:
         print(f"harness: {exc}", file=sys.stderr)
         return 2
+    return 0
+
+
+def _start(args: argparse.Namespace, root: Path) -> None:
+    if not args.worktree:
+        folder = tasks.start(root, args.task_id, args.title)
+        print(f"harness: task state in {folder.relative_to(root)}")
+        return
+    path, slot = team.create(root, args.task_id, load(root), args.base)
+    tasks.start(path, args.task_id, args.title)
+    print(
+        f"harness: task {args.task_id} ready in {path}\n"
+        f"  branch {team.BRANCH_PREFIX}{args.task_id}, slot {slot}\n"
+        f"  ports, database suffix and temp folder: {team.ENV_FILE}\n"
+        f"Next: cd {path} and start your agent there. "
+        f"`harness task finish {args.task_id}` when merged."
+    )
+
+
+def _overlap(args: argparse.Namespace, root: Path) -> int:
+    try:
+        findings = team.overlap(root, load(root), args.base)
+    except git.GitError as exc:
+        print(f"harness: {exc}", file=sys.stderr)
+        return 2
+    if not findings:
+        print("harness: no other branch changes the same files")
+        return 0
+    print("\n".join(f.render() for f in findings))
+    return 1 if has_blocking(findings) else 0
+
+
+def _approve(args: argparse.Namespace, root: Path) -> int:
+    if not args.path:
+        current = files.approvals(root)
+        print("\n".join(current) if current else "harness: no approvals")
+        return 0
+    files.set_approval(root, args.path, approved=not args.revoke)
+    verb = "revoked" if args.revoke else "approved"
+    print(f"harness: {verb} agent edits to {args.path} in this worktree")
     return 0
 
 
@@ -226,6 +283,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "uninstall":
         print("\n".join(setup.uninstall(root)))
         return 0
+    if args.command == "overlap":
+        return _overlap(args, root)
+    if args.command == "approve":
+        return _approve(args, root)
     if args.command == "hook":
         return hooks.handle(args.agent, args.event, sys.stdin.read(), root)
     return _task(args, root)

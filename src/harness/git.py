@@ -27,6 +27,12 @@ class FileChange:
         return len(self.added) + len(self.removed)
 
 
+def succeeds(root: Path, *args: str) -> bool:
+    """True when the git command exits 0. Output is discarded."""
+    proc = subprocess.run(["git", *args], cwd=root, capture_output=True)
+    return proc.returncode == 0
+
+
 def run(root: Path, *args: str, check: bool = True) -> str:
     proc = subprocess.run(
         ["git", *args],

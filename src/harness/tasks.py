@@ -19,14 +19,14 @@ class TaskError(ValueError):
     pass
 
 
-def _dir(root: Path, task_id: str) -> Path:
+def task_dir(root: Path, task_id: str) -> Path:
     if not _TASK_ID.match(task_id):
         raise TaskError("task id must be letters, digits, '.', '_' or '-' (max 64)")
     return root / STATE_DIR / task_id
 
 
 def start(root: Path, task_id: str, title: str) -> Path:
-    folder = _dir(root, task_id)
+    folder = task_dir(root, task_id)
     if folder.exists():
         raise TaskError(f"task {task_id} already exists")
     folder.mkdir(parents=True)
@@ -40,7 +40,7 @@ def start(root: Path, task_id: str, title: str) -> Path:
 
 
 def log(root: Path, task_id: str, note: str) -> Path:
-    folder = _dir(root, task_id)
+    folder = task_dir(root, task_id)
     if not folder.exists():
         raise TaskError(f'no task {task_id}; run `harness task start {task_id} "<title>"`')
     stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
@@ -68,7 +68,7 @@ def status(root: Path) -> list[str]:
 
 
 def _features_file(root: Path, task_id: str) -> Path:
-    folder = _dir(root, task_id)
+    folder = task_dir(root, task_id)
     if not folder.exists():
         raise TaskError(f'no task {task_id}; run `harness task start {task_id} "<title>"`')
     return folder / "feature-list.json"

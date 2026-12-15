@@ -1,0 +1,189 @@
+"""Team mode: one task, one branch, one worktree, one slot.
+
+Several people, each with their own agent and possibly a different tool,
+can work on one repository at once. Worktrees stop agents overwriting each
+other's files; slots stop them fighting over ports, databases and temp
+folders; the overlap check warns when two branches touch the same files.
+Everything here is plain git, so it works without a hosting platform.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from harness import git
+from harness.config import Config
+from harness.findings import Finding
+from harness.tasks import TaskError, task_dir
+
+SLOTS_FILE = "harness-slots.json"
+ENV_FILE = Path(".harness") / "local" / "slot.env"
+BRANCH_PREFIX = "task/"
+
+
+# --- slots -------------------------------------------------------------------
+
+
+def _slots_path(root: Path) -> Path:
+    common = Path(git.run(root, "rev-parse", "--git-common-dir").strip())
+    return (common if common.is_absolute() else root / common) / SLOTS_FILE
+
+
+def _load_slots(root: Path) -> dict[str, str]:
+    try:
+        data = json.loads(_slots_path(root).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def _save_slots(root: Path, slots: dict[str, str]) -> None:
+    ordered = dict(sorted(slots.items(), key=lambda item: int(item[0])))
+    _slots_path(root).write_text(json.dumps(ordered, indent=2) + "\n", encoding="utf-8")
+
+
+def allocate_slot(root: Path, task_id: str, limit: int) -> int:
+    """Lowest free slot, shared by every worktree of the repository."""
+    slots = _load_slots(root)
+    for number, owner in slots.items():
+        if owner == task_id:
+            return int(number)
+    for number in range(1, limit + 1):
+        if str(number) not in slots:
+            slots[str(number)] = task_id
+            _save_slots(root, slots)
+            return number
+    raise TaskError(f"all {limit} slots are in use; finish a task with `harness task finish`")
+
+
+def release_slot(root: Path, task_id: str) -> None:
+    slots = {k: v for k, v in _load_slots(root).items() if v != task_id}
+    _save_slots(root, slots)
+
+
+def slot_env(slot: int, config: Config, worktree: Path) -> dict[str, str]:
+    team = config.section("team")
+    first = team["port_base"] + slot * team["port_step"]
+    return {
+        "HARNESS_SLOT": str(slot),
+        "HARNESS_PORT": str(first),
+        "HARNESS_PORT_RANGE": f"{first}-{first + team['port_step'] - 1}",
+        "HARNESS_DB_SUFFIX": f"_s{slot}",
+        "HARNESS_TMPDIR": str(worktree / ".harness" / "local" / "tmp"),
+    }
+
+
+def write_env(worktree: Path, env: dict[str, str]) -> Path:
+    path = worktree / ENV_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Self-ignoring, so slot files never show as uncommitted work in any project.
+    (path.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+    Path(env["HARNESS_TMPDIR"]).mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(f"{k}={v}\n" for k, v in env.items()), encoding="utf-8")
+    return path
+
+
+# --- worktrees ---------------------------------------------------------------
+
+
+def worktree_path(root: Path, task_id: str, config: Config) -> Path:
+    pattern = config.section("team")["worktree_root"].replace("{repo}", root.name)
+    return (root / pattern / task_id).resolve()
+
+
+def create(root: Path, task_id: str, config: Config, base: str = "HEAD") -> tuple[Path, int]:
+    task_dir(root, task_id)  # validates the id before anything touches git
+    path = worktree_path(root, task_id, config)
+    if path.exists():
+        raise TaskError(f"{path} already exists")
+    slot = allocate_slot(root, task_id, config.section("team")["slots"])
+    try:
+        git.run(root, "worktree", "add", "-q", "-b", BRANCH_PREFIX + task_id, str(path), base)
+    except git.GitError:
+        release_slot(root, task_id)
+        raise
+    write_env(path, slot_env(slot, config, path))
+    return path, slot
+
+
+def _find_worktree(root: Path, task_id: str) -> Path | None:
+    current: Path | None = None
+    wanted = f"branch refs/heads/{BRANCH_PREFIX}{task_id}"
+    for line in git.run(root, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            current = Path(line[len("worktree ") :])
+        elif line == wanted:
+            return current
+    return None
+
+
+def finish(root: Path, task_id: str, force: bool = False) -> Path:
+    """Remove the task's worktree and free its slot. The branch is kept."""
+    path = _find_worktree(root, task_id)
+    if path is None:
+        raise TaskError(f"no worktree for task {task_id}")
+    if not force and git.run(path, "status", "--porcelain").strip():
+        raise TaskError(f"{path} has uncommitted work; commit it or add --force")
+    args = ["worktree", "remove", str(path)] + (["--force"] if force else [])
+    git.run(root, *args)
+    release_slot(root, task_id)
+    return path
+
+
+# --- overlap -----------------------------------------------------------------
+
+
+def resolve_base(root: Path, base: str | None, config: Config) -> str:
+    name = base or config.section("team")["base"]
+    for candidate in (f"origin/{name}", name) if "/" not in name else (name,):
+        if git.run(root, "rev-parse", "--verify", "-q", candidate, check=False).strip():
+            return candidate
+    raise git.GitError(f"cannot find base branch {name}")
+
+
+def _changed(root: Path, ref: str, base: str) -> set[str]:
+    out = git.run(root, "diff", "--name-only", f"{base}...{ref}", check=False)
+    return {line for line in out.splitlines() if line}
+
+
+def _other_branches(root: Path, base: str) -> list[str]:
+    current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    skip = {current, f"origin/{current}", base, base.removeprefix("origin/"), "origin/HEAD"}
+    refs = git.run(root, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes")
+    seen: set[str] = set()
+    branches = []
+    for ref in refs.splitlines():
+        name = ref.removeprefix("origin/")
+        if ref in skip or name in skip or name in seen or ref == "origin":
+            continue
+        if git.succeeds(root, "merge-base", "--is-ancestor", ref, base):
+            continue  # already merged, nothing to clash with
+        seen.add(name)
+        branches.append(ref)
+    return branches
+
+
+def overlap(root: Path, config: Config, base: str | None = None) -> list[Finding]:
+    """Warn when another unmerged branch changes the same files as this one."""
+    base_ref = resolve_base(root, base, config)
+    mine = _changed(root, "HEAD", base_ref)
+    mine |= {f for f in git.run(root, "diff", "--name-only", "HEAD").splitlines() if f}
+    if not mine:
+        return []
+    findings = []
+    for ref in _other_branches(root, base_ref):
+        shared = sorted(mine & _changed(root, ref, base_ref))
+        if not shared:
+            continue
+        listed = ", ".join(shared[:3]) + (f" and {len(shared) - 3} more" if len(shared) > 3 else "")
+        findings.append(
+            Finding(
+                "overlap",
+                config.severity("overlap"),
+                f"branch {ref} also changes {listed}",
+                path=shared[0],
+                fix="agree who changes these files first, or wait for that branch to merge",
+            )
+        )
+    return findings

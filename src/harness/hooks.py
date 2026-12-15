@@ -38,6 +38,7 @@ _CONTENT_KEYS = ("content", "new_string", "new_str", "file_text", "text", "conte
 _COMMAND_KEYS = ("command", "cmd", "script")
 _NO_VERIFY = re.compile(r"\bgit\b[^|;&\n]*\b(commit|push|merge|rebase|am)\b[^|;&\n]*--no-verify")
 _COMMIT_N = re.compile(r"\bgit\b[^|;&\n]*\bcommit\b[^|;&\n]*\s-[a-zA-Z]*n[a-zA-Z]*\b")
+_APPROVE = re.compile(r"\bharness\b[^|;&\n]*\bapprove\b")
 _WRITE_OPS = re.compile(r"(>>?|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|\btruncate\b|\bchmod\b)")
 
 
@@ -139,6 +140,9 @@ def guard_write(event: Event, config: Config) -> list[Finding]:
         return [files.protected_finding(rel)]
     if files.is_forbidden(rel, config):
         return [files.forbidden_finding(rel)]
+    team = files.guard_team_files(rel, config)
+    if team:
+        return team
     lines = list(enumerate(event.content.splitlines(), start=1))
     return secrets.scan_text(rel, lines)
 
@@ -164,6 +168,15 @@ def guard_command(event: Event, config: Config) -> list[Finding]:
                 "block",
                 "force push to a protected branch",
                 fix="push to a branch and open a pull request",
+            )
+        )
+    if _APPROVE.search(command):
+        findings.append(
+            Finding(
+                "shared-core",
+                "block",
+                "agents cannot approve their own edits to shared files",
+                fix="ask a person to run `harness approve` if the change is needed",
             )
         )
     if _WRITE_OPS.search(command):

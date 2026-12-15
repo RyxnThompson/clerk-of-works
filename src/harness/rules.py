@@ -72,6 +72,29 @@ RULES: dict[str, dict[str, str]] = {
         "tokens.",
         "fix": "Read the error again, change approach, or ask the user.",
     },
+    "shared-core": {
+        "what": "An agent tried to edit a file many branches depend on, such as a migration, "
+        "schema or API contract, without a person's approval.",
+        "why": "Parallel changes to shared contracts merge cleanly but break each other. "
+        "Contract changes should be deliberate and land on main first.",
+        "fix": "A person runs `harness approve <path>` (globs work) to let agents edit it in "
+        "this worktree, then `harness approve <path> --revoke` afterwards. Set the list in "
+        "[paths] shared_core.",
+    },
+    "lockfile-edit": {
+        "what": "An agent tried to write a lockfile such as package-lock.json directly.",
+        "why": "Lockfiles are generated. Hand edits and hand-merged conflicts leave installs "
+        "that do not match the manifest.",
+        "fix": "Change the manifest and run the package manager. On a merge conflict, take "
+        "either side and regenerate.",
+    },
+    "overlap": {
+        "what": "Another unmerged branch changes some of the same files as yours.",
+        "why": "Two people unknowingly changing one area is the most common source of painful "
+        "merges and silent conflicts.",
+        "fix": "Talk to whoever owns the other branch and agree an order, or wait for it to "
+        "merge and rebase.",
+    },
 }
 
 

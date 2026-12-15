@@ -64,6 +64,16 @@ Commits run the checks automatically. If something blocks, the message says what
 
 Commit the harness files so everyone gets the same rules. Teammates who have not installed the harness are not locked out: their hooks say the harness is missing and let them carry on, and CI still checks every pull request.
 
+When several people (or several agents) work on one codebase at once:
+
+| You want to | Run |
+| --- | --- |
+| Start a task without stepping on anyone | `harness task start PAY-12 "Refund flow" --worktree`, then `cd` into the folder it prints |
+| Avoid port and database clashes | Read `.harness/local/slot.env` in your worktree: each task gets its own port range, database suffix and temp folder |
+| See if anyone else is changing the same files | `harness overlap` (run it before you push) |
+| Let an agent change a migration, schema or API contract | A person runs `harness approve db/migrations/**`, then `--revoke` afterwards |
+| Tidy up after merging | `harness task finish PAY-12` (the branch is kept) |
+
 ## Removing it
 
 ```sh
