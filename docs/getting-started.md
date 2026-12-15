@@ -79,6 +79,23 @@ When several people (or several agents) work on one codebase at once:
 | Record a team decision | `harness decide "Use Postgres for sessions because..." --task PAY-12`. The log only grows; to change a decision, add a new one |
 | Tidy up after merging | `harness task finish PAY-12` (the branch is kept) |
 
+## Seeing findings in GitHub, Azure DevOps or your IDE
+
+`harness check --format sarif` writes SARIF 2.1.0, the format code scanning tools read. In GitHub Actions, findings then appear on the pull request's changed lines. Code scanning is free on public repositories; private ones need GitHub Advanced Security.
+
+```yaml
+permissions:
+  security-events: write
+steps:
+  # ... checkout and install as usual
+  - run: harness check --base origin/main --format sarif > harness.sarif || true
+  - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+    with:
+      sarif_file: harness.sarif
+```
+
+Keep the plain `harness check` step as well, so blocking findings still fail the build.
+
 ## Removing it
 
 ```sh

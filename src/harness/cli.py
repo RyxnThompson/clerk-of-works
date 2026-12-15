@@ -24,7 +24,13 @@ from harness import (
 )
 from harness.checks import files
 from harness.config import load
-from harness.findings import has_blocking, render_json, render_summary, render_text
+from harness.findings import (
+    has_blocking,
+    render_json,
+    render_sarif,
+    render_summary,
+    render_text,
+)
 
 AGENTS = ("claude", "kiro", "copilot")
 AGENT_NAMES = adapters.AGENT_NAMES
@@ -57,7 +63,7 @@ def _parser() -> argparse.ArgumentParser:
     scope.add_argument("--worktree", action="store_true", help="everything not yet committed")
     scope.add_argument("--base", metavar="REF", help="changes since REF, e.g. origin/main")
     scope.add_argument("--all", action="store_true", help="audit every file in the repository")
-    check.add_argument("--format", choices=("text", "json"), default="text")
+    check.add_argument("--format", choices=("text", "json", "sarif"), default="text")
     check.add_argument("--full", action="store_true", help="list every finding, even in big audits")
 
     explain = sub.add_parser("explain", help="explain a rule: what, why and how to fix")
@@ -149,6 +155,8 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     findings, ran = checks.run_all(changes, config, audit=mode == "all")
     if args.format == "json":
         print(render_json(findings, ran))
+    elif args.format == "sarif":
+        print(render_sarif(findings, rules.RULES, __version__))
     elif len(findings) > SUMMARY_THRESHOLD and not args.full:
         print(render_summary(findings, ran))
         print("Add --full to list every finding, or --format json for tools.")
