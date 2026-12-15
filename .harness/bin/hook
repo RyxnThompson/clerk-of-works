@@ -12,5 +12,6 @@ if python3 -c "import harness" >/dev/null 2>&1; then
   exec python3 -m harness hook "$1" --agent "$2"
 fi
 cat >/dev/null
-echo "engineering-harness is not installed, so its guardrails are off. Tell the user."
+MESSAGE="engineering-harness is not installed, so its guardrails are off. Tell the user."
+if [ "$2" = "copilot" ]; then echo '{}'; echo "$MESSAGE" >&2; else echo "$MESSAGE"; fi
 exit 0

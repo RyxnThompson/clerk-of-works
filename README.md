@@ -2,7 +2,18 @@
 
 Model-agnostic guardrails and workflow for AI-assisted software delivery, designed for public sector teams and built to complement [ArcKit](https://github.com/tractorjuice/arc-kit): ArcKit governs the architecture, this harness governs the code written to it.
 
-> **Status: phase 1 (pre-release).** Being tested on the author's own projects before pilots. Interfaces may change.
+> **Status: phase 1 complete (pre-release).** Being used on the author's own projects before pilots. Interfaces may change.
+
+## Agent support
+
+| Agent | How it is wired | Status |
+| --- | --- | --- |
+| Claude Code | `.claude/settings.json` hooks, `CLAUDE.md` imports `AGENTS.md`, skill in `.claude/skills/` | Built to the documented hook format and covered by tests |
+| GitHub Copilot (CLI, cloud agent, VS Code) | `.github/hooks/harness.json`, reads `AGENTS.md` and skills | Built to the documented hook format; not yet tested in a live session |
+| Kiro | `.kiro/hooks/harness.json`, reads `AGENTS.md`, steering file | Hook payload fields are not documented; not yet tested in a live session |
+| Any other agent | Git pre-commit hook and CI | Always on |
+
+Every check also runs before each commit and in CI, so an untested or missing adapter never leaves a gap.
 
 ## What it does
 
@@ -10,7 +21,7 @@ Model-agnostic guardrails and workflow for AI-assisted software delivery, design
 - **Holds red lines no prompt can talk past.** Secrets, forbidden files, protected harness and CI files, and hook bypasses always block and cannot be switched off.
 - **Guards the session, not just the code.** Context budget warnings at 50%, 70% and 85%, loop detection on repeated tool calls, and a stop guard that will not let an agent claim done while blocking checks fail.
 - **Keeps state in the repository.** Task state under `.harness/state/<task-id>/` lets any session, on any model, resume where the last stopped. One folder per task, so parallel work does not collide.
-- **Works with any agent.** One core, thin adapters. Phase 1 ships Claude Code and Kiro; every check also runs as a git hook and in CI, so agents without hooks are still covered.
+- **Works with any agent.** One core, thin adapters for Claude Code, GitHub Copilot and Kiro. Every check also runs as a git hook and in CI, so agents without hooks are still covered.
 - **Costs very little.** Checks are code, not model calls: a pass sends one line to the model, a failure sends one line per finding. See [token efficiency](docs/design.md#token-efficiency).
 
 ## Quick start
@@ -47,6 +58,7 @@ The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 | `harness explain [rule]` | What a rule checks, why it exists and how to fix it |
 | `harness doctor` | What is set up, what is missing and how to fix it |
 | `harness task start <id> "<title>"` / `log <id> "<note>"` / `status` | Save progress so the next session can pick up |
+| `harness task feature <id> add "<desc>"` / `done <n>` / `list` | Track features; done means its tests pass |
 | `harness uninstall` | Remove hooks and generated files, keeping your own content |
 | `harness hook <event> --agent <name>` | Used by agent hooks; reads the event JSON on stdin |
 
