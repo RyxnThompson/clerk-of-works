@@ -1,0 +1,35 @@
+description = "A new function with its test in the same change raises nothing"
+expect = []
+
+[after]
+"src/services/vat.ts" = """
+export function addVat(net: number, rate = 0.2): number {
+  const gross = net * (1 + rate);
+  const pence = Math.round(gross * 100);
+  const pounds = pence / 100;
+  const checked = Number.isFinite(pounds) ? pounds : 0;
+  const positive = Math.max(checked, 0);
+  const label = positive.toFixed(2);
+  const parsed = Number(label);
+  const result = parsed;
+  const doubled = result * 2;
+  const halved = doubled / 2;
+  const same = halved;
+  const kept = same;
+  const final = kept;
+  const out = final;
+  const value = out;
+  const answer = value;
+  const ret = answer;
+  const done = ret;
+  const finished = done;
+  return finished;
+}
+"""
+"src/services/vat.test.ts" = """
+import { addVat } from "./vat";
+
+test("adds 20% VAT", () => {
+  expect(addVat(10)).toBe(12);
+});
+"""

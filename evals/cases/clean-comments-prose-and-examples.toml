@@ -1,0 +1,17 @@
+description = "Prose comments and an example introduced with a colon are not commented-out code"
+expect = []
+
+[after]
+"src/parse.go" = """
+package parse
+
+// Parse reads a claim reference such as AB-123. It returns an error if the
+// reference is malformed, because callers show the message to the user.
+//
+// Example:
+//   ref, err := Parse("AB-123")
+//   fmt.Println(ref.Prefix)
+func Parse(s string) (Ref, error) {
+	return parse(s)
+}
+"""

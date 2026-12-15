@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tomllib
@@ -395,17 +396,49 @@ CI_TEMPLATES = {
 }
 
 
+def _with_lint(root: Path, text: str) -> str:
+    found = stacks.detect(root)
+    return text.replace(
+        "__PROJECT_LINT__", found.lint if found and found.lint else "your lint command"
+    )
+
+
+# Lint and type-check tools a pipeline might run, in any common language.
+_LINTERS = re.compile(
+    r"\b(lint|eslint|biome|ruff|flake8|pylint|mypy|pyright|tsc|golangci-lint|go vet|"
+    r"staticcheck|clippy|rubocop|standardrb|checkstyle|spotbugs|pmd|detekt|ktlint|"
+    r"dotnet format|phpstan|psalm|phpcs|swiftlint|dart analyze)\b"
+)
+_CI_FILES = (".github/workflows/*.y*ml", ".gitlab-ci.yml", "azure-pipelines*.yml", "Jenkinsfile",
+             ".circleci/config.yml", "bitbucket-pipelines.yml")  # fmt: skip
+
+
+def lint_in_ci(root: Path) -> bool | None:
+    """Whether the project's pipelines run a linter or type checker; None without any."""
+    files = [p for pattern in _CI_FILES for p in root.glob(pattern) if p.is_file()]
+    own = root / ".github" / "workflows" / "clerk.yml"
+    texts = [p.read_text(errors="replace") for p in files if p != own]
+    if not texts:
+        return None
+    uncommented = (
+        "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        for text in texts
+    )
+    return any(_LINTERS.search(t) for t in uncommented)
+
+
 def _ci(root: Path, ci: str) -> list[Action]:
     """Add a pipeline. Never edits an existing pipeline: writes a separate file instead."""
     name, main, separate, wiring = CI_TEMPLATES[ci]
     purpose = "runs the same checks on every pull or merge request"
+    content = _with_lint(root, template(name))
     if _read(root, main) is None:
-        return [Action(main, "create", purpose, template(name))]
+        return [Action(main, "create", purpose, content)]
     if separate is None:
         return [Action(main, "skip", "already exists")]
     actions = []
     if _read(root, separate) is None:
-        actions.append(Action(separate, "create", purpose, template(name)))
+        actions.append(Action(separate, "create", purpose, content))
     actions.append(Action(main, "skip", f"your pipeline is unchanged: {wiring}"))
     return actions
 
@@ -510,6 +543,39 @@ def _windows_status(platform: str = os.name) -> list[str]:
     ]
 
 
+def _git_hook_status(root: Path, setup_hint: str) -> list[str]:
+    if not git.is_repo(root):
+        return []
+    hooks = [_pre_commit_path(root), root / ".husky/pre-commit"]
+    ours = any(h.exists() and PRE_COMMIT_LINE in h.read_text(errors="replace") for h in hooks)
+    extra = [
+        n
+        for n in ("pre-push", "prepare-commit-msg")
+        if any(
+            h.exists() and GIT_HOOKS[n][0] in h.read_text(errors="replace")
+            for h in (_hook_path(root, n), root / ".husky" / n)
+        )
+    ]
+    return [
+        _status(ours, "checks run before each commit", "fix", setup_hint),
+        _status(
+            len(extra) == 2,
+            "overlap warning before push and AI commit labels",
+            hint="run `clerk init` again to add them",
+        ),
+    ]
+
+
+def _lint_status(root: Path) -> list[str]:
+    linted = lint_in_ci(root)
+    if linted is None:
+        return []
+    found = stacks.detect(root)
+    command = f" (detected: `{found.lint}`)" if found and found.lint else ""
+    hint = f"the clerk does not replace them; add a lint step to your pipeline{command}"
+    return [_status(linted, "pipeline runs a linter or type checker", "warn", hint)]
+
+
 def doctor(root: Path) -> list[str]:
     config = load(root)
     profile, reason = detect_profile(root)
@@ -550,25 +616,8 @@ def doctor(root: Path) -> list[str]:
         _status(path.exists(), label, hint=f"not set up ({hint})")
         for label, (path, hint) in expected.items()
     )
-    if git.is_repo(root):
-        hooks = [_pre_commit_path(root), root / ".husky/pre-commit"]
-        ours = any(h.exists() and PRE_COMMIT_LINE in h.read_text(errors="replace") for h in hooks)
-        lines.append(_status(ours, "checks run before each commit", "fix", setup_hint))
-        extra = [
-            n
-            for n in ("pre-push", "prepare-commit-msg")
-            if any(
-                h.exists() and GIT_HOOKS[n][0] in h.read_text(errors="replace")
-                for h in (_hook_path(root, n), root / ".husky" / n)
-            )
-        ]
-        lines.append(
-            _status(
-                len(extra) == 2,
-                "overlap warning before push and AI commit labels",
-                hint="run `clerk init` again to add them",
-            )
-        )
+    lines.extend(_git_hook_status(root, setup_hint))
+    lines.extend(_lint_status(root))
     lines.extend(_windows_status())
     for tool, purpose in OPTIONAL_TOOLS.items():
         lines.append(_status(shutil.which(tool) is not None, tool, hint=f"optional, {purpose}"))

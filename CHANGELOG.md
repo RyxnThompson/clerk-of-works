@@ -11,8 +11,17 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - `swallowed-error` covers Go (`if err != nil {}`), Ruby (bare `rescue`, `rescue nil`), PHP, Dart, Swift and C++.
 - `invented-import` covers Go (`go.mod`), Java, Kotlin and Scala (declared packages), C# (declared namespaces), PHP (PSR-4 in `composer.json` and `__DIR__` includes), Ruby `require_relative`, Rust `mod` and C/C++ quoted includes.
 
+- `untested-change` warns when a change adds 20 or more lines of code outside tests and changes no test file (`[limits] untested_lines`, `[paths] tests_optional`).
+- `commented-out-code` warns on two or more comment lines in a row that read as code, in any common language. Prose, doc comments and examples are left alone.
+- `[checks] ci_fail_on`: with `"warn"`, warnings fail pull requests in CI for the lines they add, while commits stay gentle. New projects get it from `clerk init`; existing projects are unchanged. CI is recognised on GitHub, GitLab, Bitbucket, CircleCI, Azure Pipelines, Jenkins and TeamCity.
+- Pipeline templates carry the project's detected lint command, and `clerk doctor` warns when no pipeline runs a linter or type checker.
+- Docs for proxies and TLS inspection, and the runtime guards are documented as early feedback with the commit hook and CI as the boundary, including the gap between check and write.
+
 ### Changed
 
+- Default test paths cover every common language and build layout: nested `tests/` and `test/` folders (including Maven and Gradle's `src/test`), `spec/`, and test file names for Java, Kotlin, Scala, C#, PHP, Ruby, Dart and Swift. Rules that skip or judge tests now see them.
+- `debug-statements` ignores text in strings, docstrings and comments, in every language.
+- Rule explanations (`clerk explain`) for `swallowed-error`, `invented-import`, `unused-code` and `debug-statements` describe every language they cover, and say why Rust and Scala are not checked for swallowed errors.
 - `swallowed-error` in brace languages only flags catches that take every error, as it always did in Python. An empty `catch (IOException e) {}` is a choice, common in tests; an empty `catch (Exception e) {}` is still flagged. Over the okio project this cut 84 findings to the one real one.
 
 ### Security

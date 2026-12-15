@@ -44,3 +44,11 @@ public static class Fee
     }
 }
 """
+"src/test/kotlin/uk/gov/claims/FeesTest.kt" = """
+package uk.gov.claims
+
+class FeesTest {
+    @Test
+    fun expressCostsMore() = assertEquals(10, Claim(express = true).fee())
+}
+"""

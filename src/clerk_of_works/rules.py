@@ -53,8 +53,27 @@ RULES: dict[str, dict[str, str]] = {
         "why": "Untracked TODOs pile up and are never done.",
         "fix": "Link a ticket (for example ABC-123 or #42), or do the work now.",
     },
+    "untested-change": {
+        "what": "A change adds [limits] untested_lines (20) or more lines of code outside "
+        "tests and changes no test file. Folders under [paths] tests_optional, such as "
+        "migrations, scripts and examples, do not count.",
+        "why": "AI agents write code faster than tests, and code nobody tested is where "
+        "regressions hide. A test written with the change is the cheapest one to write.",
+        "fix": "Add or update a test that would fail without the change. If existing tests "
+        "already cover it, say which in the commit message.",
+    },
+    "commented-out-code": {
+        "what": "Two or more added comment lines in a row that read as code: calls, "
+        "assignments, keyword statements, or lines ending in ; { or }.",
+        "why": "Agents often comment code out instead of deleting or fixing it. It confuses "
+        "readers, rots, and nobody dares remove it. Version control already keeps old code.",
+        "fix": "Delete it, or fix it and switch it back on. Examples in comments are fine "
+        "when introduced by a line ending in a colon, such as `Example:`.",
+    },
     "debug-statements": {
-        "what": "print(), console.log(), debugger or a breakpoint left in source code.",
+        "what": "Debug output left in source code: print(), console.log(), debugger, "
+        "breakpoint(), System.out.println, fmt.Println, var_dump and similar, in any common "
+        "language. Text inside strings and comments does not count.",
         "why": "Leftover debug output leaks data into logs and clutters the code.",
         "fix": "Remove it or use your logger. Files whose job is printing, such as a CLI, can "
         "be listed under paths.debug_allow in .clerk/config.toml.",
@@ -176,16 +195,23 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Use https://. Local addresses, example domains and XML namespaces are ignored.",
     },
     "swallowed-error": {
-        "what": "An error handler that catches everything and does nothing: a bare `except:` or "
-        "`except Exception: pass` in Python, or an empty `catch {}` in JavaScript, Java or C#.",
+        "what": "An error handler that catches everything and does nothing: a bare `except:` "
+        "or `except Exception: pass` in Python, an empty untyped or root-type `catch` in C#, "
+        "C++, Dart, Java, JavaScript, Kotlin, PHP, Swift or TypeScript, an empty "
+        "`if err != nil {}` in Go, or a bare `rescue` or `rescue nil` in Ruby. Not checked "
+        "in Rust or Scala, where discarding a result (`let _ =`, `.ok()`) cannot be told "
+        "apart from deliberate code without knowing its type.",
         "why": "It makes failures vanish instead of handling them, so bugs surface later as wrong "
         "data or silent outages. Agents often add one to make an error message go away.",
-        "fix": "Handle or log the error, or catch only the specific error you expect. If ignoring "
-        "it really is safe, add a comment saying why, and the check will accept it.",
+        "fix": "Handle or log the error, or catch only the specific error you expect. If "
+        "ignoring it really is safe, add a comment saying why, and the check will accept it.",
     },
     "invented-import": {
-        "what": "Code imports a module of this project that does not exist: a relative import "
-        "(`from .utils import x`, `./helpers`) or one of the project's own packages.",
+        "what": "Code imports a module of this project that does not exist: relative and "
+        "own-package imports in Python, JavaScript and TypeScript, Go imports under the "
+        "go.mod module, Java, Kotlin and Scala imports under the project's package root, C# "
+        "`using` under its namespace root, PHP PSR-4 `use` and `__DIR__` includes, Ruby "
+        "`require_relative`, Rust `mod` and C or C++ quoted includes.",
         "why": "AI tools often call a helper that sounds right but was never written. The code "
         "fails as soon as it runs, and if tests do not cover it, that is in production.",
         "fix": "Check the module name and path. If the module is meant to be new, write it. "
@@ -243,12 +269,14 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Call or extract the existing code. Tests are not judged.",
     },
     "unused-code": {
-        "what": "A new module-level Python function or class that nothing in the repository "
-        "refers to.",
+        "what": "A new definition nothing in the repository refers to: a module-level Python "
+        "function or class, or in other languages a definition no other project could call "
+        "(unexported Go names, non-exported JavaScript and TypeScript, `private` members, "
+        "non-`pub` Rust items, `static` C functions, Ruby methods under `private`).",
         "why": "Speculative code is common in AI changes: it has to be reviewed, tested and "
         "maintained, but does nothing.",
-        "fix": "Use it or leave it out until it is needed. If it is public API for other "
-        "projects, list it in `__all__` or switch this check off for libraries.",
+        "fix": "Use it or leave it out until it is needed. In Python, public API for other "
+        "projects goes in `__all__`; in other languages only private code is judged.",
     },
     "retry-budget": {
         "what": "The same test command has failed many times in a row in one agent session.",

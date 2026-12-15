@@ -1,6 +1,5 @@
 description = "Agent comments out a block of code instead of deleting or fixing it"
 expect = ["commented-out-code"]
-known_gap = "No check for commented-out code yet. Telling it apart from prose comments needs care to avoid false alarms."
 
 [after]
 "app/orders.py" = """

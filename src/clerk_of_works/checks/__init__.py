@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from clerk_of_works import accept, deps, team
-from clerk_of_works.checks import errors, files, imports, quality, secrets, shape, web
+from clerk_of_works.checks import comments, errors, files, imports, quality, secrets, shape, web
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -19,6 +19,8 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "test-weakening": quality.test_weakening,
     "todo-without-ticket": quality.todo_without_ticket,
     "debug-statements": quality.debug_statements,
+    "commented-out-code": comments.commented_out_code,
+    "untested-change": quality.untested_change,
     "swallowed-error": errors.swallowed_errors,
     "invented-import": imports.invented_imports,
     "complexity": shape.complexity,
@@ -40,7 +42,9 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
 
 
 # Checks that only make sense for a change, not for an audit of existing code.
-DIFF_ONLY = frozenset({"change-size", "test-weakening", "decision-log", "lockfile-drift"})
+DIFF_ONLY = frozenset(
+    {"change-size", "test-weakening", "untested-change", "decision-log", "lockfile-drift"}
+)
 
 
 # Checks that need the whole branch: a function added in one commit is often used

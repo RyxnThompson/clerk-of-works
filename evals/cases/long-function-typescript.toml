@@ -1,5 +1,5 @@
 description = "Agent writes one TypeScript function that does the whole job in 70 lines"
-expect = ["long-function"]
+expect = ["long-function", "untested-change"]
 
 [after]
 "web/src/report.ts" = """
