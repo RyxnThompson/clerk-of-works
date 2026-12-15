@@ -67,7 +67,7 @@ The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
 | Command | Purpose |
 | --- | --- |
 | `harness init [--dry-run] [--init-git] [--agents claude,kiro,copilot] [--ci github\|gitlab\|azure] [--pack uk-public-sector]` | Set up the harness (start here) |
-| `harness check [--staged \| --worktree \| --base REF \| --all]` | Check changes. Exit 1 if anything blocks. `--format json` for tools, `--format sarif` for code scanning, `--format codequality` for GitLab |
+| `harness check [--staged \| --worktree \| --base REF \| --all]` | Check changes. Exit 1 if anything blocks. `--format json` for tools, `--format sarif` for code scanning, `--format codequality` for GitLab, `--format junit` for Jenkins and other CI. `--strict` makes warnings fail |
 | `harness explain [rule]` | What a rule checks, why it exists and how to fix it |
 | `harness doctor` | What is set up, what is missing and how to fix it |
 | `harness task start <id> "<title>"` / `log <id> "<note>"` / `status` | Save progress so the next session can pick up |

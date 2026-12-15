@@ -31,6 +31,10 @@ Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
 | `invented-import` | warn | An import of a project module that does not exist: Python relative imports and the project's own packages, JavaScript and TypeScript relative imports. Third-party packages, path aliases, generated code and git-ignored build output are skipped |
 | `overlap` | warn | `harness overlap`: another unmerged branch changes the same files |
 
+**What fails a check.** `[checks] fail_on` is `"block"` by default: only blocking findings fail a commit, CI or the stop guard, and warnings are shown but let work through. Set `fail_on = "warn"` (strict) and warnings fail too. `harness check --strict` does the same for one run. A good path: start with the default while the team learns the checks, then switch CI to `--strict` once the warnings you see are ones you would fix.
+
+**Packs can add red lines.** A pack lists rules in `red_lines` that projects using it cannot switch off or turn down. The `uk-public-sector` pack makes `a11y-img-alt` and `a11y-html-lang` red lines, because the accessibility regulations are a legal duty.
+
 **Path lists add to the defaults.** Setting `debug_allow = ["tools/report.py"]` keeps every built-in entry and adds yours. To remove a default, list it with `!` in front, for example `debug_allow = ["!scripts/**"]`. This applies to every list under `[paths]`, to `limits.change_exclude` and to `team.context_files`. Packs add to lists the same way. The red-line lists, `paths.protected` and `paths.forbidden`, can only grow: a `!` entry there is ignored with a warning. Other lists, such as `team.pre_push` and `team.gate_commands`, are choices, so yours replaces the default.
 
 Red lines always block and ignore config: `secrets`, `forbidden-files`, `protected-paths`, `hook-bypass`. Two more rules have no severity setting: `loop-detected` (tuned under `[loops]`) and `merge-gate` (it only runs when you ask, with `harness merge-check`).

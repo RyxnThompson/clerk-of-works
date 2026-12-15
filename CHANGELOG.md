@@ -2,6 +2,14 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/). Until 1.0, minor versions may change interfaces.
 
+## [Unreleased]
+
+### Added
+
+- `[checks] fail_on` and `harness check --strict`: warnings can fail commits, CI and the agent's stop guard, not just blocking findings.
+- `--format junit` for Jenkins and other CI systems that display JUnit results.
+- Packs can declare red lines. The `uk-public-sector` pack makes missing alt text and missing page language red lines that projects using it cannot switch off, as the research design intended for accessibility.
+
 ## [0.3.0] - 2026-12-15
 
 New checks for common AI slop, evals that prove the harness catches it, and safer config.
