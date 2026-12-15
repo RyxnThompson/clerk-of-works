@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from clerk_of_works.code import mask
+from clerk_of_works.code import read_masked
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -162,15 +162,6 @@ def todo_without_ticket(changes: list[FileChange], config: Config) -> list[Findi
     return findings
 
 
-def _code_view(config: Config, path: str) -> list[str]:
-    """The file with strings and comments blanked, so an example in a docstring or a
-    commented-out line is not mistaken for live code."""
-    try:
-        return mask(path, (config.root / path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError):
-        return []
-
-
 def debug_statements(changes: list[FileChange], config: Config) -> list[Finding]:
     findings = []
     for change in changes:
@@ -180,7 +171,8 @@ def debug_statements(changes: list[FileChange], config: Config) -> list[Finding]
             or matches_any(change.path, config.section("paths")["debug_allow"])
         ):
             continue
-        view = _code_view(config, change.path)
+        # Strings and comments blanked, so an example in a docstring is not live code.
+        view = read_masked(config.root, change.path) or []
         for line_no, line in change.added:
             code_only = view[line_no - 1] if line_no <= len(view) else line
             if _DEBUG.search(code_only):

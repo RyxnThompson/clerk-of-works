@@ -183,12 +183,16 @@ def _mode(args: argparse.Namespace) -> str:
     return "staged"
 
 
+_CI_VARIABLES = ("CI", "TF_BUILD", "JENKINS_URL", "TEAMCITY_VERSION")
+
+
 def _in_ci() -> bool:
     """GitHub, GitLab, Bitbucket and CircleCI set CI; Azure sets TF_BUILD; Jenkins sets
-    JENKINS_URL; TeamCity sets TEAMCITY_VERSION."""
-    if os.environ.get("CI", "").lower() not in ("", "0", "false"):
-        return True
-    return any(os.environ.get(name) for name in ("TF_BUILD", "JENKINS_URL", "TEAMCITY_VERSION"))
+    JENKINS_URL; TeamCity sets TEAMCITY_VERSION. Any value but empty, 0 or false counts,
+    in any case."""
+    return any(
+        os.environ.get(name, "").strip().lower() not in ("", "0", "false") for name in _CI_VARIABLES
+    )
 
 
 def _fail_on(config, strict: bool, mode: str) -> str:

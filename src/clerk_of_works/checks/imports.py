@@ -34,11 +34,10 @@ import re
 from pathlib import Path
 
 from clerk_of_works import git
-from clerk_of_works.code import mask
+from clerk_of_works.code import read_masked
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
-from clerk_of_works.mutation import code_view
 
 _PY_FROM = re.compile(r"^\s*from\s+(\.*)([\w.]*)\s+import\s+\(?\s*([\w\s,]*)")
 _PY_IMPORT = re.compile(r"^\s*import\s+([\w.]+(?:\s*,\s*[\w.]+)*)")
@@ -325,9 +324,8 @@ def invented_imports(changes: list[FileChange], config: Config) -> list[Finding]
         is_python = change.path.endswith(".py")
         if not (is_python or change.path.endswith(_JS_SUFFIXES)):
             continue
-        try:
-            view = code_view(change.path, (root / change.path).read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
+        view = read_masked(root, change.path)
+        if view is None:
             continue
         for number, text in change.added:
             masked = view[number - 1] if number <= len(view) else text
@@ -345,9 +343,8 @@ def invented_imports(changes: list[FileChange], config: Config) -> list[Finding]
 def _other_language(
     config: Config, project: _Project, change: FileChange, missing
 ) -> list[Finding]:
-    try:
-        view = mask(change.path, (config.root / change.path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError):
+    view = read_masked(config.root, change.path)
+    if view is None:
         return []
     findings = []
     for number, text in change.added:

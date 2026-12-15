@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 
 from clerk_of_works.checks.quality import CODE_SUFFIXES
-from clerk_of_works.code import mask
+from clerk_of_works.code import read_masked
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -106,11 +106,7 @@ def commented_out_code(changes: list[FileChange], config: Config) -> list[Findin
     for change in changes:
         if change.deleted or not change.path.endswith(CODE_SUFFIXES):
             continue
-        try:
-            view = mask(change.path, (config.root / change.path).read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            view = None
-        for line in _runs(change.path, change.added, view):
+        for line in _runs(change.path, change.added, read_masked(config.root, change.path)):
             findings.append(
                 Finding(
                     "commented-out-code",

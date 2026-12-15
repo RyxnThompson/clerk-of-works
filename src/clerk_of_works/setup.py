@@ -571,7 +571,10 @@ def _lint_status(root: Path) -> list[str]:
     if linted is None:
         return []
     found = stacks.detect(root)
-    command = f" (detected: `{found.lint}`)" if found and found.lint else ""
+    if found and found.lint:
+        command = f" (detected: `{found.lint}`)"
+    else:
+        command = "; no lint command was detected, so fill in your own in the clerk's pipeline"
     hint = f"the clerk does not replace them; add a lint step to your pipeline{command}"
     return [_status(linted, "pipeline runs a linter or type checker", "warn", hint)]
 

@@ -50,11 +50,11 @@ class MutantTests(unittest.TestCase):
         source = 'x = 1\n"""Doc\nmore"""\ny = a  # note\n'
         self.assertEqual(
             mutation.code_view("m.py", source),
-            ["x = 1", "______", "_______", "y = a  ______", ""],
+            ["x = 1", "______", "_______", "y = a        ", ""],
         )
         self.assertEqual(
             mutation.code_view("m.ts", "a /* b\nc */ d"),
-            ["a ____", "____ d"],
+            ["a     ", "     d"],
         )
 
     def test_skips_deleted_and_non_code_files(self):
