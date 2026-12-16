@@ -210,6 +210,50 @@ class LauncherAndUninstallTests(unittest.TestCase):
             self.assertIn("venv-clerk-found", proc.stdout)
             self.assertNotIn("not installed", proc.stdout)
 
+    def test_launcher_finds_clerk_in_mise_shims(self):
+        with TempRepo() as repo:
+            _init(repo, ["kiro"])
+            sh, env = sh_without_clerk()
+            fake_home = repo.root / "fakehome"
+            shims = fake_home / ".local/share/mise/shims"
+            shims.mkdir(parents=True)
+            stub = shims / "clerk"
+            stub.write_text("#!/bin/sh\necho mise-clerk-found\n")
+            stub.chmod(0o755)
+            env["HOME"] = str(fake_home)
+            proc = subprocess.run(
+                [sh, ".clerk/bin/hook", "pre-commit"],
+                cwd=repo.root,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertIn("mise-clerk-found", proc.stdout)
+            self.assertNotIn("not installed", proc.stdout)
+
+    def test_launcher_finds_clerk_in_pipx_local_bin(self):
+        with TempRepo() as repo:
+            _init(repo, ["kiro"])
+            sh, env = sh_without_clerk()
+            fake_home = repo.root / "fakehome"
+            local_bin = fake_home / ".local/bin"
+            local_bin.mkdir(parents=True)
+            stub = local_bin / "clerk"
+            stub.write_text("#!/bin/sh\necho pipx-clerk-found\n")
+            stub.chmod(0o755)
+            env["HOME"] = str(fake_home)
+            proc = subprocess.run(
+                [sh, ".clerk/bin/hook", "pre-commit"],
+                cwd=repo.root,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertIn("pipx-clerk-found", proc.stdout)
+            self.assertNotIn("not installed", proc.stdout)
+
     def test_uninstall_removes_hooks_but_keeps_user_content(self):
         with TempRepo() as repo:
             repo.write(".claude/settings.json", json.dumps({"model": "x"}))

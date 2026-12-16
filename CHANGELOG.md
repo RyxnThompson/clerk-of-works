@@ -20,6 +20,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- The hook launcher now finds `clerk` in mise shims (`~/.local/share/mise/shims/`) and pipx/uv-tool (`~/.local/bin/`) when it is not on the non-interactive PATH (#49).
+- `clerk doctor` reports whether hooks can find clerk from their fallback chain.
 - Scope overlap read an old merged task's scope instead of the branch's own when both existed on the same ref (#29).
 - Task summary line counts were wrong under non-English git locales; `--numstat` is now used instead of `--stat`.
 

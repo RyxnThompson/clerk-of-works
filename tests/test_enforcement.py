@@ -119,6 +119,12 @@ class ProjectLintTests(unittest.TestCase):
                     self.assertIn("npm run lint", action.content)
                     self.assertNotIn("__PROJECT_LINT__", action.content)
 
+    def test_doctor_reports_hooks_can_find_clerk(self):
+        with TempRepo() as repo:
+            lines = setup.doctor(repo.root)
+            hook_lines = [ln for ln in lines if "hooks can find clerk" in ln]
+            self.assertEqual(len(hook_lines), 1)
+
     def test_doctor_reports_fetch_prune_unset(self):
         with TempRepo() as repo:
             repo.git("remote", "add", "origin", repo.root.as_posix())

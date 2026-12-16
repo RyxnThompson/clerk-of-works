@@ -583,6 +583,27 @@ def _lint_status(root: Path) -> list[str]:
     return [_status(linted, "pipeline runs a linter or type checker", "warn", hint)]
 
 
+def _hook_can_find_clerk(root: Path) -> bool:
+    """Check the same locations the launcher script tries, in order."""
+    if shutil.which("clerk"):
+        return True
+    venv = os.environ.get("VIRTUAL_ENV", "")
+    if venv and (Path(venv) / "bin" / "clerk").is_file():
+        return True
+    if (root / ".venv" / "bin" / "clerk").is_file():
+        return True
+    if (root / ".venv" / "Scripts" / "clerk.exe").is_file():
+        return True
+    mise_dir = os.environ.get("MISE_DATA_DIR", "")
+    if mise_dir:
+        mise = Path(mise_dir) / "shims" / "clerk"
+    else:
+        mise = Path.home() / ".local/share/mise/shims/clerk"
+    if mise.is_file():
+        return True
+    return (Path.home() / ".local" / "bin" / "clerk").is_file()
+
+
 def doctor(root: Path) -> list[str]:
     config = load(root)
     profile, reason = detect_profile(root)
@@ -598,6 +619,12 @@ def doctor(root: Path) -> list[str]:
         ),
         _status((root / CONFIG_PATH).exists(), str(CONFIG_PATH), "fix", setup_hint),
         _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
+        _status(
+            _hook_can_find_clerk(root),
+            "hooks can find clerk",
+            "fix",
+            "install clerk into .venv, or ensure ~/.local/bin or mise shims are set up",
+        ),
     ]
     lines.extend(f"warn {w}" for w in config.warnings)
     packs = config.data.get("packs", [])
