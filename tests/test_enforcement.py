@@ -119,11 +119,47 @@ class ProjectLintTests(unittest.TestCase):
                     self.assertIn("npm run lint", action.content)
                     self.assertNotIn("__PROJECT_LINT__", action.content)
 
-    def test_doctor_reports_hooks_can_find_clerk(self):
+    def test_doctor_reports_hooks_can_find_clerk_ok(self):
+        from clerk_of_works import adapters
+
+        with TempRepo() as repo:
+            launcher = repo.root / adapters.LAUNCHER_PATH
+            launcher.parent.mkdir(parents=True, exist_ok=True)
+            launcher.write_text(adapters.LAUNCHER)
+            launcher.chmod(0o755)
+            fake_home = repo.root / "fakehome"
+            local_bin = fake_home / ".local/bin"
+            local_bin.mkdir(parents=True)
+            stub = local_bin / "clerk"
+            stub.write_text("#!/bin/sh\necho clerk 0.0.0\n")
+            stub.chmod(0o755)
+            with mock.patch.dict(os.environ, {"HOME": str(fake_home)}):
+                lines = setup.doctor(repo.root)
+            hook_lines = [ln for ln in lines if "hooks can find clerk" in ln]
+            self.assertEqual(len(hook_lines), 1)
+            self.assertTrue(hook_lines[0].startswith("ok"))
+
+    def test_doctor_reports_hooks_cannot_find_clerk(self):
+        from clerk_of_works import adapters
+
+        with TempRepo() as repo:
+            launcher = repo.root / adapters.LAUNCHER_PATH
+            launcher.parent.mkdir(parents=True, exist_ok=True)
+            launcher.write_text(adapters.LAUNCHER)
+            launcher.chmod(0o755)
+            fake_home = repo.root / "fakehome"
+            fake_home.mkdir(parents=True)
+            with mock.patch.dict(os.environ, {"HOME": str(fake_home)}):
+                lines = setup.doctor(repo.root)
+            hook_lines = [ln for ln in lines if "hooks can find clerk" in ln]
+            self.assertEqual(len(hook_lines), 1)
+            self.assertTrue(hook_lines[0].startswith("fix"))
+
+    def test_doctor_skips_hook_find_check_without_launcher(self):
         with TempRepo() as repo:
             lines = setup.doctor(repo.root)
             hook_lines = [ln for ln in lines if "hooks can find clerk" in ln]
-            self.assertEqual(len(hook_lines), 1)
+            self.assertEqual(len(hook_lines), 0)
 
     def test_doctor_reports_fetch_prune_unset(self):
         with TempRepo() as repo:

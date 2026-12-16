@@ -22,6 +22,7 @@ LAUNCHER = """#!/bin/sh
 # Usage: sh .clerk/bin/hook <pre-tool|post-tool|stop|pre-commit|pre-push|prepare-commit-msg>
 _mise="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims/clerk"
 _pipx="$HOME/.local/bin/clerk"
+_pipx_exe="$HOME/.local/bin/clerk.exe"
 run() {
   if command -v clerk >/dev/null 2>&1; then exec clerk "$@"; fi
   if [ -n "$VIRTUAL_ENV" ] && [ -x "$VIRTUAL_ENV/bin/clerk" ]; then
@@ -30,6 +31,7 @@ run() {
   if [ -x .venv/Scripts/clerk.exe ]; then exec .venv/Scripts/clerk.exe "$@"; fi
   if [ -x "$_mise" ]; then exec "$_mise" "$@"; fi
   if [ -x "$_pipx" ]; then exec "$_pipx" "$@"; fi
+  if [ -x "$_pipx_exe" ]; then exec "$_pipx_exe" "$@"; fi
   if python3 -c "import clerk_of_works" >/dev/null 2>&1; then
     exec python3 -m clerk_of_works "$@"
   fi
@@ -41,6 +43,7 @@ case "$1" in
     exit 0 ;;
   pre-push) run pre-push; exit 0 ;;
   prepare-commit-msg) run trailers "$2" "$3"; exit 0 ;;
+  probe) run --version; echo "clerk-not-found"; exit 0 ;;
 esac
 if command -v clerk >/dev/null 2>&1; then exec clerk hook "$1" --agent "$2"; fi
 if [ -n "$VIRTUAL_ENV" ] && [ -x "$VIRTUAL_ENV/bin/clerk" ]; then
@@ -49,6 +52,7 @@ if [ -x .venv/bin/clerk ]; then exec .venv/bin/clerk hook "$1" --agent "$2"; fi
 if [ -x .venv/Scripts/clerk.exe ]; then exec .venv/Scripts/clerk.exe hook "$1" --agent "$2"; fi
 if [ -x "$_mise" ]; then exec "$_mise" hook "$1" --agent "$2"; fi
 if [ -x "$_pipx" ]; then exec "$_pipx" hook "$1" --agent "$2"; fi
+if [ -x "$_pipx_exe" ]; then exec "$_pipx_exe" hook "$1" --agent "$2"; fi
 if python3 -c "import clerk_of_works" >/dev/null 2>&1; then
   exec python3 -m clerk_of_works hook "$1" --agent "$2"
 fi
