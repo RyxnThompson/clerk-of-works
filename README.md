@@ -46,7 +46,7 @@ src/auth/login.py [block] scope-fence: outside task PAY-12's scope (src/pay/**) 
 tests/test_refund.py [warn] test-weakening: 2 assertions removed and not replaced | fix: do not weaken tests to make code pass; change tests only when the spec changed
 ```
 
-The same checks run in three places (inside the agent as it works, before each commit, and in CI), so nothing depends on a single layer. **[Try it in 10 minutes →](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md)**
+The same checks run inside the agent as it works, before each commit and in CI. CI is the one that can't be skipped. **[Try it in 10 minutes →](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md)**
 
 ## Quick start
 
@@ -108,9 +108,9 @@ The full command reference is in [docs/getting-started.md](https://github.com/Ry
 | Agent | How it connects | Status |
 | --- | --- | --- |
 | Claude Code | `.claude/settings.json` hooks, `CLAUDE.md` imports `AGENTS.md`, skill in `.claude/skills/` | Built to the documented hook format and covered by tests |
-| GitHub Copilot (CLI, cloud agent, VS Code) | `.github/hooks/clerk.json`, reads `AGENTS.md` and skills | No agent hooks: checks run at commit and in CI |
+| GitHub Copilot (CLI, cloud agent, VS Code) | `.github/hooks/clerk.json`, reads `AGENTS.md` and skills | Built to the documented hook format; not yet tested in a live session |
 | Kiro | `.kiro/hooks/clerk.json`, reads `AGENTS.md`, steering file | Hook payload fields are not documented; not yet tested in a live session |
-| Any other agent | Git pre-commit hook and CI | Covered by git hooks and CI |
+| Any other agent | Git pre-commit hook and CI | No agent hooks: checks run at commit and in CI |
 
 Every check also runs before each commit and in CI. Agent hooks are early feedback and best effort: a missing or crashed clerk never blocks work. CI is the enforcement layer. (Exception: Kiro Crew fails closed on any hook error or timeout, so run `clerk doctor` before enabling hooks there; see [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49) for a known gap in that check.)
 
