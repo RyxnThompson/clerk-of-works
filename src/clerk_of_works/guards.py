@@ -28,7 +28,7 @@ import tempfile
 from dataclasses import replace
 from pathlib import Path
 
-from clerk_of_works import deps, shell
+from clerk_of_works import deps, shell, tasks
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -313,6 +313,7 @@ def set_scope(root: Path, task_id: str, scope: list[str]) -> None:
     path = root / ACTIVE_TASK
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"task": task_id, "scope": scope}), encoding="utf-8")
+    tasks.write_scope(root, task_id, scope)
 
 
 def active_scope(root: Path) -> tuple[str, list[str]]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
 import sys
 from pathlib import Path
@@ -118,10 +119,28 @@ def _parser() -> argparse.ArgumentParser:
     note.add_argument("task_id")
     note.add_argument("note")
     task_sub.add_parser("status", help="list tasks")
+    task_summary = task_sub.add_parser("summary", help="markdown summary for CI or review")
+    task_summary.add_argument("task_id", nargs="?", default="", help="task id (optional)")
+    task_summary.add_argument("--base", help="base branch (default: [team] base)")
     feature = task_sub.add_parser("feature", help="track features: add, done, undo, list")
     feature.add_argument("task_id")
     feature.add_argument("action", choices=("add", "done", "undo", "list"))
     feature.add_argument("value", nargs="?", help="description (add) or number (done, undo)")
+
+    team_cmd = sub.add_parser("team", help="see what the whole team is doing")
+    team_sub = team_cmd.add_subparsers(dest="team_command", required=True, metavar="action")
+    team_status = team_sub.add_parser("status", help="show active branches and conflicts")
+    team_status.add_argument("--fetch", action="store_true", help="fetch from remote first")
+    team_status.add_argument(
+        "--json", action="store_true", dest="as_json", help="machine-readable output"
+    )
+    team_gate = team_sub.add_parser(
+        "merge-gate",
+        help="merge all active branches and run tests (opt-in, runs other people's code)",
+    )
+    team_gate.add_argument(
+        "--pair", nargs=2, metavar=("A", "B"), help="test a specific pair of branches"
+    )
 
     over = sub.add_parser("overlap", help="warn if other branches change the same files")
     over.add_argument("--base", help="base branch (default: [team] base, usually main)")
@@ -370,6 +389,11 @@ def _task(args: argparse.Namespace, root: Path) -> int:
         print("clerk: progress noted")
     elif args.task_command == "feature":
         _feature(args, root)
+    elif args.task_command == "summary":
+        config = load(root)
+        base = args.base or team.resolve_base(root, None, config)
+        task_id = args.task_id or tasks.detect_task(root, base)
+        print(tasks.summary(root, task_id, base))
     else:
         lines = tasks.status(root)
         print("\n".join(lines) if lines else "clerk: no tasks yet")
@@ -377,16 +401,25 @@ def _task(args: argparse.Namespace, root: Path) -> int:
 
 
 def _start(args: argparse.Namespace, root: Path) -> None:
+    config = load(root)
     if not args.worktree:
         folder = tasks.start(root, args.task_id, args.title)
         guards.set_scope(root, args.task_id, args.scope)
         print(f"clerk: task state in {folder.relative_to(root)}")
         if args.scope:
             print(f"clerk: agents may only change {', '.join(args.scope)}")
+            view = team.team_view(root, config)
+            for w in team.scope_overlap(view, args.scope):
+                print(f"clerk: warning: {w}")
         return
-    path, slot = team.create(root, args.task_id, load(root), args.base, args.force)
+    path, slot = team.create(root, args.task_id, config, args.base, args.force)
     tasks.start(path, args.task_id, args.title)
     guards.set_scope(path, args.task_id, args.scope)
+    _initial_commit(path, args.task_id)
+    if args.scope:
+        view = team.team_view(path, config)
+        for w in team.scope_overlap(view, args.scope):
+            print(f"clerk: warning: {w}")
     print(
         f"clerk: task {args.task_id} ready in {path}\n"
         f"  branch {team.BRANCH_PREFIX}{args.task_id}, slot {slot}\n"
@@ -394,6 +427,21 @@ def _start(args: argparse.Namespace, root: Path) -> None:
         f"Next: cd {path} and start your agent there. "
         f"`clerk task finish {args.task_id}` when merged."
     )
+
+
+def _initial_commit(path: Path, task_id: str) -> None:
+    """Commit task state so teammates see the scope as soon as the branch is pushed."""
+    try:
+        git.run(path, "add", ".clerk/state/", check=False)
+        if git.succeeds(path, "diff", "--cached", "--quiet"):
+            return
+        code, _ = git.run_with_code(path, "commit", "-q", "-m", f"chore: start task {task_id}")
+        if code == 0:
+            print("clerk: first commit ready to push")
+        else:
+            print("clerk: could not make initial commit; push task state manually")
+    except git.GitError:
+        print("clerk: could not make initial commit; push task state manually")
 
 
 def _report(findings: list, ok: str) -> int:
@@ -407,6 +455,25 @@ def _branch_changes(root: Path, config, base: str | None, worktree: bool = False
     if worktree:
         return git.collect(root, "worktree")
     return git.collect(root, "base", team.resolve_base(root, base, config))
+
+
+def _team(args: argparse.Namespace, root: Path) -> int:
+    config = load(root)
+    if args.team_command == "status":
+        if args.fetch:
+            remote = team.upstream_remote(root)
+            git.run(root, "fetch", "--quiet", remote, check=False)
+        if args.as_json:
+            data = team.dashboard_json(root, config)
+            print(json.dumps(data, indent=2))
+        else:
+            print(team.dashboard(root, config))
+        return 0
+    if args.team_command == "merge-gate":
+        pair = tuple(args.pair) if args.pair else None
+        findings = team.full_merge_gate(root, config, pair=pair)
+        return _report(findings, "all active branches merge cleanly and pass together")
+    return 1
 
 
 def _overlap(args: argparse.Namespace, root: Path) -> int:
@@ -464,8 +531,18 @@ def _scan(args: argparse.Namespace, root: Path) -> int:
 
 def _pre_push(root: Path) -> int:
     config = load(root)
+    _view: team.TeamView | None = None
+
+    def _get_view() -> team.TeamView:
+        nonlocal _view
+        if _view is None:
+            _view = team.team_view(root, config)
+        return _view
+
     steps = {
         "overlap": lambda: team.overlap(root, config),
+        "conflicts": lambda: team.pairwise_conflicts(_get_view(), current_only=True),
+        "shared-core": lambda: team.shared_core_warnings(_get_view(), for_push=True),
         "merge-check": lambda: gate.run(root, config),
         "deps": lambda: deps.verify(_branch_changes(root, config, None), config),
         "scan": lambda: security.scan(config, _branch_changes(root, config, None)),
@@ -602,6 +679,7 @@ COMMANDS = {
     "approve": _approve,
     "hook": lambda args, root: _hook(args, root),
     "task": _task,
+    "team": _team,
 }
 
 

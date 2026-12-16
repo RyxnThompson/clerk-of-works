@@ -43,7 +43,12 @@ def succeeds(root: Path, *args: str) -> bool:
     return proc.returncode == 0
 
 
-def run(root: Path, *args: str, check: bool = True, timeout: int = _TIMEOUT) -> str:
+def _exec(root: Path, *args: str, timeout: int = _TIMEOUT) -> tuple[int | None, str, str]:
+    """Run a git command and return ``(returncode, stdout, stderr)``.
+
+    Returns ``None`` as the return code on timeout (not ``-1``, which
+    is a real exit code on POSIX: killed by signal 1 / SIGHUP).
+    """
     try:
         proc = subprocess.run(
             ["git", *args],
@@ -54,15 +59,29 @@ def run(root: Path, *args: str, check: bool = True, timeout: int = _TIMEOUT) -> 
             errors="replace",
             timeout=timeout,
         )
-    except subprocess.TimeoutExpired as error:
-        # A timeout is a failure like any other: no output with check=False, otherwise a
-        # GitError, which callers already handle (a raw timeout ends in a traceback).
+    except subprocess.TimeoutExpired:
+        return None, "", ""
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def run_with_code(root: Path, *args: str, timeout: int = _TIMEOUT) -> tuple[int | None, str]:
+    """Run a git command and return ``(returncode, stdout)``.
+
+    The return code is ``None`` on timeout.
+    """
+    code, out, _ = _exec(root, *args, timeout=timeout)
+    return code, out
+
+
+def run(root: Path, *args: str, check: bool = True, timeout: int = _TIMEOUT) -> str:
+    code, out, err = _exec(root, *args, timeout=timeout)
+    if code is None:
         if not check:
             return ""
-        raise GitError(f"git {' '.join(args[:2])} timed out after {timeout}s") from error
-    if check and proc.returncode != 0:
-        raise GitError(proc.stderr.strip() or f"git {' '.join(args)} failed")
-    return proc.stdout
+        raise GitError(f"git {' '.join(args[:2])} timed out after {timeout}s")
+    if check and code != 0:
+        raise GitError(err.strip() or f"git {' '.join(args)} failed")
+    return out
 
 
 def is_repo(root: Path) -> bool:

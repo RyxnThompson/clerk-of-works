@@ -22,6 +22,7 @@ Keep this file short. Only add what an agent cannot work out from the code.
 
 - Test: (add your test command)
 - Lint: (add your lint command)
+- In a team, `clerk team status` shows other branches and conflicts
 
 ## Detail on demand
 

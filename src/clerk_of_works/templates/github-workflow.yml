@@ -73,6 +73,18 @@ jobs:
           else
             clerk scan --base HEAD~1
           fi
+      # Task summary appears on the PR checks tab. The task id is detected
+      # from the branch's .clerk/state/ changes; branches without task state
+      # get a plain branch summary.
+      - name: Task summary
+        if: always()
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="origin/$BASE_REF"
+          else
+            base="HEAD~1"
+          fi
+          clerk task summary --base "$base" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
       # zizmor checks GitHub Actions workflows for security problems: injection,
       # leaked credentials, risky triggers and unpinned or compromised actions.
       # Only the workflow files this change touches are checked, so existing

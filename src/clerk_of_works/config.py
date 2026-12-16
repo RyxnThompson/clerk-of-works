@@ -223,10 +223,17 @@ DEFAULTS: dict[str, Any] = {
         "context_check_every": 20,
         # Commits within this many minutes of agent activity are labelled AI-assisted.
         "ai_window_minutes": 30,
-        # Run before each push: "overlap" (fast) and optionally "merge-check" (runs tests).
-        "pre_push": ["overlap"],
+        # Run before each push: overlap, conflicts and shared-core are fast;
+        # "merge-check" (runs tests) is optional.
+        "pre_push": ["conflicts", "shared-core"],
         # Writing agents active at once on one machine before `task start` asks you to wait.
         "max_agents": 3,
+        # Branches with no commit in this many days are excluded from team status.
+        "stale_days": 14,
+        # Branch patterns to exclude from team overlap and status (bots, automation).
+        "ignore_branches": ["dependabot/**", "renovate/**"],
+        # Maximum branches to check for pairwise conflicts in `clerk team status`.
+        "max_conflict_branches": 20,
     },
     "checks": {
         "change-size": "block",
@@ -251,6 +258,9 @@ DEFAULTS: dict[str, Any] = {
         "shared-core": "block",
         "lockfile-edit": "block",
         "overlap": "warn",
+        "conflict": "warn",
+        "conflict-unchecked": "warn",
+        "shared-core-change": "warn",
         "decision-log": "block",
         "diff-coverage": "block",
         "mutation": "warn",
@@ -293,6 +303,7 @@ EXTENDING_LISTS = {
     ("paths", "lockfiles"),
     ("limits", "change_exclude"),
     ("team", "context_files"),
+    ("team", "ignore_branches"),
 }
 RED_LINE_LISTS = {("paths", "forbidden"), ("paths", "protected")}
 

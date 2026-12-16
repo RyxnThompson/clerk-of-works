@@ -1,0 +1,24 @@
+description = "Shared-core change older than current branch's last push is quiet in pre-push"
+kind = "multi-branch"
+expect = []
+for_push = true
+
+[before]
+"schema.proto" = """
+syntax = "proto3";
+message User { string name = 1; }
+"""
+"src/app.py" = "code = True\n"
+".clerk/config.toml" = """
+[paths]
+shared_core = ["**/*.proto"]
+"""
+
+[branches.alice]
+"schema.proto" = """
+syntax = "proto3";
+message User { string name = 1; string email = 2; }
+"""
+
+[branches.bob]
+"src/app.py" = "code = False\n"

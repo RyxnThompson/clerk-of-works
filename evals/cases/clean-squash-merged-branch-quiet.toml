@@ -1,0 +1,24 @@
+description = "Branch already squash-merged into main (remote not deleted) is not active"
+kind = "multi-branch"
+expect = []
+squashed = ["old-work"]
+
+[before]
+"src/types.py" = """
+class User:
+    name: str
+"""
+
+[branches.old-work]
+"src/types.py" = """
+class User:
+    name: str
+    role: str
+"""
+
+[branches.alice]
+"src/types.py" = """
+class User:
+    name: str
+    email: str
+"""

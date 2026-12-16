@@ -517,8 +517,19 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
     return Result()
 
 
+def _team_brief(config: Config, state: SessionState) -> str:
+    if state.team_brief_shown:
+        return ""
+    state.team_brief_shown = True
+    try:
+        return team.brief(config.root, config)
+    except git.GitError:
+        return ""
+
+
 def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
     advice = (
+        _team_brief(config, state),
         context_advice(event, config, state),
         risk_advice(event, config, state),
         stale_context_advice(config, state),
@@ -528,6 +539,22 @@ def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
     )
     notes = [n for n in advice if n]
     return Result(advice="\n".join(notes))
+
+
+def _unpushed_advice(config: Config, state: SessionState) -> str:
+    try:
+        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+    except git.GitError:
+        return ""
+    if head and head == state.unpushed_warned:
+        return ""
+    try:
+        warning = team.unpushed_warning(config.root, config)
+    except git.GitError:
+        return ""
+    if warning:
+        state.unpushed_warned = head
+    return warning
 
 
 def on_stop(event: Event, config: Config, state: SessionState) -> Result:
@@ -540,8 +567,13 @@ def on_stop(event: Event, config: Config, state: SessionState) -> Result:
     fail_on = config.section("checks")["fail_on"]
     blocking = [f for f in findings if fails(f, fail_on)]
     if not blocking:
-        warnings = render_text(findings, ran) if findings else ""
-        return Result(advice=warnings)
+        parts = []
+        if findings:
+            parts.append(render_text(findings, ran))
+        unpushed = _unpushed_advice(config, state)
+        if unpushed:
+            parts.append(unpushed)
+        return Result(advice="\n".join(parts))
     if state.stop_blocks >= config.section("loops")["stop_retries"]:
         return Result(
             advice="clerk: blocking checks still fail; tell the user what is outstanding.\n"

@@ -44,6 +44,21 @@ clerk:
       # Security analysis of the changed lines with Semgrep's OWASP rules.
       pip install --quiet semgrep==1.189.0
       clerk scan --base "$BASE"
+  after_script:
+    - |
+      # Task summary in the job log as a collapsible section.
+      # Runs even when check/scan fails so reviewers always see it.
+      if [ -n "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" ]; then
+        base="origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+      else
+        base="HEAD~1"
+      fi
+      summary=$(clerk task summary --base "$base" 2>/dev/null || true)
+      if [ -n "$summary" ]; then
+        printf '\e[0Ksection_start:%s:clerk_summary[collapsed=true]\r\e[0KClerk task summary\n' "$(date +%s)"
+        printf '%s\n' "$summary"
+        printf '\e[0Ksection_end:%s:clerk_summary\r\e[0K\n' "$(date +%s)"
+      fi
   artifacts:
     when: always
     reports:

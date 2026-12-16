@@ -49,7 +49,10 @@ PRE_COMMIT = (
 # Every git hook the clerk installs: the line it adds and why.
 GIT_HOOKS = {
     "pre-commit": (PRE_COMMIT_LINE, "runs checks before each commit"),
-    "pre-push": (f"sh {adapters.LAUNCHER_PATH} pre-push", "warns about overlapping branches"),
+    "pre-push": (
+        f"sh {adapters.LAUNCHER_PATH} pre-push",
+        "checks for conflicts and shared-core changes before push",
+    ),
     "prepare-commit-msg": (
         f'sh {adapters.LAUNCHER_PATH} prepare-commit-msg "$1" "$2"',
         "labels AI-assisted commits",

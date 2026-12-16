@@ -102,9 +102,157 @@ def set_passing(root: Path, task_id: str, number: int, passes: bool = True) -> s
     raise TaskError(f"task {task_id} has no feature {number}")
 
 
+def write_scope(root: Path, task_id: str, scope: list[str]) -> Path | None:
+    """Write scope to the committed task state so other branches can read it."""
+    folder = task_dir(root, task_id)
+    if not folder.exists():
+        return None
+    path = folder / "scope.json"
+    data = json.dumps({"task": task_id, "scope": scope}, indent=2) + "\n"
+    path.write_text(data, encoding="utf-8")
+    return path
+
+
+def read_scope(root: Path, task_id: str) -> list[str]:
+    """Read the declared scope from committed task state."""
+    path = task_dir(root, task_id) / "scope.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return [str(s) for s in data.get("scope", [])]
+    except (OSError, json.JSONDecodeError, ValueError):
+        return []
+
+
 def list_features(root: Path, task_id: str) -> list[str]:
     data = _load(_features_file(root, task_id))
     return [
         f"{'[x]' if f.get('passes') else '[ ]'} {f.get('id')}. {f.get('description', '')}"
         for f in data.get("features", [])
     ]
+
+
+def _feature_counts(root: Path, task_id: str) -> tuple[int, int]:
+    """(passing, total) for a task's features. Returns (0, 0) if none."""
+    try:
+        data = _load(_features_file(root, task_id))
+    except TaskError:
+        return 0, 0
+    features = data.get("features", [])
+    passing = sum(1 for f in features if f.get("passes"))
+    return passing, len(features)
+
+
+def _commit_stats(root: Path, base: str) -> dict[str, int]:
+    """Commit and diff stats for the branch vs base."""
+    from clerk_of_works import git
+
+    log = git.run(root, "log", "--format=%H", f"{base}..HEAD", check=False)
+    total = sum(1 for line in log.strip().splitlines() if line)
+    ai_log = git.run(
+        root,
+        "log",
+        "--format=%(trailers:key=AI-Assisted-By,valueonly)",
+        f"{base}..HEAD",
+        check=False,
+    )
+    ai_count = sum(1 for line in ai_log.splitlines() if line.strip())
+    shortstat = git.run(root, "diff", "--shortstat", f"{base}...HEAD", check=False).strip()
+    files_changed = insertions = deletions = 0
+    for part in shortstat.split(","):
+        part = part.strip()
+        if "file" in part:
+            files_changed = int(part.split()[0])
+        elif "insertion" in part:
+            insertions = int(part.split()[0])
+        elif "deletion" in part:
+            deletions = int(part.split()[0])
+    return {
+        "total_commits": total,
+        "ai_assisted": ai_count,
+        "files_changed": files_changed,
+        "insertions": insertions,
+        "deletions": deletions,
+    }
+
+
+def _task_title(root: Path, task_id: str) -> str:
+    try:
+        progress = task_dir(root, task_id) / "progress.md"
+        if progress.exists():
+            first = progress.read_text(encoding="utf-8").split("\n", 1)[0]
+            return first.lstrip("# ").strip()
+    except TaskError:
+        pass
+    return ""
+
+
+def _summary_extras(root: Path, base: str) -> list[str]:
+    from clerk_of_works import accept, git, team
+
+    extras: list[str] = []
+    try:
+        accepted = accept.from_history(root, base)
+        if accepted:
+            extras.append(f"- {len(accepted)} accepted finding(s)")
+    except git.GitError:
+        pass
+    # Only the decisions this branch adds, not the whole log.
+    code, diff_out = git.run_with_code(root, "diff", f"{base}...HEAD", "--", team.DECISIONS)
+    added = sum(1 for ln in diff_out.splitlines() if ln.startswith("+- ")) if code == 0 else 0
+    if added:
+        extras.append(f"- {added} decision(s) recorded")
+    return extras
+
+
+def detect_task(root: Path, base: str) -> str:
+    """Work out the task id from the branch's own .clerk/state/ changes."""
+    from clerk_of_works import git
+
+    code, out = git.run_with_code(
+        root, "diff", "--name-only", "-z", f"{base}...HEAD", "--", ".clerk/state/"
+    )
+    if code != 0:
+        return ""
+    ids: set[str] = set()
+    for name in out.split("\0"):
+        name = name.strip()
+        if not name:
+            continue
+        parts = name.removeprefix(".clerk/state/").split("/", 1)
+        if parts[0]:
+            ids.add(parts[0])
+    if len(ids) == 1:
+        return ids.pop()
+    return ""
+
+
+def summary(root: Path, task_id: str, base: str) -> str:
+    """Markdown summary for CI job output or local review."""
+    lines: list[str] = []
+    title = _task_title(root, task_id) if task_id else ""
+    header = f"## Clerk: task {task_id}" if task_id else "## Clerk: branch summary"
+    if title:
+        header += f" -- {title}"
+    lines.append(header)
+    lines.append("")
+
+    if task_id:
+        passing, total = _feature_counts(root, task_id)
+        if total:
+            lines.append(f"- {passing}/{total} features passing")
+
+    stats = _commit_stats(root, base)
+    plural = "s" if stats["total_commits"] != 1 else ""
+    commit_desc = f"{stats['total_commits']} commit{plural}"
+    if stats["ai_assisted"]:
+        commit_desc += f" ({stats['ai_assisted']} AI-assisted)"
+    lines.append(f"- {commit_desc}")
+
+    if stats["files_changed"]:
+        lines.append(
+            f"- {stats['files_changed']} files changed,"
+            f" +{stats['insertions']} -{stats['deletions']} lines"
+        )
+
+    lines.extend(_summary_extras(root, base))
+    return "\n".join(lines)

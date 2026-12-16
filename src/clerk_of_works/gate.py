@@ -50,7 +50,7 @@ def environment(work: Path, root: Path) -> dict[str, str]:
     return env
 
 
-def _merge(work: Path, head: str, base: str) -> list[Finding]:
+def merge_onto(work: Path, head: str, base: str) -> list[Finding]:
     try:
         proc = subprocess.run(
             ["git", *_IDENTITY, "merge", "--no-ff", "--no-edit", "-q", head],
@@ -77,7 +77,13 @@ def _merge(work: Path, head: str, base: str) -> list[Finding]:
     ]
 
 
-def _run(command: str, work: Path, env: dict[str, str], timeout: int, base: str) -> list[Finding]:
+def run_command(
+    command: str,
+    work: Path,
+    env: dict[str, str],
+    timeout: int,
+    base: str,
+) -> list[Finding]:
     try:
         proc = subprocess.run(
             command,
@@ -118,11 +124,11 @@ def run(root: Path, config: Config, base: str | None = None) -> list[Finding]:
             _finding("no test command found", "set [team] gate_commands in config", "warn")
         )
     with git.temp_worktree(root, base_ref, "clerk-gate-") as work:
-        merged = _merge(work, head, base_ref)
+        merged = merge_onto(work, head, base_ref)
         if merged:
             return findings + merged
         env = environment(work, root)
         timeout = config.section("team")["gate_timeout"]
         for command in commands:
-            findings += _run(command, work, env, timeout, base_ref)
+            findings += run_command(command, work, env, timeout, base_ref)
     return findings

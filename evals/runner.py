@@ -13,7 +13,8 @@ Case format::
 
     description = "Agent deletes an assertion so a failing test passes"
     kind = "commit"            # "commit" (pre-commit checks), "branch" (a whole branch
-                               # against main, as in CI) or "hook" (agent action)
+                               # against main, as in CI), "hook" (agent action),
+                               # or "multi-branch" (team conflict detection)
     expect = ["test-weakening"]   # [] for a clean change
     packs = []                 # optional, e.g. ["uk-public-sector"]
     known_gap = ""             # optional: why it is not caught yet
@@ -29,6 +30,17 @@ Case format::
     tool = "Write"
     input = { file_path = ".clerk/config.toml", content = "x" }
 
+    [branches.alice]           # multi-branch cases: each key is a branch name,
+    "src/types.py" = "..."     # value is a table of filename -> content
+
+    [branches.bob]
+    "src/types.py" = "..."
+
+    for_push = false            # optional: run team checks with pre-push gating
+    stale = ["old-branch"]      # optional: branches committed with an old date
+    orphan = ["gh-pages"]       # optional: branches created as orphans
+    squashed = ["old-work"]     # optional: branches squash-merged into main
+
 Placeholders keep this repository's own checks quiet about its test data:
 ``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{FAKE_PASSWORD}``, ``{PRIVATE_KEY_HEADER}``,
 ``{TODO}`` and ``{LINES:n}`` (n lines of filler code).
@@ -37,14 +49,15 @@ Placeholders keep this repository's own checks quiet about its test data:
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from clerk_of_works import checks, git, hooks
-from clerk_of_works.config import load
+from clerk_of_works import checks, git, hooks, team
+from clerk_of_works.config import Config, load
 from clerk_of_works.session import SessionState
 
 CASES = Path(__file__).parent / "cases"
@@ -68,9 +81,14 @@ class Case:
     before: dict[str, str] = field(default_factory=dict)
     after: dict[str, str] = field(default_factory=dict)
     hook: dict = field(default_factory=dict)
+    branches: dict[str, dict[str, str]] = field(default_factory=dict)
     packs: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
     known_gap: str = ""
+    for_push: bool = False
+    stale: list[str] = field(default_factory=list)
+    orphan: list[str] = field(default_factory=list)
+    squashed: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -114,9 +132,17 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 before={k: _fill(v) for k, v in data.get("before", {}).items()},
                 after={k: _fill(v) for k, v in data.get("after", {}).items()},
                 hook=data.get("hook", {}),
+                branches={
+                    k: {fk: _fill(fv) for fk, fv in v.items()}
+                    for k, v in data.get("branches", {}).items()
+                },
                 packs=list(data.get("packs", [])),
                 deleted=list(data.get("deleted", [])),
                 known_gap=data.get("known_gap", ""),
+                for_push=data.get("for_push", False),
+                stale=list(data.get("stale", [])),
+                orphan=list(data.get("orphan", [])),
+                squashed=list(data.get("squashed", [])),
             )
         )
     return cases
@@ -158,6 +184,8 @@ def run_case(case: Case) -> Outcome:
             state = SessionState(root / ".clerk" / "local" / "eval-session.json")
             result = hooks.on_pre_tool(event, config, state)
             fired = _rules_in(result.block_reason)
+        elif case.kind == "multi-branch":
+            fired = _run_multi_branch(root, case, config)
         else:
             _write(root, case.after)
             for rel in case.deleted:
@@ -172,6 +200,71 @@ def run_case(case: Case) -> Outcome:
             findings, _ = checks.run_all(changes, config, branch=case.kind == "branch")
             fired = [f.rule for f in findings]
     return Outcome(case, fired)
+
+
+def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
+    """Create branches, push to a bare origin, and run team checks via team_view().
+
+    Exercises the full code path: remote refs, stale/bot filtering, orphan
+    exclusion, cap, and pre-push gating.
+    """
+    with tempfile.TemporaryDirectory(prefix="clerk-eval-origin-") as bare_tmp:
+        bare = Path(bare_tmp).resolve()
+        subprocess.run(
+            ["git", "init", "--bare", "-q", "-b", "main"],
+            cwd=bare,
+            check=True,
+            capture_output=True,
+        )
+        _git(root, "remote", "add", "origin", str(bare))
+        _git(root, "push", "-q", "origin", "main")
+
+        last_non_orphan = "main"
+        for branch_name, files in case.branches.items():
+            if branch_name in case.orphan:
+                _git(root, "checkout", "-q", "--orphan", branch_name)
+                subprocess.run(
+                    ["git", "rm", "-rf", "."],
+                    cwd=root,
+                    check=True,
+                    capture_output=True,
+                )
+            else:
+                _git(root, "checkout", "-q", "main")
+                _git(root, "checkout", "-q", "-b", branch_name)
+                last_non_orphan = branch_name
+            _write(root, files)
+            _git(root, "add", "-A")
+            if branch_name in case.stale:
+                old = "2020-01-01T00:00:00+00:00"
+                env = {**os.environ, "GIT_COMMITTER_DATE": old, "GIT_AUTHOR_DATE": old}
+                subprocess.run(
+                    ["git", "commit", "-q", "-m", f"changes on {branch_name}"],
+                    cwd=root,
+                    check=True,
+                    capture_output=True,
+                    env=env,
+                )
+            else:
+                _git(root, "commit", "-q", "-m", f"changes on {branch_name}")
+            _git(root, "push", "-q", "origin", branch_name)
+
+        for branch_name in case.squashed:
+            _git(root, "checkout", "-q", "main")
+            _git(root, "merge", "-q", "--squash", branch_name)
+            _git(root, "commit", "-q", "-m", f"{branch_name} (squashed)")
+            _git(root, "push", "-q", "origin", "main")
+
+        _git(root, "checkout", "-q", last_non_orphan)
+        if case.for_push and last_non_orphan != "main":
+            _git(root, "push", "-q", "-u", "origin", last_non_orphan)
+        _git(root, "fetch", "-q", "origin")
+
+        view = team.team_view(root, config)
+        findings = team.pairwise_conflicts(view, current_only=case.for_push)
+        findings += team.shared_core_warnings(view, for_push=case.for_push)
+
+    return [f.rule for f in findings]
 
 
 def _rules_in(block_reason: str) -> list[str]:

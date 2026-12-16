@@ -90,7 +90,53 @@ From that, four checks judge each new or changed function outside tests: complex
 
 ## Team mode
 
-One task, one branch, one worktree, one slot. `clerk task start --worktree` creates branch `task/<id>` in a sibling folder and allocates the lowest free slot. The slot registry lives in the git common directory, so every worktree sees it without committing anything. Slot files go in `.clerk/local/`, which ignores itself. `clerk overlap` compares this branch's changed files (committed and uncommitted) with every unmerged local and remote branch, using plain git, so it works offline and on any hosting platform. `clerk merge-check` merges the branch onto the base in a throwaway detached worktree and runs the gate commands there, so it catches clean merges that break a shared contract. It reuses installed dependencies (`node_modules` is linked, `PYTHONPATH` points at the merged copy) rather than reinstalling, and always removes the worktree. On GitHub, pull request CI already tests a merge commit; the gate is for local use, merge queues and platforms that do not. `clerk init` installs three git hooks: pre-commit (checks), pre-push (`[team] pre_push`, overlap by default, which warns but never blocks) and prepare-commit-msg. Agent hooks record which agent was last active in the worktree; a commit within `ai_window_minutes` gets `AI-Assisted-By` and `Accountable-Human` trailers through `git interpret-trailers`, never duplicated on amend and skipped for merges. Labelling never fails a commit. `task start --worktree` refuses a fourth active agent (`[team] max_agents`), because review quality, not agent throughput, is the bottleneck; idle worktrees do not count. Team decisions go in `.clerk/decisions.md` through `clerk decide`; `.gitattributes` gives it git's union merge so parallel additions never conflict, and the `decision-log` check blocks any change that edits or removes lines. Approvals for shared-core files are per worktree, kept in `.clerk/local/approvals.json`, and that file is protected from agents.
+### Tasks and worktrees
+
+One task, one branch, one worktree, one slot. `clerk task start --worktree` creates branch `task/<id>` in a sibling folder and allocates the lowest free slot. The slot registry lives in the git common directory, so every worktree sees it without committing anything. Slot files go in `.clerk/local/`, which ignores itself. `task start --worktree` refuses a fourth active agent (`[team] max_agents`), because review quality, not agent throughput, is the bottleneck; idle worktrees do not count. After creating the worktree, the clerk makes an initial commit of the task state files (scope, feature list, progress header), so teammates see the scope as soon as the branch is pushed.
+
+Task scope is stored in two places. The local copy in `.clerk/local/active-task.json` gates the scope fence while the agent works. The committed copy in `.clerk/state/<id>/scope.json` lets other branches read it, so scope overlap can be checked at task start and from the dashboard on another machine. Only people can set or widen the scope.
+
+### Active branches
+
+An active branch is any branch unmerged into the configured base, with a commit within `[team] stale_days` (default 14), from the remote returned by `upstream_remote()` (the current branch's upstream remote, falling back to `origin`). Branches matching `[team] ignore_branches` (default `["dependabot/**", "renovate/**"]`) are excluded. Squash merges leave branches that git does not count as merged, so two more kinds are excluded: a local branch whose upstream has been deleted (`[gone]`, as after GitHub deletes a merged branch), and a branch whose content the base already has (merging it with `git merge-tree` would produce the base's own tree). Without this, old local branches show as false conflicts on every push. Branches that also carry `.clerk/state/` are detected, but the dashboard currently shows the same columns for all branches: name, author, file count and age.
+
+### Conflict detection
+
+`pairwise_conflicts()` uses `git merge-tree --write-tree --name-only --no-messages -z` (Git 2.38+, June 2022) to merge pairs of branches in memory. Exit 0 means a clean merge. Exit 1 with a tree OID on the first line means conflicts, and the conflicting files are listed NUL-separated. Exit 1 without a tree OID, or any other exit code, is a `conflict-unchecked` finding (default warn), not a conflict. Orphan branches (no common ancestor with the base, such as `gh-pages`) are excluded from `active_branches()` via `git merge-base`, so they never reach the pairwise check. `--write-tree` writes tree objects to the object store, which is harmless: `git gc` removes them. On older Git, the clerk falls back to file-level overlap (changed-file set intersection). Feature detection runs once per process.
+
+In pre-push hooks and the session brief, only pairs involving the current branch are checked. `clerk team status` checks all pairs, up to `[team] max_conflict_branches` (default 20).
+
+### Shared-core warnings
+
+Files matching `[paths] shared_core` (migrations, schemas, API contracts) are watched across all active branches. In the dashboard and session brief, every other active branch is warned. In the pre-push hook, warnings are gated: only shown when the current branch also touches shared-core files, or when the other branch's change is newer than the current branch's last push (before the first push there is no upstream, so it always warns). No new setting is needed: the existing `shared_core` list already describes "files many branches depend on".
+
+### Pre-push and session brief
+
+`clerk init` installs three git hooks: pre-commit (checks), pre-push (`[team] pre_push`, conflicts and shared-core by default, which warn but never block) and prepare-commit-msg. `overlap` is still available as a pre-push option.
+
+The session brief runs on the first post-tool hook, not on session start. This works for every adapter without changes, but it means the brief arrives after the first action rather than before it. It uses cached refs only and checks only the current branch's pairs.
+
+The stop hook warns once per session when there are unpushed commits, tracked by HEAD SHA so a new commit re-triggers the warning.
+
+### Merge gates
+
+`clerk merge-check` merges the branch onto the base in a throwaway detached worktree and runs the gate commands there, so it catches clean merges that break a shared contract. It reuses installed dependencies (`node_modules` is linked, `PYTHONPATH` points at the merged copy) rather than reinstalling, and always removes the worktree. On GitHub, pull request CI already tests a merge commit; the gate is for local use, merge queues and platforms that do not.
+
+`clerk team merge-gate` goes further: it merges all active branches sequentially onto base (oldest first, with the current branch last) and runs the gate commands. This catches semantic conflicts where pairwise textual merges succeed but tests fail once combined. It is opt-in because it runs other people's code.
+
+### Team findings warn, never block
+
+The `conflict` and `shared-core-change` rules default to `"warn"`. They are advisory. A team finding that blocks would stop a push over someone else's branch, which the pusher cannot fix.
+
+### Other team features
+
+Agent hooks record which agent was last active in the worktree; a commit within `ai_window_minutes` gets `AI-Assisted-By` and `Accountable-Human` trailers through `git interpret-trailers`, never duplicated on amend and skipped for merges. Labelling never fails a commit. Team decisions go in `.clerk/decisions.md` through `clerk decide`; `.gitattributes` gives it git's union merge so parallel additions never conflict, and the `decision-log` check blocks any change that edits or removes lines. Approvals for shared-core files are per worktree, kept in `.clerk/local/approvals.json`, and that file is protected from agents.
+
+### Trade-offs
+
+- The session brief uses the first post-tool hook rather than session start, because it works for every adapter without changes. The cost is that the agent acts once before seeing the brief.
+- Everything uses cached refs and never fetches, except `clerk team status --fetch`. Fetching is a network call with unpredictable latency, and hooks have a time budget.
+- Scope comparison expands globs against `git ls-files` and intersects the results, rather than comparing strings. `src/auth/**` and `src/**/session.py` overlap, and string comparison would miss that. The limitation is that only files that already exist are matched: two tasks both creating `src/payments/` will not be flagged as overlapping.
 
 ## When a finding is wrong
 

@@ -1,0 +1,34 @@
+description = "Branch changing a shared-core file warns other active branches"
+kind = "multi-branch"
+expect = ["shared-core-change"]
+
+[before]
+"schema.proto" = """
+syntax = "proto3";
+message User {
+  string name = 1;
+}
+"""
+"src/handler.py" = """
+def handle():
+    return 42
+"""
+".clerk/config.toml" = """
+[paths]
+shared_core = ["**/*.proto"]
+"""
+
+[branches.alice]
+"schema.proto" = """
+syntax = "proto3";
+message User {
+  string name = 1;
+  string email = 2;
+}
+"""
+
+[branches.bob]
+"src/handler.py" = """
+def handle():
+    return 99
+"""

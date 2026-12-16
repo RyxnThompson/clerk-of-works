@@ -11,6 +11,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
+__all__ = [
+    "FAKE_AWS_KEY",
+    "FAKE_GITHUB_TOKEN",
+    "PRIVATE_KEY_HEADER",
+    "TODO_WORD",
+    "TeamRepos",
+    "TempRepo",
+]
+
 FAKE_AWS_KEY = "AKIA" + "Q7RZ3MXK2LPV9NWT"
 FAKE_GITHUB_TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
 PRIVATE_KEY_HEADER = "-----BEGIN " + "RSA PRIVATE KEY-----"
@@ -51,6 +60,47 @@ class TempRepo:
     def stage(self, rel: str, text: str) -> None:
         self.write(rel, text)
         self.git("add", "-f", rel)
+
+
+class TeamRepos:
+    """A bare origin with two clones, so tests see remote-only branches."""
+
+    def __init__(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name).resolve()
+        self.origin = base / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True)
+        self.alice = self._clone(base, "alice")
+        self.bob = self._clone(base, "bob")
+        self.alice.write("README.md", "# test\n")
+        self.alice.git("add", ".")
+        self.alice.git("commit", "-q", "-m", "init")
+        self.alice.git("push", "-q", "origin", "main")
+        self.bob.git("pull", "-q", "origin", "main")
+
+    def _clone(self, base: Path, who: str) -> TempRepo:
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(base / who)], check=True)
+        repo = TempRepo(init_git=False)
+        repo.root = base / who
+        repo.git("config", "user.email", f"{who}@example.com")
+        repo.git("config", "user.name", who)
+        return repo
+
+    def bob_pushes(self, branch: str, files: dict[str, str]) -> None:
+        """Create a branch from bob with the given files and push it."""
+        self.bob.git("checkout", "-q", "-B", branch, "origin/main")
+        for rel, text in files.items():
+            self.bob.write(rel, text)
+        self.bob.git("add", ".")
+        self.bob.git("commit", "-q", "-m", branch)
+        self.bob.git("push", "-q", "origin", branch)
+        self.alice.git("fetch", "-q")
+
+    def __enter__(self) -> TeamRepos:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._tmp.cleanup()
 
 
 # The hook launcher is a POSIX shell script. On Windows, `sh` comes with Git for

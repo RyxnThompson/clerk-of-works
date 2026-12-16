@@ -4,9 +4,25 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+
 ### Added
 
 - The hook launcher finds `clerk` in the project's `.venv` (on Linux, macOS and Windows) when it is not on PATH, so git hooks work from an IDE without the virtual environment active.
+- **Team awareness across branches.** `clerk team status` shows every active branch (unmerged, not stale, not a bot branch, not already squash-merged), pairwise merge conflicts detected with `git merge-tree` (Git 2.38+, falling back to file overlap on older Git), shared-core changes that affect other branches, and task progress from committed state. Add `--fetch` to fetch first, `--json` for machine-readable output.
+- **Session brief.** When an agent session starts, the first post-tool hook injects a one-off summary of active branches, conflicts and shared-core changes into the agent's context.
+- **Unpushed work warning.** The stop hook warns (once per session, re-triggered by new commits) when the branch has unpushed commits that teammates will not see.
+- **Task summary for CI.** `clerk task summary` writes a Markdown summary of task progress, attribution and accepted findings; run it in CI to add it to the job summary. Pipeline templates include the summary step for GitHub (`$GITHUB_STEP_SUMMARY`), Azure (`##vso[task.uploadsummary]`) and GitLab (collapsible section). When a task id is given, decisions are filtered to that task.
+- **Multi-branch evals.** A new `multi-branch` eval kind creates multiple branches in a temporary repository and runs pairwise conflict and shared-core detection, so the conflict engine is covered by the same eval harness as single-change rules.
+- **Full merge gate.** `clerk team merge-gate` merges all active branches sequentially onto base and runs the gate commands, catching semantic conflicts where pairwise merges succeed but tests fail. Use `--pair A B` to test a specific pair.
+- Committed scope: `clerk task start --scope` and `clerk task scope` now write `scope.json` to `.clerk/state/<id>/`, so teammates on other machines can check for scope overlap.
+
+### Changed
+
+- The default `[team] pre_push` is now `["conflicts", "shared-core"]` instead of `["overlap"]`. Existing projects that relied on overlap running by default before each push should add `"overlap"` to their `[team] pre_push` list. `overlap` is still available as a command and a pre-push option.
+- New configuration keys under `[team]`: `stale_days` (14), `ignore_branches` (dependabot and renovate by default), `max_conflict_branches` (20).
+- New check severities: `conflict` (warn), `conflict-unchecked` (warn) and `shared-core-change` (warn).
+- `resolve_base` now follows the current branch's upstream remote (falling back to `origin`), so a branch tracking `upstream/main` resolves base there instead of hardcoding `origin`.
 
 ### Security
 
@@ -177,7 +193,8 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `clerk init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
-[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/RyxnThompson/clerk-of-works/releases/tag/v0.4.0
 [0.3.0]: https://github.com/RyxnThompson/clerk-of-works/commit/4f827eb
