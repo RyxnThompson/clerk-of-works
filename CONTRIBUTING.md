@@ -29,6 +29,7 @@ clerk mutate   # would the tests notice if your changed code were wrong?
 
 - **Standard library only** in `src/clerk_of_works/`. The clerk has to run in locked-down environments with no extra packages.
 - **Checks are deterministic code, never model calls.** Every finding includes file, line, rule and fix, and never prints a detected secret.
+- **Read the [maintainer guide](docs/maintainer-guide.md) first.** It sets out the principles that settle design arguments, decisions already made and why, and a review checklist.
 - **Evidence for defaults.** A new default or threshold needs a source in `docs/evidence.md`, with an honest note of how strong the evidence is.
 - **Narrow checks that are right when they fire** beat broad ones that cry wolf. New checks read only added lines, so existing code never blocks a change.
 - **Adapters only route events.** Rules never live in `adapters.py`.
