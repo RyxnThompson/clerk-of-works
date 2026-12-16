@@ -1,8 +1,11 @@
+import contextlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +15,36 @@ from clerk_of_works.config import load
 from tests.helpers import TempRepo
 
 PY = sys.executable
+
+
+def _kill_quietly(pid: int) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGKILL)
+
+
+def _is_gone(pid: int) -> bool:
+    """True when the process is dead or a zombie."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    proc_stat = Path(f"/proc/{pid}/stat")
+    if proc_stat.exists():
+        try:
+            return proc_stat.read_text().split(") ", 1)[1].startswith("Z")
+        except (IndexError, OSError):
+            pass
+    try:
+        ps = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        return ps.stdout.strip().startswith("Z")
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        pass
+    return False
 
 
 def _config(repo: TempRepo, commands: list[str]) -> None:
@@ -91,8 +124,13 @@ class RunInGroupTests(unittest.TestCase):
             self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
             with open(pid_file) as f:
                 child_pid = int(f.read().strip())
-            with self.assertRaises(ProcessLookupError):
-                os.kill(child_pid, 0)
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if _is_gone(child_pid):
+                    break
+                time.sleep(0.05)
+            else:
+                self.fail(f"process {child_pid} still running")
 
     @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
     def test_kills_child_processes_on_keyboard_interrupt(self):
@@ -103,8 +141,6 @@ class RunInGroupTests(unittest.TestCase):
             original_communicate = subprocess.Popen.communicate
 
             def raise_after_child_starts(self_proc, *a, **kw):
-                import time
-
                 for _ in range(100):
                     if os.path.exists(pid_file):
                         break
@@ -120,8 +156,13 @@ class RunInGroupTests(unittest.TestCase):
             self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
             with open(pid_file) as f:
                 child_pid = int(f.read().strip())
-            with self.assertRaises(ProcessLookupError):
-                os.kill(child_pid, 0)
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if _is_gone(child_pid):
+                    break
+                time.sleep(0.05)
+            else:
+                self.fail(f"process {child_pid} still running")
 
     @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
     @unittest.skipUnless(
@@ -131,9 +172,17 @@ class RunInGroupTests(unittest.TestCase):
     def test_does_not_hang_when_orphan_holds_pipes(self):
         """A process outside the group (via setsid) must not block communicate."""
         with tempfile.TemporaryDirectory() as tmp:
-            command = "setsid sleep 300 & echo started; sleep 300"
+            pid_file = os.path.join(tmp, "orphan.pid")
+            command = (
+                f"setsid sh -c 'echo $$ > {pid_file}; exec sleep 300' & echo started; sleep 300"
+            )
+            started = time.monotonic()
             with self.assertRaises(subprocess.TimeoutExpired):
                 gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+            self.assertLess(time.monotonic() - started, 10)
+            if os.path.exists(pid_file):
+                with open(pid_file) as f:
+                    self.addCleanup(_kill_quietly, int(f.read().strip()))
 
     def test_timeout_raises_with_output(self):
         with tempfile.TemporaryDirectory() as tmp:
