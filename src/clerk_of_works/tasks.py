@@ -162,9 +162,9 @@ def _commit_stats(root: Path, base: str) -> dict[str, int]:
         parts = line.split("\t")
         if len(parts) >= 3:
             files_changed += 1
-            if parts[0] != "-":
+            if parts[0].isdigit():
                 insertions += int(parts[0])
-            if parts[1] != "-":
+            if parts[1].isdigit():
                 deletions += int(parts[1])
     return {
         "total_commits": total,
@@ -204,15 +204,19 @@ def _summary_extras(root: Path, base: str) -> list[str]:
     return extras
 
 
-def changed_task_ids(root: Path, base: str, ref: str = "HEAD") -> tuple[str, ...]:
-    """Task ids whose ``.clerk/state/`` files this branch adds or modifies."""
+def changed_task_ids(root: Path, base: str, ref: str = "HEAD") -> tuple[str, ...] | None:
+    """Task ids whose ``.clerk/state/`` files this branch adds or modifies.
+
+    Returns ``None`` when the diff cannot run (no shared history), ``()``
+    when the diff succeeds but no task state files were changed.
+    """
     from clerk_of_works import git
 
     code, out = git.run_with_code(
         root, "diff", "--name-only", "-z", f"{base}...{ref}", "--", ".clerk/state/"
     )
     if code is None or code != 0:
-        return ()
+        return None
     ids: set[str] = set()
     for name in out.split("\0"):
         name = name.strip()
@@ -227,7 +231,7 @@ def changed_task_ids(root: Path, base: str, ref: str = "HEAD") -> tuple[str, ...
 def detect_task(root: Path, base: str) -> str:
     """Work out the task id from the branch's own .clerk/state/ changes."""
     ids = changed_task_ids(root, base)
-    if len(ids) == 1:
+    if ids and len(ids) == 1:
         return ids[0]
     return ""
 

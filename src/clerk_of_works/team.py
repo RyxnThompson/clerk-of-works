@@ -135,15 +135,11 @@ def _ignored(name: str, patterns: list[str]) -> bool:
 def _branch_extras(root: Path, ref: str, base: str) -> tuple[bool, tuple[str, ...]]:
     """Return ``(shares_history, task_ids)``.
 
-    Uses ``changed_task_ids`` for the id extraction.  A separate
-    ``merge-base`` call detects orphan branches (the diff would still
-    work but report all files, which is misleading).
+    ``changed_task_ids`` returns ``None`` when the diff fails (no shared
+    history), so a single call detects both orphan branches and task ids.
     """
-    code, _ = git.run_with_code(root, "merge-base", base, ref)
-    if code is None or code != 0:
-        return False, ()
-    task_ids = changed_task_ids(root, base, ref)
-    return True, task_ids
+    ids = changed_task_ids(root, base, ref)
+    return (ids is not None), (ids or ())
 
 
 def _already_in_base(root: Path, base: str, ref: str, base_tree: str) -> bool:

@@ -831,12 +831,13 @@ class TaskSummaryTests(unittest.TestCase):
     def test_summary_counts_binary_files(self):
         with TempRepo() as repo:
             repo.git("checkout", "-q", "-b", "task/BIN", "main")
-            repo.write("image.png", "\x89PNG\r\n\x1a\n")
+            (repo.root / "image.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
             repo.write("code.py", "x = 1\n")
             repo.git("add", ".")
             repo.git("commit", "-q", "-m", "add binary and text")
             text = tasks.summary(repo.root, "BIN", "main")
             self.assertIn("2 files changed", text)
+            self.assertIn("+1 -0", text)
 
     def test_summary_no_task_still_works(self):
         with TempRepo() as repo:
