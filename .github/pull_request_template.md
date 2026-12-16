@@ -2,7 +2,15 @@
 
 <!-- One or two sentences. Link the issue it fixes, for example: Fixes #12 -->
 
+## Evidence
+
+<!-- The real scenario you ran and what it printed, not only "tests pass". For example:
+the `git push` through the installed hook, Ctrl+C during a run, the launcher with a minimal PATH,
+`clerk --help` before and after a refactor. Paste the commands and their output. -->
+
 ## How it was checked
+
+- [ ] Self-review done (`.agents/skills/self-review/SKILL.md`), ideally by a fresh reviewer that didn't write the change
 
 - [ ] `python -m unittest discover -s tests -t .` passes
 - [ ] `ruff check src tests && ruff format --check src tests` passes

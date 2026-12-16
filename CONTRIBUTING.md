@@ -41,6 +41,13 @@ Fix any warning `clerk check` raises about code you changed: a warning left on e
 
 AI help is welcome. Commits made soon after an agent was active are labelled `AI-Assisted-By` and `Accountable-Human` automatically. If your git identity is shared or a bot, set `CLERK_ACCOUNTABLE` to your name. You are responsible for every line you submit, whoever or whatever wrote it.
 
+What works best with agents on this repository:
+
+- **One issue per pull request, and a fresh session for each.** Quality drops as a long session's context fills up.
+- **Evidence over claims.** Have the agent run the real scenario (a `git push` through the hooks, Ctrl+C during a run, the launcher with a minimal `PATH`) and paste the output into the PR's Evidence section.
+- **A self-review before review.** The [self-review skill](.agents/skills/self-review/SKILL.md) lists the problems that keep reaching review. A fresh sub-agent that didn't write the change finds more than the author does.
+- **CI fails on warnings** in the lines a pull request adds (`ci_fail_on = "warn"`), so fix them rather than leaving them for later.
+
 ## Releasing (maintainers)
 
 1. In a pull request, set the version in `pyproject.toml` and `src/clerk_of_works/__init__.py`, and move the changelog's Unreleased notes under the new version and date.
