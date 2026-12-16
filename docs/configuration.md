@@ -1,6 +1,6 @@
 # Configuration
 
-You should not need to change anything to get started — the defaults work for most projects. This page is a reference for when you want to tune a check or change a threshold.
+You should not need to change anything to get started: the defaults work for most projects. This page is a reference for when you want to tune a check or change a threshold.
 
 `.clerk/config.toml` is merged over the built-in defaults. Only set what you want to change.
 

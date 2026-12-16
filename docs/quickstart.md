@@ -89,7 +89,7 @@ Fix it: read the key from the environment with `os.environ["API_KEY"]`, and log 
 
 No check is perfect. What to do depends on the finding:
 
-- **A value that looks like a secret but is not:** add the comment `clerk:allow-secret` to that line, where reviewers will see it. For a file that cannot hold comments, such as JSON, add its path to `secrets_allow` under `[paths]` in `.clerk/config.toml`. Note: `clerk:allow-secret` only suppresses the clerk's own scanner — your hosting platform (e.g. GitHub) may have its own push protection that you need to configure separately.
+- **A value that looks like a secret but is not:** add the comment `clerk:allow-secret` to that line, where reviewers will see it. For a file that cannot hold comments, such as JSON, add its path to `secrets_allow` under `[paths]` in `.clerk/config.toml`. Note: `clerk:allow-secret` only suppresses the clerk's own scanner. Your hosting platform, such as GitHub, may have its own push protection that you need to configure separately.
 - **Any other wrong blocking finding,** such as a change that must be large: a person can let that one finding through one commit, using the `id` from the output:
 
   ```sh
@@ -126,6 +126,6 @@ This adds a pipeline that runs the same checks on every pull request, plus a sec
 
 **Git hook says "clerk-of-works is not installed":** the pre-commit hook runs outside your virtual environment, so it cannot find `clerk`. Install with `pipx install clerk-of-works` to make it available system-wide, or add your venv's `bin` folder to your shell profile so the hook can find it.
 
-**The clerk does not catch formatting or lint issues:** by design. The clerk checks code quality rules that linters miss (secrets, test weakening, scope violations). Run your project's linter and formatter as usual — the clerk complements them.
+**The clerk does not catch formatting or lint issues:** by design. The clerk checks code quality rules that linters miss (secrets, test weakening, scope violations). Run your project's linter and formatter as usual: the clerk complements them.
 
 **`clerk check` passes but I want stricter enforcement:** add `fail_on = "warn"` to `.clerk/config.toml`, or run `clerk check --strict`. This makes warnings block too.
