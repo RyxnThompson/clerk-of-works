@@ -94,6 +94,8 @@ class RunTests(unittest.TestCase):
             changes = self._project(repo, WEAK_TEST)
             result = mutation.run(repo.root, load(repo.root), changes)
             self.assertEqual((result.tried, result.caught), (1, 0))
+            self.assertEqual(result.survived, 1)
+            self.assertEqual(result.killed, 0)
             [finding] = result.findings
             self.assertEqual((finding.rule, finding.path, finding.line), ("mutation", "app.py", 2))
             self.assertIn("`>=` to `<`", finding.message)
@@ -102,7 +104,10 @@ class RunTests(unittest.TestCase):
         with TempRepo() as repo:
             changes = self._project(repo, STRONG_TEST)
             result = mutation.run(repo.root, load(repo.root), changes)
-            self.assertEqual((result.tried, result.caught, result.findings), (1, 1, []))
+            self.assertEqual((result.tried, result.caught), (1, 1))
+            self.assertEqual(result.killed, 1)
+            self.assertEqual(result.survived, 0)
+            self.assertFalse(result.findings)
             self.assertEqual((repo.root / "app.py").read_text(), CODE)
             self.assertEqual(len(repo.git("worktree", "list").splitlines()), 1)
 
@@ -117,6 +122,86 @@ class RunTests(unittest.TestCase):
             changes = _changes(("app.py", 1, "x = a == b"))
             [finding] = mutation.run(repo.root, load(repo.root), changes).findings
             self.assertEqual(finding.severity, "warn")
+
+
+class ResultSummaryTests(unittest.TestCase):
+    def test_summary_shows_all_outcome_buckets(self):
+        r = mutation.Result([], tried=10, caught=5, killed=4, timed_out=1, survived=3, uncovered=2)
+        s = r.summary()
+        self.assertIn("10 tried", s)
+        self.assertIn("4 killed", s)
+        self.assertIn("3 survived", s)
+        self.assertIn("1 timed out", s)
+        self.assertIn("2 on untested lines", s)
+
+    def test_summary_omits_zero_buckets(self):
+        r = mutation.Result([], tried=3, caught=3, killed=3)
+        s = r.summary()
+        self.assertIn("3 killed", s)
+        self.assertNotIn("survived", s)
+        self.assertNotIn("timed out", s)
+        self.assertNotIn("untested", s)
+
+    def test_summary_empty_when_nothing_tried(self):
+        self.assertEqual(mutation.Result([]).summary(), "")
+
+
+class CoverageAwarenessTests(unittest.TestCase):
+    def test_uncovered_lines_skipped_and_reported(self):
+        """When a coverage report says a line is not covered, the mutant is
+        skipped and counted as uncovered rather than survived (#43)."""
+        with TempRepo() as repo:
+            runner = (
+                "import test_app as t; [f() for n, f in vars(t).items() if n.startswith('test_')]"
+            )
+            command = f'{PY} -c "{runner}"'
+            repo.write(
+                ".clerk/config.toml",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n",
+            )
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            # Coverage report that says line 2 of app.py is NOT covered.
+            repo.write(
+                "coverage.xml",
+                '<?xml version="1.0" ?>\n<coverage><packages><package>'
+                '<classes><class filename="app.py"><lines>'
+                '<line number="1" hits="1"/>'
+                '<line number="2" hits="0"/>'
+                "</lines></class></classes></package></packages></coverage>",
+            )
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            result = mutation.run(repo.root, load(repo.root), changes)
+            self.assertEqual(result.uncovered, 1)
+            self.assertEqual(result.killed, 0)
+            self.assertEqual(result.survived, 0)
+            uncov_findings = [f for f in result.findings if "no test covers" in f.message]
+            self.assertEqual(len(uncov_findings), 1)
+            self.assertIn("1 of 1", uncov_findings[0].message)
+
+    def test_no_coverage_report_runs_all_mutants(self):
+        """Without a coverage report, all mutants run normally."""
+        with TempRepo() as repo:
+            runner = (
+                "import test_app as t; [f() for n, f in vars(t).items() if n.startswith('test_')]"
+            )
+            command = f'{PY} -c "{runner}"'
+            repo.write(
+                ".clerk/config.toml",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n",
+            )
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            result = mutation.run(repo.root, load(repo.root), changes)
+            self.assertEqual(result.uncovered, 0)
+            self.assertEqual(result.killed, 1)
 
 
 if __name__ == "__main__":

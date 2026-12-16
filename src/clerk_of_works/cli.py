@@ -544,7 +544,9 @@ def _mutate(args: argparse.Namespace, root: Path) -> int:
     if not result.tried:
         return _report(result.findings, "nothing to mutate in the changed code")
     code = _report(result.findings, "every mutant was caught")
-    print(f"clerk: tests caught {result.caught} of {result.tried} mutants in changed code")
+    summary = result.summary()
+    if summary:
+        print(f"clerk: {summary}")
     return code
 
 

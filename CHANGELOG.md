@@ -10,6 +10,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- `clerk mutate` now reports a breakdown of outcomes: killed, survived, timed out, errored and untested lines. When a coverage report is present, mutations on lines no test covers are skipped and reported separately (#43).
+- `clerk task status` shows a hint when a task has no features tracked, suggesting `clerk task feature <id> add` (#44).
+- The engineering-workflow skill handles fresh repos and review-only sessions: step 1 now branches on whether a task exists (#44).
 - `clerk team status --fetch` now prunes deleted remote branches, so squash-merged branches no longer appear as active in clones that do not set `fetch.prune`.
 - `clerk doctor` reports when `fetch.prune` is not set, with the command to enable it.
 - Scope overlap detection now compares fixed folder prefixes when no tracked files match either scope, so two tasks declaring `src/payments/**` before either creates any files are warned.
