@@ -46,7 +46,7 @@ src/auth/login.py [block] scope-fence: outside task PAY-12's scope (src/pay/**) 
 tests/test_refund.py [warn] test-weakening: 2 assertions removed and not replaced | fix: do not weaken tests to make code pass; change tests only when the spec changed
 ```
 
-The same checks run in three places (inside the agent as it works, before each commit, and in CI), so nothing depends on a single layer. **[Try it in 10 minutes →](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md)**
+The same checks run inside the agent as it works, before each commit and in CI. CI is the one that can't be skipped. **[Try it in 10 minutes →](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md)**
 
 ## Quick start
 
@@ -55,6 +55,8 @@ pip install clerk-of-works   # or: pipx install clerk-of-works
 cd your-project
 clerk init                   # detects your agent, sets up hooks
 ```
+
+Requires Python 3.11 or newer. On Ubuntu 22.04 or WSL, the system Python is 3.10; use `uv tool install clerk-of-works`, `pipx install --python python3.11 clerk-of-works`, or `mise use -g pipx:clerk-of-works` instead. If your agent is started from a desktop app, check `clerk doctor` from inside it; see [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49).
 
 `init` detects which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod` or a Makefile, and never overwrites your files. Your existing code will not block you: checks only look at what you change from now on.
 
@@ -108,9 +110,9 @@ The full command reference is in [docs/getting-started.md](https://github.com/Ry
 | Claude Code | `.claude/settings.json` hooks, `CLAUDE.md` imports `AGENTS.md`, skill in `.claude/skills/` | Built to the documented hook format and covered by tests |
 | GitHub Copilot (CLI, cloud agent, VS Code) | `.github/hooks/clerk.json`, reads `AGENTS.md` and skills | Built to the documented hook format; not yet tested in a live session |
 | Kiro | `.kiro/hooks/clerk.json`, reads `AGENTS.md`, steering file | Hook payload fields are not documented; not yet tested in a live session |
-| Any other agent | Git pre-commit hook and CI | Always on |
+| Any other agent | Git pre-commit hook and CI | No agent hooks: checks run at commit and in CI |
 
-Every check also runs before each commit and in CI, so an untested or missing adapter never leaves a gap.
+Every check also runs before each commit and in CI. Agent hooks are early feedback and best effort: a missing or crashed clerk never blocks work. CI is the enforcement layer. (Exception: Kiro Crew fails closed on any hook error or timeout, so run `clerk doctor` before enabling hooks there; see [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49) for a known gap in that check.)
 
 ## Standards packs
 
@@ -126,6 +128,8 @@ Your own `.clerk/config.toml` always wins over a pack. Built to complement [ArcK
 `.clerk/config.toml` overrides defaults. See [docs/configuration.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/configuration.md).
 
 ## Troubleshooting
+
+**`pip install` says "from versions: none":** your Python is older than 3.11. Ubuntu 22.04 and most WSL defaults ship Python 3.10. Use `uv tool install clerk-of-works`, `pipx install --python python3.11 clerk-of-works`, or `mise use -g pipx:clerk-of-works`. The `safe_path` crash on older pipx versions is a pipx bug, not ours.
 
 **`clerk` command not found after install:** if you installed into a virtual environment, `clerk` is only available when the venv is active. For system-wide access, use `pipx install clerk-of-works` instead.
 
