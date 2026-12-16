@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from clerk_of_works import (
@@ -46,6 +47,95 @@ AGENTS = ("claude", "kiro", "copilot")
 AGENT_NAMES = adapters.AGENT_NAMES
 UNVERIFIED = {"kiro", "copilot"}
 SUMMARY_THRESHOLD = 25
+
+
+@dataclass
+class CheckReport:
+    ran: int
+    fail_on: str
+    mode: str
+    verbose_plan: tuple[list[str], dict[str, str]] | None = None
+    files_checked: int = 0
+    lines_checked: int = 0
+
+
+def _add_task_parser(sub: argparse._SubParsersAction) -> None:
+    task = sub.add_parser("task", help="save progress so the next session can pick up")
+    task_sub = task.add_subparsers(dest="task_command", required=True, metavar="action")
+    start = task_sub.add_parser("start", help="start a task")
+    start.add_argument("task_id")
+    start.add_argument("title")
+    start.add_argument(
+        "--worktree", action="store_true", help="own branch, folder and slot (team mode)"
+    )
+    start.add_argument("--from", dest="base", default="HEAD", help="branch to start from")
+    start.add_argument("--force", action="store_true", help="ignore the active agent limit")
+    start.add_argument(
+        "--scope", action="append", default=[], help="paths the agent may change (glob, repeatable)"
+    )
+    scope_cmd = task_sub.add_parser("scope", help="(people only) change a task's allowed paths")
+    scope_cmd.add_argument("task_id")
+    scope_cmd.add_argument("paths", nargs="*", help="globs; none removes the fence")
+    finish = task_sub.add_parser(
+        "finish",
+        help="finish a task (remove worktree if any, clear scope)",
+    )
+    finish.add_argument("task_id")
+    finish.add_argument("--force", action="store_true", help="even with uncommitted work")
+    note = task_sub.add_parser("log", help="add a progress note")
+    note.add_argument("task_id")
+    note.add_argument("note")
+    task_sub.add_parser("status", help="list tasks")
+    task_summary = task_sub.add_parser("summary", help="markdown summary for CI or review")
+    task_summary.add_argument("task_id", nargs="?", default="", help="task id (optional)")
+    task_summary.add_argument("--base", help="base branch (default: [team] base)")
+    feature = task_sub.add_parser("feature", help="track features: add, done, undo, list")
+    feature.add_argument("task_id")
+    feature.add_argument("action", choices=("add", "done", "undo", "list"))
+    feature.add_argument("value", nargs="?", help="description (add) or number (done, undo)")
+
+
+def _add_team_parser(sub: argparse._SubParsersAction) -> None:
+    team_cmd = sub.add_parser("team", help="see what the whole team is doing")
+    team_sub = team_cmd.add_subparsers(dest="team_command", required=True, metavar="action")
+    team_status = team_sub.add_parser("status", help="show active branches and conflicts")
+    team_status.add_argument("--fetch", action="store_true", help="fetch from remote first")
+    team_status.add_argument(
+        "--json", action="store_true", dest="as_json", help="machine-readable output"
+    )
+    team_gate = team_sub.add_parser(
+        "merge-gate",
+        help="merge all active branches and run tests (opt-in, runs other people's code)",
+    )
+    team_gate.add_argument(
+        "--pair", nargs=2, metavar=("A", "B"), help="test a specific pair of branches"
+    )
+    over = sub.add_parser("overlap", help="warn if other branches change the same files")
+    over.add_argument("--base", help="base branch (default: [team] base, usually main)")
+    merge = sub.add_parser("merge-check", help="test this branch merged onto the latest main")
+    merge.add_argument("--base", help="base branch (default: [team] base, usually main)")
+    decide = sub.add_parser("decide", help="add a line to the team decisions log")
+    decide.add_argument("text", help="what was decided and why, in one sentence")
+    decide.add_argument("--task", default="", help="task id the decision belongs to")
+
+
+def _add_analysis_parsers(sub: argparse._SubParsersAction) -> None:
+    cov = sub.add_parser("coverage", help="how much of the changed code the tests run")
+    cov.add_argument("--report", help="coverage report (Cobertura, JaCoCo or LCOV)")
+    cov_scope = cov.add_mutually_exclusive_group()
+    cov_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
+    cov_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
+    mut = sub.add_parser("mutate", help="would the tests notice if changed code were wrong?")
+    mut.add_argument("--base", help="compare with this branch (default: [team] base)")
+    mut.add_argument("--max", type=int, help="most mutants to try (default 10)")
+    dep = sub.add_parser("deps", help="check new dependencies exist and are not brand new")
+    dep.add_argument("--base", help="compare with this branch (default: [team] base)")
+    dep.add_argument("--worktree", action="store_true", help="uncommitted changes only")
+    sec = sub.add_parser("scan", help="security analysis of changed code (runs Semgrep)")
+    sec_scope = sec.add_mutually_exclusive_group()
+    sec_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
+    sec_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
+    sec_scope.add_argument("--all", action="store_true", help="audit the whole repository")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -99,84 +189,9 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor", help="show what is set up and what is missing")
     sub.add_parser("uninstall", help="remove the clerk hooks and generated files")
 
-    task = sub.add_parser("task", help="save progress so the next session can pick up")
-    task_sub = task.add_subparsers(dest="task_command", required=True, metavar="action")
-    start = task_sub.add_parser("start", help="start a task")
-    start.add_argument("task_id")
-    start.add_argument("title")
-    start.add_argument(
-        "--worktree", action="store_true", help="own branch, folder and slot (team mode)"
-    )
-    start.add_argument("--from", dest="base", default="HEAD", help="branch to start from")
-    start.add_argument("--force", action="store_true", help="ignore the active agent limit")
-    start.add_argument(
-        "--scope", action="append", default=[], help="paths the agent may change (glob, repeatable)"
-    )
-    scope_cmd = task_sub.add_parser("scope", help="(people only) change a task's allowed paths")
-    scope_cmd.add_argument("task_id")
-    scope_cmd.add_argument("paths", nargs="*", help="globs; none removes the fence")
-    finish = task_sub.add_parser(
-        "finish",
-        help="finish a task (remove worktree if any, clear scope)",
-    )
-    finish.add_argument("task_id")
-    finish.add_argument("--force", action="store_true", help="even with uncommitted work")
-    note = task_sub.add_parser("log", help="add a progress note")
-    note.add_argument("task_id")
-    note.add_argument("note")
-    task_sub.add_parser("status", help="list tasks")
-    task_summary = task_sub.add_parser("summary", help="markdown summary for CI or review")
-    task_summary.add_argument("task_id", nargs="?", default="", help="task id (optional)")
-    task_summary.add_argument("--base", help="base branch (default: [team] base)")
-    feature = task_sub.add_parser("feature", help="track features: add, done, undo, list")
-    feature.add_argument("task_id")
-    feature.add_argument("action", choices=("add", "done", "undo", "list"))
-    feature.add_argument("value", nargs="?", help="description (add) or number (done, undo)")
-
-    team_cmd = sub.add_parser("team", help="see what the whole team is doing")
-    team_sub = team_cmd.add_subparsers(dest="team_command", required=True, metavar="action")
-    team_status = team_sub.add_parser("status", help="show active branches and conflicts")
-    team_status.add_argument("--fetch", action="store_true", help="fetch from remote first")
-    team_status.add_argument(
-        "--json", action="store_true", dest="as_json", help="machine-readable output"
-    )
-    team_gate = team_sub.add_parser(
-        "merge-gate",
-        help="merge all active branches and run tests (opt-in, runs other people's code)",
-    )
-    team_gate.add_argument(
-        "--pair", nargs=2, metavar=("A", "B"), help="test a specific pair of branches"
-    )
-
-    over = sub.add_parser("overlap", help="warn if other branches change the same files")
-    over.add_argument("--base", help="base branch (default: [team] base, usually main)")
-
-    merge = sub.add_parser("merge-check", help="test this branch merged onto the latest main")
-    merge.add_argument("--base", help="base branch (default: [team] base, usually main)")
-
-    decide = sub.add_parser("decide", help="add a line to the team decisions log")
-    decide.add_argument("text", help="what was decided and why, in one sentence")
-    decide.add_argument("--task", default="", help="task id the decision belongs to")
-
-    cov = sub.add_parser("coverage", help="how much of the changed code the tests run")
-    cov.add_argument("--report", help="coverage report (Cobertura, JaCoCo or LCOV)")
-    cov_scope = cov.add_mutually_exclusive_group()
-    cov_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
-    cov_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
-
-    mut = sub.add_parser("mutate", help="would the tests notice if changed code were wrong?")
-    mut.add_argument("--base", help="compare with this branch (default: [team] base)")
-    mut.add_argument("--max", type=int, help="most mutants to try (default 10)")
-
-    dep = sub.add_parser("deps", help="check new dependencies exist and are not brand new")
-    dep.add_argument("--base", help="compare with this branch (default: [team] base)")
-    dep.add_argument("--worktree", action="store_true", help="uncommitted changes only")
-
-    sec = sub.add_parser("scan", help="security analysis of changed code (runs Semgrep)")
-    sec_scope = sec.add_mutually_exclusive_group()
-    sec_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
-    sec_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
-    sec_scope.add_argument("--all", action="store_true", help="audit the whole repository")
+    _add_task_parser(sub)
+    _add_team_parser(sub)
+    _add_analysis_parsers(sub)
 
     sub.add_parser("pre-push", help="(used by the git hook) checks before a push")
     trailer = sub.add_parser("trailers", help="(used by the git hook) label AI-assisted commits")
@@ -239,6 +254,35 @@ def _commits_ahead(root: Path, base: str) -> int:
     return int(count) if count.isdigit() else 0
 
 
+def _empty_worktree(args: argparse.Namespace, root: Path) -> int:
+    base = team.resolve_base(root, None, load(root))
+    ahead = _commits_ahead(root, base)
+    if args.format == "json":
+        c_word = "commit" if ahead == 1 else "commits"
+        hint = (
+            f"nothing uncommitted, but {ahead} {c_word} ahead of {base}"
+            if ahead
+            else "nothing to check in the worktree"
+        )
+        doc = {
+            "checks_run": 0,
+            "files_checked": 0,
+            "lines_checked": 0,
+            "commits_ahead": ahead,
+            "hint": hint,
+            "findings": [],
+        }
+        print(json.dumps(doc, indent=2))
+    elif ahead:
+        print(
+            f"clerk: nothing uncommitted, but {ahead} commit{'s' if ahead != 1 else ''}"
+            f" ahead of {base}. Try `clerk check --base {base}` to check the branch."
+        )
+    else:
+        print("clerk: nothing to check in the worktree.")
+    return 0
+
+
 def _check(args: argparse.Namespace, root: Path) -> int:
     config = load(root)
     for warning in config.warnings:
@@ -251,32 +295,7 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         print("clerk: nothing staged. Try `clerk check --worktree` for uncommitted work.")
         return 0
     if mode == "worktree" and not changes:
-        base = team.resolve_base(config.root, None, config)
-        ahead = _commits_ahead(config.root, base)
-        if args.format == "json":
-            c_word = "commit" if ahead == 1 else "commits"
-            hint = (
-                f"nothing uncommitted, but {ahead} {c_word} ahead of {base}"
-                if ahead
-                else "nothing to check in the worktree"
-            )
-            doc = {
-                "checks_run": 0,
-                "files_checked": 0,
-                "lines_checked": 0,
-                "commits_ahead": ahead,
-                "hint": hint,
-                "findings": [],
-            }
-            print(json.dumps(doc, indent=2))
-        elif ahead:
-            print(
-                f"clerk: nothing uncommitted, but {ahead} commit{'s' if ahead != 1 else ''}"
-                f" ahead of {base}. Try `clerk check --base {base}` to check the branch."
-            )
-        else:
-            print("clerk: nothing to check in the worktree.")
-        return 0
+        return _empty_worktree(args, config.root)
     is_audit = mode == "all"
     is_branch = mode == "base"
     findings, ran = checks.run_all(changes, config, audit=is_audit, branch=is_branch)
@@ -287,16 +306,8 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     verbose_plan: tuple[list[str], dict[str, str]] | None = None
     if args.verbose:
         verbose_plan = checks.check_plan(config, audit=is_audit, branch=is_branch)
-    _print_findings(
-        args,
-        findings,
-        ran,
-        fail_on,
-        mode,
-        verbose_plan=verbose_plan,
-        files_checked=files_checked,
-        lines_checked=lines_checked,
-    )
+    report = CheckReport(ran, fail_on, mode, verbose_plan, files_checked, lines_checked)
+    _print_findings(args, findings, report)
     if verbose_plan and args.format == "text":
         will_run, skipped_checks = verbose_plan
         print(f"clerk: ran: {', '.join(will_run)}")
@@ -309,48 +320,45 @@ def _check(args: argparse.Namespace, root: Path) -> int:
 def _print_findings(
     args: argparse.Namespace,
     findings: list,
-    ran: int,
-    fail_on: str,
-    mode: str,
-    verbose_plan: tuple[list[str], dict[str, str]] | None = None,
-    files_checked: int = 0,
-    lines_checked: int = 0,
+    report: CheckReport,
 ) -> None:
     def _json() -> str:
-        doc = json.loads(render_json(findings, ran, files_checked, lines_checked))
-        if verbose_plan:
-            doc["ran"] = verbose_plan[0]
-            doc["skipped"] = verbose_plan[1]
+        doc = json.loads(
+            render_json(findings, report.ran, report.files_checked, report.lines_checked)
+        )
+        if report.verbose_plan:
+            doc["ran"] = report.verbose_plan[0]
+            doc["skipped"] = report.verbose_plan[1]
         return json.dumps(doc, indent=2)
 
     formats = {
         "json": _json,
         "sarif": lambda: render_sarif(findings, rules.RULES, __version__),
         "codequality": lambda: render_codequality(findings),
-        "junit": lambda: render_junit(findings, ran, fail_on),
+        "junit": lambda: render_junit(findings, report.ran, report.fail_on),
     }
     if args.format in formats:
         print(formats[args.format]())
         return
     if len(findings) > SUMMARY_THRESHOLD and not args.full:
-        print(render_summary(findings, ran))
+        print(render_summary(findings, report.ran))
         print("Add --full to list every finding, or --format json for tools.")
     else:
         print(
             render_text(
                 findings,
-                ran,
+                report.ran,
                 show_ids=True,
-                files_checked=files_checked,
-                lines_checked=lines_checked,
+                files_checked=report.files_checked,
+                lines_checked=report.lines_checked,
             )
         )
     if not findings:
         return
     print("Run `clerk explain <rule>` to see why a rule exists and how to fix it.")
-    if mode in ("staged", "worktree"):
+    if report.mode in ("staged", "worktree"):
         _print_exception_hints([f.rule for f in findings if fails(f, "block")])
-    if fail_on == "warn" and not has_blocking(findings):
+    if report.fail_on == "warn" and not has_blocking(findings):
         print("Strict mode: warnings fail this check.")
     print(f"Finding wrong? Report it: {REPORT_URL}")
 
