@@ -54,6 +54,14 @@ _COMMENT = re.compile(r"^\s*(#|//|/\*|\*|--)")
 
 
 @dataclass
+class TestRun:
+    command: str
+    work: Path
+    env: dict[str, str]
+    timeout: float
+
+
+@dataclass
 class Mutant:
     path: str
     line: int
@@ -201,11 +209,8 @@ def _line_covered(report: coverage_mod.Report, path: str, line: int) -> bool | N
 
 def _try_mutants(
     mutants: list[Mutant],
-    report: dict,
-    command: str,
-    work: Path,
-    env: dict[str, str],
-    timeout: float,
+    report: coverage_mod.Report,
+    run_cfg: TestRun,
     severity: str,
 ) -> Result:
     findings: list[Finding] = []
@@ -217,9 +222,11 @@ def _try_mutants(
             uncovered += 1
             uncovered_locations.append(f"{mutant.path}:{mutant.line}")
             continue
-        target = work / mutant.path
+        target = run_cfg.work / mutant.path
         original = _swap_line(target, mutant.line, mutant.mutated)
-        test_passed, _, was_timeout = _run(command, work, env, timeout)
+        test_passed, _, was_timeout = _run(
+            run_cfg.command, run_cfg.work, run_cfg.env, run_cfg.timeout
+        )
         _swap_line(target, mutant.line, original)
         if was_timeout:
             timed_out += 1
@@ -280,4 +287,5 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
                 [_finding("tests fail before any mutation", "fix the tests first", "block")]
             )
         timeout = max(10.0, took * 3 + 5)
-        return _try_mutants(mutants, report, command, work, env, timeout, severity)
+        run_cfg = TestRun(command, work, env, timeout)
+        return _try_mutants(mutants, report, run_cfg, severity)

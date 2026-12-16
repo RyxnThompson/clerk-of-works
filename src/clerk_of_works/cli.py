@@ -31,7 +31,7 @@ from clerk_of_works import (
     update,
 )
 from clerk_of_works.checks import files
-from clerk_of_works.config import available_packs, find_root, load
+from clerk_of_works.config import Config, available_packs, find_root, load
 from clerk_of_works.findings import (
     fails,
     has_blocking,
@@ -138,15 +138,7 @@ def _add_analysis_parsers(sub: argparse._SubParsersAction) -> None:
     sec_scope.add_argument("--all", action="store_true", help="audit the whole repository")
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="clerk",
-        description="Guardrails for AI-assisted coding. Start with `clerk init`.",
-    )
-    parser.add_argument("--version", action="version", version=f"clerk {__version__}")
-    parser.add_argument("-C", dest="root", default=".", help="project folder (default: here)")
-    sub = parser.add_subparsers(dest="command", required=True, metavar="command")
-
+def _add_setup_parsers(sub: argparse._SubParsersAction) -> None:
     init = sub.add_parser("init", help="set up the clerk in this project (start here)")
     init.add_argument(
         "--agents", help="any of claude, kiro, copilot, comma-separated (default: detect)"
@@ -164,6 +156,14 @@ def _parser() -> argparse.ArgumentParser:
         "--pack", action="append", default=[], help="add a standards pack, e.g. uk-public-sector"
     )
 
+    explain = sub.add_parser("explain", help="explain a rule: what, why and how to fix")
+    explain.add_argument("rule", nargs="?", help="rule name, e.g. secrets")
+
+    sub.add_parser("doctor", help="show what is set up and what is missing")
+    sub.add_parser("uninstall", help="remove the clerk hooks and generated files")
+
+
+def _add_check_parser(sub: argparse._SubParsersAction) -> None:
     check = sub.add_parser("check", help="check your changes")
     scope = check.add_mutually_exclusive_group()
     scope.add_argument("--staged", action="store_true", help="staged changes (default)")
@@ -183,12 +183,18 @@ def _parser() -> argparse.ArgumentParser:
         "--verbose", action="store_true", help="show which checks ran and which were skipped"
     )
 
-    explain = sub.add_parser("explain", help="explain a rule: what, why and how to fix")
-    explain.add_argument("rule", nargs="?", help="rule name, e.g. secrets")
 
-    sub.add_parser("doctor", help="show what is set up and what is missing")
-    sub.add_parser("uninstall", help="remove the clerk hooks and generated files")
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="clerk",
+        description="Guardrails for AI-assisted coding. Start with `clerk init`.",
+    )
+    parser.add_argument("--version", action="version", version=f"clerk {__version__}")
+    parser.add_argument("-C", dest="root", default=".", help="project folder (default: here)")
+    sub = parser.add_subparsers(dest="command", required=True, metavar="command")
 
+    _add_setup_parsers(sub)
+    _add_check_parser(sub)
     _add_task_parser(sub)
     _add_team_parser(sub)
     _add_analysis_parsers(sub)
@@ -254,9 +260,9 @@ def _commits_ahead(root: Path, base: str) -> int:
     return int(count) if count.isdigit() else 0
 
 
-def _empty_worktree(args: argparse.Namespace, root: Path) -> int:
-    base = team.resolve_base(root, None, load(root))
-    ahead = _commits_ahead(root, base)
+def _empty_worktree(args: argparse.Namespace, config: Config) -> int:
+    base = team.resolve_base(config.root, None, config)
+    ahead = _commits_ahead(config.root, base)
     if args.format == "json":
         c_word = "commit" if ahead == 1 else "commits"
         hint = (
@@ -295,7 +301,7 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         print("clerk: nothing staged. Try `clerk check --worktree` for uncommitted work.")
         return 0
     if mode == "worktree" and not changes:
-        return _empty_worktree(args, config.root)
+        return _empty_worktree(args, config)
     is_audit = mode == "all"
     is_branch = mode == "base"
     findings, ran = checks.run_all(changes, config, audit=is_audit, branch=is_branch)
