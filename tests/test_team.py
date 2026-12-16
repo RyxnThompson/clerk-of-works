@@ -506,6 +506,58 @@ class HookBriefTests(unittest.TestCase):
             self.assertNotIn("will not see them", result2.advice)
 
 
+class TaskSummaryTests(unittest.TestCase):
+    def test_summary_includes_features(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "task/S1", "main")
+            tasks.start(repo.root, "S1", "Summary test")
+            tasks.add_feature(repo.root, "S1", "Login page")
+            tasks.set_passing(repo.root, "S1", 1)
+            tasks.add_feature(repo.root, "S1", "Logout page")
+            text = tasks.summary(repo.root, "S1", "main")
+            self.assertIn("1/2 features", text)
+
+    def test_summary_includes_commit_count(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "task/S2", "main")
+            tasks.start(repo.root, "S2", "Commits")
+            repo.write("a.py", "code\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "first change")
+            text = tasks.summary(repo.root, "S2", "main")
+            self.assertIn("commit", text.lower())
+
+    def test_summary_includes_file_stats(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "task/S3", "main")
+            tasks.start(repo.root, "S3", "Stats")
+            repo.write("a.py", "line1\nline2\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "add file")
+            text = tasks.summary(repo.root, "S3", "main")
+            self.assertIn("file", text.lower())
+
+    def test_summary_no_task_still_works(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feat/plain", "main")
+            repo.write("x.py", "code\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "plain")
+            text = tasks.summary(repo.root, "", "main")
+            self.assertIn("commit", text.lower())
+
+    def test_summary_cli_runs(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "task/SC1", "main")
+            tasks.start(repo.root, "SC1", "CLI test")
+            repo.write("a.py", "x\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "change")
+            code, out = _run("-C", str(repo.root), "task", "summary", "SC1")
+            self.assertEqual(code, 0)
+            self.assertIn("commit", out.lower())
+
+
 class InitialCommitTests(unittest.TestCase):
     def test_worktree_start_makes_initial_commit(self):
         with TempRepo() as repo:

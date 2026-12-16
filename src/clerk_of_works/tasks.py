@@ -129,3 +129,112 @@ def list_features(root: Path, task_id: str) -> list[str]:
         f"{'[x]' if f.get('passes') else '[ ]'} {f.get('id')}. {f.get('description', '')}"
         for f in data.get("features", [])
     ]
+
+
+def _feature_counts(root: Path, task_id: str) -> tuple[int, int]:
+    """(passing, total) for a task's features. Returns (0, 0) if none."""
+    try:
+        data = _load(_features_file(root, task_id))
+    except TaskError:
+        return 0, 0
+    features = data.get("features", [])
+    passing = sum(1 for f in features if f.get("passes"))
+    return passing, len(features)
+
+
+def _commit_stats(root: Path, base: str) -> dict[str, int]:
+    """Commit and diff stats for the branch vs base."""
+    from clerk_of_works import git
+
+    log = git.run(root, "log", "--format=%H", f"{base}..HEAD", check=False)
+    total = sum(1 for line in log.strip().splitlines() if line)
+    ai_log = git.run(
+        root,
+        "log",
+        "--format=%(trailers:key=AI-Assisted-By,valueonly)",
+        f"{base}..HEAD",
+        check=False,
+    )
+    ai_count = sum(1 for line in ai_log.splitlines() if line.strip())
+    shortstat = git.run(root, "diff", "--shortstat", f"{base}...HEAD", check=False).strip()
+    files_changed = insertions = deletions = 0
+    for part in shortstat.split(","):
+        part = part.strip()
+        if "file" in part:
+            files_changed = int(part.split()[0])
+        elif "insertion" in part:
+            insertions = int(part.split()[0])
+        elif "deletion" in part:
+            deletions = int(part.split()[0])
+    return {
+        "total_commits": total,
+        "ai_assisted": ai_count,
+        "files_changed": files_changed,
+        "insertions": insertions,
+        "deletions": deletions,
+    }
+
+
+def _task_title(root: Path, task_id: str) -> str:
+    try:
+        progress = task_dir(root, task_id) / "progress.md"
+        if progress.exists():
+            first = progress.read_text(encoding="utf-8").split("\n", 1)[0]
+            return first.lstrip("# ").strip()
+    except TaskError:
+        pass
+    return ""
+
+
+def _summary_extras(root: Path, base: str) -> list[str]:
+    from clerk_of_works import accept, git, team
+
+    extras: list[str] = []
+    try:
+        accepted = accept.from_history(root, base)
+        if accepted:
+            extras.append(f"- {len(accepted)} accepted finding(s)")
+    except git.GitError:
+        pass
+    decisions_path = root / team.DECISIONS
+    if decisions_path.exists():
+        try:
+            content = decisions_path.read_text(encoding="utf-8")
+            count = sum(1 for ln in content.splitlines() if ln.startswith("- "))
+            if count:
+                extras.append(f"- {count} decision(s) recorded")
+        except OSError:
+            pass
+    return extras
+
+
+def summary(root: Path, task_id: str, base: str) -> str:
+    """Markdown summary for CI job output or local review."""
+    lines: list[str] = []
+    title = _task_title(root, task_id) if task_id else ""
+    header = f"## Clerk: task {task_id}" if task_id else "## Clerk: branch summary"
+    if title:
+        header += f" -- {title}"
+    lines.append(header)
+    lines.append("")
+
+    if task_id:
+        passing, total = _feature_counts(root, task_id)
+        if total:
+            lines.append(f"- {passing}/{total} features passing")
+
+    stats = _commit_stats(root, base)
+    plural = "s" if stats["total_commits"] != 1 else ""
+    commit_desc = f"{stats['total_commits']} commit{plural}"
+    if stats["ai_assisted"]:
+        commit_desc += f" ({stats['ai_assisted']} AI-assisted)"
+    lines.append(f"- {commit_desc}")
+
+    if stats["files_changed"]:
+        lines.append(
+            f"- {stats['files_changed']} files changed,"
+            f" +{stats['insertions']} -{stats['deletions']} lines"
+        )
+
+    lines.extend(_summary_extras(root, base))
+    return "\n".join(lines)

@@ -119,6 +119,9 @@ def _parser() -> argparse.ArgumentParser:
     note.add_argument("task_id")
     note.add_argument("note")
     task_sub.add_parser("status", help="list tasks")
+    task_summary = task_sub.add_parser("summary", help="markdown summary for CI or review")
+    task_summary.add_argument("task_id", nargs="?", default="", help="task id (optional)")
+    task_summary.add_argument("--base", help="base branch (default: [team] base)")
     feature = task_sub.add_parser("feature", help="track features: add, done, undo, list")
     feature.add_argument("task_id")
     feature.add_argument("action", choices=("add", "done", "undo", "list"))
@@ -379,6 +382,10 @@ def _task(args: argparse.Namespace, root: Path) -> int:
         print("clerk: progress noted")
     elif args.task_command == "feature":
         _feature(args, root)
+    elif args.task_command == "summary":
+        config = load(root)
+        base = args.base or team.resolve_base(root, None, config)
+        print(tasks.summary(root, args.task_id, base))
     else:
         lines = tasks.status(root)
         print("\n".join(lines) if lines else "clerk: no tasks yet")
