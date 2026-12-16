@@ -42,7 +42,7 @@ class SessionState:
     session_start_head: str = ""
     clerk_commands: list[str] = field(default_factory=list)
     task_reminder_shown: bool = False
-    log_reminder_shown: bool = False
+    log_reminder_shown: str = ""
 
     def is_duplicate(self, key: str, agent: str, window: float = DUPLICATE_WINDOW_SECONDS) -> bool:
         """The same event delivered again through another agent's hook config.

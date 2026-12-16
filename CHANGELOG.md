@@ -31,6 +31,12 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - When all branches merge cleanly but no gate command is configured, the merge gate's warning now says the combined code was not tested, instead of only "no test command found".
 - Documentation now clarifies AI-trailer counting, locale independence of line counts, and the minimum git version for merge-tree.
 
+- The stop hook now checks only the session's own committed changes (filtered by `--author`), so a `git pull` or merge from another developer does not trigger blocking findings.
+- The session brief shows the active task's first failing feature from structured data instead of parsing display strings.
+- The log reminder now keys on HEAD and re-triggers after new commits, instead of firing once per session.
+- Session head is recorded on the first pre-tool hook rather than post-tool, so the stop hook's commit range is accurate even when the first tool call makes a commit.
+- Clerk command detection uses the shell parser (`shell.commands()`) instead of a regex, correctly handling quoting and compound commands.
+
 ### Fixed
 
 - The hook launcher now finds `clerk` in mise shims (`~/.local/share/mise/shims/`) and pipx/uv-tool (`~/.local/bin/`) when it is not on the non-interactive PATH (#49).
