@@ -310,8 +310,33 @@ class TaskStateTests(unittest.TestCase):
             tasks.log(repo.root, "PAY-12", "added refund model; next: API")
             progress = (repo.root / ".clerk/state/PAY-12/progress.md").read_text()
             self.assertIn("next: API", progress)
-            expected = ["PAY-12: Refund flow (0/0 features passing)"]
-            self.assertEqual(tasks.status(repo.root), expected)
+            lines = tasks.status(repo.root)
+            self.assertIn("PAY-12: Refund flow (0/0 features passing)", lines[0])
+
+    def test_status_hints_when_no_features_tracked_but_has_progress(self):
+        with TempRepo() as repo:
+            tasks.start(repo.root, "T1", "Login")
+            tasks.log(repo.root, "T1", "started work on login form")
+            lines = tasks.status(repo.root)
+            hint_lines = [ln for ln in lines if "hint:" in ln]
+            self.assertEqual(len(hint_lines), 1)
+            self.assertIn("no features tracked", hint_lines[0])
+            self.assertIn("clerk task feature T1 add", hint_lines[0])
+
+    def test_status_no_hint_on_fresh_task(self):
+        with TempRepo() as repo:
+            tasks.start(repo.root, "T0", "Fresh task")
+            lines = tasks.status(repo.root)
+            hint_lines = [ln for ln in lines if "hint:" in ln]
+            self.assertEqual(len(hint_lines), 0)
+
+    def test_status_no_hint_when_features_exist(self):
+        with TempRepo() as repo:
+            tasks.start(repo.root, "T2", "Signup")
+            tasks.add_feature(repo.root, "T2", "user can register")
+            lines = tasks.status(repo.root)
+            hint_lines = [ln for ln in lines if "hint:" in ln]
+            self.assertEqual(len(hint_lines), 0)
 
     def test_invalid_or_duplicate_task_ids_are_rejected(self):
         with TempRepo() as repo:

@@ -64,6 +64,15 @@ def status(root: Path) -> list[str]:
             title = "(unreadable feature list)"
         passing = sum(1 for f in features if f.get("passes"))
         lines.append(f"{folder.name}: {title} ({passing}/{len(features)} features passing)")
+        progress = folder / "progress.md"
+        has_entries = progress.exists() and any(
+            ln.startswith("- ") for ln in progress.read_text(encoding="utf-8").splitlines()
+        )
+        if not features and has_entries:
+            lines.append(
+                f"  hint: no features tracked for {folder.name};"
+                f' consider `clerk task feature {folder.name} add "..."`'
+            )
     return lines
 
 

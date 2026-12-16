@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from clerk_of_works import coverage as coverage_mod
 from clerk_of_works import gate, git, stacks
 from clerk_of_works.checks.quality import CODE_SUFFIXES
 from clerk_of_works.code import mask
@@ -123,16 +124,19 @@ def _test_command(root: Path, config: Config) -> str:
     return found.test if found and found.test else ""
 
 
-def _run(command: str, work: Path, env: dict[str, str], timeout: float) -> tuple[bool, float]:
+def _run(command: str, work: Path, env: dict[str, str], timeout: float) -> tuple[bool, float, bool]:
+    """Run a command and return (passed, elapsed, timed_out)."""
     started = time.monotonic()
+    timed_out = False
     try:
         proc = subprocess.run(
             command, shell=True, cwd=work, env=env, capture_output=True, timeout=timeout
         )
         passed = proc.returncode == 0
     except subprocess.TimeoutExpired:
-        passed = False  # a mutant that hangs the tests counts as caught
-    return passed, time.monotonic() - started
+        passed = False
+        timed_out = True
+    return passed, time.monotonic() - started, timed_out
 
 
 def _swap_line(path: Path, number: int, new: str) -> str:
@@ -150,8 +154,49 @@ def _finding(message: str, fix: str, severity: str, path: str = "", line: int = 
 @dataclass
 class Result:
     findings: list[Finding]
-    tried: int = 0
+    selected: int = 0
     caught: int = 0
+    killed: int = 0
+    timed_out: int = 0
+    survived: int = 0
+    uncovered: int = 0
+
+    def summary(self) -> str:
+        if not self.selected:
+            return ""
+        tested = self.killed + self.timed_out + self.survived
+        parts = [f"{self.selected} selected"]
+        if tested:
+            pieces = [f"{tested} tested"]
+            if self.killed:
+                pieces.append(f"{self.killed} killed")
+            if self.survived:
+                pieces.append(f"{self.survived} survived")
+            if self.timed_out:
+                pieces.append(f"{self.timed_out} timed out")
+            parts.append(f"{pieces[0]} ({', '.join(pieces[1:])})" if len(pieces) > 1 else pieces[0])
+        if self.uncovered:
+            parts.append(f"{self.uncovered} on untested lines")
+        return ", ".join(parts)
+
+
+def _load_coverage(root: Path, config: Config) -> coverage_mod.Report:
+    try:
+        path = coverage_mod.find_report(root, config)
+        return coverage_mod.load_report(path)
+    except (coverage_mod.ReportError, OSError):
+        return {}
+
+
+def _line_covered(report: coverage_mod.Report, path: str, line: int) -> bool | None:
+    """True/False when the report has data for this line, None when absent."""
+    if not report:
+        return None
+    lines = coverage_mod.lookup(report, path)
+    if lines is None:
+        return None
+    hit = lines.get(line)
+    return None if hit is None else hit
 
 
 def run(root: Path, config: Config, changes: list, limit: int | None = None) -> Result:
@@ -163,21 +208,34 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
     mutants = select(root, changes, config, limit or settings["max_mutants"])
     if not mutants:
         return Result([])
+    report = _load_coverage(root, config)
     with git.temp_worktree(root, "HEAD", "clerk-mutate-") as work:
         env = gate.environment(work, root)
-        passed, took = _run(command, work, env, config.section("team")["gate_timeout"])
+        passed, took, _ = _run(command, work, env, config.section("team")["gate_timeout"])
         if not passed:
             return Result(
                 [_finding("tests fail before any mutation", "fix the tests first", "block")]
             )
         timeout = max(10.0, took * 3 + 5)
-        findings = []
+        findings: list[Finding] = []
+        killed = timed_out = survived_count = uncovered = 0
+        uncovered_locations: list[str] = []
         for mutant in mutants:
+            cov = _line_covered(report, mutant.path, mutant.line)
+            if cov is False:
+                uncovered += 1
+                uncovered_locations.append(f"{mutant.path}:{mutant.line}")
+                continue
             target = work / mutant.path
             original = _swap_line(target, mutant.line, mutant.mutated)
-            survived, _ = _run(command, work, env, timeout)
+            test_passed, _, was_timeout = _run(command, work, env, timeout)
             _swap_line(target, mutant.line, original)
-            if survived:
+            if was_timeout:
+                timed_out += 1
+            elif not test_passed:
+                killed += 1
+            else:
+                survived_count += 1
                 findings.append(
                     _finding(
                         f"tests still pass when {mutant.change} here",
@@ -187,4 +245,27 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
                         mutant.line,
                     )
                 )
-        return Result(findings, len(mutants), len(mutants) - len(findings))
+        caught = killed + timed_out
+        if uncovered:
+            sample = ", ".join(uncovered_locations[:5])
+            suffix = f" (and {uncovered - 5} more)" if uncovered > 5 else ""
+            path = uncovered_locations[0].rsplit(":", 1)[0] if uncovered_locations else ""
+            line = int(uncovered_locations[0].rsplit(":", 1)[1]) if uncovered_locations else 0
+            findings.append(
+                _finding(
+                    f"{uncovered} mutations were on lines no test covers: {sample}{suffix}",
+                    "add tests that run these lines, then re-run clerk mutate",
+                    "warn",
+                    path=path,
+                    line=line,
+                )
+            )
+        return Result(
+            findings,
+            selected=killed + timed_out + survived_count + uncovered,
+            caught=caught,
+            killed=killed,
+            timed_out=timed_out,
+            survived=survived_count,
+            uncovered=uncovered,
+        )

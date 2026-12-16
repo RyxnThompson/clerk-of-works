@@ -598,10 +598,12 @@ def _mutate(args: argparse.Namespace, root: Path) -> int:
     if git.run(root, "status", "--porcelain", "--untracked-files=no").strip():
         print("clerk: uncommitted changes are not mutated; commit first", file=sys.stderr)
     result = mutation.run(root, config, changes, args.max)
-    if not result.tried:
+    if not result.selected:
         return _report(result.findings, "nothing to mutate in the changed code")
     code = _report(result.findings, "every mutant was caught")
-    print(f"clerk: tests caught {result.caught} of {result.tried} mutants in changed code")
+    summary = result.summary()
+    if summary:
+        print(f"clerk: {summary}")
     return code
 
 

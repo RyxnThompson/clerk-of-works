@@ -93,7 +93,9 @@ class RunTests(unittest.TestCase):
         with TempRepo() as repo:
             changes = self._project(repo, WEAK_TEST)
             result = mutation.run(repo.root, load(repo.root), changes)
-            self.assertEqual((result.tried, result.caught), (1, 0))
+            self.assertEqual((result.selected, result.caught), (1, 0))
+            self.assertEqual(result.survived, 1)
+            self.assertEqual(result.killed, 0)
             [finding] = result.findings
             self.assertEqual((finding.rule, finding.path, finding.line), ("mutation", "app.py", 2))
             self.assertIn("`>=` to `<`", finding.message)
@@ -102,7 +104,10 @@ class RunTests(unittest.TestCase):
         with TempRepo() as repo:
             changes = self._project(repo, STRONG_TEST)
             result = mutation.run(repo.root, load(repo.root), changes)
-            self.assertEqual((result.tried, result.caught, result.findings), (1, 1, []))
+            self.assertEqual((result.selected, result.caught), (1, 1))
+            self.assertEqual(result.killed, 1)
+            self.assertEqual(result.survived, 0)
+            self.assertFalse(result.findings)
             self.assertEqual((repo.root / "app.py").read_text(), CODE)
             self.assertEqual(len(repo.git("worktree", "list").splitlines()), 1)
 
@@ -117,6 +122,149 @@ class RunTests(unittest.TestCase):
             changes = _changes(("app.py", 1, "x = a == b"))
             [finding] = mutation.run(repo.root, load(repo.root), changes).findings
             self.assertEqual(finding.severity, "warn")
+
+    def test_timeout_counts_in_timed_out_and_caught(self):
+        """A test command that hangs on the mutant should count as timed_out
+        and caught, not killed or survived."""
+        with TempRepo() as repo:
+            # Test that sleeps 60s when is_adult(18) returns False (the mutant).
+            sleepy_test = (
+                "import app, time\n"
+                "if not app.is_adult(18):\n"
+                "    time.sleep(60)\n"
+                "assert app.is_adult(30)\n"
+            )
+            command = f"{PY} -c \"exec(open('test_app.py').read())\""
+            repo.write(
+                ".clerk/config.toml",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n[team]\ngate_timeout = 5\n",
+            )
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", sleepy_test)
+            repo.git("add", "app.py", "test_app.py")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            result = mutation.run(repo.root, load(repo.root), changes)
+            self.assertEqual(result.timed_out, 1)
+            self.assertEqual(result.caught, 1)
+            self.assertEqual(result.killed, 0)
+            self.assertEqual(result.survived, 0)
+
+
+class ResultSummaryTests(unittest.TestCase):
+    def test_summary_shows_all_outcome_buckets(self):
+        r = mutation.Result(
+            [], selected=10, caught=5, killed=4, timed_out=1, survived=3, uncovered=2
+        )
+        s = r.summary()
+        self.assertIn("10 selected", s)
+        self.assertIn("8 tested", s)
+        self.assertIn("4 killed", s)
+        self.assertIn("3 survived", s)
+        self.assertIn("1 timed out", s)
+        self.assertIn("2 on untested lines", s)
+
+    def test_summary_omits_zero_buckets(self):
+        r = mutation.Result([], selected=3, caught=3, killed=3)
+        s = r.summary()
+        self.assertIn("3 killed", s)
+        self.assertNotIn("survived", s)
+        self.assertNotIn("timed out", s)
+        self.assertNotIn("untested", s)
+
+    def test_summary_empty_when_nothing_selected(self):
+        self.assertEqual(mutation.Result([]).summary(), "")
+
+
+class CoverageAwarenessTests(unittest.TestCase):
+    def test_uncovered_lines_skipped_and_reported(self):
+        """When a coverage report says a line is not covered, the mutant is
+        skipped and counted as uncovered rather than survived (#43)."""
+        with TempRepo() as repo:
+            runner = (
+                "import test_app as t; [f() for n, f in vars(t).items() if n.startswith('test_')]"
+            )
+            command = f'{PY} -c "{runner}"'
+            repo.write(
+                ".clerk/config.toml",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n",
+            )
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            # Coverage report that says line 2 of app.py is NOT covered.
+            repo.write(
+                "coverage.xml",
+                '<?xml version="1.0" ?>\n<coverage><packages><package>'
+                '<classes><class filename="app.py"><lines>'
+                '<line number="1" hits="1"/>'
+                '<line number="2" hits="0"/>'
+                "</lines></class></classes></package></packages></coverage>",
+            )
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            result = mutation.run(repo.root, load(repo.root), changes)
+            self.assertEqual(result.uncovered, 1)
+            self.assertEqual(result.killed, 0)
+            self.assertEqual(result.survived, 0)
+            uncov_findings = [f for f in result.findings if "no test covers" in f.message]
+            self.assertEqual(len(uncov_findings), 1)
+            self.assertIn("app.py:2", uncov_findings[0].message)
+            self.assertEqual(uncov_findings[0].path, "app.py")
+            self.assertEqual(uncov_findings[0].line, 2)
+
+    def test_stale_report_omitting_line_still_runs_mutant(self):
+        """A report that covers app.py but omits the mutated line (stale
+        report, new code) must still run the mutant, not skip it (#43)."""
+        with TempRepo() as repo:
+            runner = (
+                "import test_app as t; [f() for n, f in vars(t).items() if n.startswith('test_')]"
+            )
+            command = f'{PY} -c "{runner}"'
+            repo.write(
+                ".clerk/config.toml",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n",
+            )
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            # Report covers app.py line 1 only; line 2 is absent (stale).
+            repo.write(
+                "coverage.xml",
+                '<?xml version="1.0" ?>\n<coverage><packages><package>'
+                '<classes><class filename="app.py"><lines>'
+                '<line number="1" hits="1"/>'
+                "</lines></class></classes></package></packages></coverage>",
+            )
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            result = mutation.run(repo.root, load(repo.root), changes)
+            self.assertEqual(result.killed, 1)
+            self.assertEqual(result.uncovered, 0)
+
+    def test_no_coverage_report_runs_all_mutants(self):
+        """Without a coverage report, all mutants run normally."""
+        with TempRepo() as repo:
+            runner = (
+                "import test_app as t; [f() for n, f in vars(t).items() if n.startswith('test_')]"
+            )
+            command = f'{PY} -c "{runner}"'
+            repo.write(
+                ".clerk/config.toml",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n",
+            )
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            result = mutation.run(repo.root, load(repo.root), changes)
+            self.assertEqual(result.uncovered, 0)
+            self.assertEqual(result.killed, 1)
 
 
 if __name__ == "__main__":
