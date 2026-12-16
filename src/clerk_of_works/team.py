@@ -858,9 +858,9 @@ def full_merge_gate(
             findings.append(
                 Finding(
                     "merge-gate",
-                    "warn",
-                    "no test command found",
-                    fix="set [team] gate_commands in config",
+                    "info",
+                    "merge clean; no test command configured",
+                    fix="set [team] gate_commands in config to run tests",
                 )
             )
             return findings
@@ -871,7 +871,12 @@ def full_merge_gate(
         for command in commands:
             cmd_findings = gate.run_command(command, work, env, timeout, base)
             findings += [
-                replace(f, message=f"after merging {last_ref}: {f.message}") for f in cmd_findings
+                replace(
+                    f,
+                    message=f"after merging {last_ref}: {f.message}",
+                    fix="use --pair to isolate which branch causes the failure",
+                )
+                for f in cmd_findings
             ]
 
     return findings

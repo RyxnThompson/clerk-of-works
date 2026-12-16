@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass
 @dataclass(frozen=True)
 class Finding:
     rule: str
-    severity: str  # "block" or "warn"
+    severity: str  # "block", "warn", or "info"
     message: str
     path: str = ""
     line: int = 0
