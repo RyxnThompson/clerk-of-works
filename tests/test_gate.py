@@ -107,6 +107,14 @@ class MergeGateTests(unittest.TestCase):
 
 
 class RunInGroupTests(unittest.TestCase):
+    def _assert_gone(self, pid: int, timeout: float = 5.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if _is_gone(pid):
+                return
+            time.sleep(0.05)
+        self.fail(f"process {pid} still running")
+
     def test_returns_completed_process_on_success(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = gate.run_in_group("echo hello", Path(tmp), dict(os.environ), timeout=10)
@@ -124,13 +132,7 @@ class RunInGroupTests(unittest.TestCase):
             self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
             with open(pid_file) as f:
                 child_pid = int(f.read().strip())
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
-                if _is_gone(child_pid):
-                    break
-                time.sleep(0.05)
-            else:
-                self.fail(f"process {child_pid} still running")
+            self._assert_gone(child_pid)
 
     @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
     def test_kills_child_processes_on_keyboard_interrupt(self):
@@ -156,13 +158,7 @@ class RunInGroupTests(unittest.TestCase):
             self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
             with open(pid_file) as f:
                 child_pid = int(f.read().strip())
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
-                if _is_gone(child_pid):
-                    break
-                time.sleep(0.05)
-            else:
-                self.fail(f"process {child_pid} still running")
+            self._assert_gone(child_pid)
 
     @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
     @unittest.skipUnless(
@@ -179,10 +175,10 @@ class RunInGroupTests(unittest.TestCase):
             started = time.monotonic()
             with self.assertRaises(subprocess.TimeoutExpired):
                 gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
-            self.assertLess(time.monotonic() - started, 10)
             if os.path.exists(pid_file):
                 with open(pid_file) as f:
                     self.addCleanup(_kill_quietly, int(f.read().strip()))
+            self.assertLess(time.monotonic() - started, 10)
 
     def test_timeout_raises_with_output(self):
         with tempfile.TemporaryDirectory() as tmp:
