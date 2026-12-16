@@ -12,6 +12,7 @@ can see which changes had AI help and who answers for them.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -97,10 +98,7 @@ def add(root: Path, config: Config, message_file: str, source: str = "") -> str:
     if human:
         args += ["--trailer", f"{HUMAN_TRAILER}: {human}"]
     command = ["git", "interpret-trailers", "--in-place", "--if-exists", "doNothing"]
-    subprocess.run(
-        [*command, *args, message_file],
-        cwd=root,
-        capture_output=True,
-        timeout=30,
-    )
+    # A slow git should not fail the commit: the trailers are a label, not a check.
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        subprocess.run([*command, *args, message_file], cwd=root, capture_output=True, timeout=30)
     return tool

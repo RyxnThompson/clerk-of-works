@@ -59,6 +59,11 @@ DEFAULTS: dict[str, Any] = {
         "protected": [
             ".clerk/config.toml",
             ".clerk/bin/**",
+            # The hook launcher falls back to these when clerk is not on PATH: a fake
+            # one planted here would switch every hook off.
+            ".venv/bin/clerk",
+            ".venv/Scripts/clerk",
+            ".venv/Scripts/clerk.exe",
             ".husky/**",
             ".claude/settings.json",
             ".kiro/hooks/**",

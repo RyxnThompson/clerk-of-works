@@ -44,15 +44,22 @@ def succeeds(root: Path, *args: str) -> bool:
 
 
 def run(root: Path, *args: str, check: bool = True, timeout: int = _TIMEOUT) -> str:
-    proc = subprocess.run(
-        ["git", *args],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
-    )
+    try:
+        proc = subprocess.run(
+            ["git", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as error:
+        # A timeout is a failure like any other: no output with check=False, otherwise a
+        # GitError, which callers already handle (a raw timeout ends in a traceback).
+        if not check:
+            return ""
+        raise GitError(f"git {' '.join(args[:2])} timed out after {timeout}s") from error
     if check and proc.returncode != 0:
         raise GitError(proc.stderr.strip() or f"git {' '.join(args)} failed")
     return proc.stdout

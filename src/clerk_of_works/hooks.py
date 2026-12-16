@@ -483,8 +483,20 @@ class Result:
     advice: str = ""
 
 
+def _strings(value: object):
+    """Every string in a tool input, however deeply nested (MultiEdit's edits list, say)."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
 def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
-    if any("\0" in v for v in event.tool_input.values() if isinstance(v, str)):
+    if any("\0" in text for text in _strings(event.tool_input)):
         return Result(block_reason=_bypass("tool input contains a NUL character").render())
     findings: list[Finding] = []
     if not event.command:  # apply_patch-style tools carry the patch in another field
