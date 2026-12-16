@@ -396,6 +396,53 @@ class PairwiseConflictTests(unittest.TestCase):
             findings = team.pairwise_conflicts(view)
             self.assertLessEqual(len(findings), 1)
 
+    def test_conflict_suppressed_when_current_branch_does_not_touch_file(self):
+        """Issue #71: don't blame the current branch for conflicts it didn't cause."""
+        with TempRepo() as repo:
+            # old-work diverges from main on CHANGELOG.md
+            self._branch(repo, "old-work", "CHANGELOG.md", "old release notes\n")
+            # main moves on, also editing CHANGELOG.md
+            repo.git("checkout", "-q", "main")
+            repo.write("CHANGELOG.md", "new main changelog\n")
+            repo.git("add", "CHANGELOG.md")
+            repo.git("commit", "-q", "-m", "update changelog on main")
+            # my-feature branches from current main, edits only src/a.py
+            repo.git("checkout", "-q", "-b", "my-feature", "main")
+            repo.write("src/a.py", "feature code\n")
+            repo.git("add", "src/a.py")
+            repo.git("commit", "-q", "-m", "my feature")
+
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.pairwise_conflicts(view, current_only=True)
+            conflict_files = [f.path for f in findings if f.rule == "conflict"]
+            self.assertNotIn(
+                "CHANGELOG.md",
+                conflict_files,
+                "current branch doesn't touch CHANGELOG.md, should not be blamed",
+            )
+
+    def test_conflict_reported_when_current_branch_touches_conflicting_file(self):
+        """Counterpart to #71: when current branch DOES touch the file, report it."""
+        with TempRepo() as repo:
+            self._branch(repo, "old-work", "CHANGELOG.md", "old release notes\n")
+            repo.git("checkout", "-q", "main")
+            repo.write("CHANGELOG.md", "new main changelog\n")
+            repo.git("add", "CHANGELOG.md")
+            repo.git("commit", "-q", "-m", "update changelog on main")
+            # this time, my-feature also edits CHANGELOG.md
+            repo.git("checkout", "-q", "-b", "my-feature", "main")
+            repo.write("CHANGELOG.md", "my changelog entry\n")
+            repo.git("add", "CHANGELOG.md")
+            repo.git("commit", "-q", "-m", "my feature with changelog")
+
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.pairwise_conflicts(view, current_only=True)
+            conflict_msgs = [f.message for f in findings if f.rule == "conflict"]
+            self.assertTrue(
+                any("CHANGELOG.md" in m for m in conflict_msgs),
+                "current branch touches CHANGELOG.md, conflict should be reported",
+            )
+
 
 class MergeResultTests(unittest.TestCase):
     def test_clean_merge_returns_ok_with_no_files(self):

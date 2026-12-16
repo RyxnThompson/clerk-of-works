@@ -517,7 +517,11 @@ def _file_list(files: list[str]) -> str:
 
 
 def _check_pair(
-    view: TeamView, a: BranchInfo, b: BranchInfo, use_merge_tree: bool
+    view: TeamView,
+    a: BranchInfo,
+    b: BranchInfo,
+    use_merge_tree: bool,
+    my_changed: set[str] | None = None,
 ) -> Finding | None:
     if use_merge_tree:
         result = merge_tree(view.root, a.ref, b.ref)
@@ -528,15 +532,22 @@ def _check_pair(
                 f"could not compare {a.name} and {b.name} (git merge-tree failed)",
             )
         if result.files:
+            files = list(result.files)
+            if my_changed is not None:
+                files = [f for f in files if f in my_changed]
+                if not files:
+                    return None
             return Finding(
                 "conflict",
                 view.config.severity("conflict"),
-                f"{a.name} and {b.name} conflict on {_file_list(list(result.files))}",
-                path=result.files[0],
+                f"{a.name} and {b.name} conflict on {_file_list(files)}",
+                path=files[0],
                 fix="rebase one branch onto the other, or coordinate",
             )
         return None
     shared = sorted(view.changed(a.ref) & view.changed(b.ref))
+    if my_changed is not None:
+        shared = [f for f in shared if f in my_changed]
     if not shared:
         return None
     return Finding(
@@ -552,20 +563,22 @@ def pairwise_conflicts(view: TeamView, current_only: bool = False) -> list[Findi
     """Check active branch pairs for real merge conflicts.
 
     When ``current_only`` is True, only pairs involving the current branch
-    are checked (for pre-push and session brief). Otherwise all pairs up to
-    ``max_conflict_branches`` are checked (for ``clerk team status``).
+    are checked (for pre-push and session brief), and only conflicting files
+    that the current branch itself changes are reported.  Otherwise all pairs
+    up to ``max_conflict_branches`` are checked (for ``clerk team status``).
     """
     if not view.branches:
         return []
 
     use_merge_tree = _has_merge_tree(view.root)
+    my_changed = view.changed(view.current) if current_only and view.current else None
     findings: list[Finding] = []
 
     for i, a in enumerate(view.branches):
         for b in view.branches[i + 1 :]:
             if current_only and a.name != view.current and b.name != view.current:
                 continue
-            finding = _check_pair(view, a, b, use_merge_tree)
+            finding = _check_pair(view, a, b, use_merge_tree, my_changed)
             if finding:
                 findings.append(finding)
     return findings
