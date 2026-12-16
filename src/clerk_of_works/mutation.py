@@ -26,6 +26,8 @@ from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.paths import matches_any
 
+TIMEOUT_FLOOR = 10.0
+
 # (pattern, replacement). Comparisons need spaces either side, which skips
 # generics such as List<String> and arrows such as -> and =>.
 OPERATORS: list[tuple[str, str]] = [
@@ -284,6 +286,6 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
             return Result(
                 [_finding("tests fail before any mutation", "fix the tests first", "block")]
             )
-        timeout = max(10.0, took * 3 + 5)
+        timeout = max(TIMEOUT_FLOOR, took * 3 + 5)
         run_cfg = TestRun(command, work, env, timeout)
         return _try_mutants(mutants, report, run_cfg, severity)

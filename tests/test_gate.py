@@ -122,19 +122,21 @@ class RunInGroupTests(unittest.TestCase):
             self.assertIn("hello", result.stdout)
 
     @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
+    @patch.object(gate, "KILL_WAIT", 0.5)
     def test_kills_child_processes_on_timeout(self):
         """Child processes in the group are killed, not just the shell."""
         with tempfile.TemporaryDirectory() as tmp:
             pid_file = os.path.join(tmp, "child.pid")
             command = f"sleep 300 & echo $! > {pid_file}; wait"
             with self.assertRaises(subprocess.TimeoutExpired):
-                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=0.5)
             self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
             with open(pid_file) as f:
                 child_pid = int(f.read().strip())
             self._assert_gone(child_pid)
 
     @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
+    @patch.object(gate, "KILL_WAIT", 0.5)
     def test_kills_child_processes_on_keyboard_interrupt(self):
         """Ctrl+C kills the process group, not just the parent."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -165,6 +167,7 @@ class RunInGroupTests(unittest.TestCase):
         subprocess.run(["which", "setsid"], capture_output=True).returncode == 0,
         "setsid not available",
     )
+    @patch.object(gate, "KILL_WAIT", 0.5)
     def test_does_not_hang_when_orphan_holds_pipes(self):
         """A process outside the group (via setsid) must not block communicate."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -174,17 +177,18 @@ class RunInGroupTests(unittest.TestCase):
             )
             started = time.monotonic()
             with self.assertRaises(subprocess.TimeoutExpired):
-                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=0.5)
             if os.path.exists(pid_file):
                 with open(pid_file) as f:
                     self.addCleanup(_kill_quietly, int(f.read().strip()))
-            self.assertLess(time.monotonic() - started, 10)
+            self.assertLess(time.monotonic() - started, 5)
 
+    @patch.object(gate, "KILL_WAIT", 0.5)
     def test_timeout_raises_with_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             command = f"{PY} -u -c \"import time; print('started'); time.sleep(300)\""
             with self.assertRaises(subprocess.TimeoutExpired) as ctx:
-                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=0.5)
             self.assertIn("started", ctx.exception.stdout or "")
 
 
