@@ -49,11 +49,19 @@ def forbidden_finding(path: str) -> Finding:
     )
 
 
-def protected_finding(path: str, command_hint: str = "") -> Finding:
+_CONTROL_FLOW = frozenset(("for", "while", "if", "case", "until", "do", "done", "then", "else"))
+
+
+def protected_finding(path: str, *, reading_hint: str = "") -> Finding:
     fix = "ask a human to make this change through review"
-    if command_hint:
+    if reading_hint and reading_hint in _CONTROL_FLOW:
         fix = (
-            f"the command `{command_hint}` is not recognised as read-only"
+            "run `cat <file>` as its own command, or use the Read tool"
+            " (loops that mention protected files are blocked)"
+        )
+    elif reading_hint:
+        fix = (
+            f"the command `{reading_hint}` is not recognised as read-only"
             f" and mentions a protected file; use the Read tool, `cat`, `grep`"
             f" or `git show` instead, or ask a human to make this change"
         )

@@ -785,6 +785,38 @@ class ReviewRegressionTests(unittest.TestCase):
             self.assertIn("not recognised as read-only", fix)
             self.assertIn("Read tool", fix)
 
+    def test_real_write_does_not_suggest_reading(self):
+        """rm, sed -i, redirects: 'ask a human', never 'use cat instead' (#39)."""
+        with TempRepo() as repo:
+            config = load(repo.root)
+            for command in ("rm AGENTS.md", "sed -i s/a/b/ AGENTS.md", "echo x > AGENTS.md"):
+                with self.subTest(command=command):
+                    event = hooks.Event(
+                        agent="claude", tool="Bash", tool_input={"command": command}
+                    )
+                    findings = hooks.guard_command(event, config)
+                    self.assertTrue(findings, f"expected block for: {command}")
+                    fix = findings[0].fix
+                    self.assertNotIn("not recognised", fix)
+                    self.assertNotIn("Read tool", fix)
+                    self.assertIn("ask a human", fix)
+
+    def test_control_flow_loop_gets_loop_hint(self):
+        """for/while loops that mention a protected file get a loop-specific hint (#39)."""
+        with TempRepo() as repo:
+            config = load(repo.root)
+            event = hooks.Event(
+                agent="claude",
+                tool="Bash",
+                tool_input={"command": 'for f in AGENTS.md; do cat "$f"; done'},
+            )
+            findings = hooks.guard_command(event, config)
+            self.assertTrue(findings)
+            fix = findings[0].fix
+            self.assertIn("cat <file>", fix)
+            self.assertIn("Read tool", fix)
+            self.assertNotIn("not recognised", fix)
+
     def test_read_only_commands_may_name_protected_files(self):
         def simple(command):
             return shell.commands(command, Path("."))[0]

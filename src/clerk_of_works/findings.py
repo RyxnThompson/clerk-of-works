@@ -38,7 +38,9 @@ def render_text(
 ) -> str:
     scope = ""
     if files_checked:
-        scope = f" ({files_checked} files, {lines_checked} lines)"
+        f_word = "file" if files_checked == 1 else "files"
+        l_word = "added line" if lines_checked == 1 else "added lines"
+        scope = f" ({files_checked} {f_word}, {lines_checked} {l_word})"
     if not findings:
         return f"clerk: {checks_run} checks passed{scope}"
     blocks = sum(1 for f in findings if f.severity == "block")
@@ -74,10 +76,12 @@ def render_json(
     files_checked: int = 0,
     lines_checked: int = 0,
 ) -> str:
-    doc: dict = {"checks_run": checks_run, "findings": [asdict(f) for f in findings]}
-    if files_checked:
-        doc["files_checked"] = files_checked
-        doc["lines_checked"] = lines_checked
+    doc: dict = {
+        "checks_run": checks_run,
+        "files_checked": files_checked,
+        "lines_checked": lines_checked,
+        "findings": [asdict(f) for f in findings],
+    }
     return json.dumps(doc, indent=2)
 
 

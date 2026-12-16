@@ -242,8 +242,8 @@ class CheckAndExplainTests(unittest.TestCase):
             repo.stage("app.py", "x = 1\ny = 2\n")
             code, out = _cli(repo, "check")
             self.assertEqual(code, 0)
-            self.assertIn("1 files", out)
-            self.assertIn("2 lines", out)
+            self.assertIn("1 file,", out)
+            self.assertIn("2 added lines", out)
 
     def test_check_json_includes_counts(self):
         with TempRepo() as repo:
@@ -270,6 +270,20 @@ class CheckAndExplainTests(unittest.TestCase):
             code, out = _cli(repo, "check", "--worktree")
             self.assertEqual(code, 0)
             self.assertIn("nothing to check", out)
+
+    def test_empty_worktree_json_includes_counts_and_hint(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-b", "feat/x")
+            repo.write("app.py", "x = 1\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            code, out = _cli(repo, "check", "--worktree", "--format", "json")
+            self.assertEqual(code, 0)
+            doc = json.loads(out)
+            self.assertEqual(doc["files_checked"], 0)
+            self.assertEqual(doc["lines_checked"], 0)
+            self.assertGreater(doc["commits_ahead"], 0)
+            self.assertIn("hint", doc)
 
     def test_large_audits_are_summarised(self):
         with TempRepo() as repo:

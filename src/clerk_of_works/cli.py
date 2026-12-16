@@ -250,10 +250,25 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     if mode == "staged" and not changes and args.format == "text":
         print("clerk: nothing staged. Try `clerk check --worktree` for uncommitted work.")
         return 0
-    if mode == "worktree" and not changes and args.format == "text":
-        base = team.resolve_base(root, None, config)
+    if mode == "worktree" and not changes:
+        base = team.resolve_base(config.root, None, config)
         ahead = _commits_ahead(config.root, base)
-        if ahead:
+        if args.format == "json":
+            hint = (
+                f"nothing uncommitted, but {ahead} commits ahead of {base}"
+                if ahead
+                else "nothing to check in the worktree"
+            )
+            doc = {
+                "checks_run": 0,
+                "files_checked": 0,
+                "lines_checked": 0,
+                "commits_ahead": ahead,
+                "hint": hint,
+                "findings": [],
+            }
+            print(json.dumps(doc, indent=2))
+        elif ahead:
             print(
                 f"clerk: nothing uncommitted, but {ahead} commit{'s' if ahead != 1 else ''}"
                 f" ahead of {base}. Try `clerk check --base {base}` to check the branch."
