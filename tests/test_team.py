@@ -890,6 +890,15 @@ class FullMergeGateTests(unittest.TestCase):
             blocking = [f for f in findings if f.severity == "block"]
             self.assertEqual(blocking, [])
 
+    def test_clean_merge_without_gate_commands_warns_not_tested(self):
+        with TempRepo() as repo:
+            self._branch(repo, "feat/a", "a.py")
+            repo.git("checkout", "-q", "main")
+            findings = team.full_merge_gate(repo.root, load(repo.root))
+            untested = [f for f in findings if "not tested" in f.message]
+            self.assertEqual(len(untested), 1)
+            self.assertEqual(untested[0].severity, "warn")
+
     def test_conflicting_branches_produce_finding(self):
         with TempRepo() as repo:
             self._branch(repo, "feat/a", "shared.py", "from a\n")
@@ -898,6 +907,22 @@ class FullMergeGateTests(unittest.TestCase):
             repo.git("checkout", "-q", "main")
             findings = team.full_merge_gate(repo.root, load(repo.root))
             self.assertTrue(any("conflict" in f.message.lower() for f in findings))
+
+    def test_gate_failure_names_all_branches_and_keeps_fix(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/config.toml", '[team]\ngate_commands = ["false"]\n')
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "config")
+            self._branch(repo, "feat/a", "a.py")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "feat/b", "b.py")
+            repo.git("checkout", "-q", "main")
+            findings = team.full_merge_gate(repo.root, load(repo.root))
+            failed = [f for f in findings if "after merging" in f.message]
+            self.assertTrue(len(failed) >= 1)
+            self.assertIn("feat/a", failed[0].message)
+            self.assertIn("feat/b", failed[0].message)
+            self.assertIn("--pair A B", failed[0].fix)
 
     def test_pair_mode_checks_specific_pair(self):
         with TempRepo() as repo:

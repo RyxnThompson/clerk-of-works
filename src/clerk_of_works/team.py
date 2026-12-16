@@ -861,23 +861,30 @@ def full_merge_gate(
                 return findings
 
         if not commands:
+            msg = (
+                f"all {len(refs)} branches merge cleanly, "
+                "but no test command is set, so the combined code was not tested"
+            )
             findings.append(
                 Finding(
                     "merge-gate",
                     "warn",
-                    "no test command found",
-                    fix="set [team] gate_commands in config",
+                    msg,
+                    fix="set [team] gate_commands in config to run tests",
                 )
             )
             return findings
 
         env = gate.environment(work, root)
         timeout = config.section("team")["gate_timeout"]
-        last_ref = refs[-1]
+        merged_names = ", ".join(refs)
+        pair_hint = "use --pair A B to find which branches interact"
         for command in commands:
             cmd_findings = gate.run_command(command, work, env, timeout, base)
-            findings += [
-                replace(f, message=f"after merging {last_ref}: {f.message}") for f in cmd_findings
-            ]
+            for f in cmd_findings:
+                fix = "; ".join(filter(None, [f.fix, pair_hint]))
+                findings.append(
+                    replace(f, message=f"after merging {merged_names}: {f.message}", fix=fix)
+                )
 
     return findings
