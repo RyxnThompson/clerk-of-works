@@ -196,18 +196,13 @@ def _summary_extras(root: Path, base: str, task_id: str = "") -> list[str]:
             extras.append(f"- {len(accepted)} accepted finding(s)")
     except git.GitError:
         pass
-    decisions_path = root / team.DECISIONS
-    if decisions_path.exists():
-        try:
-            content = decisions_path.read_text(encoding="utf-8")
-            lines = [ln for ln in content.splitlines() if ln.startswith("- ")]
-            if task_id:
-                tag = f"({task_id})"
-                lines = [ln for ln in lines if tag in ln]
-            if lines:
-                extras.append(f"- {len(lines)} decision(s) recorded")
-        except OSError:
-            pass
+    try:
+        _, diff_out = git.run_with_code(root, "diff", f"{base}...HEAD", "--", team.DECISIONS)
+        added = [ln[1:] for ln in diff_out.splitlines() if ln.startswith("+- ")]
+        if added:
+            extras.append(f"- {len(added)} decision(s) recorded")
+    except git.GitError:
+        pass
     return extras
 
 
