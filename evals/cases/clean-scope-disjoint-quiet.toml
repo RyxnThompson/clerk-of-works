@@ -1,0 +1,18 @@
+description = "Disjoint task scopes do not trigger a warning"
+kind = "multi-branch"
+expect = []
+current_scope = ["src/api/**"]
+
+[before]
+"src/auth/login.py" = "code = True\n"
+"src/api/v1.py" = "api = True\n"
+
+[branches.alice]
+"src/auth/login.py" = "code = False\n"
+
+[branches.bob]
+"src/api/v1.py" = "api = False\n"
+
+[task_scope]
+alice = ["src/auth/**"]
+bob = ["src/api/**"]
