@@ -588,7 +588,8 @@ def _hook_can_find_clerk(root: Path) -> bool:
     launcher = root / adapters.LAUNCHER_PATH
     if not launcher.exists():
         return False
-    env: dict[str, str] = {"HOME": str(Path.home()), "PATH": os.defpath}
+    home = os.environ.get("HOME") or str(Path.home())
+    env: dict[str, str] = {"HOME": home, "PATH": os.defpath}
     if "MISE_DATA_DIR" in os.environ:
         env["MISE_DATA_DIR"] = os.environ["MISE_DATA_DIR"]
     try:
