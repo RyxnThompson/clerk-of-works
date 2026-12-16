@@ -76,6 +76,10 @@ jobs:
           else
             clerk check --all
           fi
+      # The clerk's behaviour suite: cases it must catch and clean changes it must
+      # stay quiet on. Agents skip it locally, so CI runs it on every change.
+      - name: Evals
+        run: python -m evals
       # The clerk's own security scan on its own code: Semgrep's OWASP rules on
       # the changed lines. High-severity issues fail the build.
       - name: Security scan

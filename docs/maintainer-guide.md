@@ -55,6 +55,8 @@ Clerk of Works is a set of deterministic guardrails for AI-assisted software del
 
 Every item here comes from a mistake that reached a pull request.
 
+Agents get the same list as steps in the [self-review skill](../.agents/skills/self-review/SKILL.md), to run before opening a pull request.
+
 - **Every language.** Test a change in at least two languages other than Python. If a language cannot be covered, the rule's explanation says so and why.
 - **Real projects.** Run new or changed checks over real open-source projects and look for false alarms. Passing evals is necessary but not enough.
 - **Can it fire?** Write the test that reproduces the problem first, and see it fail. Tests have passed while the check could never fire: a NUL check searched JSON, which escapes NUL, and a triple-quote test contained no triple quotes.
