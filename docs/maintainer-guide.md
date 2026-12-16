@@ -42,6 +42,10 @@ Clerk of Works is a set of deterministic guardrails for AI-assisted software del
 | New projects get `ci_fail_on = "warn"` | Pull requests stay warning-free for the lines they add, while local commits stay gentle |
 | Pipeline templates carry the detected lint command; `clerk doctor` warns when no pipeline lints | The clerk cannot install every toolchain, and it does not replace linters or type checkers |
 | A git timeout is a `GitError`, or empty output with `check=False` | Callers already handle `GitError`, and `check=False` promises not to raise |
+| `git merge-tree` over file-level overlap for conflict detection | Merge-tree finds real merge conflicts, not just shared filenames. File overlap is still available as a fallback on Git < 2.38 |
+| Committed scope in `.clerk/state/<id>/scope.json` alongside the local copy | Other branches need to read the scope for overlap comparison. The local copy stays for the runtime scope fence |
+| Team findings (`conflict`, `shared-core-change`) warn, never block | A finding about someone else's branch cannot be fixed by the pusher. Blocking would stop work over a problem the pusher did not cause |
+| Hooks and the brief use cached refs only, never fetch | Fetching is a network call with unpredictable latency. Hooks have a time budget. `clerk team status --fetch` fetches on demand |
 | The hook launcher falls back to `.venv`'s `clerk`, and those paths are protected | Otherwise an agent could plant a fake `clerk` there and switch every hook off |
 | Releases publish to PyPI by trusted publishing | No password or token is stored anywhere. The version must match the tag |
 | `.clerk/state/` is committed in user projects | Task state on pushed branches is how work is handed between sessions and machines. This repository ignores its own |
@@ -72,7 +76,7 @@ Every item here comes from a mistake that reached a pull request.
 | Change checks | `checks/` (secrets, files, quality, comments, errors, imports, shape, web), registered in `checks/__init__.py` |
 | Language reading | `code.py` (functions and masking in every language), `terraform.py` |
 | Dependencies and security | `deps.py`, `security.py` (Semgrep) |
-| Teams | `team.py` (worktrees, slots, overlap, decisions), `gate.py` (merge gate), `tasks.py` (task state) |
+| Teams | `team.py` (worktrees, slots, active branches, pairwise conflicts, shared-core warnings, scope overlap, dashboard, session brief, unpushed-work warning, full merge gate, overlap, decisions), `gate.py` (single-branch merge gate), `tasks.py` (task state, task summary) |
 | Exceptions and labels | `accept.py`, `trailers.py` |
 | Settings and explanations | `config.py` (defaults and validation), `rules.py` (`clerk explain` text), `packs/` |
 | Set-up and commands | `setup.py` (`init`, `doctor`, `uninstall`), `cli.py`, `stacks.py` (project detection), `templates/` |

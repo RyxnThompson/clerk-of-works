@@ -50,6 +50,8 @@ Each check takes `"block"`, `"warn"` or `"off"` under `[checks]`. Use `clerk exp
 | `decision-log` | block | A change that edits or removes lines in `.clerk/decisions.md` (it is append-only) |
 | `agents-md-size` | warn | `AGENTS.md` longer than `context.agents_md_max_lines` |
 | `overlap` | warn | `clerk overlap`: another unmerged branch changes the same files |
+| `conflict` | warn | `clerk team status` or pre-push: `git merge-tree` found real merge conflicts between the current branch and another active branch |
+| `shared-core-change` | warn | An active branch changes a file in `paths.shared_core` (migrations, schemas, API contracts), shown in the session brief, dashboard and pre-push |
 
 ### Testing
 
@@ -88,7 +90,7 @@ Red lines always block and ignore config: `secrets`, `forbidden-files`, `protect
 | `[mutation]` | `test_command` ("" = detected test command), `max_mutants` (10) |
 | `[deps]` | `pypi_url`, `npm_url`, `crates_url`, `go_proxy`, `terraform_registry` (public registries by default; point them at your mirror), `min_age_days` (30) |
 | `[security]` | `semgrep_configs` (`["p/owasp-top-ten"]`; registry sets need semgrep.dev, or list rule files in the repo), `timeout` (600 seconds) |
-| `[team]` | `base` ("main"), `worktree_root` ("../{repo}-worktrees"), `slots` (20), `port_base` (3000), `port_step` (10). Slot n gets ports `port_base + n * port_step` onwards. `gate_commands` ([] = detected test and lint) and `gate_timeout` (900 seconds) drive `clerk merge-check`. `context_files` and `context_check_every` (20 tool calls) drive the stale-context warning. `ai_window_minutes` (30) decides how soon after agent activity a commit is labelled AI-assisted. `max_agents` (3) is how many agents can be active across worktrees before `task start --worktree` asks you to finish one. `pre_push` (`["overlap"]`) lists what runs before each push; add `"merge-check"` to run the merge gate, and `"deps"` to check new dependencies online |
+| `[team]` | `base` ("main"), `worktree_root` ("../{repo}-worktrees"), `slots` (20), `port_base` (3000), `port_step` (10). Slot n gets ports `port_base + n * port_step` onwards. `gate_commands` ([] = detected test and lint) and `gate_timeout` (900 seconds) drive `clerk merge-check`. `context_files` and `context_check_every` (20 tool calls) drive the stale-context warning. `ai_window_minutes` (30) decides how soon after agent activity a commit is labelled AI-assisted. `max_agents` (3) is how many agents can be active across worktrees before `task start --worktree` asks you to finish one. `stale_days` (14) is how recently a branch must have been committed to for it to count as active. `ignore_branches` (`["dependabot/**", "renovate/**"]`) excludes bot branches from the active set; it extends the default rather than replacing it. `max_conflict_branches` (20) caps how many branches are checked for pairwise conflicts. `pre_push` (`["conflicts", "shared-core"]`) lists what runs before each push; `"overlap"` is still available, add `"merge-check"` to run the merge gate, and `"deps"` to check new dependencies online |
 
 Environment overrides for commit trailers: `CLERK_AI_TOOL` (name the tool), `CLERK_MODEL` (add the model) and `CLERK_ACCOUNTABLE` (name the accountable person when the git identity is shared or a bot). `CLERK_NO_UPDATE_CHECK=1` turns off the notice about new releases.
 

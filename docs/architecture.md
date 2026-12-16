@@ -49,8 +49,8 @@ Kiro calls `clerk hook` directly, because it runs hooks with `cmd.exe` on Window
 
 | Layer | When | What runs | If it cannot run |
 | --- | --- | --- | --- |
-| Agent hooks | Before and after each tool call, and when the agent tries to stop | Red lines, runtime guards, loop and context warnings, and the checks before stopping | Fails open with a message: the next two layers still apply |
-| Git hooks | Each commit and push | `clerk check --staged`, then overlap and other pre-push steps | The launcher says the clerk is not installed and lets the commit through |
+| Agent hooks | Before and after each tool call, and when the agent tries to stop | Red lines, runtime guards, loop and context warnings, a one-off team brief (first post-tool hook), unpushed-work advice (stop hook), and the checks before stopping | Fails open with a message: the next two layers still apply |
+| Git hooks | Each commit and push | `clerk check --staged`, then conflicts and shared-core warnings before each push | The launcher says the clerk is not installed and lets the commit through |
 | CI | Each pull request or merge request | `clerk check --base` and `clerk scan`, from the templates `clerk init --ci` writes | Nothing gets past this layer: it is the guaranteed backstop |
 
 Red lines block at every layer, and their exceptions are always visible in the change: a `clerk:allow-secret` comment or an allow list in the protected config. For other rules, a person can let one wrong finding through one commit with `clerk accept`, recorded in the commit so CI and reviewers see it.
@@ -64,11 +64,11 @@ Red lines block at every layer, and their exceptions are always visible in the c
 | Checks | `checks/` | One module per family: `secrets`, `files` (red lines), `quality`, `errors`, `imports`, `shape`, `web`. Each takes the changed lines and returns findings |
 | Findings | `findings.py`, `rules.py` | A finding is rule, severity, place, message and fix. `rules.py` explains each rule for `clerk explain` |
 | Changes | `git.py` | Turns staged, uncommitted, branch or whole-repository changes into a list of file changes |
-| Agent runtime | `hooks.py`, `guards.py`, `session.py` | Normalises each agent's event, runs the guardrails and keeps per-session state such as loop counts and context use |
+| Agent runtime | `hooks.py`, `guards.py`, `session.py` | Normalises each agent's event, runs the guardrails, injects the team brief on session start, tracks unpushed-work warnings and keeps per-session state such as loop counts and context use |
 | Adapters | `adapters.py` | Writes each agent's hook file and the launcher. Routes events only; rules never live here |
 | Setup | `setup.py`, `stacks.py` | `clerk init`, `doctor` and `uninstall`, and detecting the stack to fill in test and lint commands |
 | Verification | `coverage.py`, `mutation.py`, `security.py`, `deps.py` | Changed-line coverage, mutation testing, Semgrep and registry lookups for new packages |
-| Teams | `team.py`, `gate.py`, `tasks.py`, `trailers.py`, `accept.py` | Worktrees and slots, the merge gate, task handoff notes, commit trailers and one-off acceptances |
+| Teams | `team.py`, `gate.py`, `tasks.py`, `trailers.py`, `accept.py` | Worktrees and slots, active-branch detection, pairwise merge-tree conflict detection, shared-core warnings, scope overlap, the team status dashboard, the session brief, the full merge gate, the task summary, commit trailers and one-off acceptances |
 | Upkeep | `update.py` | Tells people when a newer release is out |
 | Content | `packs/`, `templates/` | Standards packs, the `AGENTS.md` template, pipeline templates and the workflow skill |
 
@@ -78,8 +78,8 @@ Red lines block at every layer, and their exceptions are always visible in the c
 | --- | --- | --- |
 | `.clerk/config.toml` | The team's settings | Committed |
 | `.clerk/decisions.md` | Team decisions, append-only, merged with git's union strategy | Committed |
-| `.clerk/state/` | Task progress notes for the next session | Committed |
-| `.clerk/local/` | Approvals, acceptances, the active task's scope, agent activity and session state | Never committed, protected from agents |
+| `.clerk/state/` | Task progress notes and committed scope (`scope.json`) for the next session and for teammates on other machines | Committed |
+| `.clerk/local/` | Approvals, acceptances, the local copy of the active task's scope, agent activity and session state | Never committed, protected from agents |
 | Git common directory | The slot registry for team worktrees | Every worktree of one clone |
 | User cache folder | When updates were last checked | One person's machine |
 
@@ -88,5 +88,6 @@ Red lines block at every layer, and their exceptions are always visible in the c
 - **A check:** a function in `checks/` that takes changes and config and returns findings. Register it in `checks/__init__.py`, give it a default severity in `config.py`, an explanation in `rules.py`, and at least one eval case that it catches and one that it must stay quiet on.
 - **An agent:** an adapter in `adapters.py` that writes the agent's hook file and maps its event names, plus the payload shape in `hooks.normalise`. No rules.
 - **A standards pack:** a folder in `packs/` with a `pack.toml` of settings and any red lines it adds.
+- **A team finding:** `conflict` and `shared-core-change` live in `team.py`, not in `checks/`, because they compare branches rather than inspecting changed lines. They follow the same `Finding` structure and respect `config.severity()`.
 
 Every check is deterministic code, never a model call, and the core uses only Python's standard library so it runs in locked-down environments.

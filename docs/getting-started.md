@@ -147,8 +147,12 @@ When several people (or several agents) work on one codebase at once:
 | --- | --- |
 | Start a task without stepping on anyone | `clerk task start PAY-12 "Refund flow" --worktree`, then `cd` into the folder it prints. With three agents already active it asks you to finish one first (`--force` to override) |
 | Avoid port and database clashes | Read `.clerk/local/slot.env` in your worktree: each task gets its own port range, database suffix and temp folder |
-| See if anyone else is changing the same files | `clerk overlap` (also runs automatically before each push) |
-| Check your branch still works once merged with everyone else's | `clerk merge-check` (run `git fetch` first to test against the latest main) |
+| See if anyone else is changing the same files | `clerk overlap` |
+| See active branches, conflicts and shared-core changes | `clerk team status` (add `--fetch` to fetch from the remote first, `--json` for machine-readable output) |
+| Check your branch merges cleanly with each active branch | Conflicts and shared-core warnings run automatically before each push. For an on-demand check: `clerk team status` |
+| Check your branch still works once merged with main | `clerk merge-check` (run `git fetch` first to test against the latest main) |
+| Check all active branches work once merged together | `clerk team merge-gate` (opt-in; runs other people's code). Use `--pair A B` to test a specific pair |
+| See a summary of task progress for CI or review | `clerk task summary` (or `clerk task summary PAY-12 --base origin/main`) |
 | Let an agent change a migration, schema or API contract | A person runs `clerk approve db/migrations/**`, then `--revoke` afterwards |
 | Know which commits had AI help | Nothing to do: commits made soon after an agent was active get `AI-Assisted-By` and `Accountable-Human` trailers. Set `CLERK_ACCOUNTABLE` if your git identity is shared or a bot |
 | Record a team decision | `clerk decide "Use Postgres for sessions because..." --task PAY-12`. The log only grows; to change a decision, add a new one |

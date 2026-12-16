@@ -7,6 +7,18 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 ### Added
 
 - The hook launcher finds `clerk` in the project's `.venv` (on Linux, macOS and Windows) when it is not on PATH, so git hooks work from an IDE without the virtual environment active.
+- **Team awareness across branches.** `clerk team status` shows every active branch (unmerged, not stale, not a bot branch), pairwise merge conflicts detected with `git merge-tree` (Git 2.38+, falling back to file overlap on older Git), shared-core changes that affect other branches, and task progress from committed state. Add `--fetch` to fetch first, `--json` for machine-readable output.
+- **Session brief.** When an agent session starts, the first post-tool hook injects a one-off summary of active branches, conflicts and shared-core changes into the agent's context.
+- **Unpushed work warning.** The stop hook warns (once per session, re-triggered by new commits) when the branch has unpushed commits that teammates will not see.
+- **Task summary for CI.** `clerk task summary` writes a Markdown summary of task progress, attribution and accepted findings for pull request reviews and CI job summaries.
+- **Full merge gate.** `clerk team merge-gate` merges all active branches sequentially onto base and runs the gate commands, catching semantic conflicts where pairwise merges succeed but tests fail. Use `--pair A B` to test a specific pair.
+- Committed scope: `clerk task start --scope` and `clerk task scope` now write `scope.json` to `.clerk/state/<id>/`, so teammates on other machines can check for scope overlap.
+
+### Changed
+
+- The default `[team] pre_push` is now `["conflicts", "shared-core"]` instead of `["overlap"]`. Existing projects that relied on overlap running by default before each push should add `"overlap"` to their `[team] pre_push` list. `overlap` is still available as a command and a pre-push option.
+- New configuration keys under `[team]`: `stale_days` (14), `ignore_branches` (dependabot and renovate by default), `max_conflict_branches` (20).
+- New check severities: `conflict` (warn) and `shared-core-change` (warn).
 
 ### Security
 
