@@ -51,6 +51,9 @@ def run_in_group(
         _kill_tree(proc)
         stdout, stderr = proc.communicate()
         raise subprocess.TimeoutExpired(command, timeout, stdout, stderr) from None
+    except BaseException:
+        _kill_tree(proc)
+        raise
     return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
 
 

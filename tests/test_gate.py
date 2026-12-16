@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from clerk_of_works import gate, hooks, team
 from clerk_of_works.config import load
@@ -87,6 +88,35 @@ class RunInGroupTests(unittest.TestCase):
             command = f"sleep 300 & echo $! > {pid_file}; wait"
             with self.assertRaises(subprocess.TimeoutExpired):
                 gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+            self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
+            with open(pid_file) as f:
+                child_pid = int(f.read().strip())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(child_pid, 0)
+
+    @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
+    def test_kills_child_processes_on_keyboard_interrupt(self):
+        """Ctrl+C kills the process group, not just the parent."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = os.path.join(tmp, "child.pid")
+            command = f"sleep 300 & echo $! > {pid_file}; wait"
+            original_communicate = subprocess.Popen.communicate
+
+            def raise_after_child_starts(self_proc, *a, **kw):
+                import time
+
+                for _ in range(100):
+                    if os.path.exists(pid_file):
+                        break
+                    time.sleep(0.05)
+                subprocess.Popen.communicate = original_communicate
+                raise KeyboardInterrupt
+
+            with (
+                patch.object(subprocess.Popen, "communicate", raise_after_child_starts),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=30)
             self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
             with open(pid_file) as f:
                 child_pid = int(f.read().strip())
