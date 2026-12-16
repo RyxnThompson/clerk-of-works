@@ -1046,7 +1046,7 @@ class EndToEndTwoDeveloperTests(unittest.TestCase):
     def test_conflict_shown_on_push_then_quiet_after_squash_merge(self):
         with TeamRepos() as repos, tempfile.TemporaryDirectory() as shim_dir:
             shim_bin = _clerk_shim(Path(shim_dir))
-            push_env = {**os.environ, "PATH": f"{shim_bin}:{os.environ.get('PATH', '')}"}
+            push_env = {**os.environ, "PATH": f"{shim_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
 
             code, out = _run("-C", str(repos.alice.root), "init", "--agents", "claude")
             self.assertEqual(code, 0, out)
@@ -1120,7 +1120,7 @@ class BriefSpeedTests(unittest.TestCase):
                 team.brief(repos.alice.root, load(repos.alice.root))
 
             branches = 30
-            bound = 4 * branches + 20
+            bound = 3 * branches + 25
             self.assertLessEqual(
                 len(git_calls),
                 bound,
