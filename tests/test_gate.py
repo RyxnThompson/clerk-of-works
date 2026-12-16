@@ -123,6 +123,18 @@ class RunInGroupTests(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(child_pid, 0)
 
+    @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
+    @unittest.skipUnless(
+        subprocess.run(["which", "setsid"], capture_output=True).returncode == 0,
+        "setsid not available",
+    )
+    def test_does_not_hang_when_orphan_holds_pipes(self):
+        """A process outside the group (via setsid) must not block communicate."""
+        with tempfile.TemporaryDirectory() as tmp:
+            command = "setsid sleep 300 & echo started; sleep 300"
+            with self.assertRaises(subprocess.TimeoutExpired):
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+
     def test_timeout_raises_with_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             command = f"{PY} -u -c \"import time; print('started'); time.sleep(300)\""

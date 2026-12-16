@@ -33,7 +33,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
-- `run_in_group` now kills the process tree on any unexpected exit (including Ctrl+C), not only on timeout. Previously, `start_new_session=True` detached the child from the terminal's process group so SIGINT no longer reached it.
+- `clerk mutate` and `clerk team merge-gate` now stop the whole test process when a run times out or you press Ctrl+C, instead of leaving it running (#57).
 - The hook launcher now finds `clerk` in mise shims (`~/.local/share/mise/shims/`) and pipx/uv-tool (`~/.local/bin/`) when it is not on the non-interactive PATH (#49).
 - `clerk doctor` probes the actual launcher script in a minimal environment to report whether hooks can find clerk, rather than mirroring the search in Python.
 - Scope overlap read an old merged task's scope instead of the branch's own when both existed on the same ref (#29).

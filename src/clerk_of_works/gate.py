@@ -29,7 +29,7 @@ def run_in_group(
     env: dict[str, str],
     timeout: float,
 ) -> subprocess.CompletedProcess[str]:
-    """Run a shell command in its own process group, killing the tree on timeout."""
+    """Run a shell command in its own process group, killing the tree on timeout or interrupt."""
     kwargs: dict = dict(
         shell=True,
         cwd=cwd,
@@ -40,6 +40,8 @@ def run_in_group(
         encoding="utf-8",
         errors="replace",
     )
+    # Own session so the clerk can kill the tree on timeout or interrupt;
+    # the child no longer receives the terminal's Ctrl+C directly.
     if sys.platform != "win32":
         kwargs["start_new_session"] = True
     else:
@@ -49,10 +51,15 @@ def run_in_group(
         stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_tree(proc)
-        stdout, stderr = proc.communicate()
+        try:
+            stdout, stderr = proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            stdout, stderr = "", ""
         raise subprocess.TimeoutExpired(command, timeout, stdout, stderr) from None
     except BaseException:
         _kill_tree(proc)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=5)
         raise
     return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
 
