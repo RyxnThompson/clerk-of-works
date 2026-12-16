@@ -88,7 +88,7 @@ class TimeoutTests(unittest.TestCase):
             ):
                 self.assertEqual(trailers.add(repo.root, config, str(message)), "Claude Code")
             with mock.patch("clerk_of_works.gate.subprocess.run", _timeout):
-                [finding] = gate._merge(repo.root, "HEAD", "main")
+                [finding] = gate.merge_onto(repo.root, "HEAD", "main")
             self.assertIn("timed out", finding.message)
 
 

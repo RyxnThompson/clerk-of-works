@@ -78,6 +78,22 @@ jobs:
       # Only the workflow files this change touches are checked, so existing
       # workflows never block you. To check them all once: pip install zizmor,
       # then zizmor .github/workflows
+      # Task summary appears on the PR checks tab. The branch name is split
+      # on '/' and the last segment is tried as a task id; branches without
+      # task state still get a plain branch summary.
+      - name: Task summary
+        if: always()
+        run: |
+          task_id="${GITHUB_HEAD_REF##*/}"
+          [ -z "$task_id" ] && task_id="${GITHUB_REF_NAME##*/}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="origin/$BASE_REF"
+          else
+            base="HEAD~1"
+          fi
+          clerk task summary "$task_id" --base "$base" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null \
+            || clerk task summary --base "$base" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null \
+            || true
       - name: Workflow security
         env:
           GH_TOKEN: ${{ github.token }}

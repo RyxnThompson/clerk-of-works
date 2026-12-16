@@ -1,0 +1,26 @@
+description = "Two branches that each merge cleanly to main but conflict with each other"
+kind = "multi-branch"
+expect = ["conflict"]
+
+[before]
+"src/auth/types.py" = """
+class User:
+    name: str
+    email: str
+"""
+
+[branches.alice]
+"src/auth/types.py" = """
+class User:
+    name: str
+    email: str
+    role: str
+"""
+
+[branches.bob]
+"src/auth/types.py" = """
+class User:
+    name: str
+    email: str
+    is_admin: bool
+"""

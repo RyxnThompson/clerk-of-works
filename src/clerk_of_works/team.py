@@ -80,8 +80,8 @@ class TeamView:
 
 def team_view(root: Path, config: Config, cap: int | None = None) -> TeamView:
     """Build a TeamView for the current repository state."""
-    base = resolve_base(root, None, config)
     remote = upstream_remote(root)
+    base = resolve_base(root, None, config, remote=remote)
     current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
     if cap is None:
         cap = config.section("team").get("max_conflict_branches", 20)
@@ -388,9 +388,10 @@ def context_fingerprint(root: Path, config: Config) -> str:
 # --- overlap -----------------------------------------------------------------
 
 
-def resolve_base(root: Path, base: str | None, config: Config) -> str:
+def resolve_base(root: Path, base: str | None, config: Config, remote: str | None = None) -> str:
     name = base or config.section("team")["base"]
-    remote = upstream_remote(root)
+    if remote is None:
+        remote = upstream_remote(root)
     for candidate in (f"{remote}/{name}", name) if "/" not in name else (name,):
         if git.run(root, "rev-parse", "--verify", "-q", candidate, check=False).strip():
             return candidate
@@ -760,7 +761,11 @@ def brief(root: Path, config: Config) -> str:
 def _is_base_branch(current: str, root: Path, config: Config | None) -> bool:
     try:
         remote = upstream_remote(root)
-        base = resolve_base(root, None, config).removeprefix(f"{remote}/") if config else "main"
+        base = (
+            resolve_base(root, None, config, remote=remote).removeprefix(f"{remote}/")
+            if config
+            else "main"
+        )
         return current == base
     except git.GitError:
         return current == "main"
@@ -829,7 +834,7 @@ def full_merge_gate(
 
     with git.temp_worktree(root, base, "clerk-team-gate-") as work:
         for ref in refs:
-            merged = gate._merge(work, ref, base)
+            merged = gate.merge_onto(work, ref, base)
             if merged:
                 findings += [replace(f, message=f"{ref}: {f.message}") for f in merged]
                 return findings
@@ -849,7 +854,7 @@ def full_merge_gate(
         timeout = config.section("team")["gate_timeout"]
         last_ref = refs[-1]
         for command in commands:
-            cmd_findings = gate._run(command, work, env, timeout, base)
+            cmd_findings = gate.run_command(command, work, env, timeout, base)
             findings += [
                 replace(f, message=f"after merging {last_ref}: {f.message}") for f in cmd_findings
             ]

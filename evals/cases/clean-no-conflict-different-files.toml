@@ -1,0 +1,13 @@
+description = "Two branches touching different files do not trigger a conflict"
+kind = "multi-branch"
+expect = []
+
+[before]
+"src/auth.py" = "AUTH = True\n"
+"src/pay.py" = "PAY = True\n"
+
+[branches.alice]
+"src/auth.py" = "AUTH = False\n"
+
+[branches.bob]
+"src/pay.py" = "PAY = False\n"

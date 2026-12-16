@@ -186,7 +186,7 @@ def _task_title(root: Path, task_id: str) -> str:
     return ""
 
 
-def _summary_extras(root: Path, base: str) -> list[str]:
+def _summary_extras(root: Path, base: str, task_id: str = "") -> list[str]:
     from clerk_of_works import accept, git, team
 
     extras: list[str] = []
@@ -200,9 +200,12 @@ def _summary_extras(root: Path, base: str) -> list[str]:
     if decisions_path.exists():
         try:
             content = decisions_path.read_text(encoding="utf-8")
-            count = sum(1 for ln in content.splitlines() if ln.startswith("- "))
-            if count:
-                extras.append(f"- {count} decision(s) recorded")
+            lines = [ln for ln in content.splitlines() if ln.startswith("- ")]
+            if task_id:
+                tag = f"({task_id})"
+                lines = [ln for ln in lines if tag in ln]
+            if lines:
+                extras.append(f"- {len(lines)} decision(s) recorded")
         except OSError:
             pass
     return extras
@@ -236,5 +239,5 @@ def summary(root: Path, task_id: str, base: str) -> str:
             f" +{stats['insertions']} -{stats['deletions']} lines"
         )
 
-    lines.extend(_summary_extras(root, base))
+    lines.extend(_summary_extras(root, base, task_id))
     return "\n".join(lines)
