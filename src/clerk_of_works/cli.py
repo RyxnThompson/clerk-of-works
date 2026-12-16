@@ -138,7 +138,7 @@ def _add_analysis_parsers(sub: argparse._SubParsersAction) -> None:
     sec_scope.add_argument("--all", action="store_true", help="audit the whole repository")
 
 
-def _add_setup_parsers(sub: argparse._SubParsersAction) -> None:
+def _add_init_parser(sub: argparse._SubParsersAction) -> None:
     init = sub.add_parser("init", help="set up the clerk in this project (start here)")
     init.add_argument(
         "--agents", help="any of claude, kiro, copilot, comma-separated (default: detect)"
@@ -156,6 +156,8 @@ def _add_setup_parsers(sub: argparse._SubParsersAction) -> None:
         "--pack", action="append", default=[], help="add a standards pack, e.g. uk-public-sector"
     )
 
+
+def _add_setup_parsers(sub: argparse._SubParsersAction) -> None:
     explain = sub.add_parser("explain", help="explain a rule: what, why and how to fix")
     explain.add_argument("rule", nargs="?", help="rule name, e.g. secrets")
 
@@ -193,8 +195,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("-C", dest="root", default=".", help="project folder (default: here)")
     sub = parser.add_subparsers(dest="command", required=True, metavar="command")
 
-    _add_setup_parsers(sub)
+    _add_init_parser(sub)
     _add_check_parser(sub)
+    _add_setup_parsers(sub)
     _add_task_parser(sub)
     _add_team_parser(sub)
     _add_analysis_parsers(sub)
