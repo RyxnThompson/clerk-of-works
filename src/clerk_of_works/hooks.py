@@ -545,7 +545,7 @@ def _unpushed_advice(config: Config, state: SessionState) -> str:
     if state.unpushed_warned:
         return ""
     try:
-        warning = team.unpushed_warning(config.root)
+        warning = team.unpushed_warning(config.root, config)
     except git.GitError:
         return ""
     if warning:

@@ -479,7 +479,7 @@ def pairwise_conflicts(root: Path, config: Config, current_only: bool = False) -
 # --- shared-core warnings ----------------------------------------------------
 
 
-def shared_core_warnings(root: Path, config: Config, current_only: bool = False) -> list[Finding]:
+def shared_core_warnings(root: Path, config: Config) -> list[Finding]:
     """Warn when any active branch changes a shared-core file."""
     patterns = config.section("paths").get("shared_core", [])
     if not patterns:
@@ -664,10 +664,20 @@ def brief(root: Path, config: Config) -> str:
     return " ".join(parts)
 
 
-def unpushed_warning(root: Path) -> str:
+def _is_base_branch(current: str, root: Path, config: Config | None) -> bool:
+    try:
+        base = resolve_base(root, None, config).removeprefix("origin/") if config else "main"
+        return current == base
+    except git.GitError:
+        return current == "main"
+
+
+def unpushed_warning(root: Path, config: Config | None = None) -> str:
     """Advisory when the current branch has unpushed commits or uncommitted changes."""
     current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
-    if not current or current == "HEAD" or current == "main":
+    if not current or current == "HEAD":
+        return ""
+    if _is_base_branch(current, root, config):
         return ""
     upstream = git.run(root, "rev-parse", "--verify", "@{upstream}", check=False).strip()
     if not upstream:
