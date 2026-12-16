@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import contextlib
 import os
+import signal
 import subprocess
+import sys
 from pathlib import Path
 
 from clerk_of_works import git, stacks, team
@@ -19,6 +21,54 @@ from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 
 OUTPUT_LINES = 8
+
+
+def run_in_group(
+    command: str,
+    cwd: Path,
+    env: dict[str, str],
+    timeout: float,
+) -> subprocess.CompletedProcess[str]:
+    """Run a shell command in its own process group, killing the tree on timeout."""
+    kwargs: dict = dict(
+        shell=True,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if sys.platform != "win32":
+        kwargs["start_new_session"] = True
+    else:
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    proc = subprocess.Popen(command, **kwargs)
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_tree(proc)
+        stdout, stderr = proc.communicate()
+        raise subprocess.TimeoutExpired(command, timeout, stdout, stderr) from None
+    return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    if sys.platform != "win32":
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
+    else:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                capture_output=True,
+                timeout=5,
+            )
+    with contextlib.suppress(OSError):
+        proc.kill()
+
+
 _IDENTITY = ("-c", "user.name=clerk-of-works", "-c", "user.email=clerk@localhost")
 
 
@@ -85,17 +135,7 @@ def run_command(
     base: str,
 ) -> list[Finding]:
     try:
-        proc = subprocess.run(
-            command,
-            shell=True,
-            cwd=work,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-        )
+        proc = run_in_group(command, work, env, timeout)
     except subprocess.TimeoutExpired:
         return [_finding(f"`{command}` took over {timeout}s", "raise [team] gate_timeout")]
     if proc.returncode == 0:

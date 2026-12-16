@@ -1,7 +1,10 @@
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from clerk_of_works import gate, hooks, team
 from clerk_of_works.config import load
@@ -67,6 +70,35 @@ class MergeGateTests(unittest.TestCase):
             repo.git("checkout", "-q", "-b", "feature")
             findings = gate.run(repo.root, load(repo.root))
             self.assertEqual([f.severity for f in findings], ["warn"])
+
+
+class RunInGroupTests(unittest.TestCase):
+    def test_returns_completed_process_on_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = gate.run_in_group("echo hello", Path(tmp), dict(os.environ), timeout=10)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("hello", result.stdout)
+
+    @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
+    def test_kills_child_processes_on_timeout(self):
+        """Child processes in the group are killed, not just the shell."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = os.path.join(tmp, "child.pid")
+            command = f"sleep 300 & echo $! > {pid_file}; wait"
+            with self.assertRaises(subprocess.TimeoutExpired):
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+            self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
+            with open(pid_file) as f:
+                child_pid = int(f.read().strip())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(child_pid, 0)
+
+    def test_timeout_raises_with_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            command = f"{PY} -u -c \"import time; print('started'); time.sleep(300)\""
+            with self.assertRaises(subprocess.TimeoutExpired) as ctx:
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+            self.assertIn("started", ctx.exception.stdout or "")
 
 
 class StaleContextTests(unittest.TestCase):

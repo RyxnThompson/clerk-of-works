@@ -131,7 +131,7 @@ class RunTests(unittest.TestCase):
             sleepy_test = (
                 "import app, time\n"
                 "if not app.is_adult(18):\n"
-                "    time.sleep(60)\n"
+                "    time.sleep(15)\n"
                 "assert app.is_adult(30)\n"
             )
             command = f"{PY} -c \"exec(open('test_app.py').read())\""
