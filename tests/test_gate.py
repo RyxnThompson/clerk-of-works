@@ -1,13 +1,50 @@
+import contextlib
 import json
+import os
+import signal
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from clerk_of_works import gate, hooks, team
 from clerk_of_works.config import load
 from tests.helpers import TempRepo
 
 PY = sys.executable
+
+
+def _kill_quietly(pid: int) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGKILL)
+
+
+def _is_gone(pid: int) -> bool:
+    """True when the process is dead or a zombie."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    proc_stat = Path(f"/proc/{pid}/stat")
+    if proc_stat.exists():
+        try:
+            return proc_stat.read_text().split(") ", 1)[1].startswith("Z")
+        except (IndexError, OSError):
+            pass
+    try:
+        ps = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        return ps.stdout.strip().startswith("Z")
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        pass
+    return False
 
 
 def _config(repo: TempRepo, commands: list[str]) -> None:
@@ -67,6 +104,88 @@ class MergeGateTests(unittest.TestCase):
             repo.git("checkout", "-q", "-b", "feature")
             findings = gate.run(repo.root, load(repo.root))
             self.assertEqual([f.severity for f in findings], ["warn"])
+
+
+class RunInGroupTests(unittest.TestCase):
+    def _assert_gone(self, pid: int, timeout: float = 5.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if _is_gone(pid):
+                return
+            time.sleep(0.05)
+        self.fail(f"process {pid} still running")
+
+    def test_returns_completed_process_on_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = gate.run_in_group("echo hello", Path(tmp), dict(os.environ), timeout=10)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("hello", result.stdout)
+
+    @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
+    def test_kills_child_processes_on_timeout(self):
+        """Child processes in the group are killed, not just the shell."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = os.path.join(tmp, "child.pid")
+            command = f"sleep 300 & echo $! > {pid_file}; wait"
+            with self.assertRaises(subprocess.TimeoutExpired):
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+            self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
+            with open(pid_file) as f:
+                child_pid = int(f.read().strip())
+            self._assert_gone(child_pid)
+
+    @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
+    def test_kills_child_processes_on_keyboard_interrupt(self):
+        """Ctrl+C kills the process group, not just the parent."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = os.path.join(tmp, "child.pid")
+            command = f"sleep 300 & echo $! > {pid_file}; wait"
+            original_communicate = subprocess.Popen.communicate
+
+            def raise_after_child_starts(self_proc, *a, **kw):
+                for _ in range(100):
+                    if os.path.exists(pid_file):
+                        break
+                    time.sleep(0.05)
+                subprocess.Popen.communicate = original_communicate
+                raise KeyboardInterrupt
+
+            with (
+                patch.object(subprocess.Popen, "communicate", raise_after_child_starts),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=30)
+            self.assertTrue(os.path.exists(pid_file), "child PID file should exist")
+            with open(pid_file) as f:
+                child_pid = int(f.read().strip())
+            self._assert_gone(child_pid)
+
+    @unittest.skipIf(sys.platform == "win32", "process group test requires POSIX")
+    @unittest.skipUnless(
+        subprocess.run(["which", "setsid"], capture_output=True).returncode == 0,
+        "setsid not available",
+    )
+    def test_does_not_hang_when_orphan_holds_pipes(self):
+        """A process outside the group (via setsid) must not block communicate."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = os.path.join(tmp, "orphan.pid")
+            command = (
+                f"setsid sh -c 'echo $$ > {pid_file}; exec sleep 300' & echo started; sleep 300"
+            )
+            started = time.monotonic()
+            with self.assertRaises(subprocess.TimeoutExpired):
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+            if os.path.exists(pid_file):
+                with open(pid_file) as f:
+                    self.addCleanup(_kill_quietly, int(f.read().strip()))
+            self.assertLess(time.monotonic() - started, 10)
+
+    def test_timeout_raises_with_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            command = f"{PY} -u -c \"import time; print('started'); time.sleep(300)\""
+            with self.assertRaises(subprocess.TimeoutExpired) as ctx:
+                gate.run_in_group(command, Path(tmp), dict(os.environ), timeout=2)
+            self.assertIn("started", ctx.exception.stdout or "")
 
 
 class StaleContextTests(unittest.TestCase):

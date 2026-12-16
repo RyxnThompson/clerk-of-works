@@ -137,9 +137,7 @@ def _run(command: str, work: Path, env: dict[str, str], timeout: float) -> tuple
     started = time.monotonic()
     timed_out = False
     try:
-        proc = subprocess.run(
-            command, shell=True, cwd=work, env=env, capture_output=True, timeout=timeout
-        )
+        proc = gate.run_in_group(command, work, env, timeout)
         passed = proc.returncode == 0
     except subprocess.TimeoutExpired:
         passed = False

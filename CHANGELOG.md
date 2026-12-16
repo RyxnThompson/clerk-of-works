@@ -33,6 +33,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- `clerk mutate` and `clerk team merge-gate` now stop the whole test process when a run times out or you press Ctrl+C, instead of leaving it running (#57).
 - The hook launcher now finds `clerk` in mise shims (`~/.local/share/mise/shims/`) and pipx/uv-tool (`~/.local/bin/`) when it is not on the non-interactive PATH (#49).
 - `clerk doctor` probes the actual launcher script in a minimal environment to report whether hooks can find clerk, rather than mirroring the search in Python.
 - Scope overlap read an old merged task's scope instead of the branch's own when both existed on the same ref (#29).
