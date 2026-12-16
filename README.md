@@ -125,7 +125,7 @@ Your own `.clerk/config.toml` always wins over a pack. Built to complement [ArcK
 
 **`clerk` command not found after install:** if you installed into a virtual environment, `clerk` is only available when the venv is active. For system-wide access, use `pipx install clerk-of-works` instead.
 
-**Git hook says "clerk-of-works is not installed":** the pre-commit hook runs outside your virtual environment. Either install with `pipx` (which makes `clerk` available globally) or add the venv's bin folder to your shell profile.
+**Git hook says "clerk-of-works is not installed":** re-run `clerk init` to get the latest hook, which automatically finds clerk in a `.venv/` directory. If you installed somewhere else, either use `pipx` (which makes `clerk` available globally) or add the venv's bin folder to your shell profile.
 
 **`clerk:allow-secret` marker but push is still blocked:** the `clerk:allow-secret` comment suppresses the clerk's own scanner, but hosting platforms like GitHub have their own push protection that scans independently. You may need to also allow the push through your platform's secret scanning settings.
 

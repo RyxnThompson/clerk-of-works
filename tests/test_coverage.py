@@ -63,11 +63,8 @@ class ReportParsingTests(unittest.TestCase):
 
 class DiffCoverageTests(unittest.TestCase):
     def setUp(self):
-        self._repo = TempRepo()
-        self.config = load(self._repo.__enter__().root)
-
-    def tearDown(self):
-        self._repo.__exit__(None, None, None)
+        repo = self.enterContext(TempRepo())
+        self.config = load(repo.root)
 
     def test_well_tested_change_passes(self):
         report = {"app/core.py": {n: True for n in range(1, 11)}}
@@ -103,6 +100,12 @@ class DiffCoverageTests(unittest.TestCase):
     def test_flags_code_file_missing_from_report(self):
         [finding] = coverage.diff_coverage([_change("app/new.py", range(1, 9))], {}, self.config)
         self.assertEqual((finding.severity, finding.path), ("warn", "app/new.py"))
+
+    def test_zero_executable_lines_does_not_divide_by_zero(self):
+        report = {"app/core.py": {}}
+        self.assertEqual(
+            coverage.diff_coverage([_change("app/core.py", range(1, 11))], report, self.config), []
+        )
 
 
 class CoverageCommandTests(unittest.TestCase):

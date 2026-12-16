@@ -101,5 +101,6 @@ def add(root: Path, config: Config, message_file: str, source: str = "") -> str:
         [*command, *args, message_file],
         cwd=root,
         capture_output=True,
+        timeout=30,
     )
     return tool
