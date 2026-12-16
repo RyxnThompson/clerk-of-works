@@ -144,6 +144,7 @@ class StopTests(unittest.TestCase):
         with TempRepo() as repo:
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
             repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "oops"'))
             repo.git("commit", "-q", "-m", "oops")
             _run(repo, "claude", "post-tool", _bash('git commit -q -m "oops"'))
             code, _, err = _run(repo, "claude", "stop", {})
@@ -154,8 +155,20 @@ class StopTests(unittest.TestCase):
         with TempRepo() as repo:
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
             repo.stage("app.py", "def add(a, b):\n    return a + b\n")
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "good"'))
             repo.git("commit", "-q", "-m", "good")
             _run(repo, "claude", "post-tool", _bash('git commit -q -m "good"'))
+            code, _out, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
+    def test_failed_commit_does_not_record_head(self):
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "-m", "bad secret")
+            _run(repo, "claude", "pre-tool", _bash('git commit -m "nothing"'))
+            _run(repo, "claude", "post-tool", _bash('git commit -m "nothing"'))
             code, _out, err = _run(repo, "claude", "stop", {})
             self.assertEqual(code, 0)
             self.assertEqual(err, "")

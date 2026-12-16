@@ -44,6 +44,7 @@ class SessionState:
     task_reminder_shown: bool = False
     log_reminder_shown: str = ""
     session_commits: list[str] = field(default_factory=list)
+    head_before_commit: str = ""
     log_head_at_last_log: str = ""
 
     def is_duplicate(self, key: str, agent: str, window: float = DUPLICATE_WINDOW_SECONDS) -> bool:
