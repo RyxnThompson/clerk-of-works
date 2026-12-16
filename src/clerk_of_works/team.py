@@ -640,3 +640,54 @@ def dashboard(root: Path, config: Config) -> str:
             lines.append(f"  {s['message']}")
 
     return "\n".join(lines)
+
+
+# --- session brief + unpushed warning ----------------------------------------
+
+
+def brief(root: Path, config: Config) -> str:
+    """One-time team brief for session start. Empty if nothing to report."""
+    branches = active_branches(root, config)
+    if not branches:
+        return ""
+    conflicts = pairwise_conflicts(root, config, current_only=True)
+    shared_core = shared_core_warnings(root, config)
+    count = len(branches)
+    parts = [f"Team: {count} active branch{'es' if count != 1 else ''}."]
+    for f in conflicts:
+        parts.append(f.message + ".")
+    for f in shared_core:
+        parts.append(f.message + ".")
+    if not conflicts and not shared_core:
+        parts.append("No conflicts detected.")
+    parts.append("Run `clerk team status` for details.")
+    return " ".join(parts)
+
+
+def unpushed_warning(root: Path) -> str:
+    """Advisory when the current branch has unpushed commits or uncommitted changes."""
+    current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
+    if not current or current == "HEAD" or current == "main":
+        return ""
+    upstream = git.run(root, "rev-parse", "--verify", "@{upstream}", check=False).strip()
+    if not upstream:
+        ahead = git.run(root, "rev-list", "--count", "HEAD", check=False).strip()
+    else:
+        ahead = git.run(root, "rev-list", "--count", "@{upstream}..HEAD", check=False).strip()
+    uncommitted = git.run(root, "status", "--porcelain", check=False).strip()
+    parts: list[str] = []
+    try:
+        n = int(ahead)
+        if n > 0 and upstream:
+            parts.append(f"{n} unpushed commit{'s' if n != 1 else ''}")
+        elif not upstream:
+            parts.append(f"{n} commit{'s' if n != 1 else ''} on an untracked branch")
+    except ValueError:
+        pass
+    if uncommitted:
+        changed = [row for row in uncommitted.splitlines() if row.strip()]
+        parts.append(f"{len(changed)} uncommitted change{'s' if len(changed) != 1 else ''}")
+    if not parts:
+        return ""
+    detail = " and ".join(parts)
+    return f"clerk: {current} has {detail}; the next session or a teammate will not see them"

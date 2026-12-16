@@ -429,6 +429,83 @@ class PrePushEnrichmentTests(unittest.TestCase):
             self.assertIn("conflict", out.lower())
 
 
+class BriefTests(unittest.TestCase):
+    def _branch(self, repo: TempRepo, name: str, rel: str, content: str = "") -> None:
+        repo.git("checkout", "-q", "-b", name, "main")
+        repo.write(rel, content or f"{name}\n")
+        repo.git("add", rel)
+        repo.git("commit", "-q", "-m", name)
+
+    def test_brief_mentions_active_branches(self):
+        with TempRepo() as repo:
+            self._branch(repo, "feat/a", "a.py")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "feat/b", "b.py")
+            text = team.brief(repo.root, load(repo.root))
+            self.assertIn("active branch", text.lower())
+
+    def test_brief_empty_when_no_other_branches(self):
+        with TempRepo() as repo:
+            text = team.brief(repo.root, load(repo.root))
+            self.assertEqual(text, "")
+
+    def test_brief_mentions_conflicts(self):
+        with TempRepo() as repo:
+            self._branch(repo, "branch-a", "shared.py", "from a\n")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "branch-b", "shared.py", "from b\n")
+            text = team.brief(repo.root, load(repo.root))
+            self.assertIn("conflict", text.lower())
+
+
+class UnpushedWarningTests(unittest.TestCase):
+    def test_warns_when_commits_ahead(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feat/x", "main")
+            repo.write("x.py", "code\n")
+            repo.git("add", "x.py")
+            repo.git("commit", "-q", "-m", "ahead")
+            text = team.unpushed_warning(repo.root)
+            self.assertIn("will not see them", text)
+
+    def test_no_warning_when_on_main(self):
+        with TempRepo() as repo:
+            text = team.unpushed_warning(repo.root)
+            self.assertEqual(text, "")
+
+
+class HookBriefTests(unittest.TestCase):
+    def test_post_tool_includes_brief_once(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feat/a", "main")
+            repo.write("a.py", "code\n")
+            repo.git("add", "a.py")
+            repo.git("commit", "-q", "-m", "a")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "feat/b", "main")
+            state = hooks.SessionState(repo.root / ".clerk/local/sessions/test.json")
+            event = hooks.normalise("claude", {"tool": "Read", "tool_input": {}})
+            result = hooks.on_post_tool(event, load(repo.root), state)
+            self.assertIn("active branch", result.advice.lower())
+            self.assertTrue(state.team_brief_shown)
+            result2 = hooks.on_post_tool(event, load(repo.root), state)
+            self.assertNotIn("active branch", result2.advice.lower())
+
+    def test_stop_includes_unpushed_warning(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feat/x", "main")
+            repo.write("x.py", "code\n")
+            repo.git("add", "x.py")
+            repo.git("commit", "-q", "-m", "ahead")
+            state = hooks.SessionState(repo.root / ".clerk/local/sessions/test.json")
+            event = hooks.normalise("claude", {})
+            result = hooks.on_stop(event, load(repo.root), state)
+            self.assertIn("will not see them", result.advice)
+            self.assertTrue(state.unpushed_warned)
+            result2 = hooks.on_stop(event, load(repo.root), state)
+            self.assertNotIn("will not see them", result2.advice)
+
+
 class InitialCommitTests(unittest.TestCase):
     def test_worktree_start_makes_initial_commit(self):
         with TempRepo() as repo:
