@@ -6,10 +6,13 @@
 
 - [ ] `python -m unittest discover -s tests -t .` passes
 - [ ] `ruff check src tests && ruff format --check src tests` passes
-- [ ] `clerk check --worktree` passes
+- [ ] `clerk check --base origin/main` passes, run after committing, with no new warnings in code I changed
+- [ ] `python -m evals` passes
 - [ ] A new or changed rule has tests, eval cases (one it catches, one it stays quiet on) and an entry in `rules.py` and `docs/configuration.md`
 - [ ] A new default has its evidence in `docs/evidence.md`
-- [ ] `CHANGELOG.md` has a line under Unreleased, if users will notice the change
+- [ ] `CHANGELOG.md` has a line under Unreleased, if users will notice the change, and it describes the final behaviour after review
+- [ ] Hooks, installs or team features: checked against the real tool (a real `git push` through the hooks, real pre-commit, two clones of a shared remote, a minimal `PATH`), not only unit tests
+- [ ] `Closes #N` only for issues this PR fully resolves; `Refs #N` for the rest
 
 ## AI assistance
 
