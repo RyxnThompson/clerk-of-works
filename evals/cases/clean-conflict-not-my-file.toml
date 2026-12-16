@@ -7,11 +7,11 @@ expect = []
 "CHANGELOG.md" = "# Changelog\n"
 "src/auth.py" = "AUTH = True\n"
 
-[branches.alice]
-"CHANGELOG.md" = "# Changelog\n\n## alice\n"
+[branches.old-work]
+"CHANGELOG.md" = "# Changelog\n\n## old-work release\n"
 
-[branches.bob]
-"CHANGELOG.md" = "# Changelog\n\n## bob\n"
+[main_after]
+"CHANGELOG.md" = "# Changelog\n\n## new main entry\n"
 
 [branches.current]
 "src/auth.py" = "AUTH = False\n"

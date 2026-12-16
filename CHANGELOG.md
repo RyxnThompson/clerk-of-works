@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Fixed
+
+- Pre-push and the session brief no longer report a conflict on a file the current branch did not change, such as another branch's stale `CHANGELOG.md`; `clerk team status` still shows it (#71).
+
 ## [0.7.0] - 2026-12-16
 
 ### Added
