@@ -29,13 +29,24 @@ class Finding:
         return f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
 
 
-def render_text(findings: list[Finding], checks_run: int, show_ids: bool = False) -> str:
+def render_text(
+    findings: list[Finding],
+    checks_run: int,
+    show_ids: bool = False,
+    files_checked: int = 0,
+    lines_checked: int = 0,
+) -> str:
+    scope = ""
+    if files_checked:
+        f_word = "file" if files_checked == 1 else "files"
+        l_word = "added line" if lines_checked == 1 else "added lines"
+        scope = f" ({files_checked} {f_word}, {lines_checked} {l_word})"
     if not findings:
-        return f"clerk: {checks_run} checks passed"
+        return f"clerk: {checks_run} checks passed{scope}"
     blocks = sum(1 for f in findings if f.severity == "block")
     warns = len(findings) - blocks
     lines = [f.render(show_ids and f.severity == "block") for f in findings]
-    lines.append(f"clerk: {blocks} blocking, {warns} warnings")
+    lines.append(f"clerk: {blocks} blocking, {warns} warnings{scope}")
     return "\n".join(lines)
 
 
@@ -59,11 +70,19 @@ def render_summary(findings: list[Finding], checks_run: int, top: int = 3) -> st
     return "\n".join(lines)
 
 
-def render_json(findings: list[Finding], checks_run: int) -> str:
-    return json.dumps(
-        {"checks_run": checks_run, "findings": [asdict(f) for f in findings]},
-        indent=2,
-    )
+def render_json(
+    findings: list[Finding],
+    checks_run: int,
+    files_checked: int = 0,
+    lines_checked: int = 0,
+) -> str:
+    doc: dict = {
+        "checks_run": checks_run,
+        "files_checked": files_checked,
+        "lines_checked": lines_checked,
+        "findings": [asdict(f) for f in findings],
+    }
+    return json.dumps(doc, indent=2)
 
 
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
