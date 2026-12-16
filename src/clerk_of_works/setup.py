@@ -18,7 +18,7 @@ from importlib import resources
 from pathlib import Path
 
 from clerk_of_works import adapters, git, stacks, team, update
-from clerk_of_works.config import CONFIG_PATH, available_packs, load
+from clerk_of_works.config import CONFIG_PATH, Config, available_packs, load
 
 START, END = "<!-- clerk-of-works:start -->", "<!-- clerk-of-works:end -->"
 AGENTS_SECTION = f"""
@@ -583,7 +583,7 @@ def _lint_status(root: Path) -> list[str]:
     return [_status(linted, "pipeline runs a linter or type checker", "warn", hint)]
 
 
-def _adapter_status(root: Path, config, setup_hint: str) -> list[str]:
+def _setup_status(root: Path, config: Config, setup_hint: str) -> list[str]:
     lines: list[str] = []
     lines.extend(f"warn {w}" for w in config.warnings)
     packs = config.data.get("packs", [])
@@ -613,7 +613,7 @@ def _adapter_status(root: Path, config, setup_hint: str) -> list[str]:
     return lines
 
 
-def _remote_and_extras(root: Path) -> list[str]:
+def _environment_status(root: Path) -> list[str]:
     lines: list[str] = []
     has_remote = bool(git.run(root, "remote", check=False).strip())
     if has_remote:
@@ -670,6 +670,6 @@ def doctor(root: Path) -> list[str]:
         _status((root / CONFIG_PATH).exists(), str(CONFIG_PATH), "fix", setup_hint),
         _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
     ]
-    lines.extend(_adapter_status(root, config, setup_hint))
-    lines.extend(_remote_and_extras(root))
+    lines.extend(_setup_status(root, config, setup_hint))
+    lines.extend(_environment_status(root))
     return lines
