@@ -4,6 +4,14 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- `clerk check --verbose` lists which checks ran and which were skipped (with reasons). With `--format json`, the `ran` and `skipped` keys appear in the same JSON document.
+
+### Changed
+
+- `clerk task finish` validates that the task id exists (worktree, state directory or scope) before proceeding, and only reports "scope fence cleared" when one was actually set.
+
 ## [0.6.0] - 2026-12-16
 
 ### Added

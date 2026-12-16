@@ -155,7 +155,7 @@ When several people (or several agents) work on one codebase at once:
 | Let an agent change a migration, schema or API contract | A person runs `clerk approve db/migrations/**`, then `--revoke` afterwards |
 | Know which commits had AI help | Nothing to do: commits made soon after an agent was active get `AI-Assisted-By` and `Accountable-Human` trailers. Set `CLERK_ACCOUNTABLE` if your git identity is shared or a bot |
 | Record a team decision | `clerk decide "Use Postgres for sessions because..." --task PAY-12`. The log only grows; to change a decision, add a new one |
-| Tidy up after merging | `clerk task finish PAY-12` (the branch is kept) |
+| Tidy up after merging | `clerk task finish PAY-12` removes the worktree and clears the scope fence; the branch is kept |
 
 ## Seeing findings in GitHub, GitLab, Azure DevOps or your IDE
 

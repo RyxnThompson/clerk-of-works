@@ -71,8 +71,9 @@ class WorktreeTests(unittest.TestCase):
             guards.set_scope(repo.root, "NOWORK", ["src/**"])
             task_id, _scope = guards.active_scope(repo.root)
             self.assertEqual(task_id, "NOWORK")
-            result = team.finish(repo.root, "NOWORK")
-            self.assertIsNone(result)
+            path, cleared = team.finish(repo.root, "NOWORK")
+            self.assertIsNone(path)
+            self.assertTrue(cleared)
             task_id, _scope = guards.active_scope(repo.root)
             self.assertEqual(task_id, "")
 

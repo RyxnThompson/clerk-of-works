@@ -87,20 +87,14 @@ def run_all(
     branch: bool = False,
 ) -> tuple[list[Finding], int]:
     """Run every enabled check."""
+    will_run, _ = check_plan(config, audit=audit, branch=branch)
     findings: list[Finding] = []
-    ran = 0
-    for name, check in CHANGE_CHECKS.items():
-        if config.severity(name) == "off":
-            continue
-        if audit and name in DIFF_ONLY:
-            continue
-        if name in BRANCH_ONLY and not branch:
-            continue
-        ran += 1
-        findings.extend(check(changes, config))
-    if config.severity("agents-md-size") != "off":
-        ran += 1
-        findings.extend(quality.agents_md_size(config))
+    for name in will_run:
+        check = CHANGE_CHECKS.get(name)
+        if check is not None:
+            findings.extend(check(changes, config))
+        elif name == "agents-md-size":
+            findings.extend(quality.agents_md_size(config))
     findings = accept.label([f for f in findings if f.severity != "off"], changes)
     findings.sort(key=lambda f: (f.severity != "block", f.path, f.line))
-    return findings, ran
+    return findings, len(will_run)

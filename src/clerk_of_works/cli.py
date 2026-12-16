@@ -246,26 +246,36 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     if skipped and args.format == "text":
         names = _join(sorted({f"{f.rule} {f.path}".strip() for f in skipped}))
         print(f"clerk: accepted by a person for this change: {names}")
-    _print_findings(args, findings, ran, fail_on, mode)
+    verbose_plan: tuple[list[str], dict[str, str]] | None = None
     if args.verbose:
-        will_run, skipped_checks = checks.check_plan(config, audit=is_audit, branch=is_branch)
-        if args.format == "text":
-            print(f"clerk: ran: {', '.join(will_run)}")
-            if skipped_checks:
-                skipped_detail = ", ".join(f"{n} ({r})" for n, r in skipped_checks.items())
-                print(f"clerk: skipped: {skipped_detail}")
-        elif args.format == "json":
-            import json as _json
-
-            print(_json.dumps({"ran": will_run, "skipped": skipped_checks}))
+        verbose_plan = checks.check_plan(config, audit=is_audit, branch=is_branch)
+    _print_findings(args, findings, ran, fail_on, mode, verbose_plan=verbose_plan)
+    if verbose_plan and args.format == "text":
+        will_run, skipped_checks = verbose_plan
+        print(f"clerk: ran: {', '.join(will_run)}")
+        if skipped_checks:
+            skipped_detail = ", ".join(f"{n} ({r})" for n, r in skipped_checks.items())
+            print(f"clerk: skipped: {skipped_detail}")
     return 1 if has_blocking(findings, fail_on) else 0
 
 
 def _print_findings(
-    args: argparse.Namespace, findings: list, ran: int, fail_on: str, mode: str
+    args: argparse.Namespace,
+    findings: list,
+    ran: int,
+    fail_on: str,
+    mode: str,
+    verbose_plan: tuple[list[str], dict[str, str]] | None = None,
 ) -> None:
+    def _json() -> str:
+        doc = json.loads(render_json(findings, ran))
+        if verbose_plan:
+            doc["ran"] = verbose_plan[0]
+            doc["skipped"] = verbose_plan[1]
+        return json.dumps(doc, indent=2)
+
     formats = {
-        "json": lambda: render_json(findings, ran),
+        "json": _json,
         "sarif": lambda: render_sarif(findings, rules.RULES, __version__),
         "codequality": lambda: render_codequality(findings),
         "junit": lambda: render_junit(findings, ran, fail_on),
@@ -397,11 +407,14 @@ def _task(args: argparse.Namespace, root: Path) -> int:
     if args.task_command == "start":
         _start(args, root)
     elif args.task_command == "finish":
-        path = team.finish(root, args.task_id, force=args.force)
+        path, cleared = team.finish(root, args.task_id, force=args.force)
         if path is not None:
             print(f"clerk: removed {path}; branch {team.BRANCH_PREFIX}{args.task_id} kept")
         else:
-            print(f"clerk: task {args.task_id} finished; scope fence cleared")
+            msg = f"clerk: task {args.task_id} finished"
+            if cleared:
+                msg += "; scope fence cleared"
+            print(msg)
     elif args.task_command == "scope":
         guards.set_scope(root, args.task_id, args.paths)
         fence = ", ".join(args.paths) if args.paths else "anywhere in the project"

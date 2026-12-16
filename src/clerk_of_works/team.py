@@ -333,12 +333,11 @@ def _find_worktree(root: Path, task_id: str) -> Path | None:
     return None
 
 
-def finish(root: Path, task_id: str, force: bool = False) -> Path | None:
+def finish(root: Path, task_id: str, force: bool = False) -> tuple[Path | None, bool]:
     """Remove the task's worktree (if any) and free its slot.
 
     Without a worktree, clears the local active-task marker so the scope
-    fence stops applying.  Returns the worktree path that was removed,
-    or ``None`` when no worktree existed.
+    fence stops applying.  Returns ``(worktree_path, scope_cleared)``.
 
     Raises ``TaskError`` if the task id has no state anywhere (no
     worktree, no scope, no ``.clerk/state/`` directory).
@@ -356,8 +355,8 @@ def finish(root: Path, task_id: str, force: bool = False) -> Path | None:
         args = ["worktree", "remove", str(path)] + (["--force"] if force else [])
         git.run(root, *args)
         release_slot(root, task_id)
-    guards.clear_scope(root, task_id)
-    return path
+    cleared = guards.clear_scope(root, task_id)
+    return path, cleared
 
 
 # --- decisions log -----------------------------------------------------------
