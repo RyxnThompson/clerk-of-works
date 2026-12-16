@@ -259,6 +259,7 @@ DEFAULTS: dict[str, Any] = {
         "lockfile-edit": "block",
         "overlap": "warn",
         "conflict": "warn",
+        "conflict-unchecked": "warn",
         "shared-core-change": "warn",
         "decision-log": "block",
         "diff-coverage": "block",

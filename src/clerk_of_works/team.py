@@ -128,11 +128,19 @@ def _ignored(name: str, patterns: list[str]) -> bool:
     return matches_any(name, patterns)
 
 
+def _shares_history(root: Path, ref: str, base: str) -> bool:
+    """True when ref and base have a common ancestor."""
+    code, _ = git.run_with_code(root, "merge-base", ref, base)
+    return code == 0
+
+
 def _has_branch_task_state(root: Path, ref: str, base: str) -> bool:
     """True when the branch itself adds or changes .clerk/state/ vs base."""
-    out = git.run(
-        root, "diff", "--name-only", "-z", f"{base}...{ref}", "--", ".clerk/state/", check=False
+    code, out = git.run_with_code(
+        root, "diff", "--name-only", "-z", f"{base}...{ref}", "--", ".clerk/state/"
     )
+    if code != 0:
+        return False
     return any(f for f in out.split("\0") if f)
 
 
@@ -181,6 +189,8 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
         if _is_stale(epoch, stale_days):
             continue
         if _ignored(name, ignore):
+            continue
+        if not _shares_history(root, ref, base):
             continue
         commit_time = datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
         existing = by_name.get(name)
@@ -485,8 +495,8 @@ def _check_pair(
         result = merge_tree(view.root, a.ref, b.ref)
         if not result.ok:
             return Finding(
-                "conflict",
-                "info",
+                "conflict-unchecked",
+                view.config.severity("conflict-unchecked"),
                 f"could not compare {a.name} and {b.name} (git merge-tree failed)",
             )
         if result.files:

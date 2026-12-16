@@ -51,6 +51,7 @@ Each check takes `"block"`, `"warn"` or `"off"` under `[checks]`. Use `clerk exp
 | `agents-md-size` | warn | `AGENTS.md` longer than `context.agents_md_max_lines` |
 | `overlap` | warn | `clerk overlap`: another unmerged branch changes the same files |
 | `conflict` | warn | `git merge-tree` found real merge conflicts. Pre-push checks pairs involving the current branch; `clerk team status` checks all pairs |
+| `conflict-unchecked` | warn | `git merge-tree` could not compare two branches (bad ref or error). Not a conflict, but a gap in coverage |
 | `shared-core-change` | warn | An active branch changes a file in `paths.shared_core` (migrations, schemas, API contracts), shown in the session brief, dashboard and pre-push |
 
 ### Testing

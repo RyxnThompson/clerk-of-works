@@ -226,6 +226,29 @@ class ActiveBranchesTests(unittest.TestCase):
             self.assertTrue(task_branches[0].has_task_state)
 
 
+class OrphanBranchTests(unittest.TestCase):
+    def test_orphan_branch_excluded_from_active_branches(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "--orphan", "gh-pages")
+            repo.write("index.html", "<h1>docs</h1>\n")
+            repo.git("add", "index.html")
+            repo.git("commit", "-q", "-m", "pages")
+            repo.git("checkout", "-q", "main")
+            branches = team.active_branches(repo.root, load(repo.root))
+            names = {b.name for b in branches}
+            self.assertNotIn("gh-pages", names)
+
+    def test_orphan_branch_does_not_appear_in_brief(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "--orphan", "gh-pages")
+            repo.write("index.html", "<h1>docs</h1>\n")
+            repo.git("add", "index.html")
+            repo.git("commit", "-q", "-m", "pages")
+            repo.git("checkout", "-q", "main")
+            text = team.brief(repo.root, load(repo.root))
+            self.assertEqual(text, "")
+
+
 class PairwiseConflictTests(unittest.TestCase):
     def _branch(self, repo: TempRepo, name: str, rel: str, content: str = "") -> None:
         repo.git("checkout", "-q", "-b", name, "main")
@@ -336,6 +359,40 @@ class RemoteBranchTests(unittest.TestCase):
             findings = team.pairwise_conflicts(view)
             self.assertTrue(findings)
             self.assertIn("shared.py", findings[0].message)
+
+
+class ConflictUncheckedTests(unittest.TestCase):
+    def test_bad_ref_produces_conflict_unchecked_finding(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "good", "main")
+            repo.write("a.py", "a\n")
+            repo.git("add", "a.py")
+            repo.git("commit", "-q", "-m", "good")
+            repo.git("checkout", "-q", "main")
+            view = team.team_view(repo.root, load(repo.root))
+            bad = team.BranchInfo("bad-ref", "nonexistent", "", view.branches[0].commit_time)
+            view.branches.append(bad)
+            findings = team.pairwise_conflicts(view)
+            unchecked = [f for f in findings if f.rule == "conflict-unchecked"]
+            self.assertTrue(unchecked)
+            self.assertIn("could not compare", unchecked[0].message)
+
+    def test_conflict_unchecked_has_configurable_severity(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/config.toml", '[checks]\nconflict-unchecked = "off"\n')
+            config = load(repo.root)
+            self.assertEqual(config.severity("conflict-unchecked"), "off")
+
+
+class ResolveBaseTests(unittest.TestCase):
+    def test_resolve_base_uses_upstream_remote(self):
+        with TeamRepos() as repos:
+            repos.alice.git("remote", "rename", "origin", "upstream")
+            repos.alice.git("checkout", "-q", "-b", "feat/x", "upstream/main")
+            repos.alice.git("push", "-u", "upstream", "feat/x")
+            base = team.resolve_base(repos.alice.root, None, load(repos.alice.root))
+            self.assertIn("main", base)
+            self.assertTrue(base.startswith("upstream/"))
 
 
 class SharedCoreChangeTests(unittest.TestCase):
@@ -508,6 +565,22 @@ class PrePushEnrichmentTests(unittest.TestCase):
             repo.git("commit", "-q", "-m", "branch-b")
             _code, out = _run("-C", str(repo.root), "pre-push")
             self.assertIn("conflict", out.lower())
+
+
+class LazyViewTests(unittest.TestCase):
+    def test_pre_push_with_broken_base_still_runs_other_steps(self):
+        with TempRepo() as repo:
+            repo.write(
+                ".clerk/config.toml",
+                '[team]\nbase = "nonexistent"\npre_push = ["conflicts", "deps"]\n',
+            )
+            repo.git("checkout", "-q", "-b", "feat/x", "main")
+            repo.write("x.py", "code\n")
+            repo.git("add", "x.py")
+            repo.git("commit", "-q", "-m", "x")
+            code, out = _run("-C", str(repo.root), "pre-push")
+            self.assertIn("skipped", out.lower())
+            self.assertEqual(code, 0)
 
 
 class BriefTests(unittest.TestCase):

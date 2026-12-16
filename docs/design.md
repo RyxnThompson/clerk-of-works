@@ -102,7 +102,7 @@ An active branch is any branch unmerged into the configured base, with a commit 
 
 ### Conflict detection
 
-`pairwise_conflicts()` uses `git merge-tree --write-tree --name-only -z` (Git 2.38+, June 2022) to merge pairs of branches in memory. Exit 0 means a clean merge; exit 1 means conflicts, and the conflicting files are listed NUL-separated. Any other exit (unrelated histories, missing objects) is reported as "could not check", never as a conflict. `--write-tree` writes tree objects to the object store, which is harmless: `git gc` removes them. On older Git, the clerk falls back to file-level overlap (changed-file set intersection). Feature detection runs once per process.
+`pairwise_conflicts()` uses `git merge-tree --write-tree --name-only --no-messages -z` (Git 2.38+, June 2022) to merge pairs of branches in memory. Exit 0 means a clean merge. Exit 1 with a tree OID on the first line means conflicts, and the conflicting files are listed NUL-separated. Exit 1 without a tree OID, or any other exit code, is a `conflict-unchecked` finding (default warn), not a conflict. Orphan branches (no common ancestor with the base, such as `gh-pages`) are excluded from `active_branches()` via `git merge-base`, so they never reach the pairwise check. `--write-tree` writes tree objects to the object store, which is harmless: `git gc` removes them. On older Git, the clerk falls back to file-level overlap (changed-file set intersection). Feature detection runs once per process.
 
 In pre-push hooks and the session brief, only pairs involving the current branch are checked. `clerk team status` checks all pairs, up to `[team] max_conflict_branches` (default 20).
 
