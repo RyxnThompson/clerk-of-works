@@ -173,6 +173,35 @@ class StopTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
 
+    def test_root_commit_secret_is_caught_on_stop(self):
+        with TempRepo(init_git=False) as repo:
+            repo.git("init", "-q", "-b", "main")
+            repo.git("config", "user.email", "test@example.com")
+            repo.git("config", "user.name", "Test")
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "first"'))
+            repo.git("commit", "-q", "-m", "first")
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "first"'))
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+
+    def test_amend_with_secret_is_caught_on_stop(self):
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", "x = 1\n")
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "clean"'))
+            repo.git("commit", "-q", "-m", "clean")
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "clean"'))
+            repo.stage("secret.py", f'K = "{FAKE_AWS_KEY}"\n')
+            _run(repo, "claude", "pre-tool", _bash('git commit -q --amend -m "oops"'))
+            repo.git("commit", "-q", "--amend", "-m", "oops")
+            _run(repo, "claude", "post-tool", _bash('git commit -q --amend -m "oops"'))
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+
     def test_pulled_commit_with_secret_does_not_block_stop(self):
         with TempRepo() as repo:
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))

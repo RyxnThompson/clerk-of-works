@@ -508,10 +508,9 @@ def _strings(value: object):
 def _remember_head_before_commit(event: Event, config: Config, state: SessionState) -> None:
     """Snapshot HEAD before a git commit so post-tool can detect success."""
     if not event.command or not _is_git_commit(event.command, event.base(config)):
-        state.head_before_commit = ""
         return
     try:
-        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
     except git.GitError:
         head = ""
     state.head_before_commit = head
@@ -545,7 +544,7 @@ def _record_session_head(config: Config, state: SessionState) -> None:
     if state.session_start_head:
         return
     try:
-        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
     except git.GitError:
         return
     if head:
@@ -573,7 +572,9 @@ def _record_clerk_command(command: str, base: Path, config: Config, state: Sessi
                 state.clerk_commands.append(key)
         if "task" in sub_words and "log" in sub_words:
             try:
-                head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+                head = git.run(
+                    config.root, "rev-parse", "--verify", "-q", "HEAD", check=False
+                ).strip()
             except git.GitError:
                 head = ""
             if head:
@@ -637,26 +638,36 @@ def _is_git_commit(command: str, base: Path) -> bool:
     return False
 
 
+def _safe_parent(root: Path, sha: str) -> str:
+    """Return the parent SHA, or empty string for root commits."""
+    try:
+        return git.run(root, "rev-parse", "--verify", "-q", f"{sha}~1", check=False).strip()
+    except git.GitError:
+        return ""
+
+
 def _record_session_commit(event: Event, config: Config, state: SessionState) -> None:
     """After a git commit, record the new HEAD if it actually changed."""
     if not event.command or not _is_git_commit(event.command, event.base(config)):
         return
+    snapshot = state.head_before_commit
+    state.head_before_commit = ""
     try:
-        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
     except git.GitError:
         return
-    if not head or head == state.head_before_commit:
+    if not head or head == snapshot:
         return
     if head in state.session_commits:
         return
-    if state.head_before_commit:
-        try:
-            parent = git.run(config.root, "rev-parse", f"{head}~1", check=False).strip()
-        except git.GitError:
-            parent = ""
-        if parent != state.head_before_commit:
-            return
-    state.session_commits.append(head)
+    parent = _safe_parent(config.root, head)
+    if snapshot:
+        if parent == snapshot:
+            state.session_commits.append(head)
+        elif snapshot in state.session_commits and parent == _safe_parent(config.root, snapshot):
+            state.session_commits[state.session_commits.index(snapshot)] = head
+    else:
+        state.session_commits.append(head)
 
 
 def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
@@ -679,7 +690,7 @@ def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
 
 def _unpushed_advice(config: Config, state: SessionState) -> str:
     try:
-        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
     except git.GitError:
         return ""
     if head and head == state.unpushed_warned:
@@ -700,7 +711,7 @@ def _log_reminder(config: Config, state: SessionState) -> str:
     if not task_id:
         return ""
     try:
-        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
     except git.GitError:
         return ""
     if not head or head == state.session_start_head:
@@ -721,15 +732,9 @@ def _committed_changes(config: Config, state: SessionState) -> list[git.FileChan
     """
     if not state.session_commits:
         return []
-    _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
     changes: list[git.FileChange] = []
     for sha in state.session_commits:
-        try:
-            parent = git.run(config.root, "rev-parse", f"{sha}~1", check=False).strip()
-        except git.GitError:
-            parent = _EMPTY_TREE
-        if not parent:
-            parent = _EMPTY_TREE
+        parent = _safe_parent(config.root, sha) or git.EMPTY_TREE
         try:
             diff = git.run(
                 config.root,
