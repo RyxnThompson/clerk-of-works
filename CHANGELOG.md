@@ -4,38 +4,39 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
 ### Added
 
-- `clerk check --verbose` lists which checks ran and which were skipped (with reasons). With `--format json`, the `ran` and `skipped` keys appear in the same JSON document.
+- `clerk check --verbose` lists which checks ran and which were skipped, with the reason for each. With `--format json`, the `ran` and `skipped` keys appear in the same JSON document.
+- `clerk check` reports how much it examined, for example "20 checks passed (3 files, 42 added lines)". JSON output always includes `files_checked` and `lines_checked` (#38).
+- When `clerk check --worktree` finds nothing uncommitted but the branch has commits ahead of the base, it says so and suggests `clerk check --base`, instead of reporting a pass on nothing. With `--format json`, the document includes `commits_ahead` and `hint` (#38).
+- `clerk mutate` reports a breakdown of outcomes, for example "12 selected, 10 tested (6 killed, 3 survived, 1 timed out), 2 on untested lines". When a coverage report is present, mutants on lines the report marks as not run are skipped and listed by location; lines missing from the report are still tested (#43).
+- Repositories that use pre-commit or prek: stack detection suggests `pre-commit run --all-files` as the lint command when no language-specific linter is found (#41). `clerk init` and `clerk doctor` print the exact `repo: local` block to add, with the `default_install_hook_types` line needed for all three hooks, and `doctor` reports when the clerk's hooks are in the config but not installed (#37).
+- `clerk doctor` checks whether hooks can find the clerk, by running the hook launcher itself with a minimal environment, as a hook started without your shell's PATH would (#49).
+- `clerk doctor` reports when `fetch.prune` is not set, since merged branches stay visible to team checks until pruned (#34).
+- `clerk task status` hints when a task has progress notes but no features tracked (#44).
 
 ### Changed
 
-- Stack detection recognises `.pre-commit-config.yaml` and reports `prek` or `pre-commit` as the lint runner when no language-specific linter was found (#41).
-- `clerk init` and `clerk doctor` print the exact `repo: local` YAML block to paste into `.pre-commit-config.yaml` when it exists but has no clerk hooks (#37).
-- `clerk mutate` now reports a breakdown of outcomes: killed, survived, timed out, errored and untested lines. When a coverage report is present, mutations on lines no test covers are skipped and reported separately (#43).
-- `clerk task status` shows a hint when a task has no features tracked, suggesting `clerk task feature <id> add` (#44).
-- The engineering-workflow skill handles fresh repos and review-only sessions: step 1 now branches on whether a task exists (#44).
-- `clerk check` summary now includes file and line counts (e.g. "5 checks passed (3 files, 42 lines)"). JSON output includes `files_checked` and `lines_checked` keys (#38).
-- When `clerk check --worktree` finds nothing uncommitted but the branch has commits ahead of the base, the output suggests `clerk check --base` instead of silently reporting zero checks (#38).
-- The protected-paths guard now names the blocked command and suggests read-only alternatives (Read tool, `cat`, `grep`, `git show`) instead of a generic message (#39).
-- Install documentation now notes that Python 3.11 or newer is required, with workarounds for Ubuntu 22.04 and WSL where the system Python is 3.10 (#36).
-- AGENTS.md template and `clerk init` output clarify that `.clerk/state/` should be committed on the task branch, while `.clerk/local/` is per-machine and gitignored (#40).
-- README agent-support table no longer says "Always on"; it now explains that agent hooks are early feedback and best effort, CI is the enforcement layer, and Kiro Crew is an exception that fails closed (#45).
-- Configuration reference documents the scope fence: what it allows, what it blocks, and how to widen it (#42).
-- `clerk team status --fetch` now prunes deleted remote branches, so squash-merged branches no longer appear as active in clones that do not set `fetch.prune`.
-- `clerk doctor` reports when `fetch.prune` is not set, with the command to enable it.
-- Scope overlap detection now compares fixed folder prefixes when no tracked files match either scope, so two tasks declaring `src/payments/**` before either creates any files are warned.
-- `clerk task finish` validates that the task id exists (worktree, state directory or scope) before proceeding, and only reports "scope fence cleared" when one was actually set.
-- `clerk team merge-gate` now names every merged branch in each failure message and appends a `--pair` hint, so the user can narrow down which combination broke.
-- When all branches merge cleanly but no gate command is configured, the merge gate's warning now says the combined code was not tested, instead of only "no test command found".
-- Documentation now clarifies AI-trailer counting, locale independence of line counts, and the minimum git version for merge-tree.
+- The hook launcher also looks for the clerk in mise's shims folder and in `~/.local/bin` (pipx and uv tool, including `clerk.exe` on Windows), so hooks work when the clerk isn't on a non-interactive PATH (#49). Kiro calls the clerk directly, so this doesn't apply there (#48).
+- `clerk team status --fetch` prunes deleted remote branches, so squash-merged branches no longer show as active (#34).
+- Scope overlap also compares the fixed folder part of scope patterns when one task's scope matches no files yet, so two tasks both declaring `src/payments/**` before either creates files are warned (#27).
+- `clerk task finish` works for tasks started without `--worktree`, checks that the task exists, and only mentions the scope fence when one was cleared (#24).
+- `clerk team merge-gate` names every merged branch in a failure, suggests `--pair` to narrow it down, and, when all branches merge but no test command is set, says the combined code was not tested (#28).
+- Protected-paths blocks give more useful advice: commands the clerk can't classify (such as `python fix.py AGENTS.md`) suggest reading the file with the Read tool, `cat`, `grep` or `git show`; loops that mention protected files say how to read them instead; real writes still say to ask a human (#39).
+- The engineering-workflow skill covers fresh repositories and review-only sessions (#44).
+- Documentation:
+  - install notes for Python 3.11 or newer, with routes for Ubuntu 22.04 and WSL, where the system Python is 3.10 (#36);
+  - the AGENTS.md template says to commit `.clerk/state/` on the task branch, and that `.clerk/local/` stays per-machine (#40);
+  - the README describes the layers honestly: agent hooks give early feedback and fail open, CI is the enforcement layer, and Kiro Crew fails closed (#45);
+  - the configuration reference documents the scope fence (#42);
+  - clearer notes on AI-trailer counting, git versions and `allow-secret` placeholders (#25).
 
 ### Fixed
 
-- The hook launcher now finds `clerk` in mise shims (`~/.local/share/mise/shims/`) and pipx/uv-tool (`~/.local/bin/`) when it is not on the non-interactive PATH (#49).
-- `clerk doctor` probes the actual launcher script in a minimal environment to report whether hooks can find clerk, rather than mirroring the search in Python.
-- Scope overlap read an old merged task's scope instead of the branch's own when both existed on the same ref (#29).
-- Task summary line counts were wrong under non-English git locales; `--numstat` is now used instead of `--stat`.
+- Scope overlap read an old merged task's scope instead of the branch's own when both were present on the same branch (#29).
+- Task summary line counts were wrong under non-English git locales; `git diff --numstat` replaces `--shortstat` (#27).
 
 ## [0.6.0] - 2026-12-16
 
@@ -226,7 +227,8 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `clerk init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
-[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/RyxnThompson/clerk-of-works/releases/tag/v0.4.0
