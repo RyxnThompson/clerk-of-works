@@ -11,6 +11,18 @@ It works with any coding agent (Claude Code, GitHub Copilot, Kiro, or anything t
 
 > On a building project, the clerk of works inspects the contractor's work for the client, against the spec. This tool does the same for code.
 
+## How people use it
+
+**Most people never type a clerk command.** You install it, run `clerk init`, and from then on it works in the background — checking agent actions as they happen, blocking bad commits, and running in CI.
+
+The two most common workflows:
+
+1. **Set it and forget it.** Install, init, commit the generated files. The hooks and CI do the rest. You only notice the clerk when it catches something.
+
+2. **Tell your AI agent to use it.** When you are working with an AI coding tool, tell it to run `clerk check`, `clerk coverage` and `clerk mutate` before it says it is done. The clerk gives you confidence that the AI's work is tested and clean, without you having to check every line yourself. The `AGENTS.md` file that `clerk init` creates already teaches the agent what to run and when.
+
+Either way, you stay in your normal flow. The clerk is there for the moments when the AI gets it wrong.
+
 ## What it looks like
 
 The clerk works alongside the agent through a whole piece of work, not just at the end:
@@ -64,6 +76,27 @@ The clerk runs deterministic code checks (not model calls), so it is fast and co
 
 > **What the clerk does not do:** it does not replace your linter or formatter. Run `ruff`, `eslint`, `black` or whatever your project uses alongside it. The clerk checks the things linters miss: secrets, test weakening, scope violations, and AI-specific mistakes.
 
+## Commands you will actually use
+
+Most of the time you need three commands:
+
+```sh
+clerk init          # once, to set up
+clerk check         # to see what the clerk finds (also runs automatically on commit)
+clerk explain       # to understand a rule
+```
+
+When you want deeper checks, tell your agent (or run yourself):
+
+```sh
+clerk coverage      # how much of your changed code the tests run
+clerk mutate        # would the tests notice if the code were wrong?
+clerk scan          # Semgrep security scan of changed code
+clerk doctor        # what is set up, what is missing
+```
+
+The full command reference is in [docs/getting-started.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md). There are also commands for [tasks and teams](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md), [CI output formats](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/configuration.md), and [accepting wrong findings](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md#4-if-a-finding-is-wrong).
+
 ## Agent support
 
 | Agent | How it connects | Status |
@@ -83,50 +116,6 @@ Packs add sector-specific guidance and checks on top of the baseline. `clerk ini
 - checks on every change: images without alt text and pages without a language (block), positive tabindex, analytics loaded without consent and unencrypted `http://` links (warn)
 
 Your own `.clerk/config.toml` always wins over a pack. Built to complement [ArcKit](https://github.com/tractorjuice/arc-kit): ArcKit governs the architecture, Clerk of Works governs the code written to it.
-
-## Commands
-
-**Everyday use:**
-
-| Command | Purpose |
-| --- | --- |
-| `clerk check [--staged \| --worktree \| --base REF \| --all]` | Check changes (exit 1 if anything blocks) |
-| `clerk explain [rule]` | What a rule checks, why it exists, how to fix it |
-| `clerk doctor` | What is set up, what is missing, how to fix it |
-| `clerk accept <id> --reason "..."` | (People only) let the next commit past one wrong finding |
-| `clerk approve <path>` | (People only) let agents edit a shared file |
-
-**Tasks and teams:**
-
-| Command | Purpose |
-| --- | --- |
-| `clerk task start <id> "<title>"` | Start tracking a task; add `--worktree` for an isolated branch |
-| `clerk task log <id> "<note>"` / `status` | Record progress so the next session can pick up |
-| `clerk task feature <id> add "<desc>"` / `done <n>` / `list` | Track features; done means its tests pass |
-| `clerk task scope <id> <paths>` | Fence what an agent may change; only people can widen it |
-| `clerk task finish <id>` | Clean up a worktree-based task after merging |
-| `clerk overlap` / `clerk merge-check` | Check for conflicting branches before merging |
-| `clerk decide "<decision>"` | Add a dated line to the team decisions log |
-
-**Quality and security:**
-
-| Command | Purpose |
-| --- | --- |
-| `clerk coverage` | How much of your changed code the tests run |
-| `clerk mutate` | Would the tests notice if your changed code were wrong? |
-| `clerk scan` | Security analysis of changed code with Semgrep |
-| `clerk deps` | Check new dependencies exist and are not brand new |
-
-**Setup and output:**
-
-| Command | Purpose |
-| --- | --- |
-| `clerk init [--dry-run] [--ci github\|gitlab\|azure] [--pack uk-public-sector]` | Set up the clerk (start here) |
-| `clerk check --format json\|sarif\|codequality\|junit` | Machine-readable output for CI tools |
-| `clerk uninstall` | Remove hooks and generated files, keeping your content |
-| `clerk hook <event> --agent <name>` | Used by agent hooks (reads event JSON on stdin) |
-
-Git hooks also warn about overlapping branches before each push and label AI-assisted commits with the tool and the accountable person.
 
 ## Configuration
 

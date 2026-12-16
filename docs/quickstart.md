@@ -104,6 +104,8 @@ Red lines such as secrets cannot be accepted that way, because CI cannot tell wh
 
 Start Claude Code, Copilot or Kiro and ask it to build something. You will mostly not notice the clerk. When the agent tries something it should not, such as writing a secret, editing a protected file, skipping hooks or installing a package that does not exist, the action is blocked and the agent is told why and how to fix it. It also warns the agent as its context fills up, and will not let it say it is finished while blocking checks fail.
 
+**You do not need to learn the commands.** The `AGENTS.md` file that `clerk init` created already teaches your agent what to run and when. You can also tell the agent directly: "run `clerk check`, `clerk coverage` and `clerk mutate` before you say you are done." The clerk's output gives you confidence the work is tested and clean, without checking every line yourself.
+
 ## 6. Put it in your pipeline (2 minutes)
 
 ```sh
