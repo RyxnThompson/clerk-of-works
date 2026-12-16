@@ -1,0 +1,17 @@
+description = "Pre-push does not blame current branch for a conflict it did not cause (issue #71)"
+kind = "multi-branch"
+for_push = true
+expect = []
+
+[before]
+"CHANGELOG.md" = "# Changelog\n"
+"src/auth.py" = "AUTH = True\n"
+
+[branches.alice]
+"CHANGELOG.md" = "# Changelog\n\n## alice\n"
+
+[branches.bob]
+"CHANGELOG.md" = "# Changelog\n\n## bob\n"
+
+[branches.current]
+"src/auth.py" = "AUTH = False\n"
