@@ -12,7 +12,8 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
-from dataclasses import dataclass, replace
+import re
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from clerk_of_works import git, trailers
@@ -42,6 +43,62 @@ class BranchInfo:
     author: str
     commit_time: datetime.datetime
     has_task_state: bool = False
+
+
+@dataclass(frozen=True)
+class MergeResult:
+    """Outcome of ``git merge-tree``.
+
+    Three states: clean merge (ok=True, files=()); conflict (ok=True, files
+    non-empty); could not compare (ok=False).
+    """
+
+    ok: bool
+    files: tuple[str, ...] = ()
+
+
+@dataclass
+class TeamView:
+    """A snapshot of team state, built once and passed to every function.
+
+    Avoids repeated branch scans and long parameter lists.
+    """
+
+    root: Path
+    config: Config
+    base: str
+    remote: str
+    current: str
+    branches: list[BranchInfo]
+    _changed: dict[str, set[str]] = field(default_factory=dict, repr=False)
+
+    def changed(self, ref: str) -> set[str]:
+        if ref not in self._changed:
+            self._changed[ref] = _changed(self.root, ref, self.base)
+        return self._changed[ref]
+
+
+def team_view(root: Path, config: Config, cap: int | None = None) -> TeamView:
+    """Build a TeamView for the current repository state."""
+    base = resolve_base(root, None, config)
+    remote = upstream_remote(root)
+    current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
+    if cap is None:
+        cap = config.section("team").get("max_conflict_branches", 20)
+    branches = active_branches(root, config)
+    base_name = base.removeprefix(f"{remote}/")
+    if current and current != base_name and not any(b.name == current for b in branches):
+        now = datetime.datetime.now(tz=datetime.UTC)
+        branches.insert(0, BranchInfo(current, current, "", now, False))
+    branches = branches[:cap]
+    return TeamView(
+        root=root,
+        config=config,
+        base=base,
+        remote=remote,
+        current=current,
+        branches=branches,
+    )
 
 
 # --- remote detection --------------------------------------------------------
@@ -375,32 +432,40 @@ def _has_merge_tree(root: Path) -> bool:
     return _merge_tree_ok
 
 
-def _is_oid(s: str) -> bool:
-    return len(s) >= 40 and all(c in "0123456789abcdef" for c in s)
+_OID_RE = re.compile(r"[0-9a-f]{40,64}")
 
 
-def _merge_tree_conflicts(root: Path, ref_a: str, ref_b: str) -> list[str] | None:
-    """In-memory merge via git merge-tree.  Returns conflicting file names,
-    None if the merge is clean, or ``["(could not check)"]`` on unexpected
-    errors.  ``--write-tree`` writes tree objects to the object store;
-    they are harmless and cleaned up by ``git gc``."""
+def merge_tree(root: Path, a: str, b: str) -> MergeResult:
+    """In-memory merge via ``git merge-tree``.
+
+    ``--no-messages`` suppresses the informational section that otherwise
+    leaks into the file list.  ``--write-tree`` writes tree objects to the
+    object store; they are harmless and cleaned up by ``git gc``.
+
+    Git exits 1 both for a real conflict and for a bad ref, so the exit
+    code alone is not enough.  A real result always starts with a tree OID;
+    exit 1 without one is an error, not a conflict.
+    """
     code, out = git.run_with_code(
-        root, "merge-tree", "--write-tree", "--name-only", "-z", ref_a, ref_b
+        root,
+        "merge-tree",
+        "--write-tree",
+        "--name-only",
+        "--no-messages",
+        "-z",
+        a,
+        b,
     )
+    if code not in (0, 1):
+        return MergeResult(False)
+    parts = out.split("\0")
+    tree = parts[0].strip() if parts else ""
+    if not _OID_RE.fullmatch(tree):
+        return MergeResult(False)
     if code == 0:
-        return None
-    if code != 1:
-        return ["(could not check)"]
-    # Exit 1: conflicts.  Output: tree SHA, blank line, then conflicting
-    # paths (NUL-separated with -z).  Split all chunks by both NUL and
-    # newline, then drop the tree SHA (40+ hex chars) and empties.
-    files = [
-        s
-        for chunk in out.split("\0")
-        for line in chunk.split("\n")
-        if (s := line.strip()) and not _is_oid(s)
-    ]
-    return files if files else ["(could not check)"]
+        return MergeResult(True)
+    paths = sorted({p for p in parts[1:] if p.strip()})
+    return MergeResult(True, tuple(paths)) if paths else MergeResult(False)
 
 
 def _conflict_finding(
@@ -419,61 +484,48 @@ def _conflict_finding(
 
 
 def _check_pair(
-    root: Path, config: Config, a: BranchInfo, b: BranchInfo, base_ref: str, use_merge_tree: bool
+    view: TeamView, a: BranchInfo, b: BranchInfo, use_merge_tree: bool
 ) -> Finding | None:
     if use_merge_tree:
-        conflicts = _merge_tree_conflicts(root, a.ref, b.ref)
-        if conflicts is None:
+        result = merge_tree(view.root, a.ref, b.ref)
+        if not result.ok:
+            return None
+        if not result.files:
             return None
         return _conflict_finding(
-            config,
+            view.config,
             a.name,
             b.name,
-            conflicts,
+            list(result.files),
             "conflict on",
             "rebase one branch onto the other, or coordinate",
         )
-    shared = sorted(_changed(root, a.ref, base_ref) & _changed(root, b.ref, base_ref))
+    shared = sorted(view.changed(a.ref) & view.changed(b.ref))
     if not shared:
         return None
     return _conflict_finding(
-        config, a.name, b.name, shared, "overlap on", "agree who changes these files first"
+        view.config, a.name, b.name, shared, "overlap on", "agree who changes these files first"
     )
 
 
-def _branches_for_conflicts(root: Path, config: Config, cap: int) -> list[BranchInfo]:
-    branches = active_branches(root, config)
-    current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
-    base_ref = resolve_base(root, None, config)
-    base_name = base_ref.removeprefix("origin/")
-    if current and current != base_name and not any(b.name == current for b in branches):
-        now = datetime.datetime.now(tz=datetime.UTC)
-        branches.insert(0, BranchInfo(current, current, "", now, False))
-    return branches[:cap]
-
-
-def pairwise_conflicts(root: Path, config: Config, current_only: bool = False) -> list[Finding]:
+def pairwise_conflicts(view: TeamView, current_only: bool = False) -> list[Finding]:
     """Check active branch pairs for real merge conflicts.
 
     When ``current_only`` is True, only pairs involving the current branch
     are checked (for pre-push and session brief). Otherwise all pairs up to
     ``max_conflict_branches`` are checked (for ``clerk team status``).
     """
-    cap = config.section("team").get("max_conflict_branches", 20)
-    branches = _branches_for_conflicts(root, config, cap)
-    if not branches:
+    if not view.branches:
         return []
 
-    use_merge_tree = _has_merge_tree(root)
-    current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
-    base_ref = resolve_base(root, None, config)
+    use_merge_tree = _has_merge_tree(view.root)
     findings: list[Finding] = []
 
-    for i, a in enumerate(branches):
-        for b in branches[i + 1 :]:
-            if current_only and a.name != current and b.name != current:
+    for i, a in enumerate(view.branches):
+        for b in view.branches[i + 1 :]:
+            if current_only and a.name != view.current and b.name != view.current:
                 continue
-            finding = _check_pair(root, config, a, b, base_ref, use_merge_tree)
+            finding = _check_pair(view, a, b, use_merge_tree)
             if finding:
                 findings.append(finding)
     return findings
@@ -482,18 +534,46 @@ def pairwise_conflicts(root: Path, config: Config, current_only: bool = False) -
 # --- shared-core warnings ----------------------------------------------------
 
 
-def shared_core_warnings(root: Path, config: Config) -> list[Finding]:
-    """Warn when any active branch changes a shared-core file."""
-    patterns = config.section("paths").get("shared_core", [])
+def shared_core_warnings(view: TeamView, for_push: bool = False) -> list[Finding]:
+    """Warn when any active branch changes a shared-core file.
+
+    When ``for_push`` is True, only warn when the current branch also
+    touches shared-core files, or when the other branch's change is newer
+    than the current branch's upstream (i.e. new since last push).  Before
+    the first push there is no upstream, so always warn.
+    """
+    patterns = view.config.section("paths").get("shared_core", [])
     if not patterns:
         return []
-    branches = active_branches(root, config)
-    base_ref = resolve_base(root, None, config)
+
+    mine_touches_core = False
+    upstream_time: datetime.datetime | None = None
+    if for_push:
+        my_changed = view.changed(view.current) if view.current else set()
+        mine_touches_core = any(matches_any(f, patterns) for f in my_changed)
+        try:
+            epoch_str = git.run(
+                view.root, "log", "-1", "--format=%ct", "@{upstream}", check=False
+            ).strip()
+            if epoch_str:
+                upstream_time = datetime.datetime.fromtimestamp(int(epoch_str), tz=datetime.UTC)
+        except (git.GitError, ValueError):
+            pass
+
     findings: list[Finding] = []
-    for branch in branches:
-        changed = _changed(root, branch.ref, base_ref)
+    for branch in view.branches:
+        if branch.name == view.current:
+            continue
+        changed = view.changed(branch.ref)
         core_files = sorted(f for f in changed if matches_any(f, patterns))
         if not core_files:
+            continue
+        if (
+            for_push
+            and not mine_touches_core
+            and upstream_time is not None
+            and branch.commit_time <= upstream_time
+        ):
             continue
         listed = ", ".join(core_files[:3])
         if len(core_files) > 3:
@@ -501,7 +581,7 @@ def shared_core_warnings(root: Path, config: Config) -> list[Finding]:
         findings.append(
             Finding(
                 "shared-core-change",
-                config.severity("shared-core-change"),
+                view.config.severity("shared-core-change"),
                 f"{branch.name} changes shared-core files: {listed}",
                 path=core_files[0],
                 fix="coordinate: shared-core changes affect all branches",
@@ -544,26 +624,25 @@ def _read_remote_scope(root: Path, ref: str) -> list[str]:
     return []
 
 
-def scope_overlap(root: Path, config: Config, my_scope: list[str]) -> list[str]:
+def scope_overlap(view: TeamView, my_scope: list[str]) -> list[str]:
     """Check if any active task branch's scope overlaps with the given scope.
 
     Returns a list of warning strings, one per overlapping task.
     """
     if not my_scope:
         return []
-    my_files = _expand_globs(root, my_scope)
+    my_files = _expand_globs(view.root, my_scope)
     if not my_files:
         return []
 
-    branches = active_branches(root, config)
     warnings: list[str] = []
-    for branch in branches:
+    for branch in view.branches:
         if not branch.has_task_state:
             continue
-        other_scope = _read_remote_scope(root, branch.ref)
+        other_scope = _read_remote_scope(view.root, branch.ref)
         if not other_scope:
             continue
-        other_files = _expand_globs(root, other_scope)
+        other_files = _expand_globs(view.root, other_scope)
         common = sorted(my_files & other_files)
         if common:
             sample = ", ".join(common[:3])
@@ -587,8 +666,8 @@ def _age(dt: datetime.datetime) -> str:
     return f"{mins}m ago"
 
 
-def _branch_detail(root: Path, branch: BranchInfo, base: str) -> dict:
-    changed = _changed(root, branch.ref, base)
+def _branch_detail(view: TeamView, branch: BranchInfo) -> dict:
+    changed = view.changed(branch.ref)
     return {
         "name": branch.name,
         "author": branch.author,
@@ -600,12 +679,10 @@ def _branch_detail(root: Path, branch: BranchInfo, base: str) -> dict:
 
 
 def dashboard_json(root: Path, config: Config) -> dict:
-    cap = config.section("team").get("max_conflict_branches", 20)
-    branches = _branches_for_conflicts(root, config, cap)
-    base_ref = resolve_base(root, None, config)
-    details = [_branch_detail(root, b, base_ref) for b in branches]
-    conflicts = pairwise_conflicts(root, config)
-    shared_core = shared_core_warnings(root, config)
+    view = team_view(root, config)
+    details = [_branch_detail(view, b) for b in view.branches]
+    conflicts = pairwise_conflicts(view)
+    shared_core = shared_core_warnings(view)
     return {
         "branches": details,
         "conflicts": [{"rule": f.rule, "message": f.message} for f in conflicts],
@@ -650,12 +727,12 @@ def dashboard(root: Path, config: Config) -> str:
 
 def brief(root: Path, config: Config) -> str:
     """One-time team brief for session start. Empty if nothing to report."""
-    branches = active_branches(root, config)
-    if not branches:
+    view = team_view(root, config)
+    if not view.branches:
         return ""
-    conflicts = pairwise_conflicts(root, config, current_only=True)
-    shared_core = shared_core_warnings(root, config)
-    count = len(branches)
+    conflicts = pairwise_conflicts(view, current_only=True)
+    shared_core = shared_core_warnings(view)
+    count = len(view.branches)
     parts = [f"Team: {count} active branch{'es' if count != 1 else ''}."]
     for f in conflicts:
         parts.append(f.message + ".")
@@ -676,7 +753,7 @@ def _is_base_branch(current: str, root: Path, config: Config | None) -> bool:
 
 
 def unpushed_warning(root: Path, config: Config | None = None) -> str:
-    """Advisory when the current branch has unpushed commits or uncommitted changes."""
+    """Advisory when the current branch has committed-but-unpushed work."""
     current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
     if not current or current == "HEAD":
         return ""
@@ -691,22 +768,16 @@ def unpushed_warning(root: Path, config: Config | None = None) -> str:
         ahead = git.run(root, "rev-list", "--count", f"{base}..HEAD", check=False).strip()
     else:
         ahead = git.run(root, "rev-list", "--count", "@{upstream}..HEAD", check=False).strip()
-    uncommitted = git.run(root, "status", "--porcelain", check=False).strip()
-    parts: list[str] = []
     try:
         n = int(ahead)
-        if n > 0 and upstream:
-            parts.append(f"{n} unpushed commit{'s' if n != 1 else ''}")
-        elif not upstream:
-            parts.append(f"{n} commit{'s' if n != 1 else ''} on an untracked branch")
     except ValueError:
-        pass
-    if uncommitted:
-        changed = [row for row in uncommitted.splitlines() if row.strip()]
-        parts.append(f"{len(changed)} uncommitted change{'s' if len(changed) != 1 else ''}")
-    if not parts:
         return ""
-    detail = " and ".join(parts)
+    if n <= 0:
+        return ""
+    if upstream:
+        detail = f"{n} unpushed commit{'s' if n != 1 else ''}"
+    else:
+        detail = f"{n} commit{'s' if n != 1 else ''} on an untracked branch"
     return f"clerk: {current} has {detail}; the next session or a teammate will not see them"
 
 
@@ -725,15 +796,15 @@ def full_merge_gate(
     """
     from clerk_of_works import gate  # delayed: gate imports team
 
-    base_ref = resolve_base(root, None, config)
+    view = team_view(root, config)
 
     if pair:
         refs = list(pair)
     else:
-        current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
-        branches = _branches_for_conflicts(root, config, cap=20)
-        branches.sort(key=lambda b: (b.name == current, b.commit_time))
-        refs = [b.ref for b in branches]
+        sorted_branches = sorted(
+            view.branches, key=lambda b: (b.name == view.current, b.commit_time)
+        )
+        refs = [b.ref for b in sorted_branches]
 
     if not refs:
         return []
@@ -741,9 +812,9 @@ def full_merge_gate(
     commands = gate.gate_commands(root, config)
     findings: list[Finding] = []
 
-    with git.temp_worktree(root, base_ref, "clerk-team-gate-") as work:
+    with git.temp_worktree(root, view.base, "clerk-team-gate-") as work:
         for ref in refs:
-            merged = gate._merge(work, ref, base_ref)
+            merged = gate._merge(work, ref, view.base)
             if merged:
                 findings += [replace(f, message=f"{ref}: {f.message}") for f in merged]
                 return findings
@@ -763,7 +834,7 @@ def full_merge_gate(
         timeout = config.section("team")["gate_timeout"]
         last_ref = refs[-1]
         for command in commands:
-            cmd_findings = gate._run(command, work, env, timeout, base_ref)
+            cmd_findings = gate._run(command, work, env, timeout, view.base)
             findings += [
                 replace(f, message=f"after merging {last_ref}: {f.message}") for f in cmd_findings
             ]

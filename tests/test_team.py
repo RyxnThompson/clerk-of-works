@@ -9,7 +9,7 @@ from clerk_of_works import cli, guards, hooks, tasks, team
 from clerk_of_works.checks import files
 from clerk_of_works.config import load
 from clerk_of_works.tasks import TaskError
-from tests.helpers import TempRepo
+from tests.helpers import TeamRepos, TempRepo
 
 
 def _run(*argv: str) -> tuple[int, str]:
@@ -238,7 +238,8 @@ class PairwiseConflictTests(unittest.TestCase):
             self._branch(repo, "branch-a", "shared.py", "from a\n")
             repo.git("checkout", "-q", "main")
             self._branch(repo, "branch-b", "shared.py", "from b\n")
-            findings = team.pairwise_conflicts(repo.root, load(repo.root))
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.pairwise_conflicts(view)
             self.assertTrue(findings)
             self.assertEqual(findings[0].rule, "conflict")
             self.assertIn("shared.py", findings[0].message)
@@ -248,7 +249,8 @@ class PairwiseConflictTests(unittest.TestCase):
             self._branch(repo, "branch-a", "a.py")
             repo.git("checkout", "-q", "main")
             self._branch(repo, "branch-b", "b.py")
-            findings = team.pairwise_conflicts(repo.root, load(repo.root))
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.pairwise_conflicts(view)
             self.assertEqual(findings, [])
 
     def test_current_only_checks_pairs_with_current_branch(self):
@@ -261,7 +263,8 @@ class PairwiseConflictTests(unittest.TestCase):
             repo.write("other.py", "x\n")
             repo.git("add", "other.py")
             repo.git("commit", "-q", "-m", "unrelated")
-            findings = team.pairwise_conflicts(repo.root, load(repo.root), current_only=True)
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.pairwise_conflicts(view, current_only=True)
             self.assertEqual(findings, [])
 
     def test_respects_max_conflict_branches(self):
@@ -272,8 +275,67 @@ class PairwiseConflictTests(unittest.TestCase):
             self._branch(repo, "b", "shared.py", "b\n")
             repo.git("checkout", "-q", "main")
             self._branch(repo, "c", "shared.py", "c\n")
-            findings = team.pairwise_conflicts(repo.root, load(repo.root))
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.pairwise_conflicts(view)
             self.assertLessEqual(len(findings), 1)
+
+
+class MergeResultTests(unittest.TestCase):
+    def test_clean_merge_returns_ok_with_no_files(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "a", "main")
+            repo.write("a.py", "a\n")
+            repo.git("add", "a.py")
+            repo.git("commit", "-q", "-m", "a")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "b")
+            repo.write("b.py", "b\n")
+            repo.git("add", "b.py")
+            repo.git("commit", "-q", "-m", "b")
+            result = team.merge_tree(repo.root, "a", "b")
+            self.assertTrue(result.ok)
+            self.assertEqual(result.files, ())
+
+    def test_conflict_returns_ok_with_file_list(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "a", "main")
+            repo.write("shared.py", "from a\n")
+            repo.git("add", "shared.py")
+            repo.git("commit", "-q", "-m", "a")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "b")
+            repo.write("shared.py", "from b\n")
+            repo.git("add", "shared.py")
+            repo.git("commit", "-q", "-m", "b")
+            result = team.merge_tree(repo.root, "a", "b")
+            self.assertTrue(result.ok)
+            self.assertIn("shared.py", result.files)
+
+    def test_bad_ref_returns_not_ok(self):
+        with TempRepo() as repo:
+            result = team.merge_tree(repo.root, "HEAD", "nonexistent-ref")
+            self.assertFalse(result.ok)
+
+
+class RemoteBranchTests(unittest.TestCase):
+    def test_remote_only_branch_appears_in_active_branches(self):
+        with TeamRepos() as repos:
+            repos.bob_pushes("feat/remote-only", {"r.py": "remote\n"})
+            branches = team.active_branches(repos.alice.root, load(repos.alice.root))
+            names = [b.name for b in branches]
+            self.assertIn("feat/remote-only", names)
+
+    def test_conflict_detected_between_local_and_remote_branch(self):
+        with TeamRepos() as repos:
+            repos.bob_pushes("feat/bob", {"shared.py": "bob\n"})
+            repos.alice.git("checkout", "-q", "-b", "feat/alice", "main")
+            repos.alice.write("shared.py", "alice\n")
+            repos.alice.git("add", "shared.py")
+            repos.alice.git("commit", "-q", "-m", "alice")
+            view = team.team_view(repos.alice.root, load(repos.alice.root))
+            findings = team.pairwise_conflicts(view)
+            self.assertTrue(findings)
+            self.assertIn("shared.py", findings[0].message)
 
 
 class SharedCoreChangeTests(unittest.TestCase):
@@ -291,7 +353,8 @@ class SharedCoreChangeTests(unittest.TestCase):
             repo.write("app.py", "code\n")
             repo.git("add", "app.py")
             repo.git("commit", "-q", "-m", "mine")
-            findings = team.shared_core_warnings(repo.root, load(repo.root))
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.shared_core_warnings(view)
             self.assertTrue(findings)
             self.assertEqual(findings[0].rule, "shared-core-change")
             self.assertIn("proto-change", findings[0].message)
@@ -301,8 +364,24 @@ class SharedCoreChangeTests(unittest.TestCase):
             self._branch(repo, "other", "app.py")
             repo.git("checkout", "-q", "main")
             repo.git("checkout", "-q", "-b", "mine")
-            findings = team.shared_core_warnings(repo.root, load(repo.root))
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.shared_core_warnings(view)
             self.assertEqual(findings, [])
+
+    def test_for_push_skips_old_core_change_when_current_does_not_touch_core(self):
+        with TeamRepos() as repos:
+            repos.bob_pushes("proto-change", {"api/types.proto": "bob\n"})
+            repos.alice.git("checkout", "-q", "-b", "mine", "main")
+            repos.alice.write("app.py", "code\n")
+            repos.alice.git("add", "app.py")
+            repos.alice.git("commit", "-q", "-m", "mine")
+            repos.alice.git("push", "-q", "-u", "origin", "mine")
+            repos.alice.git("fetch", "-q")
+            view = team.team_view(repos.alice.root, load(repos.alice.root))
+            findings_all = team.shared_core_warnings(view)
+            self.assertTrue(findings_all)
+            findings_push = team.shared_core_warnings(view, for_push=True)
+            self.assertEqual(findings_push, [])
 
 
 class CommittedScopeTests(unittest.TestCase):
@@ -392,7 +471,8 @@ class ScopeOverlapTests(unittest.TestCase):
             repo.git("commit", "-q", "-m", "other task state")
             repo.git("checkout", "-q", "main")
             repo.git("checkout", "-q", "-b", "task/mine")
-            warnings = team.scope_overlap(repo.root, load(repo.root), ["src/auth/**"])
+            view = team.team_view(repo.root, load(repo.root))
+            warnings = team.scope_overlap(view, ["src/auth/**"])
             self.assertTrue(warnings)
             self.assertIn("other", warnings[0])
 
@@ -409,7 +489,8 @@ class ScopeOverlapTests(unittest.TestCase):
             repo.git("commit", "-q", "-m", "other task state")
             repo.git("checkout", "-q", "main")
             repo.git("checkout", "-q", "-b", "task/mine")
-            warnings = team.scope_overlap(repo.root, load(repo.root), ["src/auth/**"])
+            view = team.team_view(repo.root, load(repo.root))
+            warnings = team.scope_overlap(view, ["src/auth/**"])
             self.assertEqual(warnings, [])
 
 
@@ -470,6 +551,13 @@ class UnpushedWarningTests(unittest.TestCase):
 
     def test_no_warning_when_on_main(self):
         with TempRepo() as repo:
+            text = team.unpushed_warning(repo.root)
+            self.assertEqual(text, "")
+
+    def test_no_warning_for_uncommitted_changes_only(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feat/x", "main")
+            repo.write("x.py", "uncommitted\n")
             text = team.unpushed_warning(repo.root)
             self.assertEqual(text, "")
 

@@ -407,7 +407,8 @@ def _start(args: argparse.Namespace, root: Path) -> None:
         print(f"clerk: task state in {folder.relative_to(root)}")
         if args.scope:
             print(f"clerk: agents may only change {', '.join(args.scope)}")
-            for w in team.scope_overlap(root, config, args.scope):
+            view = team.team_view(root, config)
+            for w in team.scope_overlap(view, args.scope):
                 print(f"clerk: warning: {w}")
         return
     path, slot = team.create(root, args.task_id, config, args.base, args.force)
@@ -415,7 +416,8 @@ def _start(args: argparse.Namespace, root: Path) -> None:
     guards.set_scope(path, args.task_id, args.scope)
     _initial_commit(path, args.task_id)
     if args.scope:
-        for w in team.scope_overlap(path, config, args.scope):
+        view = team.team_view(path, config)
+        for w in team.scope_overlap(view, args.scope):
             print(f"clerk: warning: {w}")
     print(
         f"clerk: task {args.task_id} ready in {path}\n"
@@ -528,10 +530,11 @@ def _scan(args: argparse.Namespace, root: Path) -> int:
 
 def _pre_push(root: Path) -> int:
     config = load(root)
+    view = team.team_view(root, config)
     steps = {
         "overlap": lambda: team.overlap(root, config),
-        "conflicts": lambda: team.pairwise_conflicts(root, config, current_only=True),
-        "shared-core": lambda: team.shared_core_warnings(root, config),
+        "conflicts": lambda: team.pairwise_conflicts(view, current_only=True),
+        "shared-core": lambda: team.shared_core_warnings(view, for_push=True),
         "merge-check": lambda: gate.run(root, config),
         "deps": lambda: deps.verify(_branch_changes(root, config, None), config),
         "scan": lambda: security.scan(config, _branch_changes(root, config, None)),
