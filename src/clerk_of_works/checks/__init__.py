@@ -52,23 +52,49 @@ DIFF_ONLY = frozenset(
 BRANCH_ONLY = frozenset({"unused-code"})
 
 
-def run_all(
-    changes: list[FileChange], config: Config, audit: bool = False, branch: bool = False
-) -> tuple[list[Finding], int]:
-    """Run every enabled check. ``audit`` is a whole-repository scan, not a change;
-    ``branch`` means the changes are a whole branch compared with its base."""
-    findings: list[Finding] = []
-    ran = 0
-    for name, check in CHANGE_CHECKS.items():
-        if config.severity(name) == "off" or (audit and name in DIFF_ONLY):
-            continue
-        if name in BRANCH_ONLY and not branch:
-            continue
-        ran += 1
-        findings.extend(check(changes, config))
+def check_plan(
+    config: Config,
+    audit: bool = False,
+    branch: bool = False,
+) -> tuple[list[str], dict[str, str]]:
+    """Decide which checks will run and which will be skipped.
+
+    Returns ``(will_run, skipped)`` where ``skipped`` maps check name
+    to the reason it was skipped.
+    """
+    will_run: list[str] = []
+    skipped: dict[str, str] = {}
+    for name in CHANGE_CHECKS:
+        if config.severity(name) == "off":
+            skipped[name] = "off in config"
+        elif audit and name in DIFF_ONLY:
+            skipped[name] = "not applicable in audit mode"
+        elif name in BRANCH_ONLY and not branch:
+            skipped[name] = "branch mode only"
+        else:
+            will_run.append(name)
     if config.severity("agents-md-size") != "off":
-        ran += 1
-        findings.extend(quality.agents_md_size(config))
+        will_run.append("agents-md-size")
+    else:
+        skipped["agents-md-size"] = "off in config"
+    return will_run, skipped
+
+
+def run_all(
+    changes: list[FileChange],
+    config: Config,
+    audit: bool = False,
+    branch: bool = False,
+) -> tuple[list[Finding], int]:
+    """Run every enabled check."""
+    will_run, _ = check_plan(config, audit=audit, branch=branch)
+    findings: list[Finding] = []
+    for name in will_run:
+        check = CHANGE_CHECKS.get(name)
+        if check is not None:
+            findings.extend(check(changes, config))
+        elif name == "agents-md-size":
+            findings.extend(quality.agents_md_size(config))
     findings = accept.label([f for f in findings if f.severity != "off"], changes)
     findings.sort(key=lambda f: (f.severity != "block", f.path, f.line))
-    return findings, ran
+    return findings, len(will_run)

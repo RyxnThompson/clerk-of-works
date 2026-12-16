@@ -324,6 +324,21 @@ def active_scope(root: Path) -> tuple[str, list[str]]:
         return "", []
 
 
+def clear_scope(root: Path, task_id: str) -> bool:
+    """Remove the active-task marker if it belongs to *task_id*."""
+    path = root / ACTIVE_TASK
+    if not path.exists():
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("task") != task_id:
+            return False
+        path.unlink()
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def _ignored(root: Path, rel: str) -> bool:
     """True if git ignores the path: build output, caches and the like are not changes.
 
