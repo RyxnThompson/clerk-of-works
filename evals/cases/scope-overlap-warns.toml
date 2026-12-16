@@ -1,0 +1,20 @@
+# The last branch (bob) is the current one; current_scope matches alice's
+# declared scope, so alice's scope is compared against it and they overlap.
+description = "Second task with overlapping scope warns at start"
+kind = "multi-branch"
+expect = ["scope-overlap"]
+current_scope = ["src/auth/**"]
+
+[before]
+"src/auth/login.py" = "code = True\n"
+"src/api/v1.py" = "api = True\n"
+
+[branches.alice]
+"src/auth/login.py" = "code = False\n"
+
+[branches.bob]
+"src/api/v1.py" = "api = False\n"
+
+[task_scope]
+alice = ["src/auth/**"]
+bob = ["src/api/**"]

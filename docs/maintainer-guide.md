@@ -55,6 +55,8 @@ Clerk of Works is a set of deterministic guardrails for AI-assisted software del
 
 Every item here comes from a mistake that reached a pull request.
 
+Agents get the same list as steps in the [self-review skill](../.agents/skills/self-review/SKILL.md), to run before opening a pull request.
+
 - **Every language.** Test a change in at least two languages other than Python. If a language cannot be covered, the rule's explanation says so and why.
 - **Real projects.** Run new or changed checks over real open-source projects and look for false alarms. Passing evals is necessary but not enough.
 - **Can it fire?** Write the test that reproduces the problem first, and see it fail. Tests have passed while the check could never fire: a NUL check searched JSON, which escapes NUL, and a triple-quote test contained no triple quotes.
@@ -65,6 +67,11 @@ Every item here comes from a mistake that reached a pull request.
 - **Paths.** Handle names git quotes, spaces and Windows separators; prefer `-z` output.
 - **Regexes on untrusted input** must not backtrack exponentially. CodeQL has caught one.
 - **Before adding a command,** check whether a hook, the CI summary or the agent's context could carry the information instead.
+- **Test against the real tool.** For hooks, installs and team features, unit tests are not enough. Run the real thing: a `git push` through the installed hooks, real pre-commit with the printed config, two clones of a shared remote, the launcher with a minimal `PATH`, and Windows, where `HOME` and `USERPROFILE` can differ. Each of these found a bug that passing unit tests missed.
+- **Assert exact output.** Compare whole messages, lists and JSON with `assertEqual`. `assertIn` let "1 files" and git's own messages leaking into a file list pass review.
+- **Use public helpers across modules.** If another module needs a function, make it public. Calling `_private` helpers from elsewhere has been flagged in review more than once.
+- **Check your own warnings.** Run `clerk check --base origin/main` after committing and fix any warning in code you changed. Warnings left on main return on every run and teach people to ignore the clerk.
+- **Claims match the work.** Use `Closes #N` only when every item in the issue is done, and `Refs #N` otherwise. When review changes the behaviour, update the changelog line to match. Before calling a test failure pre-existing, check that it also fails on main in CI.
 - **Keep everything in step:** update the rule explanation (`clerk explain`), the docs, the changelog and the evals together with the behaviour.
 - **Writing:** UK English, plain words, no em dashes.
 

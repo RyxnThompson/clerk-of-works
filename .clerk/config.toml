@@ -19,6 +19,9 @@ high_risk = ["src/clerk_of_works/checks/secrets.py", "src/clerk_of_works/checks/
 
 [checks]
 # "block", "warn" or "off"
+# In CI on a branch, warnings fail too, for the lines the branch adds (the default
+# `clerk init` gives new projects). Locally, commits stay gentle.
+ci_fail_on = "warn"
 change-size = "warn"
 test-weakening = "warn"
 todo-without-ticket = "warn"

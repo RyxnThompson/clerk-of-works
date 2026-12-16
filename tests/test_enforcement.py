@@ -140,7 +140,14 @@ class ProjectLintTests(unittest.TestCase):
             self.assertTrue(hook_lines[0].startswith("ok"))
 
     def test_doctor_reports_hooks_cannot_find_clerk(self):
+        import shutil
+        import tempfile
+
         from clerk_of_works import adapters
+
+        sh = shutil.which("sh")
+        if not sh:
+            self.skipTest("sh not found")
 
         with TempRepo() as repo:
             launcher = repo.root / adapters.LAUNCHER_PATH
@@ -149,8 +156,16 @@ class ProjectLintTests(unittest.TestCase):
             launcher.chmod(0o755)
             fake_home = repo.root / "fakehome"
             fake_home.mkdir(parents=True)
-            with mock.patch.dict(os.environ, {"HOME": str(fake_home)}):
-                lines = setup.doctor(repo.root)
+            with tempfile.TemporaryDirectory() as tmp_bin:
+                try:
+                    os.symlink(sh, os.path.join(tmp_bin, "sh"))
+                except OSError:
+                    self.skipTest("os.symlink requires Developer Mode on Windows")
+                with (
+                    mock.patch.dict(os.environ, {"HOME": str(fake_home)}),
+                    mock.patch.object(os, "defpath", tmp_bin),
+                ):
+                    lines = setup.doctor(repo.root)
             hook_lines = [ln for ln in lines if "hooks can find clerk" in ln]
             self.assertEqual(len(hook_lines), 1)
             self.assertTrue(hook_lines[0].startswith("fix"))

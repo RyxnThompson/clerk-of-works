@@ -16,6 +16,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - `clerk doctor` checks whether hooks can find the clerk, by running the hook launcher itself with a minimal environment, as a hook started without your shell's PATH would (#49).
 - `clerk doctor` reports when `fetch.prune` is not set, since merged branches stay visible to team checks until pruned (#34).
 - `clerk task status` hints when a task has progress notes but no features tracked (#44).
+- The stop hook also checks work committed during the session, not only uncommitted changes. Only commits the agent made with `git commit` in that session are checked (including amends and a repository's first commit), so work pulled or merged from teammates is ignored (#63).
+- In repositories that use tasks, the session brief shows the active task's next failing feature, and the stop hook gives one-off reminders to start a task and to log progress. The log reminder returns after new commits unless progress has been logged since (#63).
 
 ### Changed
 
@@ -35,6 +37,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
+- `clerk mutate` and `clerk team merge-gate` stop the whole test process tree when a run times out or you press Ctrl+C, instead of leaving child processes running (#57).
 - Scope overlap read an old merged task's scope instead of the branch's own when both were present on the same branch (#29).
 - Task summary line counts were wrong under non-English git locales; `git diff --numstat` replaces `--shortstat` (#27).
 

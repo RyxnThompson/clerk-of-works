@@ -51,12 +51,13 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from clerk_of_works import checks, git, hooks, team
+from clerk_of_works import checks, git, hooks, tasks, team
 from clerk_of_works.config import Config, load
 from clerk_of_works.session import SessionState
 
@@ -89,6 +90,9 @@ class Case:
     stale: list[str] = field(default_factory=list)
     orphan: list[str] = field(default_factory=list)
     squashed: list[str] = field(default_factory=list)
+    task_scope: dict[str, list[str]] = field(default_factory=dict)
+    current_scope: list[str] = field(default_factory=list)
+    gate_commands: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -143,6 +147,9 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 stale=list(data.get("stale", [])),
                 orphan=list(data.get("orphan", [])),
                 squashed=list(data.get("squashed", [])),
+                task_scope={k: list(v) for k, v in data.get("task_scope", {}).items()},
+                current_scope=list(data.get("current_scope", [])),
+                gate_commands=list(data.get("gate_commands", [])),
             )
         )
     return cases
@@ -165,9 +172,16 @@ def run_case(case: Case) -> Outcome:
         _git(root, "init", "-q", "-b", "main")
         _git(root, "config", "user.email", "eval@example.com")
         _git(root, "config", "user.name", "Eval")
+        config_parts: list[str] = []
         if case.packs:
             listed = ", ".join(json.dumps(p) for p in case.packs)
-            _write(root, {".clerk/config.toml": f"packs = [{listed}]\n"})
+            config_parts.append(f"packs = [{listed}]")
+        if case.gate_commands:
+            cmds = [c.replace("{python}", sys.executable) for c in case.gate_commands]
+            listed = ", ".join(json.dumps(c) for c in cmds)
+            config_parts.append(f"[team]\ngate_commands = [{listed}]")
+        if config_parts:
+            _write(root, {".clerk/config.toml": "\n".join(config_parts) + "\n"})
         _write(root, {"README.md": "# eval\n", **case.before})
         _git(root, "add", "-A")
         _git(root, "commit", "-q", "-m", "before")
@@ -202,12 +216,48 @@ def run_case(case: Case) -> Outcome:
     return Outcome(case, fired)
 
 
-def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
-    """Create branches, push to a bare origin, and run team checks via team_view().
+def _create_branches(root: Path, case: Case) -> str:
+    """Create each branch from the case, push to origin. Return last non-orphan."""
+    last_non_orphan = "main"
+    for branch_name, files in case.branches.items():
+        if branch_name in case.orphan:
+            _git(root, "checkout", "-q", "--orphan", branch_name)
+            subprocess.run(
+                ["git", "rm", "-rf", "."],
+                cwd=root,
+                check=True,
+                capture_output=True,
+            )
+        else:
+            _git(root, "checkout", "-q", "main")
+            _git(root, "checkout", "-q", "-b", branch_name)
+            last_non_orphan = branch_name
+        _write(root, files)
+        _git(root, "add", "-A")
+        if branch_name in case.stale:
+            old = "2020-01-01T00:00:00+00:00"
+            env = {**os.environ, "GIT_COMMITTER_DATE": old, "GIT_AUTHOR_DATE": old}
+            subprocess.run(
+                ["git", "commit", "-q", "-m", f"changes on {branch_name}"],
+                cwd=root,
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+        else:
+            _git(root, "commit", "-q", "-m", f"changes on {branch_name}")
+        if branch_name in case.task_scope:
+            task_id = branch_name.replace("/", "-")
+            tasks.start(root, task_id, branch_name)
+            tasks.write_scope(root, task_id, case.task_scope[branch_name])
+            _git(root, "add", "-A")
+            _git(root, "commit", "-q", "-m", f"task scope for {branch_name}")
+        _git(root, "push", "-q", "origin", branch_name)
+    return last_non_orphan
 
-    Exercises the full code path: remote refs, stale/bot filtering, orphan
-    exclusion, cap, and pre-push gating.
-    """
+
+def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
+    """Create branches, push to a bare origin, and run team checks via team_view()."""
     with tempfile.TemporaryDirectory(prefix="clerk-eval-origin-") as bare_tmp:
         bare = Path(bare_tmp).resolve()
         subprocess.run(
@@ -218,36 +268,7 @@ def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
         )
         _git(root, "remote", "add", "origin", str(bare))
         _git(root, "push", "-q", "origin", "main")
-
-        last_non_orphan = "main"
-        for branch_name, files in case.branches.items():
-            if branch_name in case.orphan:
-                _git(root, "checkout", "-q", "--orphan", branch_name)
-                subprocess.run(
-                    ["git", "rm", "-rf", "."],
-                    cwd=root,
-                    check=True,
-                    capture_output=True,
-                )
-            else:
-                _git(root, "checkout", "-q", "main")
-                _git(root, "checkout", "-q", "-b", branch_name)
-                last_non_orphan = branch_name
-            _write(root, files)
-            _git(root, "add", "-A")
-            if branch_name in case.stale:
-                old = "2020-01-01T00:00:00+00:00"
-                env = {**os.environ, "GIT_COMMITTER_DATE": old, "GIT_AUTHOR_DATE": old}
-                subprocess.run(
-                    ["git", "commit", "-q", "-m", f"changes on {branch_name}"],
-                    cwd=root,
-                    check=True,
-                    capture_output=True,
-                    env=env,
-                )
-            else:
-                _git(root, "commit", "-q", "-m", f"changes on {branch_name}")
-            _git(root, "push", "-q", "origin", branch_name)
+        last_non_orphan = _create_branches(root, case)
 
         for branch_name in case.squashed:
             _git(root, "checkout", "-q", "main")
@@ -264,7 +285,15 @@ def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
         findings = team.pairwise_conflicts(view, current_only=case.for_push)
         findings += team.shared_core_warnings(view, for_push=case.for_push)
 
-    return [f.rule for f in findings]
+    rules = [f.rule for f in findings]
+    if case.current_scope:
+        warnings = team.scope_overlap(view, case.current_scope)
+        if warnings:
+            rules.append("scope-overlap")
+    if case.gate_commands:
+        gate_findings = team.full_merge_gate(root, config)
+        rules += [f.rule for f in gate_findings]
+    return rules
 
 
 def _rules_in(block_reason: str) -> list[str]:

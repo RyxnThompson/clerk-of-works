@@ -12,18 +12,18 @@ clerk init --agents claude,kiro,copilot   # installs the git hooks for this repo
 
 ## Before you open a pull request
 
+Commit your work first, then:
+
 ```sh
 python -m unittest discover -s tests -t .
 ruff check src tests && ruff format --check src tests
-clerk check --worktree
-coverage run -m unittest discover -s tests -t . && coverage xml && clerk coverage --worktree
+clerk check --base origin/main   # everything on your branch; --worktree only sees uncommitted changes
+python -m evals
+coverage run -m unittest discover -s tests -t . && coverage xml && clerk coverage --base origin/main
+clerk mutate                     # would the tests notice if your changed code were wrong?
 ```
 
-Then, once your work is committed:
-
-```sh
-clerk mutate   # would the tests notice if your changed code were wrong?
-```
+Fix any warning `clerk check` raises about code you changed: a warning left on every run teaches people to ignore the clerk. Then go through the [review checklist](docs/maintainer-guide.md#review-checklist), which lists the mistakes that most often reach review.
 
 ## Rules for this codebase
 
@@ -40,6 +40,13 @@ clerk mutate   # would the tests notice if your changed code were wrong?
 ## AI-assisted contributions
 
 AI help is welcome. Commits made soon after an agent was active are labelled `AI-Assisted-By` and `Accountable-Human` automatically. If your git identity is shared or a bot, set `CLERK_ACCOUNTABLE` to your name. You are responsible for every line you submit, whoever or whatever wrote it.
+
+What works best with agents on this repository:
+
+- **One issue per pull request, and a fresh session for each.** Quality drops as a long session's context fills up.
+- **Evidence over claims.** Have the agent run the real scenario (a `git push` through the hooks, Ctrl+C during a run, the launcher with a minimal `PATH`) and paste the output into the PR's Evidence section.
+- **A self-review before review.** The [self-review skill](.agents/skills/self-review/SKILL.md) lists the problems that keep reaching review. A fresh sub-agent that didn't write the change finds more than the author does.
+- **CI fails on warnings** in the lines a pull request adds (`ci_fail_on = "warn"`), so fix them rather than leaving them for later.
 
 ## Releasing (maintainers)
 

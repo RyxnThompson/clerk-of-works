@@ -22,7 +22,10 @@ This repository builds the clerk itself. Only non-obvious rules live here.
 - Install for development: `pip install -e .`
 - Test: `python -m unittest discover -s tests -t .`
 - Lint and format: `ruff check src tests && ruff format --check src tests`
-- Self-check: `clerk check --worktree`
+- Self-check while working: `clerk check --worktree` (uncommitted changes only)
+- Before opening a PR, after committing: `clerk check --base origin/main` and `python -m evals`. Fix any warning in code you changed. CI fails on warnings in lines a PR adds.
+- Then follow the self-review skill (`.agents/skills/self-review/SKILL.md`) and put the commands you ran, with their output, in the PR's Evidence section.
+- One issue per PR. Start a fresh session for each issue.
 - Changed lines tested: `coverage run -m unittest discover -s tests -t . && coverage xml && clerk coverage --worktree`
 - Tests catch bugs (after committing): `clerk mutate`
 

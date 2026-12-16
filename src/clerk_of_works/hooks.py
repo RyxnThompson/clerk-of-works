@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from clerk_of_works import accept, checks, git, guards, shell, team, trailers
+from clerk_of_works import accept, checks, git, guards, shell, tasks, team, trailers
 from clerk_of_works import config as config_mod
 from clerk_of_works.checks import files, secrets
 from clerk_of_works.config import Config
@@ -505,7 +505,20 @@ def _strings(value: object):
             yield from _strings(item)
 
 
+def _remember_head_before_commit(event: Event, config: Config, state: SessionState) -> None:
+    """Snapshot HEAD before a git commit so post-tool can detect success."""
+    if not event.command or not _is_git_commit(event.command, event.base(config)):
+        return
+    try:
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
+    except git.GitError:
+        head = ""
+    state.head_before_commit = head
+
+
 def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
+    _record_session_head(config, state)
+    _remember_head_before_commit(event, config, state)
     if any("\0" in text for text in _strings(event.tool_input)):
         return Result(block_reason=_bypass("tool input contains a NUL character").render())
     findings: list[Finding] = []
@@ -527,19 +540,143 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
     return Result()
 
 
+def _record_session_head(config: Config, state: SessionState) -> None:
+    if state.session_start_head:
+        return
+    try:
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
+    except git.GitError:
+        return
+    if head:
+        state.session_start_head = head
+
+
+def _record_clerk_command(command: str, base: Path, config: Config, state: SessionState) -> None:
+    for simple in shell.commands(command, base):
+        if not simple.words:
+            continue
+        name = shell.program(simple.words[0])
+        if name == "clerk":
+            args = simple.words[1:]
+        elif (
+            name.startswith("python") and "-m" in simple.words and "clerk_of_works" in simple.words
+        ):
+            idx = simple.words.index("clerk_of_works")
+            args = simple.words[idx + 1 :]
+        else:
+            continue
+        sub_words = [w.lower() for w in args if not w.startswith("-")]
+        for i in range(len(sub_words)):
+            key = " ".join(sub_words[: i + 1])
+            if key not in state.clerk_commands:
+                state.clerk_commands.append(key)
+        if "task" in sub_words and "log" in sub_words:
+            try:
+                head = git.run(
+                    config.root, "rev-parse", "--verify", "-q", "HEAD", check=False
+                ).strip()
+            except git.GitError:
+                head = ""
+            if head:
+                state.log_head_at_last_log = head
+
+
+def _uses_tasks(root: Path) -> bool:
+    return (root / tasks.STATE_DIR).is_dir()
+
+
+def _task_reminder(event: Event, config: Config, state: SessionState) -> str:
+    if not _uses_tasks(config.root):
+        return ""
+    if not event.writes:
+        return ""
+    if state.task_reminder_shown:
+        return ""
+    task_id, _ = guards.active_scope(config.root)
+    if task_id:
+        return ""
+    if any(c.startswith("task") for c in state.clerk_commands):
+        return ""
+    state.task_reminder_shown = True
+    return 'clerk: no active task. Run `clerk task start <id> "<title>"` to track this work.'
+
+
 def _team_brief(config: Config, state: SessionState) -> str:
     if state.team_brief_shown:
         return ""
     state.team_brief_shown = True
+    parts: list[str] = []
     try:
-        return team.brief(config.root, config)
+        brief = team.brief(config.root, config)
+    except git.GitError:
+        brief = ""
+    if brief:
+        parts.append(brief)
+    task_id, _ = guards.active_scope(config.root)
+    if task_id:
+        passing, total = tasks.feature_counts(config.root, task_id)
+        if total:
+            if passing < total:
+                first_failing = tasks.first_failing(config.root, task_id)
+                if first_failing:
+                    parts.append(f"Active task {task_id}: next failing feature: {first_failing}")
+                else:
+                    parts.append(f"Active task {task_id}: {passing}/{total} features passing.")
+            else:
+                parts.append(f"Active task {task_id}: all {total} features passing.")
+    return "\n".join(parts)
+
+
+def _is_git_commit(command: str, base: Path) -> bool:
+    """True when the command includes a ``git commit``."""
+    for simple in shell.commands(command, base):
+        if not simple.words or shell.program(simple.words[0]) != "git":
+            continue
+        sub, _ = shell.git_subcommand(simple.words[1:])
+        if sub == "commit":
+            return True
+    return False
+
+
+def _safe_parent(root: Path, sha: str) -> str:
+    """Return the parent SHA, or empty string for root commits."""
+    try:
+        return git.run(root, "rev-parse", "--verify", "-q", f"{sha}~1", check=False).strip()
     except git.GitError:
         return ""
 
 
+def _record_session_commit(event: Event, config: Config, state: SessionState) -> None:
+    """After a git commit, record the new HEAD if it actually changed."""
+    if not event.command or not _is_git_commit(event.command, event.base(config)):
+        return
+    snapshot = state.head_before_commit
+    state.head_before_commit = ""
+    try:
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
+    except git.GitError:
+        return
+    if not head or head == snapshot:
+        return
+    if head in state.session_commits:
+        return
+    parent = _safe_parent(config.root, head)
+    if snapshot:
+        if parent == snapshot:
+            state.session_commits.append(head)
+        elif snapshot in state.session_commits and parent == _safe_parent(config.root, snapshot):
+            state.session_commits[state.session_commits.index(snapshot)] = head
+    else:
+        state.session_commits.append(head)
+
+
 def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
+    if event.command:
+        _record_clerk_command(event.command, event.base(config), config, state)
+        _record_session_commit(event, config, state)
     advice = (
         _team_brief(config, state),
+        _task_reminder(event, config, state),
         context_advice(event, config, state),
         risk_advice(event, config, state),
         stale_context_advice(config, state),
@@ -553,7 +690,7 @@ def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
 
 def _unpushed_advice(config: Config, state: SessionState) -> str:
     try:
-        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
     except git.GitError:
         return ""
     if head and head == state.unpushed_warned:
@@ -567,11 +704,65 @@ def _unpushed_advice(config: Config, state: SessionState) -> str:
     return warning
 
 
+def _log_reminder(config: Config, state: SessionState) -> str:
+    if not _uses_tasks(config.root):
+        return ""
+    task_id, _ = guards.active_scope(config.root)
+    if not task_id:
+        return ""
+    try:
+        head = git.run(config.root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
+    except git.GitError:
+        return ""
+    if not head or head == state.session_start_head:
+        return ""
+    if head == state.log_head_at_last_log:
+        return ""
+    if head == state.log_reminder_shown:
+        return ""
+    state.log_reminder_shown = head
+    return f'clerk: log progress before stopping: `clerk task log {task_id} "..."`'
+
+
+def _committed_changes(config: Config, state: SessionState) -> list[git.FileChange]:
+    """Files changed by commits this session made.
+
+    Only commits recorded in ``state.session_commits`` are checked, so a
+    ``git pull`` or merge that brings in other sessions' work is ignored.
+    """
+    if not state.session_commits:
+        return []
+    changes: list[git.FileChange] = []
+    for sha in state.session_commits:
+        parent = _safe_parent(config.root, sha) or git.EMPTY_TREE
+        try:
+            diff = git.run(
+                config.root,
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "-U0",
+                "--diff-filter=ACMRD",
+                parent,
+                sha,
+                check=False,
+            )
+        except git.GitError:
+            continue
+        changes.extend(git.parse_diff(diff))
+    return changes
+
+
 def on_stop(event: Event, config: Config, state: SessionState) -> Result:
     try:
         changes = git.collect(config.root, "worktree")
     except git.GitError:
-        return Result()
+        changes = []
+    committed = _committed_changes(config, state)
+    seen = {c.path for c in changes}
+    changes += [c for c in committed if c.path not in seen]
     findings, ran = checks.run_all(changes, config)
     findings, _ = accept.apply(findings, accept.accepted_for(config.root, "worktree", None))
     fail_on = config.section("checks")["fail_on"]
@@ -580,6 +771,9 @@ def on_stop(event: Event, config: Config, state: SessionState) -> Result:
         parts = []
         if findings:
             parts.append(render_text(findings, ran))
+        log_note = _log_reminder(config, state)
+        if log_note:
+            parts.append(log_note)
         unpushed = _unpushed_advice(config, state)
         if unpushed:
             parts.append(unpushed)

@@ -116,7 +116,9 @@ Files matching `[paths] shared_core` (migrations, schemas, API contracts) are wa
 
 The session brief runs on the first post-tool hook, not on session start. This works for every adapter without changes, but it means the brief arrives after the first action rather than before it. It uses cached refs only and checks only the current branch's pairs.
 
-The stop hook warns once per session when there are unpushed commits, tracked by HEAD SHA so a new commit re-triggers the warning.
+The stop hook checks both uncommitted changes and committed changes made during the session. Committed changes are tracked by recording each commit SHA in `state.session_commits` when a `git commit` command is detected in the post-tool hook and HEAD actually changes (a failed commit, e.g. one blocked by pre-commit, is not recorded). Only these commits are diffed at stop time, so a `git pull` or merge that brings in other sessions' work is ignored. Stop checks commits made with `git commit` in this session; commits created by other commands (`git merge`, `cherry-pick`, `revert`, `am`) are not tracked. The pre-commit hook and CI still check everything. When the session brief shows an active task, it reports the first failing feature from the structured feature data.
+
+The stop hook warns once per session when there are unpushed commits, tracked by HEAD SHA so a new commit re-triggers the warning. The log reminder keys on HEAD: it fires when commits exist since the session started and re-triggers after new commits, unless the agent has already logged progress (at which point it suppresses until more commits appear).
 
 ### Merge gates
 

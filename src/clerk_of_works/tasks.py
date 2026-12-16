@@ -140,7 +140,7 @@ def list_features(root: Path, task_id: str) -> list[str]:
     ]
 
 
-def _feature_counts(root: Path, task_id: str) -> tuple[int, int]:
+def feature_counts(root: Path, task_id: str) -> tuple[int, int]:
     """(passing, total) for a task's features. Returns (0, 0) if none."""
     try:
         data = _load(_features_file(root, task_id))
@@ -149,6 +149,18 @@ def _feature_counts(root: Path, task_id: str) -> tuple[int, int]:
     features = data.get("features", [])
     passing = sum(1 for f in features if f.get("passes"))
     return passing, len(features)
+
+
+def first_failing(root: Path, task_id: str) -> str:
+    """Description of the first failing feature, or empty string."""
+    try:
+        data = _load(_features_file(root, task_id))
+    except TaskError:
+        return ""
+    for f in data.get("features", []):
+        if not f.get("passes"):
+            return str(f.get("description", ""))
+    return ""
 
 
 def _commit_stats(root: Path, base: str) -> dict[str, int]:
@@ -256,7 +268,7 @@ def summary(root: Path, task_id: str, base: str) -> str:
     lines.append("")
 
     if task_id:
-        passing, total = _feature_counts(root, task_id)
+        passing, total = feature_counts(root, task_id)
         if total:
             lines.append(f"- {passing}/{total} features passing")
 

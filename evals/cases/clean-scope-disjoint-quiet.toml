@@ -1,0 +1,21 @@
+# The last branch (bob) is the current one; its own scope is not compared
+# against itself. current_scope matches bob's declared scope, so only
+# alice's scope is checked for overlap with current_scope.
+description = "Disjoint task scopes do not trigger a warning"
+kind = "multi-branch"
+expect = []
+current_scope = ["src/api/**"]
+
+[before]
+"src/auth/login.py" = "code = True\n"
+"src/api/v1.py" = "api = True\n"
+
+[branches.alice]
+"src/auth/login.py" = "code = False\n"
+
+[branches.bob]
+"src/api/v1.py" = "api = False\n"
+
+[task_scope]
+alice = ["src/auth/**"]
+bob = ["src/api/**"]
