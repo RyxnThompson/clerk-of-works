@@ -10,9 +10,18 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- `clerk team status --fetch` now prunes deleted remote branches, so squash-merged branches no longer appear as active in clones that do not set `fetch.prune`.
+- `clerk doctor` reports when `fetch.prune` is not set, with the command to enable it.
+- Scope overlap detection now compares fixed folder prefixes when no tracked files match either scope, so two tasks declaring `src/payments/**` before either creates any files are warned.
 - `clerk task finish` validates that the task id exists (worktree, state directory or scope) before proceeding, and only reports "scope fence cleared" when one was actually set.
 - `clerk team merge-gate` now names every merged branch in each failure message and appends a `--pair` hint, so the user can narrow down which combination broke.
 - When all branches merge cleanly but no gate command is configured, the merge gate's warning now says the combined code was not tested, instead of only "no test command found".
+- Documentation now clarifies AI-trailer counting, locale independence of line counts, and the minimum git version for merge-tree.
+
+### Fixed
+
+- Scope overlap read an old merged task's scope instead of the branch's own when both existed on the same ref (#29).
+- Task summary line counts were wrong under non-English git locales; `--numstat` is now used instead of `--stat`.
 
 ## [0.6.0] - 2026-12-16
 
