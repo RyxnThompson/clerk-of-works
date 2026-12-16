@@ -100,7 +100,7 @@ def load_report(path: Path) -> Report:
         raise ReportError(f"cannot read {path.name}: {exc}") from exc
 
 
-def _lookup(report: Report, rel: str) -> dict[int, bool] | None:
+def lookup(report: Report, rel: str) -> dict[int, bool] | None:
     """Reports use absolute, package or source-root paths; match on path endings."""
     if rel in report:
         return report[rel]
@@ -131,7 +131,7 @@ def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> 
     for change in changes:
         if change.deleted or not change.added or matches_any(change.path, paths["tests"]):
             continue
-        lines = _lookup(report, change.path)
+        lines = lookup(report, change.path)
         if lines is None:
             if change.path.endswith(CODE_SUFFIXES):
                 findings.append(
