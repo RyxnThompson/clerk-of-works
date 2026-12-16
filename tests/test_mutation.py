@@ -123,6 +123,34 @@ class RunTests(unittest.TestCase):
             [finding] = mutation.run(repo.root, load(repo.root), changes).findings
             self.assertEqual(finding.severity, "warn")
 
+    def test_timeout_counts_in_timed_out_and_caught(self):
+        """A test command that hangs on the mutant should count as timed_out
+        and caught, not killed or survived."""
+        with TempRepo() as repo:
+            # Test that sleeps 60s when is_adult(18) returns False (the mutant).
+            sleepy_test = (
+                "import app, time\n"
+                "if not app.is_adult(18):\n"
+                "    time.sleep(60)\n"
+                "assert app.is_adult(30)\n"
+            )
+            command = f"{PY} -c \"exec(open('test_app.py').read())\""
+            repo.write(
+                ".clerk/config.toml",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n[team]\ngate_timeout = 5\n",
+            )
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", sleepy_test)
+            repo.git("add", "app.py", "test_app.py")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            result = mutation.run(repo.root, load(repo.root), changes)
+            self.assertEqual(result.timed_out, 1)
+            self.assertEqual(result.caught, 1)
+            self.assertEqual(result.killed, 0)
+            self.assertEqual(result.survived, 0)
+
 
 class ResultSummaryTests(unittest.TestCase):
     def test_summary_shows_all_outcome_buckets(self):
@@ -186,6 +214,36 @@ class CoverageAwarenessTests(unittest.TestCase):
             self.assertIn("app.py:2", uncov_findings[0].message)
             self.assertEqual(uncov_findings[0].path, "app.py")
             self.assertEqual(uncov_findings[0].line, 2)
+
+    def test_stale_report_omitting_line_still_runs_mutant(self):
+        """A report that covers app.py but omits the mutated line (stale
+        report, new code) must still run the mutant, not skip it (#43)."""
+        with TempRepo() as repo:
+            runner = (
+                "import test_app as t; [f() for n, f in vars(t).items() if n.startswith('test_')]"
+            )
+            command = f'{PY} -c "{runner}"'
+            repo.write(
+                ".clerk/config.toml",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n",
+            )
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            # Report covers app.py line 1 only; line 2 is absent (stale).
+            repo.write(
+                "coverage.xml",
+                '<?xml version="1.0" ?>\n<coverage><packages><package>'
+                '<classes><class filename="app.py"><lines>'
+                '<line number="1" hits="1"/>'
+                "</lines></class></classes></package></packages></coverage>",
+            )
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            result = mutation.run(repo.root, load(repo.root), changes)
+            self.assertEqual(result.killed, 1)
+            self.assertEqual(result.uncovered, 0)
 
     def test_no_coverage_report_runs_all_mutants(self):
         """Without a coverage report, all mutants run normally."""
