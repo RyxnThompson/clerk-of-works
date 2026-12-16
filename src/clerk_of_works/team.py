@@ -143,12 +143,24 @@ def _branch_extras(root: Path, ref: str, base: str) -> tuple[bool, bool]:
     return True, has_state
 
 
+def _already_in_base(root: Path, base: str, ref: str, base_tree: str) -> bool:
+    """True when merging ref into base would change nothing (a squash-merged branch)."""
+    if not base_tree or not _has_merge_tree(root):
+        return False
+    code, out = git.run_with_code(root, "merge-tree", "--write-tree", "--no-messages", base, ref)
+    return code == 0 and out.split("\n", 1)[0].strip() == base_tree
+
+
 def active_branches(root: Path, config: Config) -> list[BranchInfo]:
     """Unmerged branches with a recent commit, excluding ignored patterns.
 
     Reads from both local and remote refs so it sees the whole team across
     machines.  ``ref`` is the full git-resolvable refname (keeps
     ``origin/`` for remote-only branches); ``name`` is for display only.
+
+    Squash merges leave branches that git does not count as merged, so two
+    more checks drop them: a local branch whose upstream was deleted, and a
+    branch whose content base already has.
     """
     team_cfg = config.section("team")
     stale_days = team_cfg.get("stale_days", 14)
@@ -157,7 +169,8 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
     remote = upstream_remote(root)
     remote_prefix = f"{remote}/"
 
-    fmt = "%(refname:short)\t%(objectname:short)\t%(authorname)\t%(committerdate:unix)"
+    # Author last: it is free text, so split stops before it.
+    fmt = "%(refname:short)\t%(upstream:track)\t%(committerdate:unix)\t%(authorname)"
     out = git.run(
         root,
         "for-each-ref",
@@ -172,14 +185,17 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
     base_short = base.removeprefix(remote_prefix)
     skip = {current, f"{remote}/{current}", base, base_short, f"{remote}/HEAD"}
     by_name: dict[str, BranchInfo] = {}
+    base_tree = git.run(root, "rev-parse", f"{base}^{{tree}}", check=False).strip()
 
     for line in out.splitlines():
         parts = line.split("\t", 3)
         if len(parts) < 4:
             continue
-        ref, _sha, author, epoch_str = parts
+        ref, track, epoch_str, author = parts
         name = ref.removeprefix(remote_prefix)
         if ref in skip or name in skip or ref == remote:
+            continue
+        if track == "[gone]":  # upstream deleted, usually after a squash merge
             continue
         try:
             epoch = int(epoch_str)
@@ -190,7 +206,7 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
         if _ignored(name, ignore):
             continue
         shares, has_state = _branch_extras(root, ref, base)
-        if not shares:
+        if not shares or _already_in_base(root, base, ref, base_tree):
             continue
         commit_time = datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
         existing = by_name.get(name)

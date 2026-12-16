@@ -98,7 +98,7 @@ Task scope is stored in two places. The local copy in `.clerk/local/active-task.
 
 ### Active branches
 
-An active branch is any branch unmerged into the configured base, with a commit within `[team] stale_days` (default 14), from the remote returned by `upstream_remote()` (the current branch's upstream remote, falling back to `origin`). Branches matching `[team] ignore_branches` (default `["dependabot/**", "renovate/**"]`) are excluded. Branches that also carry `.clerk/state/` are detected, but the dashboard currently shows the same columns for all branches: name, author, file count and age.
+An active branch is any branch unmerged into the configured base, with a commit within `[team] stale_days` (default 14), from the remote returned by `upstream_remote()` (the current branch's upstream remote, falling back to `origin`). Branches matching `[team] ignore_branches` (default `["dependabot/**", "renovate/**"]`) are excluded. Squash merges leave branches that git does not count as merged, so two more kinds are excluded: a local branch whose upstream has been deleted (`[gone]`, as after GitHub deletes a merged branch), and a branch whose content the base already has (merging it with `git merge-tree` would produce the base's own tree). Without this, old local branches show as false conflicts on every push. Branches that also carry `.clerk/state/` are detected, but the dashboard currently shows the same columns for all branches: name, author, file count and age.
 
 ### Conflict detection
 

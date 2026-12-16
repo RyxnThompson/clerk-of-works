@@ -39,6 +39,7 @@ Case format::
     for_push = false            # optional: run team checks with pre-push gating
     stale = ["old-branch"]      # optional: branches committed with an old date
     orphan = ["gh-pages"]       # optional: branches created as orphans
+    squashed = ["old-work"]     # optional: branches squash-merged into main
 
 Placeholders keep this repository's own checks quiet about its test data:
 ``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{FAKE_PASSWORD}``, ``{PRIVATE_KEY_HEADER}``,
@@ -87,6 +88,7 @@ class Case:
     for_push: bool = False
     stale: list[str] = field(default_factory=list)
     orphan: list[str] = field(default_factory=list)
+    squashed: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -140,6 +142,7 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 for_push=data.get("for_push", False),
                 stale=list(data.get("stale", [])),
                 orphan=list(data.get("orphan", [])),
+                squashed=list(data.get("squashed", [])),
             )
         )
     return cases
@@ -245,6 +248,12 @@ def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
             else:
                 _git(root, "commit", "-q", "-m", f"changes on {branch_name}")
             _git(root, "push", "-q", "origin", branch_name)
+
+        for branch_name in case.squashed:
+            _git(root, "checkout", "-q", "main")
+            _git(root, "merge", "-q", "--squash", branch_name)
+            _git(root, "commit", "-q", "-m", f"{branch_name} (squashed)")
+            _git(root, "push", "-q", "origin", "main")
 
         _git(root, "checkout", "-q", last_non_orphan)
         if case.for_push and last_non_orphan != "main":

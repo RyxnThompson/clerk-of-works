@@ -267,6 +267,45 @@ class NewerRemoteCopyTests(unittest.TestCase):
             self.assertTrue(feat[0].ref.startswith("origin/"))
 
 
+class SquashMergedBranchTests(unittest.TestCase):
+    """Squash merges leave branches git does not count as merged."""
+
+    def test_local_branch_with_deleted_upstream_is_not_active(self):
+        with TeamRepos() as repos:
+            alice = repos.alice
+            alice.git("checkout", "-q", "-b", "old-work", "origin/main")
+            alice.write("a.py", "old\n")
+            alice.git("add", ".")
+            alice.git("commit", "-q", "-m", "old work")
+            alice.git("push", "-q", "-u", "origin", "old-work")
+            alice.git("push", "-q", "origin", "--delete", "old-work")
+            alice.git("fetch", "-q", "--prune")
+            alice.git("checkout", "-q", "main")
+            names = {b.name for b in team.active_branches(alice.root, load(alice.root))}
+            self.assertNotIn("old-work", names)
+
+    def test_branch_squash_merged_into_base_is_not_active(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "old-work", "main")
+            repo.write("a.py", "old\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "old work")
+            repo.git("checkout", "-q", "main")
+            repo.git("merge", "-q", "--squash", "old-work")
+            repo.git("commit", "-q", "-m", "old work (squashed)")
+            names = {b.name for b in team.active_branches(repo.root, load(repo.root))}
+            self.assertNotIn("old-work", names)
+
+    def test_unmerged_branch_with_live_upstream_stays_active(self):
+        with TeamRepos() as repos:
+            repos.bob_pushes("feature/live", {"b.py": "live\n"})
+            alice = repos.alice
+            alice.git("checkout", "-q", "-b", "feature/mine", "origin/feature/live")
+            alice.git("checkout", "-q", "main")
+            names = {b.name for b in team.active_branches(alice.root, load(alice.root))}
+            self.assertIn("feature/live", names)
+
+
 class OrphanBranchTests(unittest.TestCase):
     def test_orphan_branch_excluded_from_active_branches(self):
         with TempRepo() as repo:
