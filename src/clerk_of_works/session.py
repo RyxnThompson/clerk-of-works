@@ -39,6 +39,10 @@ class SessionState:
     test_failures: dict[str, int] = field(default_factory=dict)
     team_brief_shown: bool = False
     unpushed_warned: str = ""
+    session_start_head: str = ""
+    clerk_commands: list[str] = field(default_factory=list)
+    task_reminder_shown: bool = False
+    log_reminder_shown: bool = False
 
     def is_duplicate(self, key: str, agent: str, window: float = DUPLICATE_WINDOW_SECONDS) -> bool:
         """The same event delivered again through another agent's hook config.

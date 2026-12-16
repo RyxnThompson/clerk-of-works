@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from clerk_of_works import accept, checks, git, guards, shell, team, trailers
+from clerk_of_works import accept, checks, git, guards, shell, tasks, team, trailers
 from clerk_of_works import config as config_mod
 from clerk_of_works.checks import files, secrets
 from clerk_of_works.config import Config
@@ -527,19 +527,83 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
     return Result()
 
 
+def _record_session_head(config: Config, state: SessionState) -> None:
+    if state.session_start_head:
+        return
+    try:
+        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+    except git.GitError:
+        return
+    if head:
+        state.session_start_head = head
+
+
+_CLERK_CMD = re.compile(r"\bclerk(?:_of_works)?\s+((?:\w[\w-]*\s+)*\w[\w-]*)")
+
+
+def _record_clerk_command(command: str, state: SessionState) -> None:
+    match = _CLERK_CMD.search(command)
+    if match:
+        words = match.group(1).lower().split()
+        for i in range(len(words)):
+            key = " ".join(words[: i + 1])
+            if key not in state.clerk_commands:
+                state.clerk_commands.append(key)
+
+
+def _uses_tasks(root: Path) -> bool:
+    return (root / tasks.STATE_DIR).is_dir()
+
+
+def _task_reminder(event: Event, config: Config, state: SessionState) -> str:
+    if not _uses_tasks(config.root):
+        return ""
+    if not event.writes:
+        return ""
+    if state.task_reminder_shown:
+        return ""
+    task_id, _ = guards.active_scope(config.root)
+    if task_id:
+        return ""
+    if any(c.startswith("task") for c in state.clerk_commands):
+        return ""
+    state.task_reminder_shown = True
+    return 'clerk: no active task. Run `clerk task start <id> "<title>"` to track this work.'
+
+
 def _team_brief(config: Config, state: SessionState) -> str:
     if state.team_brief_shown:
         return ""
     state.team_brief_shown = True
+    parts: list[str] = []
     try:
-        return team.brief(config.root, config)
+        brief = team.brief(config.root, config)
     except git.GitError:
-        return ""
+        brief = ""
+    if brief:
+        parts.append(brief)
+    task_id, _ = guards.active_scope(config.root)
+    if task_id:
+        try:
+            features = tasks.list_features(config.root, task_id)
+        except tasks.TaskError:
+            features = []
+        if features:
+            failing = [f for f in features if f.startswith("[ ]")]
+            if failing:
+                parts.append(f"Active task {task_id}: next failing feature: {failing[0][4:]}")
+            else:
+                parts.append(f"Active task {task_id}: all {len(features)} features passing.")
+    return "\n".join(parts)
 
 
 def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
+    _record_session_head(config, state)
+    if event.command:
+        _record_clerk_command(event.command, state)
     advice = (
         _team_brief(config, state),
+        _task_reminder(event, config, state),
         context_advice(event, config, state),
         risk_advice(event, config, state),
         stale_context_advice(config, state),
@@ -567,11 +631,43 @@ def _unpushed_advice(config: Config, state: SessionState) -> str:
     return warning
 
 
+def _log_reminder(config: Config, state: SessionState) -> str:
+    if state.log_reminder_shown:
+        return ""
+    if not _uses_tasks(config.root):
+        return ""
+    if "task log" in state.clerk_commands:
+        return ""
+    task_id, _ = guards.active_scope(config.root)
+    if not task_id:
+        return ""
+    state.log_reminder_shown = True
+    return f'clerk: log progress before stopping: `clerk task log {task_id} "..."`'
+
+
+def _committed_changes(config: Config, state: SessionState) -> list[git.FileChange]:
+    if not state.session_start_head:
+        return []
+    try:
+        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+    except git.GitError:
+        return []
+    if not head or head == state.session_start_head:
+        return []
+    try:
+        return git.collect(config.root, "base", state.session_start_head)
+    except git.GitError:
+        return []
+
+
 def on_stop(event: Event, config: Config, state: SessionState) -> Result:
     try:
         changes = git.collect(config.root, "worktree")
     except git.GitError:
-        return Result()
+        changes = []
+    committed = _committed_changes(config, state)
+    seen = {c.path for c in changes}
+    changes += [c for c in committed if c.path not in seen]
     findings, ran = checks.run_all(changes, config)
     findings, _ = accept.apply(findings, accept.accepted_for(config.root, "worktree", None))
     fail_on = config.section("checks")["fail_on"]
@@ -580,6 +676,9 @@ def on_stop(event: Event, config: Config, state: SessionState) -> Result:
         parts = []
         if findings:
             parts.append(render_text(findings, ran))
+        log_note = _log_reminder(config, state)
+        if log_note:
+            parts.append(log_note)
         unpushed = _unpushed_advice(config, state)
         if unpushed:
             parts.append(unpushed)
