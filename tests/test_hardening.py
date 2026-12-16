@@ -768,6 +768,23 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertTrue(files.covers_protected(".clerk", config))
         self.assertFalse(files.covers_protected("src/pay", config))
 
+    def test_protected_path_guard_names_the_command(self):
+        """When a non-read-only command mentions a protected file, the fix message
+        says which command was not recognised and suggests alternatives (#39)."""
+        with TempRepo() as repo:
+            config = load(repo.root)
+            event = hooks.Event(
+                agent="claude",
+                tool="Bash",
+                tool_input={"command": "python fix.py AGENTS.md"},
+            )
+            findings = hooks.guard_command(event, config)
+            self.assertTrue(findings)
+            fix = findings[0].fix
+            self.assertIn("python", fix)
+            self.assertIn("not recognised as read-only", fix)
+            self.assertIn("Read tool", fix)
+
     def test_read_only_commands_may_name_protected_files(self):
         def simple(command):
             return shell.commands(command, Path("."))[0]

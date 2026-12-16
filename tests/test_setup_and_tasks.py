@@ -237,6 +237,40 @@ class CheckAndExplainTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("nothing staged", out)
 
+    def test_check_reports_file_and_line_counts(self):
+        with TempRepo() as repo:
+            repo.stage("app.py", "x = 1\ny = 2\n")
+            code, out = _cli(repo, "check")
+            self.assertEqual(code, 0)
+            self.assertIn("1 files", out)
+            self.assertIn("2 lines", out)
+
+    def test_check_json_includes_counts(self):
+        with TempRepo() as repo:
+            repo.stage("app.py", "x = 1\n")
+            code, out = _cli(repo, "check", "--format", "json")
+            self.assertEqual(code, 0)
+            doc = json.loads(out)
+            self.assertEqual(doc["files_checked"], 1)
+            self.assertEqual(doc["lines_checked"], 1)
+
+    def test_empty_worktree_hints_at_base_when_ahead(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-b", "feat/x")
+            repo.write("app.py", "x = 1\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            code, out = _cli(repo, "check", "--worktree")
+            self.assertEqual(code, 0)
+            self.assertIn("ahead of", out)
+            self.assertIn("--base", out)
+
+    def test_empty_worktree_no_commits_ahead(self):
+        with TempRepo() as repo:
+            code, out = _cli(repo, "check", "--worktree")
+            self.assertEqual(code, 0)
+            self.assertIn("nothing to check", out)
+
     def test_large_audits_are_summarised(self):
         with TempRepo() as repo:
             marker = "# " + "TO" + "DO later\n"

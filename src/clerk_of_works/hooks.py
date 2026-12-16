@@ -372,7 +372,8 @@ def _shell_guard(simples: list[shell.Simple], config: Config) -> list[Finding]:
             h for t, tree in targets if tree for h in _protected_hits(t, simple.cwd, config, True)
         ]
         if hits:
-            findings.append(files.protected_finding(hits[0]))
+            cmd = shell.program(simple.words[0]) if simple.words else ""
+            findings.append(files.protected_finding(hits[0], command_hint=cmd))
             continue
         for target, _ in targets:
             path = shell.resolve(simple, target)

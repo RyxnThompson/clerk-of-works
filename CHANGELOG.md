@@ -10,6 +10,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- `clerk check` summary now includes file and line counts (e.g. "5 checks passed (3 files, 42 lines)"). JSON output includes `files_checked` and `lines_checked` keys (#38).
+- When `clerk check --worktree` finds nothing uncommitted but the branch has commits ahead of the base, the output suggests `clerk check --base` instead of silently reporting zero checks (#38).
+- The protected-paths guard now names the blocked command and suggests read-only alternatives (Read tool, `cat`, `grep`, `git show`) instead of a generic message (#39).
 - `clerk team status --fetch` now prunes deleted remote branches, so squash-merged branches no longer appear as active in clones that do not set `fetch.prune`.
 - `clerk doctor` reports when `fetch.prune` is not set, with the command to enable it.
 - Scope overlap detection now compares fixed folder prefixes when no tracked files match either scope, so two tasks declaring `src/payments/**` before either creates any files are warned.
