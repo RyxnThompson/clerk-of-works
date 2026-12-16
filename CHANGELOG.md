@@ -4,6 +4,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+
 ### Added
 
 - The hook launcher finds `clerk` in the project's `.venv` (on Linux, macOS and Windows) when it is not on PATH, so git hooks work from an IDE without the virtual environment active.
@@ -191,7 +193,8 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `clerk init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
-[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/RyxnThompson/clerk-of-works/releases/tag/v0.4.0
 [0.3.0]: https://github.com/RyxnThompson/clerk-of-works/commit/4f827eb
