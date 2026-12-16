@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -82,5 +83,12 @@ def detect(root: Path) -> Commands | None:
             found.stack if found else "Make",
             "make test" if "test" in targets else (found.test if found else None),
             "make lint" if "lint" in targets else (found.lint if found else None),
+        )
+    if (found is None or not found.lint) and (root / ".pre-commit-config.yaml").exists():
+        runner = "prek" if shutil.which("prek") else "pre-commit"
+        found = Commands(
+            found.stack if found else "pre-commit",
+            found.test if found else None,
+            f"{runner} run --all-files",
         )
     return found

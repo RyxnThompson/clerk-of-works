@@ -152,6 +152,24 @@ class ProjectLintTests(unittest.TestCase):
             repo.write(".gitlab-ci.yml", "test:\n  script:\n    - ruff check .\n")
             self.assertTrue(setup.lint_in_ci(repo.root))
 
+    def test_doctor_shows_yaml_block_when_pre_commit_config_lacks_clerk(self):
+        with TempRepo() as repo:
+            repo.write(".pre-commit-config.yaml", "repos: []\n")
+            lines = setup.doctor(repo.root)
+            hook_lines = [ln for ln in lines if "pre-commit-config" in ln]
+            self.assertTrue(hook_lines)
+            combined = "\n".join(hook_lines)
+            self.assertIn("repo: local", combined)
+            self.assertIn("clerk-pre-commit", combined)
+
+    def test_doctor_ok_when_pre_commit_config_has_clerk(self):
+        with TempRepo() as repo:
+            repo.write(".pre-commit-config.yaml", "repos:\n- id: clerk-pre-commit\n")
+            lines = setup.doctor(repo.root)
+            hook_lines = [ln for ln in lines if "pre-commit-config" in ln]
+            self.assertTrue(hook_lines)
+            self.assertTrue(any(ln.startswith("ok") for ln in hook_lines))
+
 
 class RuleDocsTests(unittest.TestCase):
     def test_every_check_is_explained_without_claiming_python_only(self):

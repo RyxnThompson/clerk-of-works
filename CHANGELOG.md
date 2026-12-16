@@ -10,6 +10,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- Stack detection recognises `.pre-commit-config.yaml` and reports `prek` or `pre-commit` as the lint runner when no language-specific linter was found (#41).
+- `clerk init` and `clerk doctor` print the exact `repo: local` YAML block to paste into `.pre-commit-config.yaml` when it exists but has no clerk hooks (#37).
 - `clerk team status --fetch` now prunes deleted remote branches, so squash-merged branches no longer appear as active in clones that do not set `fetch.prune`.
 - `clerk doctor` reports when `fetch.prune` is not set, with the command to enable it.
 - Scope overlap detection now compares fixed folder prefixes when no tracked files match either scope, so two tasks declaring `src/payments/**` before either creates any files are warned.

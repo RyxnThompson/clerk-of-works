@@ -67,6 +67,19 @@ def hook_script(name: str) -> str:
     return f"#!/bin/sh\n# clerk-of-works: {purpose}\n{line}\n"
 
 
+def pre_commit_yaml_block() -> str:
+    """The ``repo: local`` YAML block for ``.pre-commit-config.yaml``."""
+    lines = ["- repo: local", "  hooks:"]
+    for name, (entry, purpose) in GIT_HOOKS.items():
+        lines.append(f"    - id: clerk-{name}")
+        lines.append(f"      name: clerk {name} ({purpose})")
+        lines.append(f"      entry: {entry}")
+        lines.append("      language: system")
+        lines.append("      always_run: true")
+        lines.append(f"      stages: [{name}]")
+    return "\n".join(lines)
+
+
 CI_FILES = {
     "GitHub Actions": ".github/workflows",
     "GitLab CI": ".gitlab-ci.yml",
@@ -248,12 +261,12 @@ def _git_hook(root: Path, name: str = "pre-commit") -> Action:
 
 def _git_hooks(root: Path) -> list[Action]:
     if (root / ".pre-commit-config.yaml").exists():
-        entries = "; ".join(f"{name}: `{line}`" for name, (line, _) in GIT_HOOKS.items())
+        block = pre_commit_yaml_block()
         return [
             Action(
                 ".pre-commit-config.yaml",
                 "skip",
-                f"you use pre-commit: add local hooks for each stage ({entries})",
+                f"you use pre-commit; paste this into your config:\n{block}",
             )
         ]
     if not git.is_repo(root):
@@ -550,6 +563,20 @@ def _windows_status(platform: str = os.name) -> list[str]:
 def _git_hook_status(root: Path, setup_hint: str) -> list[str]:
     if not git.is_repo(root):
         return []
+    pre_commit_cfg = root / ".pre-commit-config.yaml"
+    if pre_commit_cfg.exists():
+        has_clerk = "clerk" in pre_commit_cfg.read_text(errors="replace")
+        if has_clerk:
+            return [_status(True, "clerk hooks in .pre-commit-config.yaml")]
+        block = pre_commit_yaml_block()
+        return [
+            _status(
+                False,
+                "clerk hooks in .pre-commit-config.yaml",
+                "fix",
+                f"paste this into .pre-commit-config.yaml:\n{block}",
+            )
+        ]
     hooks = [_pre_commit_path(root), root / ".husky/pre-commit"]
     ours = any(h.exists() and PRE_COMMIT_LINE in h.read_text(errors="replace") for h in hooks)
     extra = [
