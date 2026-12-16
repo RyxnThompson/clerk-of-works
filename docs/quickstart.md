@@ -18,6 +18,8 @@ pipx install --python python3.11 clerk-of-works
 mise use -g pipx:clerk-of-works
 ```
 
+If your agent is started from a desktop app (VS Code, Kiro IDE or WSL remote), it may not inherit your shell's PATH, so the hook launcher cannot find `clerk` and the guardrails silently switch off. Check `clerk doctor` from inside the agent's terminal; see [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49).
+
 Then check it worked:
 
 ```sh

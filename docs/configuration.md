@@ -103,7 +103,7 @@ For any other wrong blocking finding, a person can run `clerk accept <id> --reas
 
 ## Scope fence
 
-When a task has a declared scope (`clerk task start --scope "src/pay/**"`), the scope fence blocks agent writes to files outside that scope. It also blocks writes outside the repository entirely (the system temp folder is always allowed).
+The scope fence has two rules. It always blocks agent writes outside the repository (the system temp folders are allowed). When a task has a declared scope (`clerk task start --scope "src/pay/**"`), it also blocks writes inside the repository but outside that scope.
 
 **What is allowed:**
 
@@ -115,11 +115,11 @@ When a task has a declared scope (`clerk task start --scope "src/pay/**"`), the 
 
 **What is blocked:**
 
-- Files inside the repository but outside the declared scope
-- Files outside the repository (unless in the system temp folder)
+- Files outside the repository (unless in the system temp folder), always
+- Files inside the repository but outside the declared scope, when a scope is set
 
 The scope fence is enforced at the agent hook layer, not at the git level. The commit hook and CI do not check it, because they judge the change itself, not where it was written from.
 
-**Widening the scope:** a person (not the agent) can run `clerk task scope <id> <paths>` to add paths. The agent is told this in the finding's fix advice.
+**Changing the scope:** a person (not the agent) runs `clerk task scope <id> <paths...>` with the **full** new list, for example `clerk task scope PAY-12 "src/pay/**" "tests/pay/**"`. With no paths, the task may change anything in the project.
 
 **Configuration:** `.clerk/config.toml` is itself a protected file, so an agent cannot widen the fence by editing the config. The scope fence severity is set under `[checks]` as `scope-fence` (default `"block"`).

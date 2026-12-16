@@ -56,7 +56,7 @@ cd your-project
 clerk init                   # detects your agent, sets up hooks
 ```
 
-Requires Python 3.11 or newer. On Ubuntu 22.04 or WSL, the system Python is 3.10; use `uv tool install clerk-of-works`, `pipx install --python python3.11 clerk-of-works`, or `mise use -g pipx:clerk-of-works` instead.
+Requires Python 3.11 or newer. On Ubuntu 22.04 or WSL, the system Python is 3.10; use `uv tool install clerk-of-works`, `pipx install --python python3.11 clerk-of-works`, or `mise use -g pipx:clerk-of-works` instead. If your agent is started from a desktop app, check `clerk doctor` from inside it; see [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49).
 
 `init` detects which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod` or a Makefile, and never overwrites your files. Your existing code will not block you: checks only look at what you change from now on.
 
@@ -108,11 +108,11 @@ The full command reference is in [docs/getting-started.md](https://github.com/Ry
 | Agent | How it connects | Status |
 | --- | --- | --- |
 | Claude Code | `.claude/settings.json` hooks, `CLAUDE.md` imports `AGENTS.md`, skill in `.claude/skills/` | Built to the documented hook format and covered by tests |
-| GitHub Copilot (CLI, cloud agent, VS Code) | `.github/hooks/clerk.json`, reads `AGENTS.md` and skills | Built to the documented hook format; not yet tested in a live session |
+| GitHub Copilot (CLI, cloud agent, VS Code) | `.github/hooks/clerk.json`, reads `AGENTS.md` and skills | No agent hooks: checks run at commit and in CI |
 | Kiro | `.kiro/hooks/clerk.json`, reads `AGENTS.md`, steering file | Hook payload fields are not documented; not yet tested in a live session |
 | Any other agent | Git pre-commit hook and CI | Covered by git hooks and CI |
 
-Every check also runs before each commit and in CI. Agent hooks are early feedback and best effort: a missing or crashed clerk never blocks work. CI is the enforcement layer. (Exception: Kiro Crew fails closed on any non-zero hook exit, so run `clerk doctor` before enabling hooks there.)
+Every check also runs before each commit and in CI. Agent hooks are early feedback and best effort: a missing or crashed clerk never blocks work. CI is the enforcement layer. (Exception: Kiro Crew fails closed on any hook error or timeout, so run `clerk doctor` before enabling hooks there; see [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49) for a known gap in that check.)
 
 ## Standards packs
 
