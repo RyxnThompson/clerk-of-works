@@ -1,10 +1,10 @@
-# Plan: Team-based working features (v2)
+# Plan: Team-based working features (v3)
 
 ## Context
 
 The clerk is used by individuals today, but most real-world usage will be teams: multiple engineers (each with their own AI agent, possibly different tools) working on one repository simultaneously. The existing code provides strong team foundations (worktrees, slots, overlap, merge gate, decisions log, shared-core protection, scope fencing), but they are **reactive, local to one machine, and invisible** unless you know the right command.
 
-**Research basis:** Four parallel research strands (Kiro Crew deep dive, competitor landscape, real team scenario analysis, git-native coordination primitives) plus a detailed review of the first draft plan.
+**Research basis:** Four parallel research strands (Kiro Crew deep dive, competitor landscape, real team scenario analysis, git-native coordination primitives), two rounds of review by an independent agent session.
 
 **Key findings:**
 
@@ -14,15 +14,20 @@ The clerk is used by individuals today, but most real-world usage will be teams:
 
 3. The clerk's promise is "works in the background". Adding commands people must remember works against that. Information should appear where people and agents already are: agent session start, pre-push, stop hook, CI summary.
 
-4. The dashboard as originally designed only sees local worktrees. For a real team on separate machines, the shared medium is the remote: `refs/remotes/origin/task/*` branches.
+4. The dashboard must read from remote refs, not just local worktrees, to see the whole team across machines.
 
 ## Design decisions
 
 ### Remote-aware, not local-only
 
-Active work is task branches on the remote, unmerged into base, with a recent commit. Local worktrees and slots add detail for the current machine only.
+Active work is branches on the remote, unmerged into base, with a recent commit. Local worktrees and slots add detail for the current machine only.
 
-Definition of "active": a `task/` branch prefix, unmerged into base, with a commit in the last N days (`[team] stale_days`, default 14). Used everywhere (dashboard, overlap, conflicts). This filters out Dependabot, abandoned experiments, and stale branches.
+**Two categories of branches (not one):**
+
+- **Branches that can collide:** any unmerged branch with a commit within `[team] stale_days` (default 14), minus a configurable ignore list for bots (`[team] ignore_branches`, default `["dependabot/**", "renovate/**"]`). These are checked for overlap and conflicts. This preserves today's behaviour where `overlap()` checks every unmerged branch, including `feature/x` and `alice/y`, not just `task/` branches.
+- **Branches with task state:** any active branch that carries `.clerk/state/`, detected via `git show <ref>:.clerk/state/ 2>/dev/null`. These get the richer dashboard output (features, scope, decisions). Tasks started without `--worktree` write state in the current checkout on whatever branch that is.
+
+**Remote name:** use the current branch's upstream remote (`git rev-parse --abbrev-ref @{upstream}` to get the remote name), falling back to `origin`. Forks and department mirrors often use `upstream`.
 
 Fetching is a network call: `clerk team status --fetch` fetches first; without it, uses whatever refs are locally cached. Never fetch from hooks.
 
@@ -32,13 +37,19 @@ Fetching is a network call: `clerk team status --fetch` fetches first; without i
 
 **Issue:** PR #19 added `.clerk/state/` to `.gitignore` in this repository. That is correct for this repo itself (the clerk's own dev state should not be committed), but the template and docs for user projects must keep `.clerk/state/` committed. The `.gitignore` template from `clerk init` should not ignore it.
 
+**First push:** `clerk task start --worktree` should make an initial commit containing the task state (scope, feature list, progress header), so teammates see the scope as soon as the branch is pushed. The docs should say "push early so others see your scope".
+
 ### Declared scope must be committed
 
 Today `clerk task scope` writes `.clerk/local/active-task.json`, which is never committed. For scope comparison at task start and remote dashboard, store the declared scope in `.clerk/state/<id>/scope.json` (committed) alongside the existing local copy.
 
+**Scope comparison is not string comparison.** `src/auth/**` and `src/**/session.py` overlap. Expand both sets of globs against `git ls-files` (plus a fixed folder-prefix heuristic for files that do not exist yet) and intersect the results.
+
 ### Reuse `[paths] shared_core` for contract awareness
 
-`[paths] shared_core` already lists `**/*.proto`, OpenAPI files, migrations, `schema.graphql`, `schema.prisma`, and means "files many branches depend on". A shared-core change on any active task branch should warn everyone. No new `[team] contracts` setting needed.
+`[paths] shared_core` already lists `**/*.proto`, OpenAPI files, migrations, `schema.graphql`, `schema.prisma`, and means "files many branches depend on". A shared-core change on any active branch should warn everyone. No new `[team] contracts` setting needed.
+
+**Noise gating:** show shared-core changes in the session brief and dashboard always. In the pre-push hook, only warn when the current branch also touches shared-core files, or when the shared-core change is new since this branch last pushed. This prevents a long-running proto branch from training people to ignore every warning.
 
 ### Drop CODEOWNERS parsing
 
@@ -46,25 +57,43 @@ The gitignore-style pattern format with last-match-wins precedence is not trivia
 
 ### Use `git merge-tree` for cheap conflict detection
 
-`git merge-tree --write-tree --name-only A B` (Git 2.38+, June 2022) merges in memory, exits 1 on conflict and lists the conflicting files. No worktree created or cleaned up. This makes pairwise checks cheap enough for `clerk team status` and the pre-push hook.
+`git merge-tree --write-tree --name-only -z A B` (Git 2.38+, June 2022) merges in memory, exits 1 on conflict and lists the conflicting files NUL-separated. No worktree created or cleaned up.
 
-Older git (< 2.38): fall back to today's file-level overlap (`_changed()` set intersection). Detect support once at startup: `git merge-tree --write-tree HEAD HEAD` succeeds on 2.38+.
+- Exit 0: clean merge. Exit 1: conflicts (list files). Any other exit: "could not check" (unrelated histories, missing objects), never reported as a conflict.
+- `--write-tree` writes tree objects to the object store. Harmless (`git gc` removes them); worth a code comment.
+- Use `-z` for NUL-separated paths (consistent with the existing quoted-filename handling).
+- Older git (< 2.38): fall back to today's file-level overlap (`_changed()` set intersection). Feature-detect once per process: `git merge-tree --write-tree HEAD HEAD` succeeds on 2.38+.
+
+### Pairwise cap
+
+Don't cap with `max_agents` (default 3), which is about review quality on one machine, not team size. A team of eight would have five people hidden. Use a separate `[team] max_conflict_branches` (default 20).
+
+In the pre-push hook and session brief, check only the N-1 pairs involving the current branch, not all pairs. `clerk team status` checks all pairs (up to the cap).
+
+### Stop hook: warn, don't write
+
+Claude Code's `Stop` fires every turn, not per session. `SessionEnd` has a shared 1.5-second budget. Writing to `progress.md` on every turn would be noisy and leave the worktree permanently dirty.
+
+Instead: **store nothing that git already knows.** Branch, head, changed files and feature progress can all be read from the pushed branch when someone looks (which the dashboard does). The one handoff fact git cannot show is unpushed work. So:
+
+- In the existing stop hook, when there are no blocking findings but the task has uncommitted changes or unpushed commits, add one advisory line, at most once per session: "task login-flow has 3 unpushed commits; the next session or a teammate will not see them." The session state already tracks per-session counts.
+- The agent still writes the "why and what next" note through the workflow skill.
+
+### Session brief: fast, cached, current-branch-only
+
+The session brief runs before the first prompt via `SessionStart` (Claude Code), `sessionStart`/`agentSpawn` (Kiro), or `sessionStart` (Copilot, verify that output reaches the model; AGENTS.md is the fallback).
+
+Time budget: well under 1 second. Use cached refs only (no fetch). Check only the current branch's pairs against other active branches, not all pairs. If the budget runs out, print what is known.
 
 ### Surface information where people already are
 
 | Need | Where it appears |
 |---|---|
-| Who is doing what, collisions forming | **Agent session start**: a short team brief injected once via `SessionStart` hook (Claude Code), or equivalent |
-| Collisions before they land | **Pre-push hook**: already runs overlap; add shared-core warnings and real conflicts |
-| Handoff | **Stop hook**: append deterministic facts to `progress.md` automatically |
-| Review context | **CI**: write summary to `$GITHUB_STEP_SUMMARY` (and equivalents) |
+| Who is doing what, collisions forming | **Agent session start**: a short team brief injected once |
+| Collisions before they land | **Pre-push hook**: already runs overlap; add shared-core and real conflicts (current branch pairs only) |
+| Unpushed work warning | **Stop hook**: once per session, advisory |
+| Review context | **CI**: write summary to `$GITHUB_STEP_SUMMARY` / Azure `##vso[task.uploadsummary]` / GitLab collapsible section in job log |
 | On-demand overview | **`clerk team status`**: the one human-facing command |
-
-Keep `clerk team status` as the explicit command. It is the right thing for a lead to type, and `--json` is worth keeping for scripting.
-
-### Scope comparison at task start
-
-When `clerk task start --scope ...` runs, compare the declared scope with the committed scopes of other active task branches and warn: "task api-v2 also declared src/auth/**". Deterministic, cheap, happens before any code is written.
 
 ## Proposed changes (phased)
 
@@ -72,109 +101,123 @@ When `clerk task start --scope ...` runs, compare the declared scope with the co
 
 Before any features, settle the prerequisites:
 
-1. **Define "active task branch"**: `task/` prefix, unmerged into base, commit within `[team] stale_days` (default 14). New function `team.active_task_branches(root, config) -> list[BranchInfo]` returning branch name, HEAD ref, last commit time, author.
+1. **Define "active branch"**: any unmerged branch with a commit within `[team] stale_days` (default 14), minus `[team] ignore_branches` (default `["dependabot/**", "renovate/**"]`). New function `team.active_branches(root, config) -> list[BranchInfo]` returning branch name, HEAD ref, last commit time, author. Separately, detect which branches carry `.clerk/state/` for richer output.
 
 2. **Committed scope**: when `clerk task start --scope` or `clerk task scope` runs, write scope to `.clerk/state/<id>/scope.json` (committed) alongside the existing `.clerk/local/active-task.json` (local). New function `tasks.read_scope(root, task_id) -> list[str]`.
 
-3. **Template fix**: ensure `clerk init` does not add `.clerk/state/` to `.gitignore` in user projects. Check the setup templates.
+3. **Initial commit on `task start --worktree`**: after creating the worktree, make an initial commit containing the task state files (scope, feature list, progress header). Log this in the CLI output: "first commit ready to push".
 
-4. **Config addition**: `[team] stale_days = 14` in defaults.
+4. **Template fix**: ensure `clerk init` does not add `.clerk/state/` to `.gitignore` in user projects. Check the setup templates.
+
+5. **Config additions**: `[team] stale_days = 14`, `[team] ignore_branches = ["dependabot/**", "renovate/**"]`, `[team] max_conflict_branches = 20`.
+
+6. **Remote detection**: new helper `team.upstream_remote(root) -> str` using the current branch's upstream, falling back to `origin`.
 
 **Files to modify:**
-- [team.py](src/clerk_of_works/team.py): `active_task_branches()` function, update `_other_branches()` to use it
+- [team.py](src/clerk_of_works/team.py): `active_branches()`, `upstream_remote()`, update `_other_branches()` to use them
 - [tasks.py](src/clerk_of_works/tasks.py): `read_scope()`, extend `start()` to write scope.json
 - [guards.py](src/clerk_of_works/guards.py): extend `set_scope()` to also write committed scope
-- [config.py](src/clerk_of_works/config.py): add `stale_days` to team defaults
+- [config.py](src/clerk_of_works/config.py): add `stale_days`, `ignore_branches`, `max_conflict_branches` to team defaults
+- [cli.py](src/clerk_of_works/cli.py): extend `_start()` to make initial commit in worktree mode
 - [setup.py](src/clerk_of_works/setup.py) or templates: check `.gitignore` handling
 
 ### Phase 1: Conflict engine + `clerk team status` (one PR)
 
 **1a. `git merge-tree` pairwise conflict detection**
 
-New function `team.pairwise_conflicts(root, config) -> list[Finding]`. For each pair of active task branches, run `git merge-tree --write-tree --name-only A B` (or fall back to file-level overlap on older git). Report real merge conflicts and shared-core overlaps.
+New function `team.pairwise_conflicts(root, config, current_only=False) -> list[Finding]`. When `current_only=True` (pre-push, session brief), check only pairs involving the current branch. When `False` (`clerk team status`), check all pairs up to `max_conflict_branches`.
 
-Feature-detect `merge-tree` support: `git merge-tree --write-tree HEAD HEAD` succeeds on Git 2.38+. Cache the result per process.
+Feature-detect `merge-tree` support once per process. Fall back to file-level overlap on older git.
 
-Cap work: at most `max_agents * (max_agents - 1) / 2` pairs (default 3 branches = 3 pairs). Skip branches with no changed files vs base.
+Skip branches with no changed files vs base.
 
 **1b. Shared-core changes in overlap**
 
-Extend `overlap()`: when any active task branch changes a file matching `[paths] shared_core`, warn every other active task branch (not just branches that also change that file). Advisory, not blocking.
+Extend `overlap()`: when any active branch changes a file matching `[paths] shared_core`, warn every other active branch (not just branches that also change that file). In pre-push, only when the current branch also touches shared-core files, or the change is new since this branch last pushed. In dashboard and session brief, always.
 
 **1c. `clerk team status` command**
 
-Reads from: `active_task_branches()` (remote refs + local worktrees), slot registry (local only), pairwise conflicts, shared-core changes, recent decisions.
+Reads from: `active_branches()` (remote refs + local worktrees), slot registry (local only), pairwise conflicts, shared-core changes, recent decisions. Branches with `.clerk/state/` get richer output (features, scope). Branches without task state still appear (with branch name, author, files, last commit).
 
 ```
-clerk: 3 active tasks on origin, 1 local worktree
+clerk: 5 active branches, 2 with task state, 1 local worktree
 
-  login-flow    alice    3 commits, 12 files  2 min ago   (local: slot 1)
-  pay-refactor  bob      1 commit, 4 files    18 min ago
-  api-v2        charlie  5 commits, 23 files  1 hour ago
+  task/login-flow    alice    3 commits, 12 files  2 min ago   3/7 features  (local: slot 1)
+  task/pay-refactor  bob      1 commit, 4 files    18 min ago  1/3 features
+  feature/api-v2     charlie  5 commits, 23 files  1 hour ago
+  fix/typo           dave     1 commit, 1 file     3 hours ago
+  alice/experiment   alice    2 commits, 6 files   1 day ago
 
-  conflict: login-flow and api-v2 conflict on src/auth/types.py
-  shared-core: api-v2 changes shared/types/user.proto (affects all tasks)
+  conflict: task/login-flow and feature/api-v2 conflict on src/auth/types.py
+  shared-core: feature/api-v2 changes shared/types/user.proto (affects all branches)
   decisions: 2 today (run clerk team status --decisions)
 ```
 
 Options:
-- `clerk team status --fetch`: fetch from origin first
+- `clerk team status --fetch`: fetch from remote first
 - `clerk team status --decisions`: show recent decisions
 - `clerk team status --files`: show per-branch changed file lists
 - `clerk team status --json`: machine-readable output
 
 **1d. Scope comparison at task start**
 
-When `clerk task start --scope` runs, read committed `scope.json` from other active task branches (via `git show origin/task/x:.clerk/state/x/scope.json`). Warn if scopes overlap.
+When `clerk task start --scope` runs, read committed `scope.json` from other active task branches (via `git show <remote>/task/x:.clerk/state/x/scope.json`). Expand both scope glob sets against `git ls-files`, intersect. Warn if scopes overlap: "task api-v2 also declared src/auth/**".
 
 **1e. Pre-push hook enrichment**
 
-Add pairwise conflicts and shared-core warnings to the existing pre-push hook (which already runs `overlap`). This replaces today's file-level overlap with real conflict detection where git supports it.
+Add pairwise conflicts (current branch only) and shared-core warnings (gated: only when the current branch also touches shared-core, or the change is new) to the existing pre-push hook.
 
 **Files to modify:**
-- [team.py](src/clerk_of_works/team.py): `pairwise_conflicts()`, `active_task_branches()`, `dashboard()`, shared-core overlap, scope comparison
+- [team.py](src/clerk_of_works/team.py): `pairwise_conflicts()`, `active_branches()`, `dashboard()`, shared-core overlap, scope comparison
 - [cli.py](src/clerk_of_works/cli.py): `team status` subcommand with flags
 - [config.py](src/clerk_of_works/config.py): any new defaults
-- [rules.py](src/clerk_of_works/rules.py): explanation for `conflict` and `contract-change` rules
+- [rules.py](src/clerk_of_works/rules.py): explanation for `conflict` and `shared-core-change` rules
 
-### Phase 2: Automatic handoff + session start brief (one PR)
+**Evals to add (new multi-branch eval kind):**
+- Two branches that each merge cleanly alone but the pair conflicts (merge-tree test)
+- Shared-core change on one branch warns all other active branches
+- Stale branch (> stale_days) excluded from dashboard and conflicts
+- Bot branch (matching ignore_branches) excluded
+- Scope overlap detected at task start (glob expansion, not string match)
 
-**2a. Automatic handoff in stop hook**
+### Phase 2: Session brief + stop warning (one PR)
 
-When the agent stop hook fires (or `clerk task finish` runs), append deterministic facts to `progress.md`:
-
-```
-- 2026-12-16 17:30 UTC [auto]: branch task/login-flow at abc1234, 12 files changed,
-  3/7 features passing, checks clean, no uncommitted work
-```
-
-The agent still writes the "why and what next" line through the workflow skill, as it already does. This adds the machine-readable facts automatically. No new `handoff.json` file; extend the existing `progress.md`.
-
-**2b. Agent session start brief**
+**2a. Agent session start brief**
 
 On `SessionStart` (Claude Code), inject a one-time team brief into the agent's context:
 
 ```
-Team: 3 active tasks. login-flow (alice, 12 files) conflicts with api-v2 on src/auth/types.py.
-api-v2 changes shared/types/user.proto. Run `clerk team status` for details.
+Team: 5 active branches. task/login-flow (alice, 12 files) conflicts with feature/api-v2 on src/auth/types.py.
+feature/api-v2 changes shared/types/user.proto. Run `clerk team status` for details.
 ```
 
-For Copilot and Kiro: use equivalent session-start hooks if available. If not, the AGENTS.md template already tells agents to run `clerk task status` at session start; extend that instruction to include `clerk team status`.
+For Kiro: use `sessionStart` (CLI V3) or `agentSpawn` (2.x). For Copilot: use `sessionStart` if output reaches the model; otherwise, the AGENTS.md template tells agents to check task status at session start (extend that instruction to include `clerk team status`).
 
-This is once per session, not per tool call.
+Time budget: under 1 second. Cached refs only. Current branch pairs only.
+
+**2b. Stop hook: unpushed work warning**
+
+When the stop hook fires and the task has uncommitted changes or unpushed commits, add one advisory line, at most once per session: "task login-flow has 3 unpushed commits; the next session or a teammate will not see them."
+
+No writes to `progress.md`. No `handoff.json`. Git already knows the branch state; the dashboard reads it from the remote.
 
 **Files to modify:**
-- [hooks.py](src/clerk_of_works/hooks.py): add team brief to session start handler
-- [tasks.py](src/clerk_of_works/tasks.py): extend `log()` or add `auto_handoff()` for stop hook
+- [hooks.py](src/clerk_of_works/hooks.py): add team brief to session start handler, add unpushed warning to stop handler
+- [session.py](src/clerk_of_works/session.py): track "unpushed warning sent" flag
 - [team.py](src/clerk_of_works/team.py): `brief(root, config) -> str` for the session start message
 - [adapters.py](src/clerk_of_works/adapters.py): ensure session-start hooks exist in adapter configs
-- Templates: update AGENTS.md template
+- Templates: update AGENTS.md template to mention `clerk team status`
 
 ### Phase 3: Review summary in CI (one PR)
 
 Write a task summary to the CI pipeline's job summary so reviewers see it on the PR without running anything.
 
-Output (to `$GITHUB_STEP_SUMMARY`, GitLab CI section, Azure DevOps summary):
+**Platform handling:**
+- GitHub: `$GITHUB_STEP_SUMMARY`
+- Azure: `##vso[task.uploadsummary]`
+- GitLab: collapsible section in the job log (no job-summary API equivalent)
+
+**Output:**
 
 ```markdown
 ## Clerk: task login-flow
@@ -185,6 +228,8 @@ Output (to `$GITHUB_STEP_SUMMARY`, GitLab CI section, Azure DevOps summary):
 - Accepted: unused-code src/auth/old_session.py ("old module kept for rollback")
 - Decisions: use JWT not sessions; keep old session module until v2 migration
 ```
+
+Work out the task id from the branch name and its committed state. A branch with no task state gets the plain summary (checks, accepted findings, attribution) without the task-specific sections (features, scope, decisions).
 
 Data sources (all existing):
 - `tasks.list_features()`: feature status
@@ -203,20 +248,25 @@ New function `tasks.summary(root, task_id, base) -> str`. Called from the CI pip
 
 The expensive check: merge all active task branches sequentially onto base in a throwaway worktree and run the gate commands. This catches semantic conflicts where textual merges succeed but tests fail.
 
-`clerk team merge-gate` (or `clerk team merge-report --test`). Opt-in because it runs other people's code. Say so in the help text.
+`clerk team merge-gate`. Opt-in because it runs other people's code. Say so in the help text.
 
-This reuses the existing `gate.py` infrastructure. Sequential merge order: oldest branch first (most likely to merge next).
+Sequential merge order: oldest branch first (most likely to merge next). A test failure is attributed to the last branch merged. The command says so, and offers `--pair A B` to confirm a specific pair.
+
+This reuses the existing `gate.py` infrastructure.
+
+**Eval:** two branches that merge cleanly but tests fail once combined (semantic conflict).
 
 **Files to modify:**
 - [team.py](src/clerk_of_works/team.py): `full_merge_gate()` function
 - [gate.py](src/clerk_of_works/gate.py): extract merge-attempt logic into reusable function
-- [cli.py](src/clerk_of_works/cli.py): `clerk team merge-gate` subcommand
+- [cli.py](src/clerk_of_works/cli.py): `clerk team merge-gate` subcommand with `--pair` option
 
 ## What I am deliberately NOT proposing
 
 | Idea | Why not |
 |---|---|
 | Per-tool-call overlap warnings in agent hooks | Pre-push and task-start are sufficient. Session-caching adds complexity for marginal benefit |
+| Writing to progress.md from the stop hook | Stop fires every turn. Would be noisy and leave worktree dirty |
 | Cross-session messaging | Claude Code handles this. The clerk is guardrails, not communication |
 | A hosted/shared workspace or server | The clerk is offline-first, git-native |
 | Model-based coordination | Violates deterministic-checks principle |
@@ -225,6 +275,7 @@ This reuses the existing `gate.py` infrastructure. Sequential merge order: oldes
 | Agent-specific team features | Team commands go through the CLI, work with every agent |
 | CODEOWNERS parsing | Pattern format is tricky (gitignore-style, last-match-wins). Low value for its risk. Revisit later |
 | Shared identities or budgets | Needs a server |
+| Narrowing overlap to `task/` branches only | Regression: loses `feature/x`, `alice/y`, etc. |
 
 ## Kiro Crew ideas adapted to clerk form
 
@@ -233,7 +284,7 @@ This reuses the existing `gate.py` infrastructure. Sequential merge order: oldes
 | Corrections become shared skills | When the same non-red-line rule is accepted repeatedly, suggest a config change. Deterministic |
 | Governance as code (KGL) | `.clerk/config.toml` + red lines. Position this explicitly in docs |
 | Attribution of who approved what | `Accountable-Human` and `AI-Assisted-By` trailers. Surface in dashboard and summary |
-| Picking up work in progress | Committed task state on pushed branches + automatic handoff |
+| Picking up work in progress | Committed task state on pushed branches; dashboard reads it from the remote |
 
 ## Naming
 
@@ -244,10 +295,10 @@ This reuses the existing `gate.py` infrastructure. Sequential merge order: oldes
 | Phase | PR | Estimated diff | Depends on | Value |
 |---|---|---|---|---|
 | 0: Foundations | 1 | ~100-150 lines + tests | Nothing | Prerequisite |
-| 1: Conflict engine + dashboard | 2 | ~250-350 lines + tests | Phase 0 | High: answers "who's doing what" and "what conflicts" |
-| 2: Handoff + session brief | 3 | ~150-200 lines + tests | Phase 0 | Medium-high: makes the clerk proactive |
-| 3: Review summary in CI | 4 | ~100-150 lines + tests | Phase 0 | Medium: review context |
-| 4: Full merge gate | 5 | ~100-150 lines + tests | Phase 1 | Medium: expensive but novel |
+| 1: Conflict engine + dashboard | 2 | ~300-400 lines + tests (includes new eval kind) | Phase 0 | High |
+| 2: Session brief + stop warning | 3 | ~150-200 lines + tests | Phase 0 | Medium-high |
+| 3: Review summary in CI | 4 | ~100-150 lines + tests | Phase 0 | Medium |
+| 4: Full merge gate | 5 | ~100-150 lines + tests | Phase 1 | Medium |
 
 Each PR is independently shippable, <400 lines diff.
 
@@ -259,10 +310,3 @@ Each phase:
 3. `python -m unittest discover -s tests -t .` all pass
 4. `clerk check --worktree` clean
 5. At least one error-path test per new function that can fail
-
-Evals to add:
-- Two-branch scenario where each merges cleanly alone but the pair conflicts (merge-tree test)
-- Two-branch scenario where the pair merges cleanly but tests fail (semantic conflict, for Phase 4)
-- Shared-core change on one branch warns all other active branches
-- Stale branch (> stale_days) excluded from dashboard and conflicts
-- Scope overlap detected at task start
