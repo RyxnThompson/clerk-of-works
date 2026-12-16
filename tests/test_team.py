@@ -396,6 +396,64 @@ class PairwiseConflictTests(unittest.TestCase):
             findings = team.pairwise_conflicts(view)
             self.assertLessEqual(len(findings), 1)
 
+    def test_conflict_suppressed_when_current_branch_does_not_touch_file(self):
+        """Issue #71: don't blame the current branch for conflicts it didn't cause."""
+        with TempRepo() as repo:
+            # old-work diverges from main on CHANGELOG.md
+            self._branch(repo, "old-work", "CHANGELOG.md", "old release notes\n")
+            # main moves on, also editing CHANGELOG.md
+            repo.git("checkout", "-q", "main")
+            repo.write("CHANGELOG.md", "new main changelog\n")
+            repo.git("add", "CHANGELOG.md")
+            repo.git("commit", "-q", "-m", "update changelog on main")
+            # my-feature branches from current main, edits only src/a.py
+            repo.git("checkout", "-q", "-b", "my-feature", "main")
+            repo.write("src/a.py", "feature code\n")
+            repo.git("add", "src/a.py")
+            repo.git("commit", "-q", "-m", "my feature")
+
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.pairwise_conflicts(view, current_only=True)
+            self.assertEqual(findings, [])
+
+    def test_conflict_reported_when_current_branch_touches_conflicting_file(self):
+        """Counterpart to #71: when current branch DOES touch the file, report it."""
+        with TempRepo() as repo:
+            self._branch(repo, "old-work", "CHANGELOG.md", "old release notes\n")
+            repo.git("checkout", "-q", "main")
+            repo.write("CHANGELOG.md", "new main changelog\n")
+            repo.git("add", "CHANGELOG.md")
+            repo.git("commit", "-q", "-m", "update changelog on main")
+            # this time, my-feature also edits CHANGELOG.md
+            repo.git("checkout", "-q", "-b", "my-feature", "main")
+            repo.write("CHANGELOG.md", "my changelog entry\n")
+            repo.git("add", "CHANGELOG.md")
+            repo.git("commit", "-q", "-m", "my feature with changelog")
+
+            view = team.team_view(repo.root, load(repo.root))
+            findings = team.pairwise_conflicts(view, current_only=True)
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0].rule, "conflict")
+            self.assertIn("CHANGELOG.md", findings[0].message)
+
+    def test_conflict_filter_works_without_merge_tree(self):
+        """Issue #71 fix also applies to the file-overlap fallback path."""
+        with TempRepo() as repo:
+            self._branch(repo, "old-work", "CHANGELOG.md", "old release notes\n")
+            repo.git("checkout", "-q", "main")
+            repo.write("CHANGELOG.md", "new main changelog\n")
+            repo.git("add", "CHANGELOG.md")
+            repo.git("commit", "-q", "-m", "update changelog on main")
+            repo.git("checkout", "-q", "-b", "my-feature", "main")
+            repo.write("src/a.py", "feature code\n")
+            repo.git("add", "src/a.py")
+            repo.git("commit", "-q", "-m", "my feature")
+
+            view = team.team_view(repo.root, load(repo.root))
+            with unittest.mock.patch.object(team, "_has_merge_tree", return_value=False):
+                findings = team.pairwise_conflicts(view, current_only=True)
+            self.assertEqual(findings, [])
+
 
 class MergeResultTests(unittest.TestCase):
     def test_clean_merge_returns_ok_with_no_files(self):

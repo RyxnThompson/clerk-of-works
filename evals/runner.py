@@ -41,6 +41,9 @@ Case format::
     orphan = ["gh-pages"]       # optional: branches created as orphans
     squashed = ["old-work"]     # optional: branches squash-merged into main
 
+    [main_after]                # optional: files committed to main after branches
+    "CHANGELOG.md" = "..."     # are created, to simulate main moving on
+
 Placeholders keep this repository's own checks quiet about its test data:
 ``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{FAKE_PASSWORD}``, ``{PRIVATE_KEY_HEADER}``,
 ``{TODO}`` and ``{LINES:n}`` (n lines of filler code).
@@ -93,6 +96,7 @@ class Case:
     task_scope: dict[str, list[str]] = field(default_factory=dict)
     current_scope: list[str] = field(default_factory=list)
     gate_commands: list[str] = field(default_factory=list)
+    main_after: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -150,6 +154,7 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 task_scope={k: list(v) for k, v in data.get("task_scope", {}).items()},
                 current_scope=list(data.get("current_scope", [])),
                 gate_commands=list(data.get("gate_commands", [])),
+                main_after={k: _fill(v) for k, v in data.get("main_after", {}).items()},
             )
         )
     return cases
@@ -269,6 +274,17 @@ def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
         _git(root, "remote", "add", "origin", str(bare))
         _git(root, "push", "-q", "origin", "main")
         last_non_orphan = _create_branches(root, case)
+
+        if case.main_after:
+            _git(root, "checkout", "-q", "main")
+            _write(root, case.main_after)
+            _git(root, "add", "-A")
+            _git(root, "commit", "-q", "-m", "main moves on")
+            _git(root, "push", "-q", "origin", "main")
+            if last_non_orphan != "main":
+                _git(root, "checkout", "-q", last_non_orphan)
+                _git(root, "rebase", "-q", "main")
+                _git(root, "push", "-q", "--force", "origin", last_non_orphan)
 
         for branch_name in case.squashed:
             _git(root, "checkout", "-q", "main")
