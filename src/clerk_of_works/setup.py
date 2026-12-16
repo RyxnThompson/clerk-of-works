@@ -18,7 +18,7 @@ from importlib import resources
 from pathlib import Path
 
 from clerk_of_works import adapters, git, stacks, team, update
-from clerk_of_works.config import CONFIG_PATH, available_packs, load
+from clerk_of_works.config import CONFIG_PATH, Config, available_packs, load
 
 START, END = "<!-- clerk-of-works:start -->", "<!-- clerk-of-works:end -->"
 AGENTS_SECTION = f"""
@@ -583,22 +583,8 @@ def _lint_status(root: Path) -> list[str]:
     return [_status(linted, "pipeline runs a linter or type checker", "warn", hint)]
 
 
-def doctor(root: Path) -> list[str]:
-    config = load(root)
-    profile, reason = detect_profile(root)
-    setup_hint = "run `clerk init`"
-    lines = [
-        f"profile {profile}: {reason}",
-        update.status(),
-        _status(
-            shutil.which("clerk") is not None,
-            "clerk command",
-            "fix",
-            "install it, then open a new terminal",
-        ),
-        _status((root / CONFIG_PATH).exists(), str(CONFIG_PATH), "fix", setup_hint),
-        _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
-    ]
+def _setup_status(root: Path, config: Config, setup_hint: str) -> list[str]:
+    lines: list[str] = []
     lines.extend(f"warn {w}" for w in config.warnings)
     packs = config.data.get("packs", [])
     lines.append(
@@ -624,6 +610,11 @@ def doctor(root: Path) -> list[str]:
         for label, (path, hint) in expected.items()
     )
     lines.extend(_git_hook_status(root, setup_hint))
+    return lines
+
+
+def _environment_status(root: Path) -> list[str]:
+    lines: list[str] = []
     has_remote = bool(git.run(root, "remote", check=False).strip())
     if has_remote:
         remote_name = team.upstream_remote(root)
@@ -660,4 +651,25 @@ def doctor(root: Path) -> list[str]:
     lines.extend(_windows_status())
     for tool, purpose in OPTIONAL_TOOLS.items():
         lines.append(_status(shutil.which(tool) is not None, tool, hint=f"optional, {purpose}"))
+    return lines
+
+
+def doctor(root: Path) -> list[str]:
+    config = load(root)
+    profile, reason = detect_profile(root)
+    setup_hint = "run `clerk init`"
+    lines = [
+        f"profile {profile}: {reason}",
+        update.status(),
+        _status(
+            shutil.which("clerk") is not None,
+            "clerk command",
+            "fix",
+            "install it, then open a new terminal",
+        ),
+        _status((root / CONFIG_PATH).exists(), str(CONFIG_PATH), "fix", setup_hint),
+        _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
+    ]
+    lines.extend(_setup_status(root, config, setup_hint))
+    lines.extend(_environment_status(root))
     return lines
