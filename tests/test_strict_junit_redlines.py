@@ -67,6 +67,16 @@ class JunitTests(unittest.TestCase):
         strict = ET.fromstring(render_junit(findings, 12, fail_on="warn")).find("testsuite")
         self.assertEqual(strict.get("failures"), "2")
 
+    def test_xml_special_characters_are_escaped(self):
+        findings = [
+            Finding("secrets", "block", 'token "with" <angle> & amp', "app.py", 3, "fix it"),
+        ]
+        xml = render_junit(findings, 1)
+        suite = ET.fromstring(xml).find("testsuite")
+        [case] = suite.findall("testcase")
+        self.assertIn("<angle>", case.find("failure").text)
+        self.assertIn('"with"', case.find("failure").get("message"))
+
     def test_clean_run_is_one_passing_case(self):
         suite = ET.fromstring(render_junit([], 12)).find("testsuite")
         self.assertEqual(suite.find("testcase").get("name"), "12 checks passed")

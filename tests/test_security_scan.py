@@ -39,14 +39,10 @@ def _fake(output: dict | str, code: int = 1):
 
 class ParseTests(unittest.TestCase):
     def setUp(self):
-        self._repo = TempRepo()
-        root = self._repo.__enter__().root
-        (root / "app.py").write_text("a\nb\nc\n")
-        self.config = load(root)
+        repo = self.enterContext(TempRepo())
+        (repo.root / "app.py").write_text("a\nb\nc\n")
+        self.config = load(repo.root)
         self.change = [FileChange("app.py", added=[(2, "b")])]
-
-    def tearDown(self):
-        self._repo.__exit__(None, None, None)
 
     def test_reports_only_added_lines_and_maps_severity(self):
         run = _fake(

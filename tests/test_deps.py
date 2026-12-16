@@ -181,11 +181,8 @@ class FakeRegistry:
 
 class VerifyTests(unittest.TestCase):
     def setUp(self):
-        self._repo = TempRepo()
-        self.config = load(self._repo.__enter__().root)
-
-    def tearDown(self):
-        self._repo.__exit__(None, None, None)
+        repo = self.enterContext(TempRepo())
+        self.config = load(repo.root)
 
     def test_blocks_invented_and_warns_on_brand_new_packages(self):
         registry = FakeRegistry(

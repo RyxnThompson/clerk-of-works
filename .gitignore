@@ -8,6 +8,7 @@ dist/
 
 # clerk-of-works
 .clerk/local/
+.clerk/state/
 .env
 .env.*
 !.env.example

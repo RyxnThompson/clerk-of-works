@@ -56,6 +56,7 @@ def _merge(work: Path, head: str, base: str) -> list[Finding]:
         cwd=work,
         capture_output=True,
         text=True,
+        timeout=120,
     )
     if proc.returncode == 0:
         return []
