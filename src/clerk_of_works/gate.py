@@ -74,7 +74,7 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             subprocess.run(
                 ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                 capture_output=True,
-                timeout=5,
+                timeout=KILL_WAIT,
             )
     with contextlib.suppress(OSError):
         proc.kill()
