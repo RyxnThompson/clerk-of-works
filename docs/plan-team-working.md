@@ -1,4 +1,4 @@
-# Plan: Team-based working features (v3)
+# Plan: Team-based working features (v3, approved)
 
 ## Context
 
@@ -25,7 +25,7 @@ Active work is branches on the remote, unmerged into base, with a recent commit.
 **Two categories of branches (not one):**
 
 - **Branches that can collide:** any unmerged branch with a commit within `[team] stale_days` (default 14), minus a configurable ignore list for bots (`[team] ignore_branches`, default `["dependabot/**", "renovate/**"]`). These are checked for overlap and conflicts. This preserves today's behaviour where `overlap()` checks every unmerged branch, including `feature/x` and `alice/y`, not just `task/` branches.
-- **Branches with task state:** any active branch that carries `.clerk/state/`, detected via `git show <ref>:.clerk/state/ 2>/dev/null`. These get the richer dashboard output (features, scope, decisions). Tasks started without `--worktree` write state in the current checkout on whatever branch that is.
+- **Branches with task state:** any active branch that carries `.clerk/state/`, detected via `git ls-tree -d --name-only <ref> .clerk/state/` through `git.run(..., check=False)` (one cheap call per branch, no shell redirection). These get the richer dashboard output (features, scope, decisions). Tasks started without `--worktree` write state in the current checkout on whatever branch that is.
 
 **Remote name:** use the current branch's upstream remote (`git rev-parse --abbrev-ref @{upstream}` to get the remote name), falling back to `origin`. Forks and department mirrors often use `upstream`.
 
@@ -49,7 +49,7 @@ Today `clerk task scope` writes `.clerk/local/active-task.json`, which is never 
 
 `[paths] shared_core` already lists `**/*.proto`, OpenAPI files, migrations, `schema.graphql`, `schema.prisma`, and means "files many branches depend on". A shared-core change on any active branch should warn everyone. No new `[team] contracts` setting needed.
 
-**Noise gating:** show shared-core changes in the session brief and dashboard always. In the pre-push hook, only warn when the current branch also touches shared-core files, or when the shared-core change is new since this branch last pushed. This prevents a long-running proto branch from training people to ignore every warning.
+**Noise gating:** show shared-core changes in the session brief and dashboard always. In the pre-push hook, only warn when the current branch also touches shared-core files, or when the shared-core change is new since this branch last pushed. "New since last push" needs no stored state: compare the commit time of the other branch's shared-core change with the commit time of the current branch's upstream ref; before the first push there is no upstream, so warn. This prevents a long-running proto branch from training people to ignore every warning.
 
 ### Drop CODEOWNERS parsing
 
@@ -83,7 +83,7 @@ Instead: **store nothing that git already knows.** Branch, head, changed files a
 
 The session brief runs before the first prompt via `SessionStart` (Claude Code), `sessionStart`/`agentSpawn` (Kiro), or `sessionStart` (Copilot, verify that output reaches the model; AGENTS.md is the fallback).
 
-Time budget: well under 1 second. Use cached refs only (no fetch). Check only the current branch's pairs against other active branches, not all pairs. If the budget runs out, print what is known.
+Time budget: well under 1 second. Use cached refs only (no fetch). Check only the current branch's pairs against other active branches, not all pairs. If the budget runs out, print what is known. When refs are stale (more than a day old), show the age: "(refs fetched 3 days ago)" using the modified time of `FETCH_HEAD`.
 
 ### Surface information where people already are
 
@@ -105,13 +105,15 @@ Before any features, settle the prerequisites:
 
 2. **Committed scope**: when `clerk task start --scope` or `clerk task scope` runs, write scope to `.clerk/state/<id>/scope.json` (committed) alongside the existing `.clerk/local/active-task.json` (local). New function `tasks.read_scope(root, task_id) -> list[str]`.
 
-3. **Initial commit on `task start --worktree`**: after creating the worktree, make an initial commit containing the task state files (scope, feature list, progress header). Log this in the CLI output: "first commit ready to push".
+3. **Initial commit on `task start --worktree`**: after creating the worktree, make an initial commit containing the task state files (scope, feature list, progress header). Log this in the CLI output: "first commit ready to push". If there is no git identity or nothing to commit (e.g. a repository that ignores `.clerk/state/`), skip the commit with a one-line note; never fail the task start over this.
 
 4. **Template fix**: ensure `clerk init` does not add `.clerk/state/` to `.gitignore` in user projects. Check the setup templates.
 
 5. **Config additions**: `[team] stale_days = 14`, `[team] ignore_branches = ["dependabot/**", "renovate/**"]`, `[team] max_conflict_branches = 20`.
 
 6. **Remote detection**: new helper `team.upstream_remote(root) -> str` using the current branch's upstream, falling back to `origin`.
+
+7. **Multi-branch eval kind**: build the eval scaffolding for multi-branch scenarios (two branches, overlapping changes, conflicts) in Phase 0 so the conflict engine in Phase 1 can be built test-first against evals that already exist.
 
 **Files to modify:**
 - [team.py](src/clerk_of_works/team.py): `active_branches()`, `upstream_remote()`, update `_other_branches()` to use them
@@ -294,7 +296,7 @@ This reuses the existing `gate.py` infrastructure.
 
 | Phase | PR | Estimated diff | Depends on | Value |
 |---|---|---|---|---|
-| 0: Foundations | 1 | ~100-150 lines + tests | Nothing | Prerequisite |
+| 0: Foundations + eval kind | 1 | ~150-200 lines + tests | Nothing | Prerequisite |
 | 1: Conflict engine + dashboard | 2 | ~300-400 lines + tests (includes new eval kind) | Phase 0 | High |
 | 2: Session brief + stop warning | 3 | ~150-200 lines + tests | Phase 0 | Medium-high |
 | 3: Review summary in CI | 4 | ~100-150 lines + tests | Phase 0 | Medium |
