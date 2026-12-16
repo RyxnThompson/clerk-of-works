@@ -18,14 +18,15 @@ from importlib import resources
 from pathlib import Path
 
 from clerk_of_works import adapters, git, stacks, team, update
-from clerk_of_works.config import CONFIG_PATH, available_packs, load
+from clerk_of_works.config import CONFIG_PATH, Config, available_packs, load
 
 START, END = "<!-- clerk-of-works:start -->", "<!-- clerk-of-works:end -->"
 AGENTS_SECTION = f"""
 {START}
 ## Clerk of Works
 
-- Never commit secrets, `.env` files, keys or state files.
+- Never commit secrets, `.env` files or keys.
+- Do commit `.clerk/state/` on the task branch. `.clerk/local/` is per-machine and gitignored.
 - Never edit `AGENTS.md`, `.clerk/config.toml`, agent hook settings or CI config. Ask a human.
 - Never skip hooks (`--no-verify`) or weaken tests to make code pass.
 - Run `clerk check --worktree` before saying you are done.
@@ -43,6 +44,12 @@ GITIGNORE_BLOCK = f"""
 *.key
 """
 PRE_COMMIT_LINE = f"sh {adapters.LAUNCHER_PATH} pre-commit"
+PRE_COMMIT_INSTALL_HINT = (
+    "add `default_install_hook_types:"
+    " [pre-commit, pre-push, prepare-commit-msg]`"
+    " at the top level and run `pre-commit install`"
+    " (requires pre-commit 3.2+)"
+)
 PRE_COMMIT = (
     f"#!/bin/sh\n# clerk-of-works: deterministic checks on staged changes\n{PRE_COMMIT_LINE}\n"
 )
@@ -65,6 +72,22 @@ def hook_script(name: str) -> str:
     if name == "pre-commit":
         return PRE_COMMIT
     return f"#!/bin/sh\n# clerk-of-works: {purpose}\n{line}\n"
+
+
+def pre_commit_yaml_block() -> str:
+    """The ``repo: local`` YAML block for ``.pre-commit-config.yaml``."""
+    lines = ["- repo: local", "  hooks:"]
+    for name, (_, purpose) in GIT_HOOKS.items():
+        entry = f"sh {adapters.LAUNCHER_PATH} {name}"
+        lines.append(f"    - id: clerk-{name}")
+        lines.append(f"      name: clerk {name} ({purpose})")
+        lines.append(f"      entry: {entry}")
+        lines.append("      language: system")
+        lines.append("      always_run: true")
+        if name != "prepare-commit-msg":
+            lines.append("      pass_filenames: false")
+        lines.append(f"      stages: [{name}]")
+    return "\n".join(lines)
 
 
 CI_FILES = {
@@ -248,14 +271,12 @@ def _git_hook(root: Path, name: str = "pre-commit") -> Action:
 
 def _git_hooks(root: Path) -> list[Action]:
     if (root / ".pre-commit-config.yaml").exists():
-        entries = "; ".join(f"{name}: `{line}`" for name, (line, _) in GIT_HOOKS.items())
-        return [
-            Action(
-                ".pre-commit-config.yaml",
-                "skip",
-                f"you use pre-commit: add local hooks for each stage ({entries})",
-            )
-        ]
+        block = pre_commit_yaml_block()
+        instructions = (
+            f"you use pre-commit; add this under `repos:` in your config,"
+            f" then {PRE_COMMIT_INSTALL_HINT}:\n{block}"
+        )
+        return [Action(".pre-commit-config.yaml", "skip", instructions)]
     if not git.is_repo(root):
         return [
             Action(f".git/hooks/{name}", "create", purpose, hook_script(name), True)
@@ -550,6 +571,35 @@ def _windows_status(platform: str = os.name) -> list[str]:
 def _git_hook_status(root: Path, setup_hint: str) -> list[str]:
     if not git.is_repo(root):
         return []
+    pre_commit_cfg = root / ".pre-commit-config.yaml"
+    if pre_commit_cfg.exists():
+        text = pre_commit_cfg.read_text(errors="replace")
+        if adapters.LAUNCHER_PATH in text:
+            missing = [
+                n for n in ("pre-push", "prepare-commit-msg") if not _hook_path(root, n).exists()
+            ]
+            if missing:
+                names = " and ".join(missing)
+                return [
+                    _status(True, "clerk hooks in .pre-commit-config.yaml"),
+                    _status(
+                        False,
+                        f"{names} hook not installed",
+                        "fix",
+                        PRE_COMMIT_INSTALL_HINT,
+                    ),
+                ]
+            return [_status(True, "clerk hooks in .pre-commit-config.yaml")]
+        block = pre_commit_yaml_block()
+        return [
+            _status(
+                False,
+                "clerk hooks in .pre-commit-config.yaml",
+                "fix",
+                f"add this under `repos:` in .pre-commit-config.yaml,"
+                f" then {PRE_COMMIT_INSTALL_HINT}:\n{block}",
+            )
+        ]
     hooks = [_pre_commit_path(root), root / ".husky/pre-commit"]
     ours = any(h.exists() and PRE_COMMIT_LINE in h.read_text(errors="replace") for h in hooks)
     extra = [
@@ -606,22 +656,8 @@ def _hook_can_find_clerk(root: Path) -> bool:
         return False
 
 
-def doctor(root: Path) -> list[str]:
-    config = load(root)
-    profile, reason = detect_profile(root)
-    setup_hint = "run `clerk init`"
-    lines = [
-        f"profile {profile}: {reason}",
-        update.status(),
-        _status(
-            shutil.which("clerk") is not None,
-            "clerk command",
-            "fix",
-            "install it, then open a new terminal",
-        ),
-        _status((root / CONFIG_PATH).exists(), str(CONFIG_PATH), "fix", setup_hint),
-        _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
-    ]
+def _setup_status(root: Path, config: Config, setup_hint: str) -> list[str]:
+    lines: list[str] = []
     if (root / adapters.LAUNCHER_PATH).exists():
         lines.append(
             _status(
@@ -657,6 +693,11 @@ def doctor(root: Path) -> list[str]:
         for label, (path, hint) in expected.items()
     )
     lines.extend(_git_hook_status(root, setup_hint))
+    return lines
+
+
+def _environment_status(root: Path) -> list[str]:
+    lines: list[str] = []
     has_remote = bool(git.run(root, "remote", check=False).strip())
     if has_remote:
         remote_name = team.upstream_remote(root)
@@ -693,4 +734,25 @@ def doctor(root: Path) -> list[str]:
     lines.extend(_windows_status())
     for tool, purpose in OPTIONAL_TOOLS.items():
         lines.append(_status(shutil.which(tool) is not None, tool, hint=f"optional, {purpose}"))
+    return lines
+
+
+def doctor(root: Path) -> list[str]:
+    config = load(root)
+    profile, reason = detect_profile(root)
+    setup_hint = "run `clerk init`"
+    lines = [
+        f"profile {profile}: {reason}",
+        update.status(),
+        _status(
+            shutil.which("clerk") is not None,
+            "clerk command",
+            "fix",
+            "install it, then open a new terminal",
+        ),
+        _status((root / CONFIG_PATH).exists(), str(CONFIG_PATH), "fix", setup_hint),
+        _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
+    ]
+    lines.extend(_setup_status(root, config, setup_hint))
+    lines.extend(_environment_status(root))
     return lines

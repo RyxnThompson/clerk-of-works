@@ -194,6 +194,46 @@ class ProjectLintTests(unittest.TestCase):
             repo.write(".gitlab-ci.yml", "test:\n  script:\n    - ruff check .\n")
             self.assertTrue(setup.lint_in_ci(repo.root))
 
+    def test_doctor_shows_yaml_block_when_pre_commit_config_lacks_clerk(self):
+        with TempRepo() as repo:
+            repo.write(".pre-commit-config.yaml", "repos: []\n")
+            lines = setup.doctor(repo.root)
+            hook_lines = [ln for ln in lines if "pre-commit-config" in ln]
+            self.assertTrue(hook_lines)
+            combined = "\n".join(hook_lines)
+            self.assertIn("repo: local", combined)
+            self.assertIn("clerk-pre-commit", combined)
+
+    def test_doctor_ok_when_pre_commit_config_has_clerk(self):
+        from clerk_of_works import adapters
+
+        with TempRepo() as repo:
+            repo.write(
+                ".pre-commit-config.yaml",
+                f"repos:\n- repo: local\n  hooks:\n  - entry: sh {adapters.LAUNCHER_PATH}\n",
+            )
+            # Install both hook files so doctor is fully happy.
+            for name in ("pre-push", "prepare-commit-msg"):
+                hook = repo.root / ".git" / "hooks" / name
+                hook.write_text("#!/bin/sh\n")
+            lines = setup.doctor(repo.root)
+            hook_lines = [ln for ln in lines if "pre-commit-config" in ln]
+            self.assertTrue(hook_lines)
+            self.assertTrue(any(ln.startswith("ok") for ln in hook_lines))
+
+    def test_doctor_warns_when_pre_commit_hook_files_missing(self):
+        from clerk_of_works import adapters
+
+        with TempRepo() as repo:
+            repo.write(
+                ".pre-commit-config.yaml",
+                f"repos:\n- repo: local\n  hooks:\n  - entry: sh {adapters.LAUNCHER_PATH}\n",
+            )
+            lines = setup.doctor(repo.root)
+            combined = "\n".join(lines)
+            self.assertIn("hook not installed", combined)
+            self.assertIn(setup.PRE_COMMIT_INSTALL_HINT, combined)
+
 
 class RuleDocsTests(unittest.TestCase):
     def test_every_check_is_explained_without_claiming_python_only(self):

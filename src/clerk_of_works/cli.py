@@ -229,6 +229,16 @@ def _fail_on(config, strict: bool, mode: str) -> str:
     return "warn" if warn or (in_ci and checks_config["ci_fail_on"] == "warn") else "block"
 
 
+def _change_counts(changes: list[git.FileChange]) -> tuple[int, int]:
+    return len(changes), sum(len(c.added) for c in changes)
+
+
+def _commits_ahead(root: Path, base: str) -> int:
+    """How many commits the current branch has ahead of *base*, or 0 on error."""
+    count = git.run(root, "rev-list", "--count", f"{base}..HEAD", check=False).strip()
+    return int(count) if count.isdigit() else 0
+
+
 def _check(args: argparse.Namespace, root: Path) -> int:
     config = load(root)
     for warning in config.warnings:
@@ -236,8 +246,36 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     mode = _mode(args)
     changes = git.collect(config.root, mode, args.base)
     fail_on = _fail_on(config, args.strict, mode)
+    files_checked, lines_checked = _change_counts(changes)
     if mode == "staged" and not changes and args.format == "text":
         print("clerk: nothing staged. Try `clerk check --worktree` for uncommitted work.")
+        return 0
+    if mode == "worktree" and not changes:
+        base = team.resolve_base(config.root, None, config)
+        ahead = _commits_ahead(config.root, base)
+        if args.format == "json":
+            c_word = "commit" if ahead == 1 else "commits"
+            hint = (
+                f"nothing uncommitted, but {ahead} {c_word} ahead of {base}"
+                if ahead
+                else "nothing to check in the worktree"
+            )
+            doc = {
+                "checks_run": 0,
+                "files_checked": 0,
+                "lines_checked": 0,
+                "commits_ahead": ahead,
+                "hint": hint,
+                "findings": [],
+            }
+            print(json.dumps(doc, indent=2))
+        elif ahead:
+            print(
+                f"clerk: nothing uncommitted, but {ahead} commit{'s' if ahead != 1 else ''}"
+                f" ahead of {base}. Try `clerk check --base {base}` to check the branch."
+            )
+        else:
+            print("clerk: nothing to check in the worktree.")
         return 0
     is_audit = mode == "all"
     is_branch = mode == "base"
@@ -249,7 +287,16 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     verbose_plan: tuple[list[str], dict[str, str]] | None = None
     if args.verbose:
         verbose_plan = checks.check_plan(config, audit=is_audit, branch=is_branch)
-    _print_findings(args, findings, ran, fail_on, mode, verbose_plan=verbose_plan)
+    _print_findings(
+        args,
+        findings,
+        ran,
+        fail_on,
+        mode,
+        verbose_plan=verbose_plan,
+        files_checked=files_checked,
+        lines_checked=lines_checked,
+    )
     if verbose_plan and args.format == "text":
         will_run, skipped_checks = verbose_plan
         print(f"clerk: ran: {', '.join(will_run)}")
@@ -266,9 +313,11 @@ def _print_findings(
     fail_on: str,
     mode: str,
     verbose_plan: tuple[list[str], dict[str, str]] | None = None,
+    files_checked: int = 0,
+    lines_checked: int = 0,
 ) -> None:
     def _json() -> str:
-        doc = json.loads(render_json(findings, ran))
+        doc = json.loads(render_json(findings, ran, files_checked, lines_checked))
         if verbose_plan:
             doc["ran"] = verbose_plan[0]
             doc["skipped"] = verbose_plan[1]
@@ -287,7 +336,15 @@ def _print_findings(
         print(render_summary(findings, ran))
         print("Add --full to list every finding, or --format json for tools.")
     else:
-        print(render_text(findings, ran, show_ids=True))
+        print(
+            render_text(
+                findings,
+                ran,
+                show_ids=True,
+                files_checked=files_checked,
+                lines_checked=lines_checked,
+            )
+        )
     if not findings:
         return
     print("Run `clerk explain <rule>` to see why a rule exists and how to fix it.")
@@ -541,10 +598,12 @@ def _mutate(args: argparse.Namespace, root: Path) -> int:
     if git.run(root, "status", "--porcelain", "--untracked-files=no").strip():
         print("clerk: uncommitted changes are not mutated; commit first", file=sys.stderr)
     result = mutation.run(root, config, changes, args.max)
-    if not result.tried:
+    if not result.selected:
         return _report(result.findings, "nothing to mutate in the changed code")
     code = _report(result.findings, "every mutant was caught")
-    print(f"clerk: tests caught {result.caught} of {result.tried} mutants in changed code")
+    summary = result.summary()
+    if summary:
+        print(f"clerk: {summary}")
     return code
 
 

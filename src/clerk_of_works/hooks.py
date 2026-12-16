@@ -363,16 +363,26 @@ def _shell_guard(simples: list[shell.Simple], config: Config) -> list[Finding]:
     the write is spelled. Scope fence: the files common commands write."""
     findings: list[Finding] = []
     for simple in simples:
-        named = list(simple.redirects)
-        if not shell.read_only(simple):
-            named += shell.mentions(simple)
-        hits = [h for name in named for h in _protected_hits(name, simple.cwd, config, False)]
-        targets = shell.write_targets(simple)
-        hits += [
-            h for t, tree in targets if tree for h in _protected_hits(t, simple.cwd, config, True)
+        redirect_hits = [
+            h for name in simple.redirects for h in _protected_hits(name, simple.cwd, config, False)
         ]
+        mention_hits: list[str] = []
+        if not shell.read_only(simple) and not redirect_hits:
+            mention_hits = [
+                h
+                for name in shell.mentions(simple)
+                for h in _protected_hits(name, simple.cwd, config, False)
+            ]
+        targets = shell.write_targets(simple)
+        target_hits = [
+            h for t, tree in targets for h in _protected_hits(t, simple.cwd, config, tree)
+        ]
+        hits = redirect_hits or mention_hits or target_hits
         if hits:
-            findings.append(files.protected_finding(hits[0]))
+            hint = ""
+            if mention_hits and not redirect_hits and not target_hits:
+                hint = shell.program(simple.words[0]) if simple.words else ""
+            findings.append(files.protected_finding(hits[0], reading_hint=hint))
             continue
         for target, _ in targets:
             path = shell.resolve(simple, target)

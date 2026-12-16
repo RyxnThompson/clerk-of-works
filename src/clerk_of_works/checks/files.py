@@ -49,13 +49,28 @@ def forbidden_finding(path: str) -> Finding:
     )
 
 
-def protected_finding(path: str) -> Finding:
+_CONTROL_FLOW = frozenset(("for", "while", "if", "case", "until", "do", "done", "then", "else"))
+
+
+def protected_finding(path: str, *, reading_hint: str = "") -> Finding:
+    fix = "ask a human to make this change through review"
+    if reading_hint and reading_hint in _CONTROL_FLOW:
+        fix = (
+            "loops that mention protected files are blocked;"
+            " to read one, run `cat <file>` on its own or use the Read tool"
+        )
+    elif reading_hint:
+        fix = (
+            f"the command `{reading_hint}` is not recognised as read-only"
+            f" and mentions a protected file; use the Read tool, `cat`, `grep`"
+            f" or `git show` instead, or ask a human to make this change"
+        )
     return Finding(
         rule="protected-paths",
         severity="block",
         message="agents may not edit clerk rules, hooks, CI or AGENTS.md",
         path=path,
-        fix="ask a human to make this change through review",
+        fix=fix,
     )
 
 
