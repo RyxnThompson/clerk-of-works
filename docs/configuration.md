@@ -1,47 +1,71 @@
 # Configuration
 
-`.clerk/config.toml` is merged over the built-in defaults in `src/clerk_of_works/config.py`. Only set what you want to change.
+You should not need to change anything to get started — the defaults work for most projects. This page is a reference for when you want to tune a check or change a threshold.
+
+`.clerk/config.toml` is merged over the built-in defaults. Only set what you want to change.
 
 ## Severities
 
-Each quality check takes `"block"`, `"warn"` or `"off"` under `[checks]`:
+Each check takes `"block"`, `"warn"` or `"off"` under `[checks]`. Use `clerk explain <rule>` to see any rule's purpose and fix advice.
+
+### Code quality
 
 | Check | Default | What it catches |
 | --- | --- | --- |
-| `change-size` | block: warns above `change_warn_lines`, blocks above `change_block_lines`. Set `"warn"` to never block. Whole deleted files are not counted | Changes too large to review well |
+| `change-size` | block | Changes too large to review well. Warns above `change_warn_lines`, blocks above `change_block_lines`. Set `"warn"` to never block. Whole deleted files are not counted |
 | `test-weakening` | warn | Net assertions removed while source changed, deleted test files, skipped tests |
 | `todo-without-ticket` | warn | A TODO, FIXME, XXX or HACK marker inside a comment without a ticket reference (`ticket_pattern`) |
 | `debug-statements` | warn | `print(`, `console.log(`, `debugger`, `breakpoint()` and similar in non-test source, except `paths.debug_allow` |
-| `agents-md-size` | warn | `AGENTS.md` longer than `context.agents_md_max_lines` |
-| `shared-core` | block | An agent editing a `paths.shared_core` file (migrations, schemas, API contracts) without a person's `clerk approve` |
-| `lockfile-edit` | block | An agent writing a lockfile by hand instead of regenerating it |
-| `decision-log` | block | A change that edits or removes lines in `.clerk/decisions.md` (it is append-only) |
-| `diff-coverage` | block | `clerk coverage`: under `[coverage] block_below` (60%) of changed lines are tested; warns under `warn_below` (75%) |
-| `mutation` | warn | `clerk mutate`: a deliberate bug in a changed line did not fail any test |
+| `swallowed-error` | warn | A handler that catches every error and does nothing, unless a comment explains why: bare `except:` or `except Exception: pass` in Python, an empty untyped or root-type `catch` in C#, C++, Dart, Java, JavaScript, Kotlin, PHP, Swift and TypeScript, an empty `if err != nil {}` in Go, and a bare `rescue` or `rescue nil` in Ruby. An empty catch of one expected error is left alone |
+| `invented-import` | warn | An import of a project module that does not exist: Python and JavaScript/TypeScript relative and own-package imports, Go imports under the `go.mod` module, Java/Kotlin/Scala imports under the project's package root, C# `using` under its namespace root, PHP PSR-4 `use` and `__DIR__` includes, Ruby `require_relative`, Rust `mod` and C/C++ quoted includes. Third-party packages, path aliases, generated code and git-ignored build output are skipped |
+| `commented-out-code` | warn | Two or more added comment lines in a row that read as code, in any common language. Prose, doc comments, links, examples introduced by a line ending in `:` and examples indented inside the comment are left alone |
+| `complexity` | warn | A new or changed function, in any common language, with more paths than `[limits] complexity` (10). Python scores match ruff's C901 |
+| `long-function` | warn | A new or changed function with more lines of code than `[limits] function_lines` (60) |
+| `deep-nesting` | warn | A new or changed function with control blocks nested deeper than `[limits] nesting` (4) |
+| `many-parameters` | warn | A new or changed function taking more than `[limits] parameters` (5); `self`, `this` and receivers do not count |
+| `duplication` | warn | 6 or more added lines (`[limits] duplicate_lines`) repeating code already in the repository. Tests are not judged |
+| `unused-code` | warn | A new definition nothing refers to: module-level Python functions and classes, and private definitions in other languages (unexported Go names, non-exported JavaScript, `private` members, non-`pub` Rust items, `static` C functions, Ruby methods under `private`). Runs on whole branches only (`check --base`, CI), so adding a function in one commit and its caller in the next is fine |
+| `untested-change` | warn | A change adds `[limits] untested_lines` (20) or more lines of code outside tests and changes no test file. Paths under `[paths] tests_optional` (migrations, scripts, examples, docs, generated code) do not count. Changes only, not audits |
+
+### Security and supply chain
+
+| Check | Default | What it catches |
+| --- | --- | --- |
+| `security-issue` | block | `clerk scan`: Semgrep found a likely security flaw in an added line. High-severity results block, others warn |
+| `security-scan` | warn | `clerk scan` could not run (Semgrep missing, timed out, or rules unreachable), so it never looks like a pass |
+| `dependency-missing` | block | `clerk deps`: a new dependency does not exist on its registry |
+| `dependency-new` | warn | `clerk deps`: a new dependency was first published under `min_age_days` ago |
 | `dependency-unpinned` | warn | A new dependency with no version, `*` or `latest` |
 | `dependency-source` | warn | A new dependency from git, a URL or a path instead of a registry |
 | `lockfile-drift` | warn | A manifest gained dependencies but its lockfile did not change |
-| `dependency-missing` | block | `clerk deps`: a new dependency does not exist on its registry |
-| `dependency-new` | warn | `clerk deps`: a new dependency was first published under `min_age_days` ago |
+
+### Session guardrails
+
+| Check | Default | What it catches |
+| --- | --- | --- |
+| `scope-fence` | block | An agent writing outside the project (the system temp folder is allowed), or outside the paths its task allows (`clerk task start --scope`) |
+| `retry-budget` | block | An agent re-running a test command that has failed `[loops] retry_budget` (5) times in a row is told to stop and ask. At twice the budget (10) the command is blocked outright |
+| `shared-core` | block | An agent editing a `paths.shared_core` file (migrations, schemas, API contracts) without a person's `clerk approve` |
+| `lockfile-edit` | block | An agent writing a lockfile by hand instead of regenerating it |
+| `decision-log` | block | A change that edits or removes lines in `.clerk/decisions.md` (it is append-only) |
+| `agents-md-size` | warn | `AGENTS.md` longer than `context.agents_md_max_lines` |
+| `overlap` | warn | `clerk overlap`: another unmerged branch changes the same files |
+
+### Testing
+
+| Check | Default | What it catches |
+| --- | --- | --- |
+| `diff-coverage` | block | `clerk coverage`: under `[coverage] block_below` (60%) of changed lines are tested; warns under `warn_below` (75%) |
+| `mutation` | warn | `clerk mutate`: a deliberate bug in a changed line did not fail any test |
+
+### Accessibility (off by default, enabled by packs)
+
+| Check | Default | What it catches |
+| --- | --- | --- |
 | `a11y-img-alt`, `a11y-html-lang` | off (block in uk-public-sector) | An `<img>` without alt text, or `<html>` without `lang` (WCAG 2.2) |
 | `a11y-positive-tabindex` | off (warn in uk-public-sector) | A tabindex above 0 |
 | `tracking-consent` | off (warn in uk-public-sector) | Code loading analytics or tracking, which needs consent first (PECR) |
 | `insecure-http` | off (warn in uk-public-sector) | An `http://` link to a real host (local, example and namespace URLs are ignored) |
-| `swallowed-error` | warn | A handler that catches every error and does nothing, unless a comment explains why: bare `except:` or `except Exception: pass` in Python, an empty untyped or root-type `catch` in C#, C++, Dart, Java, JavaScript, Kotlin, PHP, Swift and TypeScript, an empty `if err != nil {}` in Go, and a bare `rescue` or `rescue nil` in Ruby. An empty catch of one expected error is left alone |
-| `invented-import` | warn | An import of a project module that does not exist: Python and JavaScript/TypeScript relative and own-package imports, Go imports under the `go.mod` module, Java/Kotlin/Scala imports under the project's package root, C# `using` under its namespace root, PHP PSR-4 `use` and `__DIR__` includes, Ruby `require_relative`, Rust `mod` and C/C++ quoted includes. Third-party packages, path aliases, generated code and git-ignored build output are skipped |
-| `security-issue` | block | `clerk scan`: Semgrep found a likely security flaw in an added line. High-severity results block, others warn |
-| `security-scan` | warn | `clerk scan` could not run (Semgrep missing, timed out, or rules unreachable), so it never looks like a pass |
-| `complexity` | warn | A new or changed function, in any common language, with more paths than `[limits] complexity` (10). Python scores match ruff's C901 |
-| `long-function` | warn | A new or changed function with more lines of code than `[limits] function_lines` (60) |
-| `deep-nesting` | warn | A new or changed function with control blocks nested deeper than `[limits] nesting` (4) |
-| `untested-change` | warn | A change adds `[limits] untested_lines` (20) or more lines of code outside tests and changes no test file. Paths under `[paths] tests_optional` (migrations, scripts, examples, docs, generated code) do not count. Changes only, not audits |
-| `commented-out-code` | warn | Two or more added comment lines in a row that read as code, in any common language. Prose, doc comments, links, examples introduced by a line ending in `:` and examples indented inside the comment are left alone |
-| `many-parameters` | warn | A new or changed function taking more than `[limits] parameters` (5); `self`, `this` and receivers do not count |
-| `duplication` | warn | 6 or more added lines (`[limits] duplicate_lines`) repeating code already in the repository. Tests are not judged |
-| `unused-code` | warn | A new definition nothing refers to: module-level Python functions and classes, and private definitions in other languages (unexported Go names, non-exported JavaScript, `private` members, non-`pub` Rust items, `static` C functions, Ruby methods under `private`). Runs on whole branches only (`check --base`, CI), so adding a function in one commit and its caller in the next is fine |
-| `overlap` | warn | `clerk overlap`: another unmerged branch changes the same files |
-| `retry-budget` | block | An agent re-running a test command that has failed `[loops] retry_budget` (5) times in a row is told to stop and ask. At twice the budget (10) the command is blocked outright |
-| `scope-fence` | block | An agent writing outside the project (the system temp folder is allowed), or outside the paths its task allows (`clerk task start --scope`) |
 
 **What fails a check.** `[checks] fail_on` is `"block"` by default: only blocking findings fail a commit, CI or the stop guard, and warnings are shown but let work through. Set `fail_on = "warn"` (strict) and warnings fail too. `clerk check --strict` does the same for one run. `[checks] ci_fail_on = "warn"` makes warnings fail only in CI on a branch, for the lines it adds, so commits stay gentle while pull requests stay clean. New projects get it from `clerk init`; set it to `"block"` to turn it off. The clerk recognises CI from `CI`, `TF_BUILD` (Azure Pipelines), `JENKINS_URL` and `TEAMCITY_VERSION`.
 

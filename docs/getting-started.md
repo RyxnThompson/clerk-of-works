@@ -105,21 +105,37 @@ Large audits are summarised by rule. Add `--full` to see every finding.
 
 ## Day to day
 
-| You want to | Run |
+Most of the time you will not run clerk commands yourself. The hooks check every agent action and every commit automatically. When something is wrong, the message says what, where and how to fix it.
+
+You can also tell your agent to run checks as guardrails — for example, "run `clerk check`, `clerk coverage` and `clerk mutate` before you say you are done." The `AGENTS.md` file already teaches agents what to run and when, so this often happens without you asking.
+
+> **The clerk does not replace your linter or formatter.** It checks the things linters miss: secrets, test weakening, scope violations, and AI-specific mistakes. Run your project's linter and formatter as usual.
+
+**The essentials:**
+
+| You want to | Run (or tell your agent to run) |
 | --- | --- |
 | Check your work before committing | `clerk check --worktree` |
 | Understand why something was blocked | `clerk explain <rule>` (or `clerk explain` to list rules) |
 | See what is set up | `clerk doctor` |
-| Save progress for the next session | `clerk task start PAY-12 "Refund flow"` then `clerk task log PAY-12 "what changed, what is next"` |
+
+**Deeper checks (use before review):**
+
+| You want to | Run (or tell your agent to run) |
+| --- | --- |
 | Check your new code is tested | Run your tests with coverage (for example `coverage run -m pytest && coverage xml`, or `jest --coverage`), then `clerk coverage`. It only judges the lines you changed |
 | Check your tests would catch a bug | `clerk mutate` makes up to 10 small deliberate bugs in your committed changes, in a throwaway copy, and lists any your tests miss. It runs your test suite once per mutant, so use it before review rather than on every commit |
 | Check new code for security flaws | `pip install semgrep`, then `clerk scan`. It reports injection, unsafe deserialisation, weak cryptography and similar flaws in the lines you changed. The pipelines from `init --ci` run it too |
 | Check GitHub Actions workflows for security flaws | The workflow from `clerk init --ci github` runs [zizmor](https://docs.zizmor.sh) on any workflow file a change touches. To check all of yours once: `pip install zizmor`, then `zizmor .github/workflows` |
 | Check new packages are real | `clerk deps` looks up each new dependency on PyPI, npm, crates.io, the Go proxy or the Terraform Registry. Using a mirror such as Artifactory? Set the URLs under `[deps]` |
-| Work to UK public sector standards | `clerk init --pack uk-public-sector`. On an existing project, also add `packs = ["uk-public-sector"]` at the top of `.clerk/config.toml` |
-| Track what is done | `clerk task feature PAY-12 add "refund API"`, then `clerk task feature PAY-12 done 1` when its tests pass |
 
-Commits run the checks automatically. If something blocks, the message says what, where and how to fix it.
+**Project and progress:**
+
+| You want to | Run |
+| --- | --- |
+| Save progress for the next session | `clerk task start PAY-12 "Refund flow"` then `clerk task log PAY-12 "what changed, what is next"` |
+| Track what is done | `clerk task feature PAY-12 add "refund API"`, then `clerk task feature PAY-12 done 1` when its tests pass |
+| Work to UK public sector standards | `clerk init --pack uk-public-sector`. On an existing project, also add `packs = ["uk-public-sector"]` at the top of `.clerk/config.toml` |
 
 ## Working in a team
 
@@ -167,7 +183,7 @@ Keep the plain `clerk check` step as well, so blocking findings still fail the b
 
 **Making warnings fail.** New projects get `ci_fail_on = "warn"` under `[checks]`: in CI, warnings fail a pull request too, but only for lines the change adds, so existing code never blocks anyone, while local commits stay gentle. The clerk knows it is in CI from the variables GitHub, GitLab, Bitbucket, CircleCI (`CI`), Azure Pipelines (`TF_BUILD`), Jenkins and TeamCity set. Set it to `"block"` if only blocking findings should fail, or set `fail_on = "warn"` to apply it everywhere, including commits and the agent's stop guard.
 
-**Your own linters.** The clerk does not replace your linter or type checker, which catch what it cannot, such as type errors. `clerk init --ci` writes your project's detected lint command into the pipeline, ready to switch on once the job installs your tools, and `clerk doctor` warns if none of your pipelines runs a linter or type checker.
+**Your own linters.** As noted above, the clerk does not replace your linter or type checker. `clerk init --ci` writes your project's detected lint command into the pipeline, ready to switch on once the job installs your tools, and `clerk doctor` warns if none of your pipelines runs a linter or type checker.
 
 ## Security analysis on a locked-down network
 
