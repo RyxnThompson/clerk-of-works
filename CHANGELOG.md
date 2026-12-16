@@ -10,6 +10,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- The engineering-workflow skill tells agents to run `clerk check --base <main branch>` before saying a task is done if they committed during it, since `--worktree` only sees uncommitted changes (#38).
 - Stack detection recognises `.pre-commit-config.yaml` and reports `prek` or `pre-commit` as the lint runner when no language-specific linter was found (#41).
 - `clerk init` and `clerk doctor` print the exact `repo: local` YAML block to paste into `.pre-commit-config.yaml` when it exists but has no clerk hooks (#37).
 - `clerk mutate` now reports a breakdown of outcomes: killed, survived, timed out, errored and untested lines. When a coverage report is present, mutations on lines no test covers are skipped and reported separately (#43).

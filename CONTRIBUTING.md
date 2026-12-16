@@ -12,18 +12,18 @@ clerk init --agents claude,kiro,copilot   # installs the git hooks for this repo
 
 ## Before you open a pull request
 
+Commit your work first, then:
+
 ```sh
 python -m unittest discover -s tests -t .
 ruff check src tests && ruff format --check src tests
-clerk check --worktree
-coverage run -m unittest discover -s tests -t . && coverage xml && clerk coverage --worktree
+clerk check --base origin/main   # everything on your branch; --worktree only sees uncommitted changes
+python -m evals
+coverage run -m unittest discover -s tests -t . && coverage xml && clerk coverage --base origin/main
+clerk mutate                     # would the tests notice if your changed code were wrong?
 ```
 
-Then, once your work is committed:
-
-```sh
-clerk mutate   # would the tests notice if your changed code were wrong?
-```
+Fix any warning `clerk check` raises about code you changed: a warning left on every run teaches people to ignore the clerk. Then go through the [review checklist](docs/maintainer-guide.md#review-checklist), which lists the mistakes that most often reach review.
 
 ## Rules for this codebase
 

@@ -34,6 +34,7 @@ description: Spec, test-first, small-change delivery loop with clerk checks and 
 ## Before stopping
 
 - Run `clerk task log <id> "<what changed, what is next, open questions>"`.
+- If you committed during the task, run `clerk check --base <main branch>` before saying it is done. `--worktree` only sees uncommitted changes, so after a commit it checks nothing.
 - Never claim done while checks fail. Say what is outstanding instead.
 
 ## Context budget
