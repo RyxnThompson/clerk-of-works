@@ -624,14 +624,38 @@ def doctor(root: Path) -> list[str]:
         for label, (path, hint) in expected.items()
     )
     lines.extend(_git_hook_status(root, setup_hint))
-    prune_set = git.run(root, "config", "--get", "fetch.prune", check=False).strip() == "true"
-    lines.append(
-        _status(
-            prune_set,
-            "fetch.prune",
-            hint="merged branches stay visible until pruned; run `git config fetch.prune true`",
+    has_remote = bool(git.run(root, "remote", check=False).strip())
+    if has_remote:
+        remote_name = team.upstream_remote(root)
+        remote_prune = (
+            git.run(
+                root,
+                "config",
+                "--type=bool",
+                "--get",
+                f"remote.{remote_name}.prune",
+                check=False,
+            ).strip()
+            == "true"
         )
-    )
+        global_prune = (
+            git.run(
+                root,
+                "config",
+                "--type=bool",
+                "--get",
+                "fetch.prune",
+                check=False,
+            ).strip()
+            == "true"
+        )
+        lines.append(
+            _status(
+                remote_prune or global_prune,
+                "fetch.prune",
+                hint="merged branches stay visible until pruned; run `git config fetch.prune true`",
+            )
+        )
     lines.extend(_lint_status(root))
     lines.extend(_windows_status())
     for tool, purpose in OPTIONAL_TOOLS.items():

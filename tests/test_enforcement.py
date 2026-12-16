@@ -119,6 +119,28 @@ class ProjectLintTests(unittest.TestCase):
                     self.assertIn("npm run lint", action.content)
                     self.assertNotIn("__PROJECT_LINT__", action.content)
 
+    def test_doctor_reports_fetch_prune_unset(self):
+        with TempRepo() as repo:
+            repo.git("remote", "add", "origin", repo.root.as_posix())
+            lines = setup.doctor(repo.root)
+            prune_lines = [ln for ln in lines if "fetch.prune" in ln]
+            self.assertTrue(prune_lines)
+            self.assertTrue(any("merged branches" in ln for ln in prune_lines))
+
+    def test_doctor_reports_fetch_prune_set(self):
+        with TempRepo() as repo:
+            repo.git("remote", "add", "origin", repo.root.as_posix())
+            repo.git("config", "fetch.prune", "true")
+            lines = setup.doctor(repo.root)
+            prune_lines = [ln for ln in lines if "fetch.prune" in ln]
+            self.assertTrue(prune_lines)
+            self.assertTrue(any(ln.startswith("ok") for ln in prune_lines))
+
+    def test_doctor_skips_fetch_prune_without_remote(self):
+        with TempRepo() as repo:
+            lines = setup.doctor(repo.root)
+            self.assertFalse(any("fetch.prune" in ln for ln in lines))
+
     def test_doctor_notices_a_pipeline_without_a_linter(self):
         with TempRepo() as repo:
             self.assertIsNone(setup.lint_in_ci(repo.root))

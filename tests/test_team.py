@@ -664,6 +664,37 @@ class ScopeOverlapTests(unittest.TestCase):
             self.assertTrue(warnings)
             self.assertIn("no matching files yet", warnings[0])
 
+    def test_no_false_positive_for_disjoint_scopes_in_existing_folder(self):
+        with TempRepo() as repo:
+            repo.write("docs/readme.md", "top-level doc\n")
+            repo.write("docs/api/endpoints.md", "api doc\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "docs")
+            repo.git("checkout", "-q", "-b", "task/other", "main")
+            tasks.start(repo.root, "other", "Other task")
+            tasks.write_scope(repo.root, "other", ["docs/api/**"])
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "other task state")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "task/mine")
+            view = team.team_view(repo.root, load(repo.root))
+            warnings = team.scope_overlap(view, ["docs/*.md"])
+            self.assertEqual(warnings, [])
+
+    def test_prefix_overlap_mid_segment_wildcard(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "task/other", "main")
+            tasks.start(repo.root, "other", "Other task")
+            tasks.write_scope(repo.root, "other", ["src/payments/**"])
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "other task state")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "task/mine")
+            view = team.team_view(repo.root, load(repo.root))
+            warnings = team.scope_overlap(view, ["src/pay*"])
+            self.assertTrue(warnings)
+            self.assertIn("no matching files yet", warnings[0])
+
 
 class ScopeOverlapInheritedTaskTests(unittest.TestCase):
     def test_scope_reads_branch_own_task_not_inherited(self):

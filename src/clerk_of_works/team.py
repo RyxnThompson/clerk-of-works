@@ -637,14 +637,15 @@ def _glob_prefix(pattern: str) -> str:
     """Extract the fixed folder prefix before any wildcard."""
     for i, ch in enumerate(pattern):
         if ch in ("*", "?", "["):
-            return pattern[:i].rstrip("/")
+            head = pattern[:i]
+            return head.rsplit("/", 1)[0] if "/" in head else ""
     return pattern.rstrip("/")
 
 
 def _prefixes_overlap(a_patterns: list[str], b_patterns: list[str]) -> bool:
     """True when any pair of patterns share a common folder prefix."""
-    a_prefixes = [_glob_prefix(p) for p in a_patterns if _glob_prefix(p)]
-    b_prefixes = [_glob_prefix(p) for p in b_patterns if _glob_prefix(p)]
+    a_prefixes = [p for p in (_glob_prefix(s) for s in a_patterns) if p]
+    b_prefixes = [p for p in (_glob_prefix(s) for s in b_patterns) if p]
     for ap in a_prefixes:
         for bp in b_prefixes:
             if ap.startswith(bp + "/") or bp.startswith(ap + "/") or ap == bp:
@@ -711,7 +712,7 @@ def scope_overlap(view: TeamView, my_scope: list[str]) -> list[str]:
             if len(common) > 3:
                 sample += f" and {len(common) - 3} more"
             warnings.append(f"task {branch.name} also declared scope covering {sample}")
-        elif _prefixes_overlap(my_scope, other_scope):
+        elif (not my_files or not other_files) and _prefixes_overlap(my_scope, other_scope):
             my_hint = ", ".join(my_scope[:2])
             other_hint = ", ".join(other_scope[:2])
             warnings.append(
