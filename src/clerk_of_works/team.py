@@ -128,20 +128,19 @@ def _ignored(name: str, patterns: list[str]) -> bool:
     return matches_any(name, patterns)
 
 
-def _shares_history(root: Path, ref: str, base: str) -> bool:
-    """True when ref and base have a common ancestor."""
-    code, _ = git.run_with_code(root, "merge-base", ref, base)
-    return code == 0
+def _branch_extras(root: Path, ref: str, base: str) -> tuple[bool, bool]:
+    """Return ``(shares_history, has_task_state)`` in one git call.
 
-
-def _has_branch_task_state(root: Path, ref: str, base: str) -> bool:
-    """True when the branch itself adds or changes .clerk/state/ vs base."""
+    ``git diff base...ref`` uses the merge-base internally, so it fails
+    on orphan branches.  One call answers both questions.
+    """
     code, out = git.run_with_code(
         root, "diff", "--name-only", "-z", f"{base}...{ref}", "--", ".clerk/state/"
     )
-    if code != 0:
-        return False
-    return any(f for f in out.split("\0") if f)
+    if code is None or code != 0:
+        return False, False
+    has_state = any(f for f in out.split("\0") if f)
+    return True, has_state
 
 
 def active_branches(root: Path, config: Config) -> list[BranchInfo]:
@@ -190,13 +189,13 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
             continue
         if _ignored(name, ignore):
             continue
-        if not _shares_history(root, ref, base):
+        shares, has_state = _branch_extras(root, ref, base)
+        if not shares:
             continue
         commit_time = datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
         existing = by_name.get(name)
-        if existing is not None and existing.commit_time >= commit_time:
+        if existing is not None and existing.commit_time > commit_time:
             continue
-        has_state = _has_branch_task_state(root, ref, base)
         by_name[name] = BranchInfo(name, ref, author, commit_time, has_state)
 
     return list(by_name.values())

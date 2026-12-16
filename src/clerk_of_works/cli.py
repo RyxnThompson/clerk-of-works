@@ -392,7 +392,8 @@ def _task(args: argparse.Namespace, root: Path) -> int:
     elif args.task_command == "summary":
         config = load(root)
         base = args.base or team.resolve_base(root, None, config)
-        print(tasks.summary(root, args.task_id, base))
+        task_id = args.task_id or tasks.detect_task(root, base)
+        print(tasks.summary(root, task_id, base))
     else:
         lines = tasks.status(root)
         print("\n".join(lines) if lines else "clerk: no tasks yet")

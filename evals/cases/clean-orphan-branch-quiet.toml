@@ -1,0 +1,13 @@
+description = "Orphan branch (gh-pages) is excluded from active branches"
+kind = "multi-branch"
+expect = []
+orphan = ["gh-pages"]
+
+[before]
+"src/app.py" = "code = True\n"
+
+[branches.gh-pages]
+"index.html" = "<h1>docs</h1>\n"
+
+[branches.alice]
+"src/app.py" = "code = False\n"

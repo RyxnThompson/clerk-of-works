@@ -1,0 +1,18 @@
+description = "Dependabot branch is excluded from conflict detection by ignore_branches"
+kind = "multi-branch"
+expect = []
+
+[before]
+"package.json" = """
+{ "dependencies": { "lodash": "4.17.20" } }
+"""
+
+[branches."dependabot/npm/lodash"]
+"package.json" = """
+{ "dependencies": { "lodash": "4.17.21" } }
+"""
+
+[branches.alice]
+"package.json" = """
+{ "dependencies": { "lodash": "4.17.22" } }
+"""

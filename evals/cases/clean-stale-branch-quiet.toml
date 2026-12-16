@@ -1,0 +1,24 @@
+description = "Stale branch (> stale_days old) is excluded from conflict detection"
+kind = "multi-branch"
+expect = []
+stale = ["old-work"]
+
+[before]
+"src/types.py" = """
+class User:
+    name: str
+"""
+
+[branches.old-work]
+"src/types.py" = """
+class User:
+    name: str
+    role: str
+"""
+
+[branches.alice]
+"src/types.py" = """
+class User:
+    name: str
+    email: str
+"""

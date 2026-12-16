@@ -43,8 +43,12 @@ def succeeds(root: Path, *args: str) -> bool:
     return proc.returncode == 0
 
 
-def _exec(root: Path, *args: str, timeout: int = _TIMEOUT) -> tuple[int, str, str]:
-    """Run a git command and return ``(returncode, stdout, stderr)``."""
+def _exec(root: Path, *args: str, timeout: int = _TIMEOUT) -> tuple[int | None, str, str]:
+    """Run a git command and return ``(returncode, stdout, stderr)``.
+
+    Returns ``None`` as the return code on timeout (not ``-1``, which
+    is a real exit code on POSIX: killed by signal 1 / SIGHUP).
+    """
     try:
         proc = subprocess.run(
             ["git", *args],
@@ -56,19 +60,22 @@ def _exec(root: Path, *args: str, timeout: int = _TIMEOUT) -> tuple[int, str, st
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        return -1, "", ""
+        return None, "", ""
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def run_with_code(root: Path, *args: str, timeout: int = _TIMEOUT) -> tuple[int, str]:
-    """Run a git command and return ``(returncode, stdout)``."""
+def run_with_code(root: Path, *args: str, timeout: int = _TIMEOUT) -> tuple[int | None, str]:
+    """Run a git command and return ``(returncode, stdout)``.
+
+    The return code is ``None`` on timeout.
+    """
     code, out, _ = _exec(root, *args, timeout=timeout)
     return code, out
 
 
 def run(root: Path, *args: str, check: bool = True, timeout: int = _TIMEOUT) -> str:
     code, out, err = _exec(root, *args, timeout=timeout)
-    if code == -1:
+    if code is None:
         if not check:
             return ""
         raise GitError(f"git {' '.join(args[:2])} timed out after {timeout}s")

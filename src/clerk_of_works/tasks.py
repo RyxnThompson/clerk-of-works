@@ -211,6 +211,28 @@ def _summary_extras(root: Path, base: str, task_id: str = "") -> list[str]:
     return extras
 
 
+def detect_task(root: Path, base: str) -> str:
+    """Work out the task id from the branch's own .clerk/state/ changes."""
+    from clerk_of_works import git
+
+    code, out = git.run_with_code(
+        root, "diff", "--name-only", "-z", f"{base}...HEAD", "--", ".clerk/state/"
+    )
+    if code != 0:
+        return ""
+    ids: set[str] = set()
+    for name in out.split("\0"):
+        name = name.strip()
+        if not name:
+            continue
+        parts = name.removeprefix(".clerk/state/").split("/", 1)
+        if parts[0]:
+            ids.add(parts[0])
+    if len(ids) == 1:
+        return ids.pop()
+    return ""
+
+
 def summary(root: Path, task_id: str, base: str) -> str:
     """Markdown summary for CI job output or local review."""
     lines: list[str] = []

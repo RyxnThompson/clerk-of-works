@@ -57,17 +57,15 @@ steps:
       clerk scan --base "$BASE"
     displayName: Check changes
   # Task summary appears as an uploaded summary attachment on the build page.
+  # The task id is detected from the branch's .clerk/state/ changes.
   - script: |
-      task_id="${BUILD_SOURCEBRANCH##*/}"
       if [ -n "$SYSTEM_PULLREQUEST_TARGETBRANCH" ]; then
         base="origin/${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
       else
         base="HEAD~1"
       fi
       summary=$(mktemp)
-      clerk task summary "$task_id" --base "$base" > "$summary" 2>/dev/null \
-        || clerk task summary --base "$base" > "$summary" 2>/dev/null \
-        || true
+      clerk task summary --base "$base" > "$summary" 2>/dev/null || true
       if [ -s "$summary" ]; then
         echo "##vso[task.uploadsummary]$summary"
       fi

@@ -226,6 +226,47 @@ class ActiveBranchesTests(unittest.TestCase):
             self.assertTrue(task_branches[0].has_task_state)
 
 
+class CapOrderingTests(unittest.TestCase):
+    def test_cap_keeps_newest_branches(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/config.toml", "[team]\nmax_conflict_branches = 2\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "config")
+            for name in ("oldest", "middle", "newest"):
+                repo.git("checkout", "-q", "-b", name, "main")
+                repo.write(f"{name}.py", f"{name}\n")
+                repo.git("add", ".")
+                repo.git("commit", "-q", "-m", name)
+            repo.git("checkout", "-q", "newest")
+            view = team.team_view(repo.root, load(repo.root))
+            names = [b.name for b in view.branches]
+            self.assertIn("newest", names)
+            self.assertLessEqual(len(names), 2)
+            self.assertNotIn("oldest", names)
+
+
+class NewerRemoteCopyTests(unittest.TestCase):
+    def test_newer_remote_copy_wins_over_stale_local(self):
+        with TeamRepos() as repos:
+            repos.alice.git("checkout", "-q", "-b", "feat/x", "main")
+            repos.alice.write("x.py", "old\n")
+            repos.alice.git("add", "x.py")
+            repos.alice.git("commit", "-q", "-m", "old local")
+            repos.alice.git("push", "-q", "origin", "feat/x")
+            repos.bob.git("fetch", "-q")
+            repos.bob.git("checkout", "-q", "-b", "feat/x", "origin/feat/x")
+            repos.bob.write("x.py", "newer from bob\n")
+            repos.bob.git("add", "x.py")
+            repos.bob.git("commit", "-q", "-m", "newer remote")
+            repos.bob.git("push", "-q", "origin", "feat/x")
+            repos.alice.git("fetch", "-q")
+            repos.alice.git("checkout", "-q", "main")
+            branches = team.active_branches(repos.alice.root, load(repos.alice.root))
+            feat = [b for b in branches if b.name == "feat/x"]
+            self.assertEqual(len(feat), 1)
+            self.assertTrue(feat[0].ref.startswith("origin/"))
+
+
 class OrphanBranchTests(unittest.TestCase):
     def test_orphan_branch_excluded_from_active_branches(self):
         with TempRepo() as repo:
@@ -389,7 +430,7 @@ class ResolveBaseTests(unittest.TestCase):
         with TeamRepos() as repos:
             repos.alice.git("remote", "rename", "origin", "upstream")
             repos.alice.git("checkout", "-q", "-b", "feat/x", "upstream/main")
-            repos.alice.git("push", "-u", "upstream", "feat/x")
+            repos.alice.git("push", "-q", "-u", "upstream", "feat/x")
             base = team.resolve_base(repos.alice.root, None, load(repos.alice.root))
             self.assertIn("main", base)
             self.assertTrue(base.startswith("upstream/"))
@@ -579,7 +620,8 @@ class LazyViewTests(unittest.TestCase):
             repo.git("add", "x.py")
             repo.git("commit", "-q", "-m", "x")
             code, out = _run("-C", str(repo.root), "pre-push")
-            self.assertIn("skipped", out.lower())
+            self.assertIn("conflicts skipped", out.lower())
+            self.assertIn("deps skipped", out.lower())
             self.assertEqual(code, 0)
 
 
