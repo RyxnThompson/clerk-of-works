@@ -20,7 +20,7 @@ from clerk_of_works import git, trailers
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.paths import matches_any
-from clerk_of_works.tasks import TaskError, task_dir
+from clerk_of_works.tasks import TaskError, changed_task_ids, task_dir
 
 SLOTS_FILE = "clerk-slots.json"
 DECISIONS = ".clerk/decisions.md"
@@ -42,8 +42,11 @@ class BranchInfo:
     ref: str
     author: str
     commit_time: datetime.datetime
-    has_task_state: bool = False
     task_ids: tuple[str, ...] = ()
+
+    @property
+    def has_task_state(self) -> bool:
+        return bool(self.task_ids)
 
 
 @dataclass(frozen=True)
@@ -130,27 +133,17 @@ def _ignored(name: str, patterns: list[str]) -> bool:
 
 
 def _branch_extras(root: Path, ref: str, base: str) -> tuple[bool, tuple[str, ...]]:
-    """Return ``(shares_history, task_ids)`` in one git call.
+    """Return ``(shares_history, task_ids)``.
 
-    ``git diff base...ref`` uses the merge-base internally, so it fails
-    on orphan branches.  The task ids are extracted from the changed paths
-    under ``.clerk/state/``, so only tasks the branch itself adds or
-    modifies are returned (not old tasks inherited from the base branch).
+    Uses ``changed_task_ids`` for the id extraction.  A separate
+    ``merge-base`` call detects orphan branches (the diff would still
+    work but report all files, which is misleading).
     """
-    code, out = git.run_with_code(
-        root, "diff", "--name-only", "-z", f"{base}...{ref}", "--", ".clerk/state/"
-    )
+    code, _ = git.run_with_code(root, "merge-base", base, ref)
     if code is None or code != 0:
         return False, ()
-    ids: set[str] = set()
-    for name in out.split("\0"):
-        name = name.strip()
-        if not name:
-            continue
-        segment = name.removeprefix(".clerk/state/").split("/", 1)[0]
-        if segment:
-            ids.add(segment)
-    return True, tuple(sorted(ids))
+    task_ids = changed_task_ids(root, base, ref)
+    return True, task_ids
 
 
 def _already_in_base(root: Path, base: str, ref: str, base_tree: str) -> bool:
@@ -222,7 +215,7 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
         existing = by_name.get(name)
         if existing is not None and existing.commit_time > commit_time:
             continue
-        by_name[name] = BranchInfo(name, ref, author, commit_time, bool(task_ids), task_ids)
+        by_name[name] = BranchInfo(name, ref, author, commit_time, task_ids)
 
     return list(by_name.values())
 
@@ -477,8 +470,9 @@ _OID_RE = re.compile(r"[0-9a-f]{40,64}")
 def merge_tree(root: Path, a: str, b: str) -> MergeResult:
     """In-memory merge via ``git merge-tree``.
 
-    The NUL-separated output format used here is not part of git's stable
-    plumbing interface.  Verified on git 2.38 through 2.48.
+    The OID line and conflicted-file info are documented in the git
+    merge-tree man page under OUTPUT.  Only the informational messages
+    are described as unstable.
 
     ``--no-messages`` suppresses the informational section that otherwise
     leaks into the file list.  ``--write-tree`` writes tree objects to the
@@ -648,17 +642,24 @@ def _expand_globs(root: Path, patterns: list[str]) -> set[str]:
 
 
 def _read_remote_scope(root: Path, ref: str, task_ids: tuple[str, ...]) -> list[str]:
-    """Read scope.json from a branch ref for the given task ids only."""
+    """Read scope.json from a branch ref, unioning all task scopes."""
+    combined: list[str] = []
+    seen: set[str] = set()
     for task_id in task_ids:
         scope_path = f".clerk/state/{task_id}/scope.json"
         content = git.run(root, "show", f"{ref}:{scope_path}", check=False)
-        if content.strip():
-            try:
-                data = json.loads(content)
-                return [str(s) for s in data.get("scope", [])]
-            except (json.JSONDecodeError, ValueError):
-                pass
-    return []
+        if not content.strip():
+            continue
+        try:
+            data = json.loads(content)
+            for s in data.get("scope", []):
+                pattern = str(s)
+                if pattern not in seen:
+                    seen.add(pattern)
+                    combined.append(pattern)
+        except (json.JSONDecodeError, ValueError):
+            pass
+    return combined
 
 
 def scope_overlap(view: TeamView, my_scope: list[str]) -> list[str]:

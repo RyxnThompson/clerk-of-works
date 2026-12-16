@@ -828,6 +828,16 @@ class TaskSummaryTests(unittest.TestCase):
             text = tasks.summary(repo.root, "S3", "main")
             self.assertIn("file", text.lower())
 
+    def test_summary_counts_binary_files(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "task/BIN", "main")
+            repo.write("image.png", "\x89PNG\r\n\x1a\n")
+            repo.write("code.py", "x = 1\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "add binary and text")
+            text = tasks.summary(repo.root, "BIN", "main")
+            self.assertIn("2 files changed", text)
+
     def test_summary_no_task_still_works(self):
         with TempRepo() as repo:
             repo.git("checkout", "-q", "-b", "feat/plain", "main")
