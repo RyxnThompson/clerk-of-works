@@ -83,4 +83,10 @@ def detect(root: Path) -> Commands | None:
             "make test" if "test" in targets else (found.test if found else None),
             "make lint" if "lint" in targets else (found.lint if found else None),
         )
+    if (found is None or not found.lint) and (root / ".pre-commit-config.yaml").exists():
+        found = Commands(
+            found.stack if found else "pre-commit",
+            found.test if found else None,
+            "pre-commit run --all-files",
+        )
     return found

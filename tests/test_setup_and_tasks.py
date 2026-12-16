@@ -92,6 +92,20 @@ class NewProjectTests(unittest.TestCase):
             commands = stacks.detect(repo.root)
             self.assertEqual((commands.test, commands.lint), ("make test", "make lint"))
 
+    def test_pre_commit_config_detected_as_lint_runner(self):
+        with TempRepo() as repo:
+            repo.write(".pre-commit-config.yaml", "repos: []\n")
+            commands = stacks.detect(repo.root)
+            self.assertIsNotNone(commands)
+            self.assertIn("run --all-files", commands.lint)
+
+    def test_pre_commit_config_does_not_override_existing_lint(self):
+        with TempRepo() as repo:
+            repo.write("go.mod", "")
+            repo.write(".pre-commit-config.yaml", "repos: []\n")
+            commands = stacks.detect(repo.root)
+            self.assertEqual(commands.lint, "go vet ./...")
+
 
 class ExistingProjectTests(unittest.TestCase):
     def test_existing_agents_md_and_claude_md_are_kept_and_extended(self):
@@ -149,12 +163,19 @@ class ExistingProjectTests(unittest.TestCase):
             _init(repo, ["claude"])
             self.assertIn(setup.PRE_COMMIT_LINE, (repo.root / ".husky/pre-commit").read_text())
 
-    def test_pre_commit_framework_config_is_left_alone(self):
+    def test_pre_commit_framework_config_is_left_alone_with_yaml_hint(self):
         with TempRepo() as repo:
             repo.write(".pre-commit-config.yaml", "repos: []\n")
             actions = _init(repo, ["claude"])
             [hint] = [a for a in actions if a.path == ".pre-commit-config.yaml"]
             self.assertEqual(hint.kind, "skip")
+            self.assertIn("repo: local", hint.note)
+            self.assertIn("clerk-pre-commit", hint.note)
+            self.assertIn("under `repos:`", hint.note)
+            self.assertIn("default_install_hook_types", hint.note)
+            self.assertIn("pre-commit 3.2+", hint.note)
+            self.assertIn("pass_filenames: false", hint.note)
+            self.assertNotIn('"$1"', hint.note)
             self.assertEqual((repo.root / ".pre-commit-config.yaml").read_text(), "repos: []\n")
 
     def test_existing_ci_selects_profile_a(self):

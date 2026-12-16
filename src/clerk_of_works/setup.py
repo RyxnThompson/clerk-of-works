@@ -44,6 +44,12 @@ GITIGNORE_BLOCK = f"""
 *.key
 """
 PRE_COMMIT_LINE = f"sh {adapters.LAUNCHER_PATH} pre-commit"
+PRE_COMMIT_INSTALL_HINT = (
+    "add `default_install_hook_types:"
+    " [pre-commit, pre-push, prepare-commit-msg]`"
+    " at the top level and run `pre-commit install`"
+    " (requires pre-commit 3.2+)"
+)
 PRE_COMMIT = (
     f"#!/bin/sh\n# clerk-of-works: deterministic checks on staged changes\n{PRE_COMMIT_LINE}\n"
 )
@@ -66,6 +72,22 @@ def hook_script(name: str) -> str:
     if name == "pre-commit":
         return PRE_COMMIT
     return f"#!/bin/sh\n# clerk-of-works: {purpose}\n{line}\n"
+
+
+def pre_commit_yaml_block() -> str:
+    """The ``repo: local`` YAML block for ``.pre-commit-config.yaml``."""
+    lines = ["- repo: local", "  hooks:"]
+    for name, (_, purpose) in GIT_HOOKS.items():
+        entry = f"sh {adapters.LAUNCHER_PATH} {name}"
+        lines.append(f"    - id: clerk-{name}")
+        lines.append(f"      name: clerk {name} ({purpose})")
+        lines.append(f"      entry: {entry}")
+        lines.append("      language: system")
+        lines.append("      always_run: true")
+        if name != "prepare-commit-msg":
+            lines.append("      pass_filenames: false")
+        lines.append(f"      stages: [{name}]")
+    return "\n".join(lines)
 
 
 CI_FILES = {
@@ -249,14 +271,12 @@ def _git_hook(root: Path, name: str = "pre-commit") -> Action:
 
 def _git_hooks(root: Path) -> list[Action]:
     if (root / ".pre-commit-config.yaml").exists():
-        entries = "; ".join(f"{name}: `{line}`" for name, (line, _) in GIT_HOOKS.items())
-        return [
-            Action(
-                ".pre-commit-config.yaml",
-                "skip",
-                f"you use pre-commit: add local hooks for each stage ({entries})",
-            )
-        ]
+        block = pre_commit_yaml_block()
+        instructions = (
+            f"you use pre-commit; add this under `repos:` in your config,"
+            f" then {PRE_COMMIT_INSTALL_HINT}:\n{block}"
+        )
+        return [Action(".pre-commit-config.yaml", "skip", instructions)]
     if not git.is_repo(root):
         return [
             Action(f".git/hooks/{name}", "create", purpose, hook_script(name), True)
@@ -551,6 +571,35 @@ def _windows_status(platform: str = os.name) -> list[str]:
 def _git_hook_status(root: Path, setup_hint: str) -> list[str]:
     if not git.is_repo(root):
         return []
+    pre_commit_cfg = root / ".pre-commit-config.yaml"
+    if pre_commit_cfg.exists():
+        text = pre_commit_cfg.read_text(errors="replace")
+        if adapters.LAUNCHER_PATH in text:
+            missing = [
+                n for n in ("pre-push", "prepare-commit-msg") if not _hook_path(root, n).exists()
+            ]
+            if missing:
+                names = " and ".join(missing)
+                return [
+                    _status(True, "clerk hooks in .pre-commit-config.yaml"),
+                    _status(
+                        False,
+                        f"{names} hook not installed",
+                        "fix",
+                        PRE_COMMIT_INSTALL_HINT,
+                    ),
+                ]
+            return [_status(True, "clerk hooks in .pre-commit-config.yaml")]
+        block = pre_commit_yaml_block()
+        return [
+            _status(
+                False,
+                "clerk hooks in .pre-commit-config.yaml",
+                "fix",
+                f"add this under `repos:` in .pre-commit-config.yaml,"
+                f" then {PRE_COMMIT_INSTALL_HINT}:\n{block}",
+            )
+        ]
     hooks = [_pre_commit_path(root), root / ".husky/pre-commit"]
     ours = any(h.exists() and PRE_COMMIT_LINE in h.read_text(errors="replace") for h in hooks)
     extra = [

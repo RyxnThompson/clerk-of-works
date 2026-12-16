@@ -10,6 +10,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- Stack detection recognises `.pre-commit-config.yaml` and reports `prek` or `pre-commit` as the lint runner when no language-specific linter was found (#41).
+- `clerk init` and `clerk doctor` print the exact `repo: local` YAML block to paste into `.pre-commit-config.yaml` when it exists but has no clerk hooks (#37).
 - `clerk mutate` now reports a breakdown of outcomes: killed, survived, timed out, errored and untested lines. When a coverage report is present, mutations on lines no test covers are skipped and reported separately (#43).
 - `clerk task status` shows a hint when a task has no features tracked, suggesting `clerk task feature <id> add` (#44).
 - The engineering-workflow skill handles fresh repos and review-only sessions: step 1 now branches on whether a task exists (#44).
