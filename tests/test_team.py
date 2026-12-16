@@ -558,6 +558,50 @@ class TaskSummaryTests(unittest.TestCase):
             self.assertIn("commit", out.lower())
 
 
+class FullMergeGateTests(unittest.TestCase):
+    def _branch(self, repo: TempRepo, name: str, rel: str, content: str = "") -> None:
+        repo.git("checkout", "-q", "-b", name, "main")
+        repo.write(rel, content or f"{name}\n")
+        repo.git("add", rel)
+        repo.git("commit", "-q", "-m", name)
+
+    def test_clean_merge_no_blocking_findings(self):
+        with TempRepo() as repo:
+            self._branch(repo, "feat/a", "a.py")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "feat/b", "b.py")
+            repo.git("checkout", "-q", "main")
+            findings = team.full_merge_gate(repo.root, load(repo.root))
+            blocking = [f for f in findings if f.severity == "block"]
+            self.assertEqual(blocking, [])
+
+    def test_conflicting_branches_produce_finding(self):
+        with TempRepo() as repo:
+            self._branch(repo, "feat/a", "shared.py", "from a\n")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "feat/b", "shared.py", "from b\n")
+            repo.git("checkout", "-q", "main")
+            findings = team.full_merge_gate(repo.root, load(repo.root))
+            self.assertTrue(any("conflict" in f.message.lower() for f in findings))
+
+    def test_pair_mode_checks_specific_pair(self):
+        with TempRepo() as repo:
+            self._branch(repo, "feat/a", "a.py")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "feat/b", "b.py")
+            repo.git("checkout", "-q", "main")
+            findings = team.full_merge_gate(repo.root, load(repo.root), pair=("feat/a", "feat/b"))
+            blocking = [f for f in findings if f.severity == "block"]
+            self.assertEqual(blocking, [])
+
+    def test_team_merge_gate_cli(self):
+        with TempRepo() as repo:
+            self._branch(repo, "feat/a", "a.py")
+            repo.git("checkout", "-q", "main")
+            code, _out = _run("-C", str(repo.root), "team", "merge-gate")
+            self.assertEqual(code, 0)
+
+
 class InitialCommitTests(unittest.TestCase):
     def test_worktree_start_makes_initial_commit(self):
         with TempRepo() as repo:

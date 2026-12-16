@@ -134,6 +134,13 @@ def _parser() -> argparse.ArgumentParser:
     team_status.add_argument(
         "--json", action="store_true", dest="as_json", help="machine-readable output"
     )
+    team_gate = team_sub.add_parser(
+        "merge-gate",
+        help="merge all active branches and run tests (opt-in, runs other people's code)",
+    )
+    team_gate.add_argument(
+        "--pair", nargs=2, metavar=("A", "B"), help="test a specific pair of branches"
+    )
 
     over = sub.add_parser("overlap", help="warn if other branches change the same files")
     over.add_argument("--base", help="base branch (default: [team] base, usually main)")
@@ -456,6 +463,10 @@ def _team(args: argparse.Namespace, root: Path) -> int:
         else:
             print(team.dashboard(root, config))
         return 0
+    if args.team_command == "merge-gate":
+        pair = tuple(args.pair) if args.pair else None
+        findings = team.full_merge_gate(root, config, pair=pair)
+        return _report(findings, "all active branches merge cleanly and pass together")
     return 1
 
 

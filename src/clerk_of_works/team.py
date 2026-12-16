@@ -12,7 +12,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from clerk_of_works import git, trailers
@@ -691,3 +691,63 @@ def unpushed_warning(root: Path) -> str:
         return ""
     detail = " and ".join(parts)
     return f"clerk: {current} has {detail}; the next session or a teammate will not see them"
+
+
+# --- full merge gate ---------------------------------------------------------
+
+
+def full_merge_gate(
+    root: Path,
+    config: Config,
+    pair: tuple[str, str] | None = None,
+) -> list[Finding]:
+    """Merge active branches sequentially onto base and run gate commands.
+
+    Oldest branch first. A failure is attributed to the last branch merged.
+    ``pair`` tests only those two branches.
+    """
+    from clerk_of_works import gate  # delayed: gate imports team
+
+    base_ref = resolve_base(root, None, config)
+
+    if pair:
+        refs = list(pair)
+    else:
+        branches = active_branches(root, config)
+        branches.sort(key=lambda b: b.commit_time)
+        refs = [b.name for b in branches]
+
+    if not refs:
+        return []
+
+    commands = gate.gate_commands(root, config)
+    findings: list[Finding] = []
+
+    with git.temp_worktree(root, base_ref, "clerk-team-gate-") as work:
+        for ref in refs:
+            merged = gate._merge(work, ref, base_ref)
+            if merged:
+                findings += [replace(f, message=f"{ref}: {f.message}") for f in merged]
+                return findings
+
+        if not commands:
+            findings.append(
+                Finding(
+                    "merge-gate",
+                    "warn",
+                    "no test command found",
+                    fix="set [team] gate_commands in config",
+                )
+            )
+            return findings
+
+        env = gate.environment(work, root)
+        timeout = config.section("team")["gate_timeout"]
+        last_ref = refs[-1]
+        for command in commands:
+            cmd_findings = gate._run(command, work, env, timeout, base_ref)
+            findings += [
+                replace(f, message=f"after merging {last_ref}: {f.message}") for f in cmd_findings
+            ]
+
+    return findings
