@@ -155,8 +155,13 @@ class _Lang:
         return self.suffix in (".rb", ".php", *TERRAFORM_SUFFIXES)
 
     @property
-    def triple_quotes(self) -> bool:
-        return self.suffix in (".kt", ".kts", ".scala", ".swift")
+    def triple_quotes(self) -> tuple[str, ...]:
+        """Multi-line string delimiters: Java text blocks, C# raw strings, Kotlin, Scala and
+        Swift use \"\"\"; Dart uses both kinds of quote."""
+        if self.suffix == ".dart":
+            return ('"""', "'''")
+        langs = (".java", ".cs", ".kt", ".kts", ".scala", ".swift")
+        return ('"""',) if self.suffix in langs else ()
 
     @property
     def regexes(self) -> bool:
@@ -179,8 +184,9 @@ def _literal_at(text: str, i: int, lang: _Lang, previous: str) -> tuple[int, str
     if heredoc:
         end = re.compile(rf"^[ \t]*{heredoc.group(2)}\b.*$", re.M).search(text, heredoc.end())
         return (end.end() if end else len(text)), "_"
-    if lang.triple_quotes and text.startswith('"""', i):
-        stop = text.find('"""', i + 3)
+    triple = next((q for q in lang.triple_quotes if text.startswith(q, i)), None)
+    if triple:
+        stop = text.find(triple, i + 3)
         return (len(text) if stop < 0 else stop + 3), "_"
     if lang.suffix == ".cs" and text.startswith('@"', i):
         return _verbatim_end(text, i + 2), "_"

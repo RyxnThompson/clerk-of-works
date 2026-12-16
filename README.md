@@ -13,7 +13,7 @@ It works with any coding agent (Claude Code, GitHub Copilot, Kiro, or anything t
 
 ## How people use it
 
-**Most people never type a clerk command.** You install it, run `clerk init`, and from then on it works in the background — checking agent actions as they happen, blocking bad commits, and running in CI.
+**Most people never type a clerk command.** You install it, run `clerk init`, and from then on it works in the background: checking agent actions as they happen, blocking bad commits, and running in CI.
 
 The two most common workflows:
 
@@ -29,13 +29,13 @@ The clerk works alongside the agent through a whole piece of work, not just at t
 
 | When | What happens |
 | --- | --- |
-| The agent tries to install a package that does not exist | Blocked before it runs — AI tools invent package names, and attackers register them |
+| The agent tries to install a package that does not exist | Blocked before it runs. AI tools invent package names, and attackers register them |
 | The agent edits files outside the task scope | Blocked, with instructions to ask a person to widen it |
 | Tests have failed five times in a row | The agent is told to stop, explain what it tried, and ask for help |
 | The agent deletes assertions to make tests pass | Flagged: change tests only when the spec changed |
 | A function grows too tangled to review | Flagged, with guidance on how to split it |
 | The change gets too big to review | Warned, then blocked, with a suggestion to split |
-| The agent says it is done while checks fail | Refused — it must fix the remaining issues first |
+| The agent says it is done while checks fail | Refused: it must fix the remaining issues first |
 | A finding is wrong | A person can accept it once, recorded in the commit. Agents cannot |
 
 What the agent sees is short and says how to put it right:
@@ -46,7 +46,7 @@ src/auth/login.py [block] scope-fence: outside task PAY-12's scope (src/pay/**) 
 tests/test_refund.py [warn] test-weakening: 2 assertions removed and not replaced | fix: do not weaken tests to make code pass; change tests only when the spec changed
 ```
 
-The same checks run in three places — inside the agent as it works, before each commit, and in CI — so nothing depends on a single layer. **[Try it in 10 minutes →](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md)**
+The same checks run in three places (inside the agent as it works, before each commit, and in CI), so nothing depends on a single layer. **[Try it in 10 minutes →](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md)**
 
 ## Quick start
 
@@ -56,23 +56,25 @@ cd your-project
 clerk init                   # detects your agent, sets up hooks
 ```
 
-`init` detects which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod` or a Makefile, and never overwrites your files. Your existing code will not block you — checks only look at what you change from now on.
+`init` detects which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod` or a Makefile, and never overwrites your files. Your existing code will not block you: checks only look at what you change from now on.
 
 New to it? **[Try it in 10 minutes](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md).** The full walkthrough is in [docs/getting-started.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md).
 
 ## What it checks
 
-The clerk runs deterministic code checks (not model calls), so it is fast and costs almost no tokens.
+The clerk runs deterministic code checks, not model calls, so it is fast and costs almost no tokens. They work the same in C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript, and in Terraform for infrastructure.
 
-**Code quality** — secrets, forbidden files, oversized changes, weakened tests, swallowed errors, imports of modules that do not exist, tangled or copied code, debug leftovers, TODOs without tickets.
+**Code quality:** functions that are too complex, too long, too deeply nested or take too many parameters; copied blocks; new code nothing uses; swallowed errors; imports of modules that do not exist; commented-out code; debug leftovers; and TODOs without tickets.
 
-**Security and supply chain** — Semgrep scan of changed code, new packages checked against their registry for invented or brand-new names, unpinned dependencies flagged.
+**Tests:** weakened or deleted tests, new code with no test change, how much of the changed code the tests run (`clerk coverage`), and whether they would notice a bug (`clerk mutate`).
 
-**Red lines** — secrets, forbidden files, protected clerk and CI files, and hook bypasses always block and cannot be switched off, even by a prompt.
+**Security and supply chain:** a Semgrep scan of changed code, new packages and Terraform modules checked against their registry for invented or brand-new names, and unpinned dependencies.
 
-**Session guardrails** — package installs checked before they run, writes fenced to the task scope, a retry budget for failing tests, context-window warnings, loop detection, and a stop guard that refuses to let the agent claim done while blocking checks fail.
+**Red lines:** secrets, forbidden files such as `.env` and Terraform state, protected clerk and CI files, and hook bypasses always block. No prompt, setting or commit message can switch them off.
 
-**People stay in charge** — only a person can approve edits to shared files, widen a task's scope, or accept a wrong finding. Each acceptance is recorded in the commit.
+**Session guardrails:** package installs checked before they run, writes fenced to the task scope, a retry budget for failing tests, context-window warnings, loop detection, and a stop guard that refuses to let the agent claim done while blocking checks fail.
+
+**People stay in charge:** only a person can approve edits to shared files, widen a task's scope, or accept a wrong finding (other than a red line). Each acceptance is recorded in the commit.
 
 > **What the clerk does not do:** it does not replace your linter or formatter. Run `ruff`, `eslint`, `black` or whatever your project uses alongside it. The clerk checks the things linters miss: secrets, test weakening, scope violations, and AI-specific mistakes.
 
@@ -129,7 +131,7 @@ Your own `.clerk/config.toml` always wins over a pack. Built to complement [ArcK
 
 **`clerk:allow-secret` marker but push is still blocked:** the `clerk:allow-secret` comment suppresses the clerk's own scanner, but hosting platforms like GitHub have their own push protection that scans independently. You may need to also allow the push through your platform's secret scanning settings.
 
-**`clerk check` passes but CI fails on formatting:** the clerk checks code quality rules (secrets, test weakening, complexity), not linting or formatting. Run your linter and formatter separately — the clerk complements them, it does not replace them.
+**`clerk check` passes but CI fails on formatting:** the clerk checks code quality rules (secrets, test weakening, complexity), not linting or formatting. Run your linter and formatter separately: the clerk complements them, it does not replace them.
 
 ## Design and evidence
 

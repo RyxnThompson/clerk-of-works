@@ -51,13 +51,16 @@ def environment(work: Path, root: Path) -> dict[str, str]:
 
 
 def _merge(work: Path, head: str, base: str) -> list[Finding]:
-    proc = subprocess.run(
-        ["git", *_IDENTITY, "merge", "--no-ff", "--no-edit", "-q", head],
-        cwd=work,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
+    try:
+        proc = subprocess.run(
+            ["git", *_IDENTITY, "merge", "--no-ff", "--no-edit", "-q", head],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired:
+        return [_finding(f"merging onto {base} timed out after 120s", "retry, or merge by hand")]
     if proc.returncode == 0:
         return []
     out = git.run(work, "diff", "--name-only", "-z", "--diff-filter=U", check=False)

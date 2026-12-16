@@ -107,7 +107,7 @@ Large audits are summarised by rule. Add `--full` to see every finding.
 
 Most of the time you will not run clerk commands yourself. The hooks check every agent action and every commit automatically. When something is wrong, the message says what, where and how to fix it.
 
-You can also tell your agent to run checks as guardrails — for example, "run `clerk check`, `clerk coverage` and `clerk mutate` before you say you are done." The `AGENTS.md` file already teaches agents what to run and when, so this often happens without you asking.
+You can also tell your agent to run checks as guardrails, for example, "run `clerk check`, `clerk coverage` and `clerk mutate` before you say you are done." The `AGENTS.md` file already teaches agents what to run and when, so this often happens without you asking.
 
 > **The clerk does not replace your linter or formatter.** It checks the things linters miss: secrets, test weakening, scope violations, and AI-specific mistakes. Run your project's linter and formatter as usual.
 

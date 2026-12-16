@@ -4,6 +4,22 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+
+- The hook launcher finds `clerk` in the project's `.venv` (on Linux, macOS and Windows) when it is not on PATH, so git hooks work from an IDE without the virtual environment active.
+
+### Security
+
+- Agents cannot write `.venv/bin/clerk` or `.venv/Scripts/clerk(.exe)`: a fake one there would have switched every hook off once the launcher fell back to it.
+- A NUL character anywhere in a tool call is blocked, including inside nested fields such as a multi-edit's list of edits. The earlier check could never fire, and its first fix only looked at top-level fields.
+
+### Fixed
+
+- Triple-quoted strings are masked again in Java, C# and Dart (and Dart's `'''`), so a text block holding an unbalanced brace no longer throws off where functions end.
+- Git commands time out instead of hanging. A timeout is reported as a normal git error, or as no output where the caller asked not to fail, so CI shows a clear message instead of a traceback; slow trailers no longer fail a commit, and a slow merge is a merge-gate finding.
+- `clerk task finish` explains that it applies only to tasks started with `--worktree`.
+- Coverage with no executable lines no longer divides by zero, and JUnit output escapes every field.
+
 ## [0.5.0] - 2026-12-15
 
 Published on PyPI. Code quality checks in every common language and Terraform, stronger enforcement, and guardrails hardened after an independent review. One behaviour change: red lines can no longer be accepted by commit trailer (see Security).

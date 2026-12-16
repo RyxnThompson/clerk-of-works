@@ -78,13 +78,13 @@ class GitTimeoutTests(unittest.TestCase):
         ):
             self.assertFalse(git.is_repo(git.Path("/tmp")))
 
-    def test_run_raises_timeout(self):
+    def test_run_reports_a_timeout_as_a_git_error(self):
         with (
             mock.patch(
                 "clerk_of_works.git.subprocess.run",
                 side_effect=subprocess.TimeoutExpired("git", 30),
             ),
-            self.assertRaises(subprocess.TimeoutExpired),
+            self.assertRaisesRegex(git.GitError, "timed out"),
         ):
             git.run(git.Path("/tmp"), "status")
 
