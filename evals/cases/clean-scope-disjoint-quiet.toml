@@ -1,3 +1,6 @@
+# The last branch (bob) is the current one; its own scope is not compared
+# against itself. current_scope matches bob's declared scope, so only
+# alice's scope is checked for overlap with current_scope.
 description = "Disjoint task scopes do not trigger a warning"
 kind = "multi-branch"
 expect = []

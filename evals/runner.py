@@ -51,6 +51,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import tomllib
 from dataclasses import dataclass, field
@@ -91,6 +92,7 @@ class Case:
     squashed: list[str] = field(default_factory=list)
     task_scope: dict[str, list[str]] = field(default_factory=dict)
     current_scope: list[str] = field(default_factory=list)
+    gate_commands: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -147,6 +149,7 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 squashed=list(data.get("squashed", [])),
                 task_scope={k: list(v) for k, v in data.get("task_scope", {}).items()},
                 current_scope=list(data.get("current_scope", [])),
+                gate_commands=list(data.get("gate_commands", [])),
             )
         )
     return cases
@@ -169,9 +172,16 @@ def run_case(case: Case) -> Outcome:
         _git(root, "init", "-q", "-b", "main")
         _git(root, "config", "user.email", "eval@example.com")
         _git(root, "config", "user.name", "Eval")
+        config_parts: list[str] = []
         if case.packs:
             listed = ", ".join(json.dumps(p) for p in case.packs)
-            _write(root, {".clerk/config.toml": f"packs = [{listed}]\n"})
+            config_parts.append(f"packs = [{listed}]")
+        if case.gate_commands:
+            cmds = [c.replace("{python}", sys.executable) for c in case.gate_commands]
+            listed = ", ".join(json.dumps(c) for c in cmds)
+            config_parts.append(f"[team]\ngate_commands = [{listed}]")
+        if config_parts:
+            _write(root, {".clerk/config.toml": "\n".join(config_parts) + "\n"})
         _write(root, {"README.md": "# eval\n", **case.before})
         _git(root, "add", "-A")
         _git(root, "commit", "-q", "-m", "before")
@@ -280,6 +290,9 @@ def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
         warnings = team.scope_overlap(view, case.current_scope)
         if warnings:
             rules.append("scope-overlap")
+    if case.gate_commands:
+        gate_findings = team.full_merge_gate(root, config)
+        rules += [f.rule for f in gate_findings]
     return rules
 
 

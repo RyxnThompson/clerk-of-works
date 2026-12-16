@@ -1,3 +1,5 @@
+# The last branch (bob) is the current one; current_scope matches alice's
+# declared scope, so alice's scope is compared against it and they overlap.
 description = "Second task with overlapping scope warns at start"
 kind = "multi-branch"
 expect = ["scope-overlap"]

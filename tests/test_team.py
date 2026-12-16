@@ -4,8 +4,9 @@ import json
 import os
 import subprocess
 import sys
-import time
+import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from clerk_of_works import cli, guards, hooks, tasks, team
@@ -1010,47 +1011,6 @@ class FullMergeGateTests(unittest.TestCase):
             self.assertEqual(code, 0)
 
 
-class MergeGateCombinedBreakTests(unittest.TestCase):
-    """Three branches that each pair merges cleanly, but all three together break."""
-
-    def test_three_way_semantic_conflict(self):
-        with TempRepo() as repo:
-            repo.write("lib.py", "def greet(name):\n    return f'Hello {name}'\n")
-            repo.write(
-                "test_lib.py",
-                "import subprocess, sys\n"
-                'exec(open("lib.py").read())\n'
-                'assert greet("World") == "Hello World"\n',
-            )
-            command = f'"{sys.executable}" test_lib.py'
-            repo.write(
-                ".clerk/config.toml",
-                f"[team]\ngate_commands = [{json.dumps(command)}]\n",
-            )
-            repo.git("add", ".")
-            repo.git("commit", "-q", "-m", "base")
-
-            repo.git("checkout", "-q", "-b", "feat/rename", "main")
-            repo.write("lib.py", "def welcome(name):\n    return f'Hello {name}'\n")
-            repo.git("add", ".")
-            repo.git("commit", "-q", "-m", "rename greet to welcome")
-
-            repo.git("checkout", "-q", "-b", "feat/caller", "main")
-            repo.write("app.py", "from lib import greet\nprint(greet('Alice'))\n")
-            repo.git("add", ".")
-            repo.git("commit", "-q", "-m", "add caller using greet")
-
-            repo.git("checkout", "-q", "main")
-            findings = team.full_merge_gate(repo.root, load(repo.root))
-            blocking = [f for f in findings if f.severity == "block"]
-            self.assertTrue(blocking, "three-way merge should produce a blocking finding")
-            messages = " ".join(f.message for f in blocking)
-            self.assertTrue(
-                "feat/rename" in messages or "feat/caller" in messages,
-                f"finding should name a branch: {messages}",
-            )
-
-
 class InitialCommitTests(unittest.TestCase):
     def test_worktree_start_makes_initial_commit(self):
         with TempRepo() as repo:
@@ -1068,25 +1028,33 @@ class InitialCommitTests(unittest.TestCase):
             self.assertIn("start task IC1", log)
 
 
-def _install_pre_push_hook(repo: TempRepo) -> None:
-    """Install a pre-push hook that calls the clerk via the test's Python."""
-    hooks_dir = repo.root / ".git" / "hooks"
-    hooks_dir.mkdir(parents=True, exist_ok=True)
+def _clerk_shim(directory: Path) -> Path:
+    """Create a ``clerk`` shim script that delegates to the test's Python."""
     src_dir = str(Path(__file__).resolve().parent.parent / "src")
-    hook = hooks_dir / "pre-push"
-    hook.write_text(
-        f'#!/bin/sh\nPYTHONPATH="{src_dir}" exec "{sys.executable}" -m clerk_of_works pre-push\n'
+    shim = directory / "clerk"
+    shim.write_text(
+        f'#!/bin/sh\nPYTHONPATH="{src_dir}" exec "{sys.executable}" -m clerk_of_works "$@"\n'
     )
-    hook.chmod(0o755)
+    shim.chmod(0o755)
+    return directory
 
 
 @unittest.skipIf(SH is None, "no POSIX shell available")
 class EndToEndTwoDeveloperTests(unittest.TestCase):
-    """Full chain: git push fires the pre-push hook, which runs team checks."""
+    """Full chain: clerk init installs real hooks, git push fires pre-push."""
 
     def test_conflict_shown_on_push_then_quiet_after_squash_merge(self):
-        with TeamRepos() as repos:
-            _install_pre_push_hook(repos.alice)
+        with TeamRepos() as repos, tempfile.TemporaryDirectory() as shim_dir:
+            shim_bin = _clerk_shim(Path(shim_dir))
+            push_env = {**os.environ, "PATH": f"{shim_bin}:{os.environ.get('PATH', '')}"}
+
+            code, out = _run("-C", str(repos.alice.root), "init", "--agents", "claude")
+            self.assertEqual(code, 0, out)
+            repos.alice.git("add", "-A")
+            repos.alice.git("commit", "-q", "-m", "clerk init")
+            repos.alice.git("push", "-q", "origin", "main")
+            repos.bob.git("pull", "-q", "origin", "main")
+
             repos.alice.git("checkout", "-q", "-b", "feat/alice", "origin/main")
             repos.alice.write("shared.py", "from alice\n")
             repos.alice.git("add", "shared.py")
@@ -1099,7 +1067,7 @@ class EndToEndTwoDeveloperTests(unittest.TestCase):
                 cwd=repos.alice.root,
                 capture_output=True,
                 text=True,
-                env={**os.environ, "PYTHONPATH": ""},
+                env=push_env,
                 timeout=30,
             )
             self.assertEqual(result.returncode, 0, f"push should succeed: {result.stderr}")
@@ -1122,7 +1090,7 @@ class EndToEndTwoDeveloperTests(unittest.TestCase):
                 cwd=repos.alice.root,
                 capture_output=True,
                 text=True,
-                env={**os.environ, "PYTHONPATH": ""},
+                env=push_env,
                 timeout=30,
             )
             self.assertEqual(result2.returncode, 0)
@@ -1131,19 +1099,34 @@ class EndToEndTwoDeveloperTests(unittest.TestCase):
 
 
 class BriefSpeedTests(unittest.TestCase):
-    def test_brief_with_many_branches_completes_promptly(self):
-        """team.brief() with ~30 active branches should finish within 3 seconds."""
-        with TempRepo() as repo:
+    def test_brief_git_call_count_bounded(self):
+        """team.brief() with 30 remote branches makes a bounded number of git calls."""
+        with TeamRepos() as repos:
             for i in range(30):
-                repo.git("checkout", "-q", "-b", f"feat/branch-{i:02d}", "main")
-                repo.write(f"file_{i:02d}.py", f"branch {i}\n")
-                repo.git("add", ".")
-                repo.git("commit", "-q", "-m", f"branch {i}")
-            repo.git("checkout", "-q", "feat/branch-00")
-            start = time.monotonic()
-            team.brief(repo.root, load(repo.root))
-            elapsed = time.monotonic() - start
-            self.assertLess(elapsed, 3.0, f"brief() took {elapsed:.2f}s with 30 branches")
+                repos.bob_pushes(f"feat/branch-{i:02d}", {f"file_{i:02d}.py": f"branch {i}\n"})
+            repos.alice.git("fetch", "-q", "origin")
+            repos.alice.git("checkout", "-q", "-b", "feat/branch-00", "origin/feat/branch-00")
+
+            original_run = subprocess.run
+            git_calls = []
+
+            def counting_run(*args, **kwargs):
+                cmd = args[0] if args else kwargs.get("args", [])
+                if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "git":
+                    git_calls.append(list(cmd))
+                return original_run(*args, **kwargs)
+
+            with unittest.mock.patch("subprocess.run", side_effect=counting_run):
+                team.brief(repos.alice.root, load(repos.alice.root))
+
+            branches = 30
+            bound = 4 * branches + 20
+            self.assertLessEqual(
+                len(git_calls),
+                bound,
+                f"brief() made {len(git_calls)} git calls with {branches} branches "
+                f"(bound: {bound})",
+            )
 
 
 if __name__ == "__main__":

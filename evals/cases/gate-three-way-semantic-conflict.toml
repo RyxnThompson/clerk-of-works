@@ -1,0 +1,40 @@
+description = "Three branches that each pair merges cleanly but the combination breaks tests"
+kind = "multi-branch"
+expect = ["merge-gate"]
+gate_commands = ['"{python}" run_tests.py']
+
+# The test runner auto-discovers and runs any test_*.py files.
+# A changes the function signature (breaking old-style callers).
+# B adds a caller using the old signature (but no test covers it).
+# C adds a test for B's caller.
+# A+B: no test runs the new caller, pass. B+C: old signature, pass.
+# A+C: new_caller.py absent, test skips it, pass. A+B+C: test runs
+# the caller which uses the old signature against the new function, fail.
+
+[before]
+"lib.py" = "def greet(name):\n    return f'Hello {name}'\n"
+"test_base.py" = "from lib import greet\nassert greet('World') == 'Hello World'\n"
+"run_tests.py" = """
+import os, subprocess, sys
+failed = []
+for f in sorted(os.listdir('.')):
+    if f.startswith('test_') and f.endswith('.py'):
+        r = subprocess.run([sys.executable, f], capture_output=True, text=True)
+        if r.returncode != 0:
+            failed.append(f'{f}: {r.stderr.strip().splitlines()[-1]}')
+if failed:
+    raise SystemExit('\\n'.join(failed))
+"""
+
+# A: greet now takes two required arguments; updates the base test
+[branches.feat-signature]
+"lib.py" = "def greet(first, last):\n    return f'Hello {first} {last}'\n"
+"test_base.py" = "from lib import greet\nassert greet('Jane', 'Doe') == 'Hello Jane Doe'\n"
+
+# B: new module that calls greet with the old one-argument signature
+[branches.feat-new-caller]
+"new_caller.py" = "from lib import greet\nextra = greet('Alice')\n"
+
+# C: test for B's caller (only runs when new_caller.py exists)
+[branches.feat-new-test]
+"test_new_caller.py" = "import os, sys\nif not os.path.exists('new_caller.py'):\n    sys.exit(0)\nexec(open('new_caller.py').read())\nassert extra == 'Hello Alice'\n"
