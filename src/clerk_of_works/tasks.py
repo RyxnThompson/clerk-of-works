@@ -156,16 +156,16 @@ def _commit_stats(root: Path, base: str) -> dict[str, int]:
         check=False,
     )
     ai_count = sum(1 for line in ai_log.splitlines() if line.strip())
-    shortstat = git.run(root, "diff", "--shortstat", f"{base}...HEAD", check=False).strip()
+    numstat = git.run(root, "diff", "--numstat", f"{base}...HEAD", check=False)
     files_changed = insertions = deletions = 0
-    for part in shortstat.split(","):
-        part = part.strip()
-        if "file" in part:
-            files_changed = int(part.split()[0])
-        elif "insertion" in part:
-            insertions = int(part.split()[0])
-        elif "deletion" in part:
-            deletions = int(part.split()[0])
+    for line in numstat.strip().splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 3:
+            files_changed += 1
+            if parts[0].isdigit():
+                insertions += int(parts[0])
+            if parts[1].isdigit():
+                deletions += int(parts[1])
     return {
         "total_commits": total,
         "ai_assisted": ai_count,
@@ -204,25 +204,35 @@ def _summary_extras(root: Path, base: str) -> list[str]:
     return extras
 
 
-def detect_task(root: Path, base: str) -> str:
-    """Work out the task id from the branch's own .clerk/state/ changes."""
+def changed_task_ids(root: Path, base: str, ref: str = "HEAD") -> tuple[str, ...] | None:
+    """Task ids whose ``.clerk/state/`` files this branch adds or modifies.
+
+    Returns ``None`` when the diff cannot run (no shared history), ``()``
+    when the diff succeeds but no task state files were changed.
+    """
     from clerk_of_works import git
 
     code, out = git.run_with_code(
-        root, "diff", "--name-only", "-z", f"{base}...HEAD", "--", ".clerk/state/"
+        root, "diff", "--name-only", "-z", f"{base}...{ref}", "--", ".clerk/state/"
     )
-    if code != 0:
-        return ""
+    if code is None or code != 0:
+        return None
     ids: set[str] = set()
     for name in out.split("\0"):
         name = name.strip()
         if not name:
             continue
-        parts = name.removeprefix(".clerk/state/").split("/", 1)
-        if parts[0]:
-            ids.add(parts[0])
-    if len(ids) == 1:
-        return ids.pop()
+        segment = name.removeprefix(".clerk/state/").split("/", 1)[0]
+        if segment:
+            ids.add(segment)
+    return tuple(sorted(ids))
+
+
+def detect_task(root: Path, base: str) -> str:
+    """Work out the task id from the branch's own .clerk/state/ changes."""
+    ids = changed_task_ids(root, base)
+    if ids and len(ids) == 1:
+        return ids[0]
     return ""
 
 
