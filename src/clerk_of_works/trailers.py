@@ -101,7 +101,10 @@ def add(root: Path, config: Config, message_file: str, source: str = "") -> str:
     # A slow git should not fail the commit: the trailers are a label, not a check.
     with contextlib.suppress(subprocess.TimeoutExpired):
         # A list of arguments with no shell, so the model name cannot inject a command.
-        subprocess.run(  # nosemgrep: dangerous-subprocess-use-tainted-env-args
-            [*command, *args, message_file], cwd=root, capture_output=True, timeout=30
+        subprocess.run(
+            [*command, *args, message_file],  # nosemgrep: dangerous-subprocess-use-tainted-env-args
+            cwd=root,
+            capture_output=True,
+            timeout=30,
         )
     return tool
