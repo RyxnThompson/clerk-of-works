@@ -432,8 +432,11 @@ def _initial_commit(path: Path, task_id: str) -> None:
         git.run(path, "add", ".clerk/state/", check=False)
         if git.succeeds(path, "diff", "--cached", "--quiet"):
             return
-        git.run(path, "commit", "-q", "-m", f"chore: start task {task_id}", check=False)
-        print("clerk: first commit ready to push")
+        code, _ = git.run_with_code(path, "commit", "-q", "-m", f"chore: start task {task_id}")
+        if code == 0:
+            print("clerk: first commit ready to push")
+        else:
+            print("clerk: could not make initial commit; push task state manually")
     except git.GitError:
         print("clerk: could not make initial commit; push task state manually")
 

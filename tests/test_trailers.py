@@ -119,7 +119,7 @@ class GitHookSetupTests(unittest.TestCase):
             for name in setup.GIT_HOOKS:
                 self.assertIn(name, hints[0].note)
 
-    def test_pre_push_warns_but_does_not_block_on_overlap(self):
+    def test_pre_push_warns_but_does_not_block_on_conflict(self):
         with TempRepo() as repo:
             for branch in ("theirs", "mine"):
                 repo.git("checkout", "-q", "-b", branch, "main")
@@ -129,7 +129,7 @@ class GitHookSetupTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 code = cli.main(["-C", str(repo.root), "pre-push"])
             self.assertEqual(code, 0)
-            self.assertIn("overlap", out.getvalue())
+            self.assertIn("conflict", out.getvalue())
 
 
 if __name__ == "__main__":

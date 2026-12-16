@@ -505,6 +505,22 @@ class HookBriefTests(unittest.TestCase):
             result2 = hooks.on_stop(event, load(repo.root), state)
             self.assertNotIn("will not see them", result2.advice)
 
+    def test_stop_warns_again_after_new_commit(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feat/x", "main")
+            repo.write("x.py", "code\n")
+            repo.git("add", "x.py")
+            repo.git("commit", "-q", "-m", "first")
+            state = hooks.SessionState(repo.root / ".clerk/local/sessions/test.json")
+            event = hooks.normalise("claude", {})
+            result = hooks.on_stop(event, load(repo.root), state)
+            self.assertIn("will not see them", result.advice)
+            repo.write("y.py", "more\n")
+            repo.git("add", "y.py")
+            repo.git("commit", "-q", "-m", "second")
+            result2 = hooks.on_stop(event, load(repo.root), state)
+            self.assertIn("will not see them", result2.advice)
+
 
 class TaskSummaryTests(unittest.TestCase):
     def test_summary_includes_features(self):

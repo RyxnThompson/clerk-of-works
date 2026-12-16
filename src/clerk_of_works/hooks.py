@@ -542,14 +542,18 @@ def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
 
 
 def _unpushed_advice(config: Config, state: SessionState) -> str:
-    if state.unpushed_warned:
+    try:
+        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+    except git.GitError:
+        return ""
+    if head and head == state.unpushed_warned:
         return ""
     try:
         warning = team.unpushed_warning(config.root, config)
     except git.GitError:
         return ""
     if warning:
-        state.unpushed_warned = True
+        state.unpushed_warned = head
     return warning
 
 

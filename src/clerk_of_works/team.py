@@ -67,33 +67,45 @@ def _is_stale(commit_epoch: int, stale_days: int) -> bool:
 
 
 def _ignored(name: str, patterns: list[str]) -> bool:
-    short = name.removeprefix("origin/")
-    return matches_any(short, patterns)
+    return matches_any(name, patterns)
 
 
-def _has_task_state(root: Path, ref: str) -> bool:
-    out = git.run(root, "ls-tree", "-d", "--name-only", ref, ".clerk/state/", check=False)
-    return bool(out.strip())
+def _has_branch_task_state(root: Path, ref: str, base: str) -> bool:
+    """True when the branch itself adds or changes .clerk/state/ vs base."""
+    out = git.run(
+        root, "diff", "--name-only", "-z", f"{base}...{ref}", "--", ".clerk/state/", check=False
+    )
+    return any(f for f in out.split("\0") if f)
 
 
 def active_branches(root: Path, config: Config) -> list[BranchInfo]:
     """Unmerged branches with a recent commit, excluding ignored patterns.
 
     Reads from both local and remote refs so it sees the whole team across
-    machines.
+    machines.  ``ref`` is the full git-resolvable refname (keeps
+    ``origin/`` for remote-only branches); ``name`` is for display only.
     """
     team_cfg = config.section("team")
     stale_days = team_cfg.get("stale_days", 14)
     ignore = team_cfg.get("ignore_branches", [])
     base = resolve_base(root, None, config)
+    remote = upstream_remote(root)
+    remote_prefix = f"{remote}/"
 
     fmt = "%(refname:short)\t%(objectname:short)\t%(authorname)\t%(committerdate:unix)"
     out = git.run(
-        root, "for-each-ref", f"--format={fmt}", "refs/heads", "refs/remotes", check=False
+        root,
+        "for-each-ref",
+        f"--format={fmt}",
+        f"--no-merged={base}",
+        "refs/heads",
+        "refs/remotes",
+        check=False,
     )
 
     current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
-    skip = {current, f"origin/{current}", base, base.removeprefix("origin/"), "origin/HEAD"}
+    base_short = base.removeprefix(remote_prefix)
+    skip = {current, f"{remote}/{current}", base, base_short, f"{remote}/HEAD"}
     seen: set[str] = set()
     branches: list[BranchInfo] = []
 
@@ -101,9 +113,9 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
         parts = line.split("\t", 3)
         if len(parts) < 4:
             continue
-        ref, sha, author, epoch_str = parts
-        name = ref.removeprefix("origin/")
-        if ref in skip or name in skip or name in seen or ref == "origin":
+        ref, _sha, author, epoch_str = parts
+        name = ref.removeprefix(remote_prefix)
+        if ref in skip or name in skip or name in seen or ref == remote:
             continue
         try:
             epoch = int(epoch_str)
@@ -111,14 +123,12 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
             continue
         if _is_stale(epoch, stale_days):
             continue
-        if _ignored(ref, ignore):
-            continue
-        if git.succeeds(root, "merge-base", "--is-ancestor", ref, base):
+        if _ignored(name, ignore):
             continue
         seen.add(name)
         commit_time = datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
-        has_state = _has_task_state(root, ref)
-        branches.append(BranchInfo(name, sha, author, commit_time, has_state))
+        has_state = _has_branch_task_state(root, ref, base)
+        branches.append(BranchInfo(name, ref, author, commit_time, has_state))
 
     return branches
 
@@ -322,23 +332,6 @@ def _changed(root: Path, ref: str, base: str) -> set[str]:
     return {name for name in out.split("\0") if name}
 
 
-def _other_branches(root: Path, base: str) -> list[str]:
-    current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
-    skip = {current, f"origin/{current}", base, base.removeprefix("origin/"), "origin/HEAD"}
-    refs = git.run(root, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes")
-    seen: set[str] = set()
-    branches = []
-    for ref in refs.splitlines():
-        name = ref.removeprefix("origin/")
-        if ref in skip or name in skip or name in seen or ref == "origin":
-            continue
-        if git.succeeds(root, "merge-base", "--is-ancestor", ref, base):
-            continue  # already merged, nothing to clash with
-        seen.add(name)
-        branches.append(ref)
-    return branches
-
-
 def overlap(root: Path, config: Config, base: str | None = None) -> list[Finding]:
     """Warn when another unmerged branch changes the same files as this one."""
     base_ref = resolve_base(root, base, config)
@@ -346,9 +339,10 @@ def overlap(root: Path, config: Config, base: str | None = None) -> list[Finding
     mine |= {f for f in git.run(root, "diff", "--name-only", "-z", "HEAD").split("\0") if f}
     if not mine:
         return []
+    branches = active_branches(root, config)
     findings = []
-    for ref in _other_branches(root, base_ref):
-        shared = sorted(mine & _changed(root, ref, base_ref))
+    for branch in branches:
+        shared = sorted(mine & _changed(root, branch.ref, base_ref))
         if not shared:
             continue
         listed = ", ".join(shared[:3]) + (f" and {len(shared) - 3} more" if len(shared) > 3 else "")
@@ -356,7 +350,7 @@ def overlap(root: Path, config: Config, base: str | None = None) -> list[Finding
             Finding(
                 "overlap",
                 config.severity("overlap"),
-                f"branch {ref} also changes {listed}",
+                f"branch {branch.name} also changes {listed}",
                 path=shared[0],
                 fix="agree who changes these files first, or wait for that branch to merge",
             )
@@ -381,21 +375,32 @@ def _has_merge_tree(root: Path) -> bool:
     return _merge_tree_ok
 
 
+def _is_oid(s: str) -> bool:
+    return len(s) >= 40 and all(c in "0123456789abcdef" for c in s)
+
+
 def _merge_tree_conflicts(root: Path, ref_a: str, ref_b: str) -> list[str] | None:
-    """In-memory merge via git merge-tree. Returns conflicting file names, or
-    None if the merge is clean. ``--write-tree`` writes tree objects to the
-    object store; they are harmless and cleaned up by ``git gc``."""
-    out = git.run(root, "merge-tree", "--write-tree", ref_a, ref_b, check=False)
-    if not out.strip():
+    """In-memory merge via git merge-tree.  Returns conflicting file names,
+    None if the merge is clean, or ``["(could not check)"]`` on unexpected
+    errors.  ``--write-tree`` writes tree objects to the object store;
+    they are harmless and cleaned up by ``git gc``."""
+    code, out = git.run_with_code(
+        root, "merge-tree", "--write-tree", "--name-only", "-z", ref_a, ref_b
+    )
+    if code == 0:
         return None
-    lines = out.strip().splitlines()
-    # Exit code is embedded in the process result which we don't see with
-    # check=False. Instead, look for CONFLICT lines in the output.
-    files = []
-    for line in lines:
-        if line.startswith("CONFLICT") and " in " in line:
-            files.append(line.rsplit(" in ", 1)[-1].strip())
-    return files if files else None
+    if code != 1:
+        return ["(could not check)"]
+    # Exit 1: conflicts.  Output: tree SHA, blank line, then conflicting
+    # paths (NUL-separated with -z).  Split all chunks by both NUL and
+    # newline, then drop the tree SHA (40+ hex chars) and empties.
+    files = [
+        s
+        for chunk in out.split("\0")
+        for line in chunk.split("\n")
+        if (s := line.strip()) and not _is_oid(s)
+    ]
+    return files if files else ["(could not check)"]
 
 
 def _conflict_finding(
@@ -406,7 +411,7 @@ def _conflict_finding(
         listed += f" and {len(files) - 3} more"
     return Finding(
         "conflict",
-        config.severity("overlap"),
+        config.severity("conflict"),
         f"{name_a} and {name_b} {verb} {listed}",
         path=files[0],
         fix=fix,
@@ -428,7 +433,7 @@ def _check_pair(
             "conflict on",
             "rebase one branch onto the other, or coordinate",
         )
-    shared = sorted(_changed(root, a.name, base_ref) & _changed(root, b.name, base_ref))
+    shared = sorted(_changed(root, a.ref, base_ref) & _changed(root, b.ref, base_ref))
     if not shared:
         return None
     return _conflict_finding(
@@ -442,10 +447,8 @@ def _branches_for_conflicts(root: Path, config: Config, cap: int) -> list[Branch
     base_ref = resolve_base(root, None, config)
     base_name = base_ref.removeprefix("origin/")
     if current and current != base_name and not any(b.name == current for b in branches):
-        cur_ref = git.run(root, "rev-parse", "HEAD", check=False).strip()
-        if cur_ref:
-            now = datetime.datetime.now(tz=datetime.UTC)
-            branches.insert(0, BranchInfo(current, cur_ref, "", now, False))
+        now = datetime.datetime.now(tz=datetime.UTC)
+        branches.insert(0, BranchInfo(current, current, "", now, False))
     return branches[:cap]
 
 
@@ -488,7 +491,7 @@ def shared_core_warnings(root: Path, config: Config) -> list[Finding]:
     base_ref = resolve_base(root, None, config)
     findings: list[Finding] = []
     for branch in branches:
-        changed = _changed(root, branch.name, base_ref)
+        changed = _changed(root, branch.ref, base_ref)
         core_files = sorted(f for f in changed if matches_any(f, patterns))
         if not core_files:
             continue
@@ -498,7 +501,7 @@ def shared_core_warnings(root: Path, config: Config) -> list[Finding]:
         findings.append(
             Finding(
                 "shared-core-change",
-                "warn",
+                config.severity("shared-core-change"),
                 f"{branch.name} changes shared-core files: {listed}",
                 path=core_files[0],
                 fix="coordinate: shared-core changes affect all branches",
@@ -519,7 +522,7 @@ def _expand_globs(root: Path, patterns: list[str]) -> set[str]:
         result.update(f for f in tracked if matches_any(f, [pattern]))
         prefix = pattern.rstrip("*").rstrip("/")
         if prefix:
-            result.update(f for f in tracked if f.startswith(prefix))
+            result.update(f for f in tracked if f.startswith(prefix + "/") or f == prefix)
     return result
 
 
@@ -557,7 +560,7 @@ def scope_overlap(root: Path, config: Config, my_scope: list[str]) -> list[str]:
     for branch in branches:
         if not branch.has_task_state:
             continue
-        other_scope = _read_remote_scope(root, branch.name)
+        other_scope = _read_remote_scope(root, branch.ref)
         if not other_scope:
             continue
         other_files = _expand_globs(root, other_scope)
@@ -585,7 +588,7 @@ def _age(dt: datetime.datetime) -> str:
 
 
 def _branch_detail(root: Path, branch: BranchInfo, base: str) -> dict:
-    changed = _changed(root, branch.name, base)
+    changed = _changed(root, branch.ref, base)
     return {
         "name": branch.name,
         "author": branch.author,
@@ -681,7 +684,11 @@ def unpushed_warning(root: Path, config: Config | None = None) -> str:
         return ""
     upstream = git.run(root, "rev-parse", "--verify", "@{upstream}", check=False).strip()
     if not upstream:
-        ahead = git.run(root, "rev-list", "--count", "HEAD", check=False).strip()
+        try:
+            base = resolve_base(root, None, config) if config else "main"
+        except git.GitError:
+            base = "main"
+        ahead = git.run(root, "rev-list", "--count", f"{base}..HEAD", check=False).strip()
     else:
         ahead = git.run(root, "rev-list", "--count", "@{upstream}..HEAD", check=False).strip()
     uncommitted = git.run(root, "status", "--porcelain", check=False).strip()
@@ -723,9 +730,10 @@ def full_merge_gate(
     if pair:
         refs = list(pair)
     else:
-        branches = active_branches(root, config)
-        branches.sort(key=lambda b: b.commit_time)
-        refs = [b.name for b in branches]
+        current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
+        branches = _branches_for_conflicts(root, config, cap=20)
+        branches.sort(key=lambda b: (b.name == current, b.commit_time))
+        refs = [b.ref for b in branches]
 
     if not refs:
         return []

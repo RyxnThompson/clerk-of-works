@@ -225,7 +225,7 @@ DEFAULTS: dict[str, Any] = {
         "ai_window_minutes": 30,
         # Run before each push: overlap, conflicts and shared-core are fast;
         # "merge-check" (runs tests) is optional.
-        "pre_push": ["overlap", "conflicts", "shared-core"],
+        "pre_push": ["conflicts", "shared-core"],
         # Writing agents active at once on one machine before `task start` asks you to wait.
         "max_agents": 3,
         # Branches with no commit in this many days are excluded from team status.
@@ -258,6 +258,8 @@ DEFAULTS: dict[str, Any] = {
         "shared-core": "block",
         "lockfile-edit": "block",
         "overlap": "warn",
+        "conflict": "warn",
+        "shared-core-change": "warn",
         "decision-log": "block",
         "diff-coverage": "block",
         "mutation": "warn",

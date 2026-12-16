@@ -65,6 +65,23 @@ def run(root: Path, *args: str, check: bool = True, timeout: int = _TIMEOUT) -> 
     return proc.stdout
 
 
+def run_with_code(root: Path, *args: str, timeout: int = _TIMEOUT) -> tuple[int, str]:
+    """Run a git command and return ``(returncode, stdout)``."""
+    try:
+        proc = subprocess.run(
+            ["git", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return -1, ""
+    return proc.returncode, proc.stdout
+
+
 def is_repo(root: Path) -> bool:
     try:
         proc = subprocess.run(
