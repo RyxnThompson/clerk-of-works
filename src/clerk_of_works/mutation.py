@@ -154,26 +154,27 @@ def _finding(message: str, fix: str, severity: str, path: str = "", line: int = 
 @dataclass
 class Result:
     findings: list[Finding]
-    tried: int = 0
+    selected: int = 0
     caught: int = 0
     killed: int = 0
     timed_out: int = 0
-    errored: int = 0
     survived: int = 0
     uncovered: int = 0
 
     def summary(self) -> str:
-        if not self.tried:
+        if not self.selected:
             return ""
-        parts = [f"{self.tried} tried"]
-        if self.killed:
-            parts.append(f"{self.killed} killed")
-        if self.survived:
-            parts.append(f"{self.survived} survived")
-        if self.timed_out:
-            parts.append(f"{self.timed_out} timed out")
-        if self.errored:
-            parts.append(f"{self.errored} errored")
+        tested = self.killed + self.timed_out + self.survived
+        parts = [f"{self.selected} selected"]
+        if tested:
+            pieces = [f"{tested} tested"]
+            if self.killed:
+                pieces.append(f"{self.killed} killed")
+            if self.survived:
+                pieces.append(f"{self.survived} survived")
+            if self.timed_out:
+                pieces.append(f"{self.timed_out} timed out")
+            parts.append(f"{pieces[0]} ({', '.join(pieces[1:])})" if len(pieces) > 1 else pieces[0])
         if self.uncovered:
             parts.append(f"{self.uncovered} on untested lines")
         return ", ".join(parts)
@@ -191,10 +192,11 @@ def _line_covered(report: coverage_mod.Report, path: str, line: int) -> bool | N
     """True/False when the report has data for this line, None when absent."""
     if not report:
         return None
-    lines = coverage_mod._lookup(report, path)
+    lines = coverage_mod.lookup(report, path)
     if lines is None:
         return None
-    return lines.get(line, False)
+    hit = lines.get(line)
+    return None if hit is None else hit
 
 
 def run(root: Path, config: Config, changes: list, limit: int | None = None) -> Result:
@@ -216,11 +218,13 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
             )
         timeout = max(10.0, took * 3 + 5)
         findings: list[Finding] = []
-        killed = timed_out = errored = survived_count = uncovered = 0
+        killed = timed_out = survived_count = uncovered = 0
+        uncovered_locations: list[str] = []
         for mutant in mutants:
             cov = _line_covered(report, mutant.path, mutant.line)
             if cov is False:
                 uncovered += 1
+                uncovered_locations.append(f"{mutant.path}:{mutant.line}")
                 continue
             target = work / mutant.path
             original = _swap_line(target, mutant.line, mutant.mutated)
@@ -242,22 +246,26 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
                     )
                 )
         caught = killed + timed_out
-        tried = killed + timed_out + survived_count
         if uncovered:
+            sample = ", ".join(uncovered_locations[:5])
+            suffix = f" (and {uncovered - 5} more)" if uncovered > 5 else ""
+            path = uncovered_locations[0].rsplit(":", 1)[0] if uncovered_locations else ""
+            line = int(uncovered_locations[0].rsplit(":", 1)[1]) if uncovered_locations else 0
             findings.append(
                 _finding(
-                    f"{uncovered} of {tried + uncovered} mutations were on lines no test covers",
+                    f"{uncovered} mutations were on lines no test covers: {sample}{suffix}",
                     "add tests that run these lines, then re-run clerk mutate",
                     "warn",
+                    path=path,
+                    line=line,
                 )
             )
         return Result(
             findings,
-            tried=tried + uncovered,
+            selected=killed + timed_out + survived_count + uncovered,
             caught=caught,
             killed=killed,
             timed_out=timed_out,
-            errored=errored,
             survived=survived_count,
             uncovered=uncovered,
         )

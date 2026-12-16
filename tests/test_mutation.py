@@ -93,7 +93,7 @@ class RunTests(unittest.TestCase):
         with TempRepo() as repo:
             changes = self._project(repo, WEAK_TEST)
             result = mutation.run(repo.root, load(repo.root), changes)
-            self.assertEqual((result.tried, result.caught), (1, 0))
+            self.assertEqual((result.selected, result.caught), (1, 0))
             self.assertEqual(result.survived, 1)
             self.assertEqual(result.killed, 0)
             [finding] = result.findings
@@ -104,7 +104,7 @@ class RunTests(unittest.TestCase):
         with TempRepo() as repo:
             changes = self._project(repo, STRONG_TEST)
             result = mutation.run(repo.root, load(repo.root), changes)
-            self.assertEqual((result.tried, result.caught), (1, 1))
+            self.assertEqual((result.selected, result.caught), (1, 1))
             self.assertEqual(result.killed, 1)
             self.assertEqual(result.survived, 0)
             self.assertFalse(result.findings)
@@ -126,23 +126,26 @@ class RunTests(unittest.TestCase):
 
 class ResultSummaryTests(unittest.TestCase):
     def test_summary_shows_all_outcome_buckets(self):
-        r = mutation.Result([], tried=10, caught=5, killed=4, timed_out=1, survived=3, uncovered=2)
+        r = mutation.Result(
+            [], selected=10, caught=5, killed=4, timed_out=1, survived=3, uncovered=2
+        )
         s = r.summary()
-        self.assertIn("10 tried", s)
+        self.assertIn("10 selected", s)
+        self.assertIn("8 tested", s)
         self.assertIn("4 killed", s)
         self.assertIn("3 survived", s)
         self.assertIn("1 timed out", s)
         self.assertIn("2 on untested lines", s)
 
     def test_summary_omits_zero_buckets(self):
-        r = mutation.Result([], tried=3, caught=3, killed=3)
+        r = mutation.Result([], selected=3, caught=3, killed=3)
         s = r.summary()
         self.assertIn("3 killed", s)
         self.assertNotIn("survived", s)
         self.assertNotIn("timed out", s)
         self.assertNotIn("untested", s)
 
-    def test_summary_empty_when_nothing_tried(self):
+    def test_summary_empty_when_nothing_selected(self):
         self.assertEqual(mutation.Result([]).summary(), "")
 
 
@@ -180,7 +183,9 @@ class CoverageAwarenessTests(unittest.TestCase):
             self.assertEqual(result.survived, 0)
             uncov_findings = [f for f in result.findings if "no test covers" in f.message]
             self.assertEqual(len(uncov_findings), 1)
-            self.assertIn("1 of 1", uncov_findings[0].message)
+            self.assertIn("app.py:2", uncov_findings[0].message)
+            self.assertEqual(uncov_findings[0].path, "app.py")
+            self.assertEqual(uncov_findings[0].line, 2)
 
     def test_no_coverage_report_runs_all_mutants(self):
         """Without a coverage report, all mutants run normally."""

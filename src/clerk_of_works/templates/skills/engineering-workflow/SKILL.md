@@ -9,7 +9,7 @@ description: Spec, test-first, small-change delivery loop with clerk checks and 
 
 1. Run `clerk task status`.
    - If no tasks exist and you are reviewing or analysing (no code changes planned), proceed directly.
-   - If no tasks exist and you will write code, run `clerk task start <branch> "<title>"` first.
+   - If no tasks exist and you will write code, run `clerk task start <id> "<title>"` first (add `--worktree` when several agents share the repository).
    - If a task exists, run `clerk task feature <id> list` and read its `progress.md`.
 2. Run the project's tests once to confirm the starting point is green.
 3. Pick the highest-priority failing feature. Work on one at a time.
