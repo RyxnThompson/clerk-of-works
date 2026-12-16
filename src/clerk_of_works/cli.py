@@ -254,8 +254,9 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         base = team.resolve_base(config.root, None, config)
         ahead = _commits_ahead(config.root, base)
         if args.format == "json":
+            c_word = "commit" if ahead == 1 else "commits"
             hint = (
-                f"nothing uncommitted, but {ahead} commits ahead of {base}"
+                f"nothing uncommitted, but {ahead} {c_word} ahead of {base}"
                 if ahead
                 else "nothing to check in the worktree"
             )

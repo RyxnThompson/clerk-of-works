@@ -813,6 +813,7 @@ class ReviewRegressionTests(unittest.TestCase):
             findings = hooks.guard_command(event, config)
             self.assertTrue(findings)
             fix = findings[0].fix
+            self.assertIn("loops that mention protected files are blocked", fix)
             self.assertIn("cat <file>", fix)
             self.assertIn("Read tool", fix)
             self.assertNotIn("not recognised", fix)

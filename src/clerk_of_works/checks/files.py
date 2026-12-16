@@ -56,8 +56,8 @@ def protected_finding(path: str, *, reading_hint: str = "") -> Finding:
     fix = "ask a human to make this change through review"
     if reading_hint and reading_hint in _CONTROL_FLOW:
         fix = (
-            "run `cat <file>` as its own command, or use the Read tool"
-            " (loops that mention protected files are blocked)"
+            "loops that mention protected files are blocked;"
+            " to read one, run `cat <file>` on its own or use the Read tool"
         )
     elif reading_hint:
         fix = (
