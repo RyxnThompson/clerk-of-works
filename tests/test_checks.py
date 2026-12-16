@@ -192,23 +192,21 @@ class EndToEndCheckTests(unittest.TestCase):
             findings, _ = checks.run_all(git.collect(repo.root, "worktree"), config.load(repo.root))
             self.assertEqual([f.rule for f in findings], ["secrets"])
 
-    def test_verbose_returns_check_names(self):
+    def test_check_plan_reports_skipped_with_reasons(self):
         with TempRepo() as repo:
-            repo.stage("app.py", "def add(a, b):\n    return a + b\n")
-            result = checks.run_all(
-                git.collect(repo.root, "staged"),
-                config.load(repo.root),
-                verbose=True,
-            )
-            self.assertEqual(len(result), 4)
-            findings, ran, ran_names, skipped_names = result
-            self.assertEqual(findings, [])
-            self.assertGreater(ran, 0)
-            self.assertEqual(len(ran_names), ran)
-            self.assertIsInstance(ran_names, list)
-            self.assertIsInstance(skipped_names, list)
-            for name in ran_names:
-                self.assertIsInstance(name, str)
+            cfg = config.load(repo.root)
+            will_run, skipped = checks.check_plan(cfg, audit=False, branch=False)
+            self.assertIn("secrets", will_run)
+            self.assertIn("unused-code", skipped)
+            self.assertEqual(skipped["unused-code"], "branch mode only")
+
+    def test_check_plan_audit_skips_diff_only(self):
+        with TempRepo() as repo:
+            cfg = config.load(repo.root)
+            will_run, skipped = checks.check_plan(cfg, audit=True)
+            self.assertIn("change-size", skipped)
+            self.assertEqual(skipped["change-size"], "not applicable in audit mode")
+            self.assertNotIn("change-size", will_run)
 
 
 if __name__ == "__main__":

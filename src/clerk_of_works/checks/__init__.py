@@ -52,43 +52,55 @@ DIFF_ONLY = frozenset(
 BRANCH_ONLY = frozenset({"unused-code"})
 
 
+def check_plan(
+    config: Config,
+    audit: bool = False,
+    branch: bool = False,
+) -> tuple[list[str], dict[str, str]]:
+    """Decide which checks will run and which will be skipped.
+
+    Returns ``(will_run, skipped)`` where ``skipped`` maps check name
+    to the reason it was skipped.
+    """
+    will_run: list[str] = []
+    skipped: dict[str, str] = {}
+    for name in CHANGE_CHECKS:
+        if config.severity(name) == "off":
+            skipped[name] = "off in config"
+        elif audit and name in DIFF_ONLY:
+            skipped[name] = "not applicable in audit mode"
+        elif name in BRANCH_ONLY and not branch:
+            skipped[name] = "branch mode only"
+        else:
+            will_run.append(name)
+    if config.severity("agents-md-size") != "off":
+        will_run.append("agents-md-size")
+    else:
+        skipped["agents-md-size"] = "off in config"
+    return will_run, skipped
+
+
 def run_all(
     changes: list[FileChange],
     config: Config,
     audit: bool = False,
     branch: bool = False,
-    verbose: bool = False,
-) -> tuple[list[Finding], int] | tuple[list[Finding], int, list[str], list[str]]:
-    """Run every enabled check.
-
-    With ``verbose=True``, returns a 4-tuple adding the names of checks
-    that ran and checks that were skipped.
-    """
+) -> tuple[list[Finding], int]:
+    """Run every enabled check."""
     findings: list[Finding] = []
     ran = 0
-    ran_names: list[str] = []
-    skipped_names: list[str] = []
     for name, check in CHANGE_CHECKS.items():
         if config.severity(name) == "off":
-            skipped_names.append(name)
             continue
         if audit and name in DIFF_ONLY:
-            skipped_names.append(name)
             continue
         if name in BRANCH_ONLY and not branch:
-            skipped_names.append(name)
             continue
         ran += 1
-        ran_names.append(name)
         findings.extend(check(changes, config))
     if config.severity("agents-md-size") != "off":
         ran += 1
-        ran_names.append("agents-md-size")
         findings.extend(quality.agents_md_size(config))
-    else:
-        skipped_names.append("agents-md-size")
     findings = accept.label([f for f in findings if f.severity != "off"], changes)
     findings.sort(key=lambda f: (f.severity != "block", f.path, f.line))
-    if verbose:
-        return findings, ran, ran_names, skipped_names
     return findings, ran

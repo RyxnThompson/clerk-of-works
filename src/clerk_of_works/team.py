@@ -339,22 +339,24 @@ def finish(root: Path, task_id: str, force: bool = False) -> Path | None:
     Without a worktree, clears the local active-task marker so the scope
     fence stops applying.  Returns the worktree path that was removed,
     or ``None`` when no worktree existed.
+
+    Raises ``TaskError`` if the task id has no state anywhere (no
+    worktree, no scope, no ``.clerk/state/`` directory).
     """
+    from clerk_of_works import guards
+
     path = _find_worktree(root, task_id)
+    has_state = (task_dir(root, task_id)).exists()
+    has_scope = guards.active_scope(root)[0] == task_id
+    if path is None and not has_state and not has_scope:
+        raise TaskError(f"no task {task_id!r} found (no worktree, scope or state)")
     if path is not None:
         if not force and git.run(path, "status", "--porcelain").strip():
             raise TaskError(f"{path} has uncommitted work; commit it or add --force")
         args = ["worktree", "remove", str(path)] + (["--force"] if force else [])
         git.run(root, *args)
         release_slot(root, task_id)
-    active_task = root / ".clerk" / "local" / "active-task.json"
-    if active_task.exists():
-        try:
-            data = json.loads(active_task.read_text(encoding="utf-8"))
-            if data.get("task") == task_id:
-                active_task.unlink()
-        except (OSError, ValueError):
-            pass
+    guards.clear_scope(root, task_id)
     return path
 
 

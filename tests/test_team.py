@@ -76,6 +76,12 @@ class WorktreeTests(unittest.TestCase):
             task_id, _scope = guards.active_scope(repo.root)
             self.assertEqual(task_id, "")
 
+    def test_finish_unknown_task_raises(self):
+        with TempRepo() as repo:
+            _local_worktrees(repo)
+            with self.assertRaises(TaskError):
+                team.finish(repo.root, "TYPO-123")
+
     def test_rejects_bad_task_id_before_touching_git(self):
         with TempRepo() as repo:
             with self.assertRaises(TaskError):

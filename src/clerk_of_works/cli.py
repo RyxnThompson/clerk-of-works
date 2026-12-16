@@ -239,22 +239,25 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     if mode == "staged" and not changes and args.format == "text":
         print("clerk: nothing staged. Try `clerk check --worktree` for uncommitted work.")
         return 0
-    verbose = getattr(args, "verbose", False)
-    if verbose:
-        findings, ran, ran_names, skipped_names = checks.run_all(
-            changes, config, audit=mode == "all", branch=mode == "base", verbose=True
-        )
-    else:
-        findings, ran = checks.run_all(changes, config, audit=mode == "all", branch=mode == "base")
+    is_audit = mode == "all"
+    is_branch = mode == "base"
+    findings, ran = checks.run_all(changes, config, audit=is_audit, branch=is_branch)
     findings, skipped = accept.apply(findings, accept.accepted_for(root, mode, args.base))
     if skipped and args.format == "text":
         names = _join(sorted({f"{f.rule} {f.path}".strip() for f in skipped}))
         print(f"clerk: accepted by a person for this change: {names}")
     _print_findings(args, findings, ran, fail_on, mode)
-    if verbose and args.format == "text":
-        print(f"clerk: ran: {', '.join(ran_names)}")
-        if skipped_names:
-            print(f"clerk: skipped: {', '.join(skipped_names)}")
+    if args.verbose:
+        will_run, skipped_checks = checks.check_plan(config, audit=is_audit, branch=is_branch)
+        if args.format == "text":
+            print(f"clerk: ran: {', '.join(will_run)}")
+            if skipped_checks:
+                skipped_detail = ", ".join(f"{n} ({r})" for n, r in skipped_checks.items())
+                print(f"clerk: skipped: {skipped_detail}")
+        elif args.format == "json":
+            import json as _json
+
+            print(_json.dumps({"ran": will_run, "skipped": skipped_checks}))
     return 1 if has_blocking(findings, fail_on) else 0
 
 
