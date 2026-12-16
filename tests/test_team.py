@@ -768,6 +768,19 @@ class TaskSummaryTests(unittest.TestCase):
             text = tasks.summary(repo.root, "", "main")
             self.assertIn("commit", text.lower())
 
+    def test_summary_counts_only_decisions_this_branch_adds(self):
+        with TempRepo() as repo:
+            team.record_decision(repo.root, "Use Postgres")
+            team.record_decision(repo.root, "Use Redis")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "earlier decisions")
+            repo.git("checkout", "-q", "-b", "feat/cache", "main")
+            team.record_decision(repo.root, "Cache sessions for 10 minutes")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "decision")
+            text = tasks.summary(repo.root, "", "main")
+            self.assertIn("- 1 decision(s) recorded", text)
+
     def test_summary_cli_runs(self):
         with TempRepo() as repo:
             repo.git("checkout", "-q", "-b", "task/SC1", "main")

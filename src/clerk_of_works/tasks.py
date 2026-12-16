@@ -186,7 +186,7 @@ def _task_title(root: Path, task_id: str) -> str:
     return ""
 
 
-def _summary_extras(root: Path, base: str, task_id: str = "") -> list[str]:
+def _summary_extras(root: Path, base: str) -> list[str]:
     from clerk_of_works import accept, git, team
 
     extras: list[str] = []
@@ -196,13 +196,11 @@ def _summary_extras(root: Path, base: str, task_id: str = "") -> list[str]:
             extras.append(f"- {len(accepted)} accepted finding(s)")
     except git.GitError:
         pass
-    try:
-        _, diff_out = git.run_with_code(root, "diff", f"{base}...HEAD", "--", team.DECISIONS)
-        added = [ln[1:] for ln in diff_out.splitlines() if ln.startswith("+- ")]
-        if added:
-            extras.append(f"- {len(added)} decision(s) recorded")
-    except git.GitError:
-        pass
+    # Only the decisions this branch adds, not the whole log.
+    code, diff_out = git.run_with_code(root, "diff", f"{base}...HEAD", "--", team.DECISIONS)
+    added = sum(1 for ln in diff_out.splitlines() if ln.startswith("+- ")) if code == 0 else 0
+    if added:
+        extras.append(f"- {added} decision(s) recorded")
     return extras
 
 
@@ -256,5 +254,5 @@ def summary(root: Path, task_id: str, base: str) -> str:
             f" +{stats['insertions']} -{stats['deletions']} lines"
         )
 
-    lines.extend(_summary_extras(root, base, task_id))
+    lines.extend(_summary_extras(root, base))
     return "\n".join(lines)
