@@ -2,14 +2,25 @@
 
 This walks you through installing Clerk of Works, watching it stop a bad commit, and putting it in your pipeline. You need Python 3.11 or newer, git, and a project you can try it on. A throwaway copy is fine.
 
+By the end you will have the clerk checking every commit and every agent action in your project.
+
 ## 1. Install it (1 minute)
 
+Pick whichever way suits your setup:
+
 ```sh
-pip install clerk-of-works
+pip install clerk-of-works        # into the current environment
+# or
+pipx install clerk-of-works       # system-wide, no venv needed
+```
+
+Then check it worked:
+
+```sh
 clerk --version
 ```
 
-If `clerk` is not found, open a new terminal. On Windows, check the folder pip installs scripts into is on your `PATH`.
+If `clerk` is not found after `pip install`, you may need to activate the virtual environment it was installed into, or open a new terminal. `pipx` avoids this by putting `clerk` on your PATH automatically. On Windows, check the folder pip installs scripts into is on your `PATH`.
 
 ## 2. Set it up in your project (1 minute)
 
@@ -78,7 +89,7 @@ Fix it: read the key from the environment with `os.environ["API_KEY"]`, and log 
 
 No check is perfect. What to do depends on the finding:
 
-- **A value that looks like a secret but is not:** add the comment `clerk:allow-secret` to that line, where reviewers will see it. For a file that cannot hold comments, such as JSON, add its path to `secrets_allow` under `[paths]` in `.clerk/config.toml`.
+- **A value that looks like a secret but is not:** add the comment `clerk:allow-secret` to that line, where reviewers will see it. For a file that cannot hold comments, such as JSON, add its path to `secrets_allow` under `[paths]` in `.clerk/config.toml`. Note: `clerk:allow-secret` only suppresses the clerk's own scanner — your hosting platform (e.g. GitHub) may have its own push protection that you need to configure separately.
 - **Any other wrong blocking finding,** such as a change that must be large: a person can let that one finding through one commit, using the `id` from the output:
 
   ```sh
@@ -92,6 +103,8 @@ Red lines such as secrets cannot be accepted that way, because CI cannot tell wh
 ## 5. Use your agent as normal (2 minutes)
 
 Start Claude Code, Copilot or Kiro and ask it to build something. You will mostly not notice the clerk. When the agent tries something it should not, such as writing a secret, editing a protected file, skipping hooks or installing a package that does not exist, the action is blocked and the agent is told why and how to fix it. It also warns the agent as its context fills up, and will not let it say it is finished while blocking checks fail.
+
+**You do not need to learn the commands.** The `AGENTS.md` file that `clerk init` created already teaches your agent what to run and when. You can also tell the agent directly: "run `clerk check`, `clerk coverage` and `clerk mutate` before you say you are done." The clerk's output gives you confidence the work is tested and clean, without checking every line yourself.
 
 ## 6. Put it in your pipeline (2 minutes)
 
@@ -108,3 +121,11 @@ This adds a pipeline that runs the same checks on every pull request, plus a sec
 - `clerk init --pack uk-public-sector` adds accessibility and public sector standards.
 - When your team is used to it, `clerk check --strict` (or `fail_on = "warn"` in config) makes warnings fail too.
 - [Getting started](getting-started.md) covers teams, worktrees, coverage, mutation testing and more.
+
+## Troubleshooting
+
+**Git hook says "clerk-of-works is not installed":** the pre-commit hook runs outside your virtual environment, so it cannot find `clerk`. Install with `pipx install clerk-of-works` to make it available system-wide, or add your venv's `bin` folder to your shell profile so the hook can find it.
+
+**The clerk does not catch formatting or lint issues:** by design. The clerk checks code quality rules that linters miss (secrets, test weakening, scope violations). Run your project's linter and formatter as usual — the clerk complements them.
+
+**`clerk check` passes but I want stricter enforcement:** add `fail_on = "warn"` to `.clerk/config.toml`, or run `clerk check --strict`. This makes warnings block too.

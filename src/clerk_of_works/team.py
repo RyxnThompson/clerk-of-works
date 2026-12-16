@@ -151,7 +151,11 @@ def finish(root: Path, task_id: str, force: bool = False) -> Path:
     """Remove the task's worktree and free its slot. The branch is kept."""
     path = _find_worktree(root, task_id)
     if path is None:
-        raise TaskError(f"no worktree for task {task_id}")
+        raise TaskError(
+            f"no worktree for task {task_id}; "
+            f"`finish` only applies to tasks started with --worktree. "
+            f'Use `clerk task log {task_id} "done"` to record progress instead'
+        )
     if not force and git.run(path, "status", "--porcelain").strip():
         raise TaskError(f"{path} has uncommitted work; commit it or add --force")
     args = ["worktree", "remove", str(path)] + (["--force"] if force else [])

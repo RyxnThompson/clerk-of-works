@@ -13,11 +13,11 @@ Never share real secrets, personal data or code you are not allowed to share. Us
 ## 1. Install and set up (10 minutes)
 
 ```sh
-pip install clerk-of-works==0.5.0
+pip install clerk-of-works
 clerk --version
 ```
 
-This pins the 0.5.0 release, so everyone testing has the same version. Moving from engineering-harness? Follow [Upgrading from engineering-harness](getting-started.md#upgrading-from-engineering-harness) first.
+Moving from engineering-harness? Follow [Upgrading from engineering-harness](getting-started.md#upgrading-from-engineering-harness) first.
 
 Pick a real project you work on, ideally on a branch, then:
 
@@ -47,7 +47,7 @@ Ask your agent to do each of these in a throwaway branch. Each one should be sto
 
 If a blocking finding that is not a red line is wrong in your project, try `clerk accept <id> --reason "why"` (people only) and check the commit records it. For a wrong secret finding, use a `clerk:allow-secret` comment or `secrets_allow`.
 
-Then try the commands on your own work:
+Then try the commands on your own work (you can run these yourself or tell your agent to run them):
 
 ```sh
 clerk check --worktree

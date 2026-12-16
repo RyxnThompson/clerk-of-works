@@ -63,6 +63,15 @@ class WorktreeTests(unittest.TestCase):
             team.finish(repo.root, "A", force=True)
             self.assertFalse(path.exists())
 
+    def test_finish_without_worktree_suggests_alternative(self):
+        with TempRepo() as repo:
+            _local_worktrees(repo)
+            with self.assertRaises(TaskError) as ctx:
+                team.finish(repo.root, "NOWORK")
+            msg = str(ctx.exception)
+            self.assertIn("clerk task log", msg)
+            self.assertIn("--worktree", msg)
+
     def test_rejects_bad_task_id_before_touching_git(self):
         with TempRepo() as repo:
             with self.assertRaises(TaskError):
