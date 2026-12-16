@@ -387,6 +387,7 @@ def _start(args: argparse.Namespace, root: Path) -> None:
     path, slot = team.create(root, args.task_id, load(root), args.base, args.force)
     tasks.start(path, args.task_id, args.title)
     guards.set_scope(path, args.task_id, args.scope)
+    _initial_commit(path, args.task_id)
     print(
         f"clerk: task {args.task_id} ready in {path}\n"
         f"  branch {team.BRANCH_PREFIX}{args.task_id}, slot {slot}\n"
@@ -394,6 +395,18 @@ def _start(args: argparse.Namespace, root: Path) -> None:
         f"Next: cd {path} and start your agent there. "
         f"`clerk task finish {args.task_id}` when merged."
     )
+
+
+def _initial_commit(path: Path, task_id: str) -> None:
+    """Commit task state so teammates see the scope as soon as the branch is pushed."""
+    try:
+        git.run(path, "add", ".clerk/state/", check=False)
+        if git.succeeds(path, "diff", "--cached", "--quiet"):
+            return
+        git.run(path, "commit", "-q", "-m", f"chore: start task {task_id}", check=False)
+        print("clerk: first commit ready to push")
+    except git.GitError:
+        print("clerk: could not make initial commit; push task state manually")
 
 
 def _report(findings: list, ok: str) -> int:

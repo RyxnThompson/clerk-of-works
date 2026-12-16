@@ -12,11 +12,13 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 from clerk_of_works import git, trailers
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
+from clerk_of_works.paths import matches_any
 from clerk_of_works.tasks import TaskError, task_dir
 
 SLOTS_FILE = "clerk-slots.json"
@@ -29,6 +31,96 @@ DECISIONS_HEADER = (
 UNION_MERGE = f"{DECISIONS} merge=union"
 ENV_FILE = Path(".clerk") / "local" / "slot.env"
 BRANCH_PREFIX = "task/"
+
+
+@dataclass
+class BranchInfo:
+    """An unmerged branch with a recent commit."""
+
+    name: str
+    ref: str
+    author: str
+    commit_time: datetime.datetime
+    has_task_state: bool = False
+
+
+# --- remote detection --------------------------------------------------------
+
+
+def upstream_remote(root: Path) -> str:
+    """The remote for the current branch's upstream, falling back to ``origin``."""
+    try:
+        upstream = git.run(root, "rev-parse", "--abbrev-ref", "@{upstream}", check=False).strip()
+    except git.GitError:
+        return "origin"
+    if upstream and "/" in upstream:
+        return upstream.split("/", 1)[0]
+    return "origin"
+
+
+# --- active branches ---------------------------------------------------------
+
+
+def _is_stale(commit_epoch: int, stale_days: int) -> bool:
+    cutoff = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=stale_days)
+    return datetime.datetime.fromtimestamp(commit_epoch, tz=datetime.UTC) < cutoff
+
+
+def _ignored(name: str, patterns: list[str]) -> bool:
+    short = name.removeprefix("origin/")
+    return matches_any(short, patterns)
+
+
+def _has_task_state(root: Path, ref: str) -> bool:
+    out = git.run(root, "ls-tree", "-d", "--name-only", ref, ".clerk/state/", check=False)
+    return bool(out.strip())
+
+
+def active_branches(root: Path, config: Config) -> list[BranchInfo]:
+    """Unmerged branches with a recent commit, excluding ignored patterns.
+
+    Reads from both local and remote refs so it sees the whole team across
+    machines.
+    """
+    team_cfg = config.section("team")
+    stale_days = team_cfg.get("stale_days", 14)
+    ignore = team_cfg.get("ignore_branches", [])
+    base = resolve_base(root, None, config)
+
+    fmt = "%(refname:short)\t%(objectname:short)\t%(authorname)\t%(committerdate:unix)"
+    out = git.run(
+        root, "for-each-ref", f"--format={fmt}", "refs/heads", "refs/remotes", check=False
+    )
+
+    current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
+    skip = {current, f"origin/{current}", base, base.removeprefix("origin/"), "origin/HEAD"}
+    seen: set[str] = set()
+    branches: list[BranchInfo] = []
+
+    for line in out.splitlines():
+        parts = line.split("\t", 3)
+        if len(parts) < 4:
+            continue
+        ref, sha, author, epoch_str = parts
+        name = ref.removeprefix("origin/")
+        if ref in skip or name in skip or name in seen or ref == "origin":
+            continue
+        try:
+            epoch = int(epoch_str)
+        except ValueError:
+            continue
+        if _is_stale(epoch, stale_days):
+            continue
+        if _ignored(ref, ignore):
+            continue
+        if git.succeeds(root, "merge-base", "--is-ancestor", ref, base):
+            continue
+        seen.add(name)
+        commit_time = datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
+        has_state = _has_task_state(root, ref)
+        branches.append(BranchInfo(name, sha, author, commit_time, has_state))
+
+    return branches
 
 
 # --- slots -------------------------------------------------------------------

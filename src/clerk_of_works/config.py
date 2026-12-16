@@ -227,6 +227,12 @@ DEFAULTS: dict[str, Any] = {
         "pre_push": ["overlap"],
         # Writing agents active at once on one machine before `task start` asks you to wait.
         "max_agents": 3,
+        # Branches with no commit in this many days are excluded from team status.
+        "stale_days": 14,
+        # Branch patterns to exclude from team overlap and status (bots, automation).
+        "ignore_branches": ["dependabot/**", "renovate/**"],
+        # Maximum branches to check for pairwise conflicts in `clerk team status`.
+        "max_conflict_branches": 20,
     },
     "checks": {
         "change-size": "block",
@@ -293,6 +299,7 @@ EXTENDING_LISTS = {
     ("paths", "lockfiles"),
     ("limits", "change_exclude"),
     ("team", "context_files"),
+    ("team", "ignore_branches"),
 }
 RED_LINE_LISTS = {("paths", "forbidden"), ("paths", "protected")}
 

@@ -102,6 +102,27 @@ def set_passing(root: Path, task_id: str, number: int, passes: bool = True) -> s
     raise TaskError(f"task {task_id} has no feature {number}")
 
 
+def write_scope(root: Path, task_id: str, scope: list[str]) -> Path | None:
+    """Write scope to the committed task state so other branches can read it."""
+    folder = task_dir(root, task_id)
+    if not folder.exists():
+        return None
+    path = folder / "scope.json"
+    data = json.dumps({"task": task_id, "scope": scope}, indent=2) + "\n"
+    path.write_text(data, encoding="utf-8")
+    return path
+
+
+def read_scope(root: Path, task_id: str) -> list[str]:
+    """Read the declared scope from committed task state."""
+    path = task_dir(root, task_id) / "scope.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return [str(s) for s in data.get("scope", [])]
+    except (OSError, json.JSONDecodeError, ValueError):
+        return []
+
+
 def list_features(root: Path, task_id: str) -> list[str]:
     data = _load(_features_file(root, task_id))
     return [
