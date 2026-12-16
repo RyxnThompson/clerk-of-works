@@ -18,7 +18,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 - The default `[team] pre_push` is now `["conflicts", "shared-core"]` instead of `["overlap"]`. Existing projects that relied on overlap running by default before each push should add `"overlap"` to their `[team] pre_push` list. `overlap` is still available as a command and a pre-push option.
 - New configuration keys under `[team]`: `stale_days` (14), `ignore_branches` (dependabot and renovate by default), `max_conflict_branches` (20).
-- New check severities: `conflict` (warn) and `shared-core-change` (warn).
+- New check severities: `conflict` (warn), `conflict-unchecked` (warn) and `shared-core-change` (warn).
+- `resolve_base` now follows the current branch's upstream remote (falling back to `origin`), so a branch tracking `upstream/main` resolves base there instead of hardcoding `origin`.
 
 ### Security
 
