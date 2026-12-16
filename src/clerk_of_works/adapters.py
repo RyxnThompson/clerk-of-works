@@ -22,6 +22,9 @@ LAUNCHER = """#!/bin/sh
 # Usage: sh .clerk/bin/hook <pre-tool|post-tool|stop|pre-commit|pre-push|prepare-commit-msg>
 run() {
   if command -v clerk >/dev/null 2>&1; then exec clerk "$@"; fi
+  if [ -n "$VIRTUAL_ENV" ] && [ -x "$VIRTUAL_ENV/bin/clerk" ]; then
+    exec "$VIRTUAL_ENV/bin/clerk" "$@"; fi
+  if [ -x .venv/bin/clerk ]; then exec .venv/bin/clerk "$@"; fi
   if python3 -c "import clerk_of_works" >/dev/null 2>&1; then
     exec python3 -m clerk_of_works "$@"
   fi
@@ -35,6 +38,9 @@ case "$1" in
   prepare-commit-msg) run trailers "$2" "$3"; exit 0 ;;
 esac
 if command -v clerk >/dev/null 2>&1; then exec clerk hook "$1" --agent "$2"; fi
+if [ -n "$VIRTUAL_ENV" ] && [ -x "$VIRTUAL_ENV/bin/clerk" ]; then
+  exec "$VIRTUAL_ENV/bin/clerk" hook "$1" --agent "$2"; fi
+if [ -x .venv/bin/clerk ]; then exec .venv/bin/clerk hook "$1" --agent "$2"; fi
 if python3 -c "import clerk_of_works" >/dev/null 2>&1; then
   exec python3 -m clerk_of_works hook "$1" --agent "$2"
 fi
