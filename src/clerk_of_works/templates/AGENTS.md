@@ -4,7 +4,8 @@ Keep this file short. Only add what an agent cannot work out from the code.
 
 ## Red lines
 
-- Never commit secrets, `.env` files, keys or state files.
+- Never commit secrets, `.env` files or keys.
+- Do commit `.clerk/state/` on the task branch. `.clerk/local/` is per-machine and gitignored.
 - Never edit `AGENTS.md`, `.clerk/config.toml`, agent hook settings or CI config. Ask a human.
 - Never skip hooks (`--no-verify`) or weaken tests to make code pass.
 

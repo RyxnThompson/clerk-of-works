@@ -10,6 +10,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
+- Install documentation now notes that Python 3.11 or newer is required, with workarounds for Ubuntu 22.04 and WSL where the system Python is 3.10 (#36).
+- AGENTS.md template and `clerk init` output clarify that `.clerk/state/` should be committed on the task branch, while `.clerk/local/` is per-machine and gitignored (#40).
+- README agent-support table no longer says "Always on"; it now explains that agent hooks are early feedback and best effort, CI is the enforcement layer, and Kiro Crew is an exception that fails closed (#45).
+- Configuration reference documents the scope fence: what it allows, what it blocks, and how to widen it (#42).
 - `clerk team status --fetch` now prunes deleted remote branches, so squash-merged branches no longer appear as active in clones that do not set `fetch.prune`.
 - `clerk doctor` reports when `fetch.prune` is not set, with the command to enable it.
 - Scope overlap detection now compares fixed folder prefixes when no tracked files match either scope, so two tasks declaring `src/payments/**` before either creates any files are warned.
