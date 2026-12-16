@@ -54,6 +54,14 @@ _COMMENT = re.compile(r"^\s*(#|//|/\*|\*|--)")
 
 
 @dataclass
+class TestRun:
+    command: str
+    work: Path
+    env: dict[str, str]
+    timeout: float
+
+
+@dataclass
 class Mutant:
     path: str
     line: int
@@ -199,6 +207,68 @@ def _line_covered(report: coverage_mod.Report, path: str, line: int) -> bool | N
     return None if hit is None else hit
 
 
+def _try_mutants(
+    mutants: list[Mutant],
+    report: coverage_mod.Report,
+    run_cfg: TestRun,
+    severity: str,
+) -> Result:
+    findings: list[Finding] = []
+    killed = timed_out = survived_count = uncovered = 0
+    uncovered_locations: list[str] = []
+    for mutant in mutants:
+        cov = _line_covered(report, mutant.path, mutant.line)
+        if cov is False:
+            uncovered += 1
+            uncovered_locations.append(f"{mutant.path}:{mutant.line}")
+            continue
+        target = run_cfg.work / mutant.path
+        original = _swap_line(target, mutant.line, mutant.mutated)
+        test_passed, _, was_timeout = _run(
+            run_cfg.command, run_cfg.work, run_cfg.env, run_cfg.timeout
+        )
+        _swap_line(target, mutant.line, original)
+        if was_timeout:
+            timed_out += 1
+        elif not test_passed:
+            killed += 1
+        else:
+            survived_count += 1
+            findings.append(
+                _finding(
+                    f"tests still pass when {mutant.change} here",
+                    "add a test that fails if this line changes",
+                    severity,
+                    mutant.path,
+                    mutant.line,
+                )
+            )
+    caught = killed + timed_out
+    if uncovered:
+        sample = ", ".join(uncovered_locations[:5])
+        suffix = f" (and {uncovered - 5} more)" if uncovered > 5 else ""
+        path = uncovered_locations[0].rsplit(":", 1)[0] if uncovered_locations else ""
+        line = int(uncovered_locations[0].rsplit(":", 1)[1]) if uncovered_locations else 0
+        findings.append(
+            _finding(
+                f"{uncovered} mutations were on lines no test covers: {sample}{suffix}",
+                "add tests that run these lines, then re-run clerk mutate",
+                "warn",
+                path=path,
+                line=line,
+            )
+        )
+    return Result(
+        findings,
+        selected=killed + timed_out + survived_count + uncovered,
+        caught=caught,
+        killed=killed,
+        timed_out=timed_out,
+        survived=survived_count,
+        uncovered=uncovered,
+    )
+
+
 def run(root: Path, config: Config, changes: list, limit: int | None = None) -> Result:
     settings = config.section("mutation")
     severity = config.severity("mutation")
@@ -217,55 +287,5 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
                 [_finding("tests fail before any mutation", "fix the tests first", "block")]
             )
         timeout = max(10.0, took * 3 + 5)
-        findings: list[Finding] = []
-        killed = timed_out = survived_count = uncovered = 0
-        uncovered_locations: list[str] = []
-        for mutant in mutants:
-            cov = _line_covered(report, mutant.path, mutant.line)
-            if cov is False:
-                uncovered += 1
-                uncovered_locations.append(f"{mutant.path}:{mutant.line}")
-                continue
-            target = work / mutant.path
-            original = _swap_line(target, mutant.line, mutant.mutated)
-            test_passed, _, was_timeout = _run(command, work, env, timeout)
-            _swap_line(target, mutant.line, original)
-            if was_timeout:
-                timed_out += 1
-            elif not test_passed:
-                killed += 1
-            else:
-                survived_count += 1
-                findings.append(
-                    _finding(
-                        f"tests still pass when {mutant.change} here",
-                        "add a test that fails if this line changes",
-                        severity,
-                        mutant.path,
-                        mutant.line,
-                    )
-                )
-        caught = killed + timed_out
-        if uncovered:
-            sample = ", ".join(uncovered_locations[:5])
-            suffix = f" (and {uncovered - 5} more)" if uncovered > 5 else ""
-            path = uncovered_locations[0].rsplit(":", 1)[0] if uncovered_locations else ""
-            line = int(uncovered_locations[0].rsplit(":", 1)[1]) if uncovered_locations else 0
-            findings.append(
-                _finding(
-                    f"{uncovered} mutations were on lines no test covers: {sample}{suffix}",
-                    "add tests that run these lines, then re-run clerk mutate",
-                    "warn",
-                    path=path,
-                    line=line,
-                )
-            )
-        return Result(
-            findings,
-            selected=killed + timed_out + survived_count + uncovered,
-            caught=caught,
-            killed=killed,
-            timed_out=timed_out,
-            survived=survived_count,
-            uncovered=uncovered,
-        )
+        run_cfg = TestRun(command, work, env, timeout)
+        return _try_mutants(mutants, report, run_cfg, severity)

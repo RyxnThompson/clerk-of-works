@@ -113,6 +113,15 @@ class FindRootTests(unittest.TestCase):
             # Not a repository: the start folder, never a config further up.
             self.assertEqual(find_root(inner), inner.resolve())
 
+    def test_help_lists_init_then_check_first(self):
+        parser = cli._parser()
+        help_text = parser.format_help()
+        init_pos = help_text.index("init")
+        check_pos = help_text.index("check")
+        explain_pos = help_text.index("explain")
+        self.assertLess(init_pos, check_pos)
+        self.assertLess(check_pos, explain_pos)
+
     def test_cli_commands_use_the_project_root(self):
         with TempRepo() as repo:
             repo.write(".clerk/config.toml", "")
