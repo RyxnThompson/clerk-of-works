@@ -100,3 +100,26 @@ Environment overrides for commit trailers: `CLERK_AI_TOOL` (name the tool), `CLE
 For a value that is not a real secret, add `clerk:allow-secret` as a comment on the line. The marker applies only to that line and is visible in review. Use placeholder values that do not look like real vendor keys (for example `EXAMPLE_KEY_abc123` rather than `sk_live_...`) so platform push protection does not fire either. For a file that cannot hold comments, such as a JSON export with placeholder values, add its path to `[paths] secrets_allow`. For a file type the red line forbids but this file is safe, use `[paths] forbidden_allow`. All three show up in review, and agents cannot edit the config.
 
 For any other wrong blocking finding, a person can run `clerk accept <id> --reason "why"`. The next commit skips that one finding and records it in a `Clerk-Accepted` trailer, which CI honours for that rule only. Red lines (secrets, forbidden files, protected paths, skipped hooks) cannot be accepted this way: CI cannot tell who wrote a trailer, so a forged one must not be able to let a secret through. Agents cannot run the command. Please also [report the finding](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml) so it gets fixed.
+
+## Scope fence
+
+When a task has a declared scope (`clerk task start --scope "src/pay/**"`), the scope fence blocks agent writes to files outside that scope. It also blocks writes outside the repository entirely (the system temp folder is always allowed).
+
+**What is allowed:**
+
+- Files matching the task's scope globs
+- `.clerk/state/**` and `.clerk/local/**` (task state files)
+- The system temp directory and `/tmp` / `/var/tmp`
+- Gitignored files within the repository
+- When no task scope is set, any file inside the repository
+
+**What is blocked:**
+
+- Files inside the repository but outside the declared scope
+- Files outside the repository (unless in the system temp folder)
+
+The scope fence is enforced at the agent hook layer, not at the git level. The commit hook and CI do not check it, because they judge the change itself, not where it was written from.
+
+**Widening the scope:** a person (not the agent) can run `clerk task scope <id> <paths>` to add paths. The agent is told this in the finding's fix advice.
+
+**Configuration:** `.clerk/config.toml` is itself a protected file, so an agent cannot widen the fence by editing the config. The scope fence severity is set under `[checks]` as `scope-fence` (default `"block"`).

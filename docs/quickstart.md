@@ -6,12 +6,16 @@ By the end you will have the clerk checking every commit and every agent action 
 
 ## 1. Install it (1 minute)
 
-Pick whichever way suits your setup:
+You need Python 3.11 or newer. On Ubuntu 22.04 or WSL, the system Python is 3.10; see the note below. Pick whichever way suits your setup:
 
 ```sh
 pip install clerk-of-works        # into the current environment
 # or
 pipx install clerk-of-works       # system-wide, no venv needed
+# or, on Ubuntu 22.04 / WSL where the system Python is 3.10:
+uv tool install clerk-of-works
+pipx install --python python3.11 clerk-of-works
+mise use -g pipx:clerk-of-works
 ```
 
 Then check it worked:
@@ -123,6 +127,8 @@ This adds a pipeline that runs the same checks on every pull request, plus a sec
 - [Getting started](getting-started.md) covers teams, worktrees, coverage, mutation testing and more.
 
 ## Troubleshooting
+
+**`pip install` says "from versions: none":** your Python is older than 3.11. Ubuntu 22.04 and most WSL defaults ship Python 3.10. Use `uv tool install clerk-of-works`, `pipx install --python python3.11 clerk-of-works`, or `mise use -g pipx:clerk-of-works`.
 
 **Git hook says "clerk-of-works is not installed":** re-run `clerk init` to get the latest hook, which finds `clerk` in a `.venv/` folder automatically. If you installed it somewhere else, use `pipx install clerk-of-works` to make it available everywhere, or add your virtual environment's `bin` folder to your shell profile.
 
