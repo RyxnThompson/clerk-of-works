@@ -226,6 +226,85 @@ class ActiveBranchesTests(unittest.TestCase):
             self.assertTrue(task_branches[0].has_task_state)
 
 
+class PairwiseConflictTests(unittest.TestCase):
+    def _branch(self, repo: TempRepo, name: str, rel: str, content: str = "") -> None:
+        repo.git("checkout", "-q", "-b", name, "main")
+        repo.write(rel, content or f"{name}\n")
+        repo.git("add", rel)
+        repo.git("commit", "-q", "-m", name)
+
+    def test_detects_conflicting_branches(self):
+        with TempRepo() as repo:
+            self._branch(repo, "branch-a", "shared.py", "from a\n")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "branch-b", "shared.py", "from b\n")
+            findings = team.pairwise_conflicts(repo.root, load(repo.root))
+            self.assertTrue(findings)
+            self.assertEqual(findings[0].rule, "conflict")
+            self.assertIn("shared.py", findings[0].message)
+
+    def test_no_conflict_when_branches_touch_different_files(self):
+        with TempRepo() as repo:
+            self._branch(repo, "branch-a", "a.py")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "branch-b", "b.py")
+            findings = team.pairwise_conflicts(repo.root, load(repo.root))
+            self.assertEqual(findings, [])
+
+    def test_current_only_checks_pairs_with_current_branch(self):
+        with TempRepo() as repo:
+            self._branch(repo, "branch-a", "shared.py", "from a\n")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "branch-b", "shared.py", "from b\n")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "unrelated")
+            repo.write("other.py", "x\n")
+            repo.git("add", "other.py")
+            repo.git("commit", "-q", "-m", "unrelated")
+            findings = team.pairwise_conflicts(repo.root, load(repo.root), current_only=True)
+            self.assertEqual(findings, [])
+
+    def test_respects_max_conflict_branches(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/config.toml", "[team]\nmax_conflict_branches = 1\n")
+            self._branch(repo, "a", "shared.py", "a\n")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "b", "shared.py", "b\n")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "c", "shared.py", "c\n")
+            findings = team.pairwise_conflicts(repo.root, load(repo.root))
+            self.assertLessEqual(len(findings), 1)
+
+
+class SharedCoreChangeTests(unittest.TestCase):
+    def _branch(self, repo: TempRepo, name: str, rel: str) -> None:
+        repo.git("checkout", "-q", "-b", name, "main")
+        repo.write(rel, f"{name}\n")
+        repo.git("add", rel)
+        repo.git("commit", "-q", "-m", name)
+
+    def test_warns_when_active_branch_changes_shared_core(self):
+        with TempRepo() as repo:
+            self._branch(repo, "proto-change", "api/types.proto")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "mine")
+            repo.write("app.py", "code\n")
+            repo.git("add", "app.py")
+            repo.git("commit", "-q", "-m", "mine")
+            findings = team.shared_core_warnings(repo.root, load(repo.root))
+            self.assertTrue(findings)
+            self.assertEqual(findings[0].rule, "shared-core-change")
+            self.assertIn("proto-change", findings[0].message)
+
+    def test_no_warning_when_no_shared_core_changed(self):
+        with TempRepo() as repo:
+            self._branch(repo, "other", "app.py")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "mine")
+            findings = team.shared_core_warnings(repo.root, load(repo.root))
+            self.assertEqual(findings, [])
+
+
 class CommittedScopeTests(unittest.TestCase):
     def test_write_and_read_scope(self):
         with TempRepo() as repo:
@@ -249,6 +328,105 @@ class CommittedScopeTests(unittest.TestCase):
             guards.set_scope(repo.root, "S3", ["src/**"])
             scope = tasks.read_scope(repo.root, "S3")
             self.assertEqual(scope, ["src/**"])
+
+
+class DashboardTests(unittest.TestCase):
+    def _branch(self, repo: TempRepo, name: str, rel: str, content: str = "") -> None:
+        repo.git("checkout", "-q", "-b", name, "main")
+        repo.write(rel, content or f"{name}\n")
+        repo.git("add", rel)
+        repo.git("commit", "-q", "-m", name)
+
+    def test_dashboard_returns_text_with_branches(self):
+        with TempRepo() as repo:
+            self._branch(repo, "feat/a", "a.py")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "feat/b", "b.py")
+            repo.git("checkout", "-q", "main")
+            text = team.dashboard(repo.root, load(repo.root))
+            self.assertIn("active branch", text)
+            self.assertIn("feat/a", text)
+
+    def test_dashboard_no_branches_says_so(self):
+        with TempRepo() as repo:
+            text = team.dashboard(repo.root, load(repo.root))
+            self.assertIn("no active branches", text.lower())
+
+    def test_dashboard_shows_conflicts(self):
+        with TempRepo() as repo:
+            self._branch(repo, "branch-a", "shared.py", "from a\n")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "branch-b", "shared.py", "from b\n")
+            text = team.dashboard(repo.root, load(repo.root))
+            self.assertIn("conflict", text.lower())
+
+    def test_dashboard_json_returns_dict(self):
+        with TempRepo() as repo:
+            self._branch(repo, "feat/x", "x.py")
+            repo.git("checkout", "-q", "main")
+            data = team.dashboard_json(repo.root, load(repo.root))
+            self.assertIsInstance(data, dict)
+            self.assertIn("branches", data)
+            self.assertIn("conflicts", data)
+
+
+class TeamStatusCliTests(unittest.TestCase):
+    def test_team_status_runs(self):
+        with TempRepo() as repo:
+            code, out = _run("-C", str(repo.root), "team", "status")
+            self.assertEqual(code, 0)
+            self.assertIn("active branch", out.lower())
+
+
+class ScopeOverlapTests(unittest.TestCase):
+    def test_warns_on_overlapping_scope(self):
+        with TempRepo() as repo:
+            repo.write("src/auth/login.py", "code\n")
+            repo.write("src/api/v1.py", "code\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "files")
+            repo.git("checkout", "-q", "-b", "task/other", "main")
+            tasks.start(repo.root, "other", "Other task")
+            tasks.write_scope(repo.root, "other", ["src/auth/**"])
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "other task state")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "task/mine")
+            warnings = team.scope_overlap(repo.root, load(repo.root), ["src/auth/**"])
+            self.assertTrue(warnings)
+            self.assertIn("other", warnings[0])
+
+    def test_no_overlap_with_disjoint_scopes(self):
+        with TempRepo() as repo:
+            repo.write("src/auth/login.py", "code\n")
+            repo.write("src/api/v1.py", "code\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "files")
+            repo.git("checkout", "-q", "-b", "task/other", "main")
+            tasks.start(repo.root, "other", "Other task")
+            tasks.write_scope(repo.root, "other", ["src/api/**"])
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "other task state")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "task/mine")
+            warnings = team.scope_overlap(repo.root, load(repo.root), ["src/auth/**"])
+            self.assertEqual(warnings, [])
+
+
+class PrePushEnrichmentTests(unittest.TestCase):
+    def test_pre_push_includes_conflict_findings(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "branch-a", "main")
+            repo.write("shared.py", "from a\n")
+            repo.git("add", "shared.py")
+            repo.git("commit", "-q", "-m", "branch-a")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "branch-b")
+            repo.write("shared.py", "from b\n")
+            repo.git("add", "shared.py")
+            repo.git("commit", "-q", "-m", "branch-b")
+            _code, out = _run("-C", str(repo.root), "pre-push")
+            self.assertIn("conflict", out.lower())
 
 
 class InitialCommitTests(unittest.TestCase):

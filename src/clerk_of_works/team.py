@@ -362,3 +362,281 @@ def overlap(root: Path, config: Config, base: str | None = None) -> list[Finding
             )
         )
     return findings
+
+
+# --- pairwise conflict detection ---------------------------------------------
+
+_merge_tree_ok: bool | None = None
+
+
+def _has_merge_tree(root: Path) -> bool:
+    """Feature-detect git merge-tree --write-tree (Git 2.38+), once per process."""
+    global _merge_tree_ok
+    if _merge_tree_ok is None:
+        head = git.run(root, "rev-parse", "HEAD", check=False).strip()
+        if not head:
+            _merge_tree_ok = False
+        else:
+            _merge_tree_ok = git.succeeds(root, "merge-tree", "--write-tree", head, head)
+    return _merge_tree_ok
+
+
+def _merge_tree_conflicts(root: Path, ref_a: str, ref_b: str) -> list[str] | None:
+    """In-memory merge via git merge-tree. Returns conflicting file names, or
+    None if the merge is clean. ``--write-tree`` writes tree objects to the
+    object store; they are harmless and cleaned up by ``git gc``."""
+    out = git.run(root, "merge-tree", "--write-tree", ref_a, ref_b, check=False)
+    if not out.strip():
+        return None
+    lines = out.strip().splitlines()
+    # Exit code is embedded in the process result which we don't see with
+    # check=False. Instead, look for CONFLICT lines in the output.
+    files = []
+    for line in lines:
+        if line.startswith("CONFLICT") and " in " in line:
+            files.append(line.rsplit(" in ", 1)[-1].strip())
+    return files if files else None
+
+
+def _conflict_finding(
+    config: Config, name_a: str, name_b: str, files: list[str], verb: str, fix: str
+) -> Finding:
+    listed = ", ".join(files[:3])
+    if len(files) > 3:
+        listed += f" and {len(files) - 3} more"
+    return Finding(
+        "conflict",
+        config.severity("overlap"),
+        f"{name_a} and {name_b} {verb} {listed}",
+        path=files[0],
+        fix=fix,
+    )
+
+
+def _check_pair(
+    root: Path, config: Config, a: BranchInfo, b: BranchInfo, base_ref: str, use_merge_tree: bool
+) -> Finding | None:
+    if use_merge_tree:
+        conflicts = _merge_tree_conflicts(root, a.ref, b.ref)
+        if conflicts is None:
+            return None
+        return _conflict_finding(
+            config,
+            a.name,
+            b.name,
+            conflicts,
+            "conflict on",
+            "rebase one branch onto the other, or coordinate",
+        )
+    shared = sorted(_changed(root, a.name, base_ref) & _changed(root, b.name, base_ref))
+    if not shared:
+        return None
+    return _conflict_finding(
+        config, a.name, b.name, shared, "overlap on", "agree who changes these files first"
+    )
+
+
+def _branches_for_conflicts(root: Path, config: Config, cap: int) -> list[BranchInfo]:
+    branches = active_branches(root, config)
+    current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
+    base_ref = resolve_base(root, None, config)
+    base_name = base_ref.removeprefix("origin/")
+    if current and current != base_name and not any(b.name == current for b in branches):
+        cur_ref = git.run(root, "rev-parse", "HEAD", check=False).strip()
+        if cur_ref:
+            now = datetime.datetime.now(tz=datetime.UTC)
+            branches.insert(0, BranchInfo(current, cur_ref, "", now, False))
+    return branches[:cap]
+
+
+def pairwise_conflicts(root: Path, config: Config, current_only: bool = False) -> list[Finding]:
+    """Check active branch pairs for real merge conflicts.
+
+    When ``current_only`` is True, only pairs involving the current branch
+    are checked (for pre-push and session brief). Otherwise all pairs up to
+    ``max_conflict_branches`` are checked (for ``clerk team status``).
+    """
+    cap = config.section("team").get("max_conflict_branches", 20)
+    branches = _branches_for_conflicts(root, config, cap)
+    if not branches:
+        return []
+
+    use_merge_tree = _has_merge_tree(root)
+    current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
+    base_ref = resolve_base(root, None, config)
+    findings: list[Finding] = []
+
+    for i, a in enumerate(branches):
+        for b in branches[i + 1 :]:
+            if current_only and a.name != current and b.name != current:
+                continue
+            finding = _check_pair(root, config, a, b, base_ref, use_merge_tree)
+            if finding:
+                findings.append(finding)
+    return findings
+
+
+# --- shared-core warnings ----------------------------------------------------
+
+
+def shared_core_warnings(root: Path, config: Config, current_only: bool = False) -> list[Finding]:
+    """Warn when any active branch changes a shared-core file."""
+    patterns = config.section("paths").get("shared_core", [])
+    if not patterns:
+        return []
+    branches = active_branches(root, config)
+    base_ref = resolve_base(root, None, config)
+    findings: list[Finding] = []
+    for branch in branches:
+        changed = _changed(root, branch.name, base_ref)
+        core_files = sorted(f for f in changed if matches_any(f, patterns))
+        if not core_files:
+            continue
+        listed = ", ".join(core_files[:3])
+        if len(core_files) > 3:
+            listed += f" and {len(core_files) - 3} more"
+        findings.append(
+            Finding(
+                "shared-core-change",
+                "warn",
+                f"{branch.name} changes shared-core files: {listed}",
+                path=core_files[0],
+                fix="coordinate: shared-core changes affect all branches",
+            )
+        )
+    return findings
+
+
+# --- scope overlap ------------------------------------------------------------
+
+
+def _expand_globs(root: Path, patterns: list[str]) -> set[str]:
+    """Expand glob patterns against git ls-files and folder prefixes."""
+    all_files = git.run(root, "ls-files", "-z", check=False)
+    tracked = {f for f in all_files.split("\0") if f}
+    result: set[str] = set()
+    for pattern in patterns:
+        result.update(f for f in tracked if matches_any(f, [pattern]))
+        prefix = pattern.rstrip("*").rstrip("/")
+        if prefix:
+            result.update(f for f in tracked if f.startswith(prefix))
+    return result
+
+
+def _read_remote_scope(root: Path, ref: str) -> list[str]:
+    """Read scope.json from a branch ref without checking it out."""
+    out = git.run(root, "ls-tree", "--name-only", ref, ".clerk/state/", check=False)
+    for entry in out.strip().splitlines():
+        task_dir_name = entry.strip().removeprefix(".clerk/state/").strip("/")
+        if not task_dir_name:
+            continue
+        scope_path = f".clerk/state/{task_dir_name}/scope.json"
+        content = git.run(root, "show", f"{ref}:{scope_path}", check=False)
+        if content.strip():
+            try:
+                data = json.loads(content)
+                return [str(s) for s in data.get("scope", [])]
+            except (json.JSONDecodeError, ValueError):
+                pass
+    return []
+
+
+def scope_overlap(root: Path, config: Config, my_scope: list[str]) -> list[str]:
+    """Check if any active task branch's scope overlaps with the given scope.
+
+    Returns a list of warning strings, one per overlapping task.
+    """
+    if not my_scope:
+        return []
+    my_files = _expand_globs(root, my_scope)
+    if not my_files:
+        return []
+
+    branches = active_branches(root, config)
+    warnings: list[str] = []
+    for branch in branches:
+        if not branch.has_task_state:
+            continue
+        other_scope = _read_remote_scope(root, branch.name)
+        if not other_scope:
+            continue
+        other_files = _expand_globs(root, other_scope)
+        common = sorted(my_files & other_files)
+        if common:
+            sample = ", ".join(common[:3])
+            if len(common) > 3:
+                sample += f" and {len(common) - 3} more"
+            warnings.append(f"task {branch.name} also declared scope covering {sample}")
+    return warnings
+
+
+# --- dashboard ----------------------------------------------------------------
+
+
+def _age(dt: datetime.datetime) -> str:
+    delta = datetime.datetime.now(tz=datetime.UTC) - dt
+    if delta.days > 0:
+        return f"{delta.days}d ago"
+    hours = delta.seconds // 3600
+    if hours > 0:
+        return f"{hours}h ago"
+    mins = max(1, delta.seconds // 60)
+    return f"{mins}m ago"
+
+
+def _branch_detail(root: Path, branch: BranchInfo, base: str) -> dict:
+    changed = _changed(root, branch.name, base)
+    return {
+        "name": branch.name,
+        "author": branch.author,
+        "ref": branch.ref,
+        "age": _age(branch.commit_time),
+        "files": len(changed),
+        "has_task_state": branch.has_task_state,
+    }
+
+
+def dashboard_json(root: Path, config: Config) -> dict:
+    cap = config.section("team").get("max_conflict_branches", 20)
+    branches = _branches_for_conflicts(root, config, cap)
+    base_ref = resolve_base(root, None, config)
+    details = [_branch_detail(root, b, base_ref) for b in branches]
+    conflicts = pairwise_conflicts(root, config)
+    shared_core = shared_core_warnings(root, config)
+    return {
+        "branches": details,
+        "conflicts": [{"rule": f.rule, "message": f.message} for f in conflicts],
+        "shared_core": [{"rule": f.rule, "message": f.message} for f in shared_core],
+    }
+
+
+def dashboard(root: Path, config: Config) -> str:
+    data = dashboard_json(root, config)
+    branches = data["branches"]
+    if not branches:
+        return "clerk: no active branches besides the current one"
+
+    task_count = sum(1 for b in branches if b["has_task_state"])
+    header = f"clerk: {len(branches)} active branch"
+    if len(branches) != 1:
+        header += "es"
+    if task_count:
+        header += f", {task_count} with task state"
+
+    lines = [header, ""]
+    for b in branches:
+        parts = [f"  {b['name']:<30s}", b["author"] or "?"]
+        parts.append(f"{b['files']} files")
+        parts.append(b["age"])
+        lines.append("  ".join(parts))
+
+    if data["conflicts"]:
+        lines.append("")
+        for c in data["conflicts"]:
+            lines.append(f"  {c['message']}")
+    if data["shared_core"]:
+        lines.append("")
+        for s in data["shared_core"]:
+            lines.append(f"  {s['message']}")
+
+    return "\n".join(lines)

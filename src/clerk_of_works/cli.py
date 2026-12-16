@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
 import sys
 from pathlib import Path
@@ -122,6 +123,14 @@ def _parser() -> argparse.ArgumentParser:
     feature.add_argument("task_id")
     feature.add_argument("action", choices=("add", "done", "undo", "list"))
     feature.add_argument("value", nargs="?", help="description (add) or number (done, undo)")
+
+    team_cmd = sub.add_parser("team", help="see what the whole team is doing")
+    team_sub = team_cmd.add_subparsers(dest="team_command", required=True, metavar="action")
+    team_status = team_sub.add_parser("status", help="show active branches and conflicts")
+    team_status.add_argument("--fetch", action="store_true", help="fetch from remote first")
+    team_status.add_argument(
+        "--json", action="store_true", dest="as_json", help="machine-readable output"
+    )
 
     over = sub.add_parser("overlap", help="warn if other branches change the same files")
     over.add_argument("--base", help="base branch (default: [team] base, usually main)")
@@ -377,17 +386,23 @@ def _task(args: argparse.Namespace, root: Path) -> int:
 
 
 def _start(args: argparse.Namespace, root: Path) -> None:
+    config = load(root)
     if not args.worktree:
         folder = tasks.start(root, args.task_id, args.title)
         guards.set_scope(root, args.task_id, args.scope)
         print(f"clerk: task state in {folder.relative_to(root)}")
         if args.scope:
             print(f"clerk: agents may only change {', '.join(args.scope)}")
+            for w in team.scope_overlap(root, config, args.scope):
+                print(f"clerk: warning: {w}")
         return
-    path, slot = team.create(root, args.task_id, load(root), args.base, args.force)
+    path, slot = team.create(root, args.task_id, config, args.base, args.force)
     tasks.start(path, args.task_id, args.title)
     guards.set_scope(path, args.task_id, args.scope)
     _initial_commit(path, args.task_id)
+    if args.scope:
+        for w in team.scope_overlap(path, config, args.scope):
+            print(f"clerk: warning: {w}")
     print(
         f"clerk: task {args.task_id} ready in {path}\n"
         f"  branch {team.BRANCH_PREFIX}{args.task_id}, slot {slot}\n"
@@ -420,6 +435,21 @@ def _branch_changes(root: Path, config, base: str | None, worktree: bool = False
     if worktree:
         return git.collect(root, "worktree")
     return git.collect(root, "base", team.resolve_base(root, base, config))
+
+
+def _team(args: argparse.Namespace, root: Path) -> int:
+    config = load(root)
+    if args.team_command == "status":
+        if args.fetch:
+            remote = team.upstream_remote(root)
+            git.run(root, "fetch", "--quiet", remote, check=False)
+        if args.as_json:
+            data = team.dashboard_json(root, config)
+            print(json.dumps(data, indent=2))
+        else:
+            print(team.dashboard(root, config))
+        return 0
+    return 1
 
 
 def _overlap(args: argparse.Namespace, root: Path) -> int:
@@ -479,6 +509,8 @@ def _pre_push(root: Path) -> int:
     config = load(root)
     steps = {
         "overlap": lambda: team.overlap(root, config),
+        "conflicts": lambda: team.pairwise_conflicts(root, config, current_only=True),
+        "shared-core": lambda: team.shared_core_warnings(root, config),
         "merge-check": lambda: gate.run(root, config),
         "deps": lambda: deps.verify(_branch_changes(root, config, None), config),
         "scan": lambda: security.scan(config, _branch_changes(root, config, None)),
@@ -615,6 +647,7 @@ COMMANDS = {
     "approve": _approve,
     "hook": lambda args, root: _hook(args, root),
     "task": _task,
+    "team": _team,
 }
 
 

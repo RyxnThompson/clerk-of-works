@@ -315,6 +315,18 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Talk to whoever owns the other branch and agree an order, or wait for it to "
         "merge and rebase.",
     },
+    "conflict": {
+        "what": "Two branches have real merge conflicts (not just overlapping files).",
+        "why": "A textual conflict means the branches cannot be merged without manual "
+        "resolution. The longer both grow, the harder the resolution.",
+        "fix": "Rebase one branch onto the other, or coordinate who merges first.",
+    },
+    "shared-core-change": {
+        "what": "An active branch changes a shared-core file (proto, schema, migration).",
+        "why": "Shared-core files affect many consumers. A change there can silently break "
+        "other branches even when the merge is textually clean.",
+        "fix": "Coordinate: review the shared-core change before other branches diverge further.",
+    },
 }
 
 
