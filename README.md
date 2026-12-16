@@ -138,6 +138,7 @@ Your own `.clerk/config.toml` always wins over a pack. Built to complement [ArcK
 - [docs/architecture.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/architecture.md): how the parts fit together, with a diagram
 - [docs/design.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/design.md): the decisions behind guardrails, teams and token efficiency
 - [docs/evidence.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/evidence.md): the research behind each default
+- [docs/maintainer-guide.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/maintainer-guide.md): principles, decisions and a review checklist for anyone changing the clerk
 
 **Testing it?** Start with the [guide for testers](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/testing-guide.md). **How well does it work?** See the [evals](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/evals.md).
 
