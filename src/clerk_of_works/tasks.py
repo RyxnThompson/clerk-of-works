@@ -156,16 +156,16 @@ def _commit_stats(root: Path, base: str) -> dict[str, int]:
         check=False,
     )
     ai_count = sum(1 for line in ai_log.splitlines() if line.strip())
-    shortstat = git.run(root, "diff", "--shortstat", f"{base}...HEAD", check=False).strip()
+    numstat = git.run(root, "diff", "--numstat", f"{base}...HEAD", check=False)
     files_changed = insertions = deletions = 0
-    for part in shortstat.split(","):
-        part = part.strip()
-        if "file" in part:
-            files_changed = int(part.split()[0])
-        elif "insertion" in part:
-            insertions = int(part.split()[0])
-        elif "deletion" in part:
-            deletions = int(part.split()[0])
+    for line in numstat.strip().splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 3:
+            files_changed += 1
+            if parts[0] != "-":
+                insertions += int(parts[0])
+            if parts[1] != "-":
+                deletions += int(parts[1])
     return {
         "total_commits": total,
         "ai_assisted": ai_count,

@@ -43,6 +43,7 @@ class BranchInfo:
     author: str
     commit_time: datetime.datetime
     has_task_state: bool = False
+    task_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -128,19 +129,28 @@ def _ignored(name: str, patterns: list[str]) -> bool:
     return matches_any(name, patterns)
 
 
-def _branch_extras(root: Path, ref: str, base: str) -> tuple[bool, bool]:
-    """Return ``(shares_history, has_task_state)`` in one git call.
+def _branch_extras(root: Path, ref: str, base: str) -> tuple[bool, tuple[str, ...]]:
+    """Return ``(shares_history, task_ids)`` in one git call.
 
     ``git diff base...ref`` uses the merge-base internally, so it fails
-    on orphan branches.  One call answers both questions.
+    on orphan branches.  The task ids are extracted from the changed paths
+    under ``.clerk/state/``, so only tasks the branch itself adds or
+    modifies are returned (not old tasks inherited from the base branch).
     """
     code, out = git.run_with_code(
         root, "diff", "--name-only", "-z", f"{base}...{ref}", "--", ".clerk/state/"
     )
     if code is None or code != 0:
-        return False, False
-    has_state = any(f for f in out.split("\0") if f)
-    return True, has_state
+        return False, ()
+    ids: set[str] = set()
+    for name in out.split("\0"):
+        name = name.strip()
+        if not name:
+            continue
+        segment = name.removeprefix(".clerk/state/").split("/", 1)[0]
+        if segment:
+            ids.add(segment)
+    return True, tuple(sorted(ids))
 
 
 def _already_in_base(root: Path, base: str, ref: str, base_tree: str) -> bool:
@@ -205,14 +215,14 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
             continue
         if _ignored(name, ignore):
             continue
-        shares, has_state = _branch_extras(root, ref, base)
+        shares, task_ids = _branch_extras(root, ref, base)
         if not shares or _already_in_base(root, base, ref, base_tree):
             continue
         commit_time = datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
         existing = by_name.get(name)
         if existing is not None and existing.commit_time > commit_time:
             continue
-        by_name[name] = BranchInfo(name, ref, author, commit_time, has_state)
+        by_name[name] = BranchInfo(name, ref, author, commit_time, bool(task_ids), task_ids)
 
     return list(by_name.values())
 
@@ -467,6 +477,9 @@ _OID_RE = re.compile(r"[0-9a-f]{40,64}")
 def merge_tree(root: Path, a: str, b: str) -> MergeResult:
     """In-memory merge via ``git merge-tree``.
 
+    The NUL-separated output format used here is not part of git's stable
+    plumbing interface.  Verified on git 2.38 through 2.48.
+
     ``--no-messages`` suppresses the informational section that otherwise
     leaks into the file list.  ``--write-tree`` writes tree objects to the
     object store; they are harmless and cleaned up by ``git gc``.
@@ -634,14 +647,10 @@ def _expand_globs(root: Path, patterns: list[str]) -> set[str]:
     return result
 
 
-def _read_remote_scope(root: Path, ref: str) -> list[str]:
-    """Read scope.json from a branch ref without checking it out."""
-    out = git.run(root, "ls-tree", "--name-only", ref, ".clerk/state/", check=False)
-    for entry in out.strip().splitlines():
-        task_dir_name = entry.strip().removeprefix(".clerk/state/").strip("/")
-        if not task_dir_name:
-            continue
-        scope_path = f".clerk/state/{task_dir_name}/scope.json"
+def _read_remote_scope(root: Path, ref: str, task_ids: tuple[str, ...]) -> list[str]:
+    """Read scope.json from a branch ref for the given task ids only."""
+    for task_id in task_ids:
+        scope_path = f".clerk/state/{task_id}/scope.json"
         content = git.run(root, "show", f"{ref}:{scope_path}", check=False)
         if content.strip():
             try:
@@ -665,9 +674,9 @@ def scope_overlap(view: TeamView, my_scope: list[str]) -> list[str]:
 
     warnings: list[str] = []
     for branch in view.branches:
-        if not branch.has_task_state:
+        if not branch.task_ids:
             continue
-        other_scope = _read_remote_scope(view.root, branch.ref)
+        other_scope = _read_remote_scope(view.root, branch.ref, branch.task_ids)
         if not other_scope:
             continue
         other_files = _expand_globs(view.root, other_scope)

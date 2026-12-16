@@ -631,6 +631,36 @@ class ScopeOverlapTests(unittest.TestCase):
             self.assertEqual(warnings, [])
 
 
+class ScopeOverlapInheritedTaskTests(unittest.TestCase):
+    def test_scope_reads_branch_own_task_not_inherited(self):
+        """An old merged task's scope on main must not shadow the branch's own."""
+        with TeamRepos() as repos:
+            repos.alice.write("src/auth/login.py", "code\n")
+            repos.alice.write("docs/readme.md", "docs\n")
+            repos.alice.git("add", ".")
+            repos.alice.git("commit", "-q", "-m", "files")
+            tasks.start(repos.alice.root, "aaa-old", "Old task")
+            tasks.write_scope(repos.alice.root, "aaa-old", ["docs/**"])
+            repos.alice.git("add", ".")
+            repos.alice.git("commit", "-q", "-m", "old task merged")
+            repos.alice.git("push", "-q", "origin", "main")
+            repos.bob.git("pull", "-q", "origin", "main")
+            repos.bob.git("checkout", "-q", "-b", "task/zzz", "origin/main")
+            tasks.start(repos.bob.root, "zzz-new", "New task")
+            tasks.write_scope(repos.bob.root, "zzz-new", ["src/**"])
+            repos.bob.git("add", ".")
+            repos.bob.git("commit", "-q", "-m", "zzz task state")
+            repos.bob.git("push", "-q", "origin", "task/zzz")
+            repos.alice.git("fetch", "-q")
+            repos.alice.git("checkout", "-q", "-b", "task/mine", "origin/main")
+            view = team.team_view(repos.alice.root, load(repos.alice.root))
+            warnings = team.scope_overlap(view, ["src/**"])
+            self.assertTrue(warnings, "should warn about overlapping scope with zzz-new")
+            self.assertIn("zzz", warnings[0])
+            no_warnings = team.scope_overlap(view, ["docs/**"])
+            self.assertEqual(no_warnings, [], "docs/** should not overlap with zzz-new's src/**")
+
+
 class PrePushEnrichmentTests(unittest.TestCase):
     def test_pre_push_includes_conflict_findings(self):
         with TempRepo() as repo:
