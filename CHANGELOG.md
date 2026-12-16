@@ -13,6 +13,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - `clerk mutate` now reports a breakdown of outcomes: killed, survived, timed out, errored and untested lines. When a coverage report is present, mutations on lines no test covers are skipped and reported separately (#43).
 - `clerk task status` shows a hint when a task has no features tracked, suggesting `clerk task feature <id> add` (#44).
 - The engineering-workflow skill handles fresh repos and review-only sessions: step 1 now branches on whether a task exists (#44).
+- `clerk check` summary now includes file and line counts (e.g. "5 checks passed (3 files, 42 lines)"). JSON output includes `files_checked` and `lines_checked` keys (#38).
+- When `clerk check --worktree` finds nothing uncommitted but the branch has commits ahead of the base, the output suggests `clerk check --base` instead of silently reporting zero checks (#38).
+- The protected-paths guard now names the blocked command and suggests read-only alternatives (Read tool, `cat`, `grep`, `git show`) instead of a generic message (#39).
 - Install documentation now notes that Python 3.11 or newer is required, with workarounds for Ubuntu 22.04 and WSL where the system Python is 3.10 (#36).
 - AGENTS.md template and `clerk init` output clarify that `.clerk/state/` should be committed on the task branch, while `.clerk/local/` is per-machine and gitignored (#40).
 - README agent-support table no longer says "Always on"; it now explains that agent hooks are early feedback and best effort, CI is the enforcement layer, and Kiro Crew is an exception that fails closed (#45).
