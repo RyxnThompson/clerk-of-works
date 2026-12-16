@@ -42,4 +42,4 @@ ci_fail_on = "warn"
 
 # [team]
 # base = "main"
-# pre_push = ["overlap", "merge-check"]   # "merge-check" runs your tests before each push
+# pre_push = ["conflicts", "shared-core", "merge-check"]   # "merge-check" runs your tests before each push

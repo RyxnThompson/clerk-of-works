@@ -14,7 +14,8 @@ Keep this file short. Only add what an agent cannot work out from the code.
 2. Write the failing test first, then the smallest change that passes it.
 3. Keep each change small (under 400 changed lines) and on its own branch.
 4. Run `clerk check --worktree` before saying you are done.
-5. Record progress with `clerk task log <id> "<note>"` so the next session can resume.
+5. Run `clerk team status` before pushing to check for conflicts with other branches.
+6. Record progress with `clerk task log <id> "<note>"` so the next session can resume.
 
 ## Commands
 

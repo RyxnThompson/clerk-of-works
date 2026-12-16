@@ -517,13 +517,13 @@ class BriefTests(unittest.TestCase):
         repo.git("add", rel)
         repo.git("commit", "-q", "-m", name)
 
-    def test_brief_mentions_active_branches(self):
+    def test_brief_empty_when_no_problems(self):
         with TempRepo() as repo:
             self._branch(repo, "feat/a", "a.py")
             repo.git("checkout", "-q", "main")
             self._branch(repo, "feat/b", "b.py")
             text = team.brief(repo.root, load(repo.root))
-            self.assertIn("active branch", text.lower())
+            self.assertEqual(text, "")
 
     def test_brief_empty_when_no_other_branches(self):
         with TempRepo() as repo:
@@ -566,18 +566,21 @@ class HookBriefTests(unittest.TestCase):
     def test_post_tool_includes_brief_once(self):
         with TempRepo() as repo:
             repo.git("checkout", "-q", "-b", "feat/a", "main")
-            repo.write("a.py", "code\n")
-            repo.git("add", "a.py")
+            repo.write("shared.py", "from a\n")
+            repo.git("add", "shared.py")
             repo.git("commit", "-q", "-m", "a")
             repo.git("checkout", "-q", "main")
             repo.git("checkout", "-q", "-b", "feat/b", "main")
+            repo.write("shared.py", "from b\n")
+            repo.git("add", "shared.py")
+            repo.git("commit", "-q", "-m", "b")
             state = hooks.SessionState(repo.root / ".clerk/local/sessions/test.json")
             event = hooks.normalise("claude", {"tool": "Read", "tool_input": {}})
             result = hooks.on_post_tool(event, load(repo.root), state)
-            self.assertIn("active branch", result.advice.lower())
+            self.assertIn("conflict", result.advice.lower())
             self.assertTrue(state.team_brief_shown)
             result2 = hooks.on_post_tool(event, load(repo.root), state)
-            self.assertNotIn("active branch", result2.advice.lower())
+            self.assertNotIn("conflict", result2.advice.lower())
 
     def test_stop_includes_unpushed_warning(self):
         with TempRepo() as repo:

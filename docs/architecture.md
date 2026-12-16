@@ -64,7 +64,7 @@ Red lines block at every layer, and their exceptions are always visible in the c
 | Checks | `checks/` | One module per family: `secrets`, `files` (red lines), `quality`, `errors`, `imports`, `shape`, `web`. Each takes the changed lines and returns findings |
 | Findings | `findings.py`, `rules.py` | A finding is rule, severity, place, message and fix. `rules.py` explains each rule for `clerk explain` |
 | Changes | `git.py` | Turns staged, uncommitted, branch or whole-repository changes into a list of file changes |
-| Agent runtime | `hooks.py`, `guards.py`, `session.py` | Normalises each agent's event, runs the guardrails, injects the team brief on session start, tracks unpushed-work warnings and keeps per-session state such as loop counts and context use |
+| Agent runtime | `hooks.py`, `guards.py`, `session.py` | Normalises each agent's event, runs the guardrails, injects the team brief on the first post-tool hook, tracks unpushed-work warnings and keeps per-session state such as loop counts and context use |
 | Adapters | `adapters.py` | Writes each agent's hook file and the launcher. Routes events only; rules never live here |
 | Setup | `setup.py`, `stacks.py` | `clerk init`, `doctor` and `uninstall`, and detecting the stack to fill in test and lint commands |
 | Verification | `coverage.py`, `mutation.py`, `security.py`, `deps.py` | Changed-line coverage, mutation testing, Semgrep and registry lookups for new packages |

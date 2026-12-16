@@ -530,11 +530,18 @@ def _scan(args: argparse.Namespace, root: Path) -> int:
 
 def _pre_push(root: Path) -> int:
     config = load(root)
-    view = team.team_view(root, config)
+    _view: team.TeamView | None = None
+
+    def _get_view() -> team.TeamView:
+        nonlocal _view
+        if _view is None:
+            _view = team.team_view(root, config)
+        return _view
+
     steps = {
         "overlap": lambda: team.overlap(root, config),
-        "conflicts": lambda: team.pairwise_conflicts(view, current_only=True),
-        "shared-core": lambda: team.shared_core_warnings(view, for_push=True),
+        "conflicts": lambda: team.pairwise_conflicts(_get_view(), current_only=True),
+        "shared-core": lambda: team.shared_core_warnings(_get_view(), for_push=True),
         "merge-check": lambda: gate.run(root, config),
         "deps": lambda: deps.verify(_branch_changes(root, config, None), config),
         "scan": lambda: security.scan(config, _branch_changes(root, config, None)),

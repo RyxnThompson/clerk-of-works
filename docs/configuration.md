@@ -50,7 +50,7 @@ Each check takes `"block"`, `"warn"` or `"off"` under `[checks]`. Use `clerk exp
 | `decision-log` | block | A change that edits or removes lines in `.clerk/decisions.md` (it is append-only) |
 | `agents-md-size` | warn | `AGENTS.md` longer than `context.agents_md_max_lines` |
 | `overlap` | warn | `clerk overlap`: another unmerged branch changes the same files |
-| `conflict` | warn | `clerk team status` or pre-push: `git merge-tree` found real merge conflicts between the current branch and another active branch |
+| `conflict` | warn | `git merge-tree` found real merge conflicts. Pre-push checks pairs involving the current branch; `clerk team status` checks all pairs |
 | `shared-core-change` | warn | An active branch changes a file in `paths.shared_core` (migrations, schemas, API contracts), shown in the session brief, dashboard and pre-push |
 
 ### Testing

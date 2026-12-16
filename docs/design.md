@@ -98,7 +98,7 @@ Task scope is stored in two places. The local copy in `.clerk/local/active-task.
 
 ### Active branches
 
-An active branch is any branch unmerged into the configured base, with a commit within `[team] stale_days` (default 14), from the remote returned by `upstream_remote()` (the current branch's upstream remote, falling back to `origin`). Branches matching `[team] ignore_branches` (default `["dependabot/**", "renovate/**"]`) are excluded. Branches that also carry `.clerk/state/` get richer output in the dashboard (features, scope, decisions).
+An active branch is any branch unmerged into the configured base, with a commit within `[team] stale_days` (default 14), from the remote returned by `upstream_remote()` (the current branch's upstream remote, falling back to `origin`). Branches matching `[team] ignore_branches` (default `["dependabot/**", "renovate/**"]`) are excluded. Branches that also carry `.clerk/state/` are detected, but the dashboard currently shows the same columns for all branches: name, author, file count and age.
 
 ### Conflict detection
 
@@ -108,13 +108,13 @@ In pre-push hooks and the session brief, only pairs involving the current branch
 
 ### Shared-core warnings
 
-Files matching `[paths] shared_core` (migrations, schemas, API contracts) are watched across all active branches. When any active branch changes a shared-core file, every other active branch is warned. No new setting is needed: the existing `shared_core` list already describes "files many branches depend on".
+Files matching `[paths] shared_core` (migrations, schemas, API contracts) are watched across all active branches. In the dashboard and session brief, every other active branch is warned. In the pre-push hook, warnings are gated: only shown when the current branch also touches shared-core files, or when the other branch's change is newer than the current branch's last push (before the first push there is no upstream, so it always warns). No new setting is needed: the existing `shared_core` list already describes "files many branches depend on".
 
 ### Pre-push and session brief
 
 `clerk init` installs three git hooks: pre-commit (checks), pre-push (`[team] pre_push`, conflicts and shared-core by default, which warn but never block) and prepare-commit-msg. `overlap` is still available as a pre-push option.
 
-The session brief runs on the first post-tool hook, not on session start. This works for every adapter without changes, but it means the brief arrives after the first action rather than before it. It uses cached refs only and checks only the current branch's pairs. If refs are stale, the age is shown.
+The session brief runs on the first post-tool hook, not on session start. This works for every adapter without changes, but it means the brief arrives after the first action rather than before it. It uses cached refs only and checks only the current branch's pairs.
 
 The stop hook warns once per session when there are unpushed commits, tracked by HEAD SHA so a new commit re-triggers the warning.
 
@@ -122,7 +122,7 @@ The stop hook warns once per session when there are unpushed commits, tracked by
 
 `clerk merge-check` merges the branch onto the base in a throwaway detached worktree and runs the gate commands there, so it catches clean merges that break a shared contract. It reuses installed dependencies (`node_modules` is linked, `PYTHONPATH` points at the merged copy) rather than reinstalling, and always removes the worktree. On GitHub, pull request CI already tests a merge commit; the gate is for local use, merge queues and platforms that do not.
 
-`clerk team merge-gate` goes further: it merges all active branches sequentially onto base (oldest first) and runs the gate commands. This catches semantic conflicts where pairwise textual merges succeed but tests fail once combined. It is opt-in because it runs other people's code.
+`clerk team merge-gate` goes further: it merges all active branches sequentially onto base (oldest first, with the current branch last) and runs the gate commands. This catches semantic conflicts where pairwise textual merges succeed but tests fail once combined. It is opt-in because it runs other people's code.
 
 ### Team findings warn, never block
 
@@ -136,7 +136,7 @@ Agent hooks record which agent was last active in the worktree; a commit within 
 
 - The session brief uses the first post-tool hook rather than session start, because it works for every adapter without changes. The cost is that the agent acts once before seeing the brief.
 - Everything uses cached refs and never fetches, except `clerk team status --fetch`. Fetching is a network call with unpredictable latency, and hooks have a time budget.
-- Scope comparison expands globs against `git ls-files` and intersects the results, rather than comparing strings. `src/auth/**` and `src/**/session.py` overlap, and string comparison would miss that.
+- Scope comparison expands globs against `git ls-files` and intersects the results, rather than comparing strings. `src/auth/**` and `src/**/session.py` overlap, and string comparison would miss that. The limitation is that only files that already exist are matched: two tasks both creating `src/payments/` will not be flagged as overlapping.
 
 ## When a finding is wrong
 

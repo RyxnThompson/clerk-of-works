@@ -76,7 +76,7 @@ The clerk runs deterministic code checks, not model calls, so it is fast and cos
 
 **People stay in charge:** only a person can approve edits to shared files, widen a task's scope, or accept a wrong finding (other than a red line). Each acceptance is recorded in the commit.
 
-**Working as a team:** when several agents or people work on one codebase, the clerk shows clashes with teammates' branches before you push, warns about shared-core changes (migrations, schemas, API contracts), and can test all active branches merged together. See [Working in a team](docs/getting-started.md#working-in-a-team).
+**Working as a team:** when several agents or people work on one codebase, the clerk shows clashes with teammates' branches before you push, warns about shared-core changes (migrations, schemas, API contracts), and can test all active branches merged together. See [Working in a team](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md#working-in-a-team).
 
 > **What the clerk does not do:** it does not replace your linter or formatter. Run `ruff`, `eslint`, `black` or whatever your project uses alongside it. The clerk checks the things linters miss: secrets, test weakening, scope violations, and AI-specific mistakes.
 

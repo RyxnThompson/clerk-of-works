@@ -10,7 +10,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - **Team awareness across branches.** `clerk team status` shows every active branch (unmerged, not stale, not a bot branch), pairwise merge conflicts detected with `git merge-tree` (Git 2.38+, falling back to file overlap on older Git), shared-core changes that affect other branches, and task progress from committed state. Add `--fetch` to fetch first, `--json` for machine-readable output.
 - **Session brief.** When an agent session starts, the first post-tool hook injects a one-off summary of active branches, conflicts and shared-core changes into the agent's context.
 - **Unpushed work warning.** The stop hook warns (once per session, re-triggered by new commits) when the branch has unpushed commits that teammates will not see.
-- **Task summary for CI.** `clerk task summary` writes a Markdown summary of task progress, attribution and accepted findings for pull request reviews and CI job summaries.
+- **Task summary for CI.** `clerk task summary` writes a Markdown summary of task progress, attribution and accepted findings; run it in CI to add it to the job summary.
 - **Full merge gate.** `clerk team merge-gate` merges all active branches sequentially onto base and runs the gate commands, catching semantic conflicts where pairwise merges succeed but tests fail. Use `--pair A B` to test a specific pair.
 - Committed scope: `clerk task start --scope` and `clerk task scope` now write `scope.json` to `.clerk/state/<id>/`, so teammates on other machines can check for scope overlap.
 
