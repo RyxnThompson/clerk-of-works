@@ -124,7 +124,7 @@ This adds a pipeline that runs the same checks on every pull request, plus a sec
 
 ## Troubleshooting
 
-**Git hook says "clerk-of-works is not installed":** the pre-commit hook runs outside your virtual environment, so it cannot find `clerk`. Install with `pipx install clerk-of-works` to make it available system-wide, or add your venv's `bin` folder to your shell profile so the hook can find it.
+**Git hook says "clerk-of-works is not installed":** re-run `clerk init` to get the latest hook, which finds `clerk` in a `.venv/` folder automatically. If you installed it somewhere else, use `pipx install clerk-of-works` to make it available everywhere, or add your virtual environment's `bin` folder to your shell profile.
 
 **The clerk does not catch formatting or lint issues:** by design. The clerk checks code quality rules that linters miss (secrets, test weakening, scope violations). Run your project's linter and formatter as usual: the clerk complements them.
 

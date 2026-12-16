@@ -156,11 +156,11 @@ class _Lang:
 
     @property
     def triple_quotes(self) -> tuple[str, ...]:
-        """Multi-line string delimiters: Java text blocks, C# raw strings, Kotlin, Scala,
-        Swift and Groovy use \"\"\"; Dart uses both kinds of quote."""
+        """Multi-line string delimiters: Java text blocks, C# raw strings, Kotlin, Scala and
+        Swift use \"\"\"; Dart uses both kinds of quote."""
         if self.suffix == ".dart":
             return ('"""', "'''")
-        langs = (".java", ".cs", ".kt", ".kts", ".scala", ".swift", ".groovy")
+        langs = (".java", ".cs", ".kt", ".kts", ".scala", ".swift")
         return ('"""',) if self.suffix in langs else ()
 
     @property
