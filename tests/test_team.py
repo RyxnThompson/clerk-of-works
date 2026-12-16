@@ -414,12 +414,7 @@ class PairwiseConflictTests(unittest.TestCase):
 
             view = team.team_view(repo.root, load(repo.root))
             findings = team.pairwise_conflicts(view, current_only=True)
-            conflict_files = [f.path for f in findings if f.rule == "conflict"]
-            self.assertNotIn(
-                "CHANGELOG.md",
-                conflict_files,
-                "current branch doesn't touch CHANGELOG.md, should not be blamed",
-            )
+            self.assertEqual(findings, [])
 
     def test_conflict_reported_when_current_branch_touches_conflicting_file(self):
         """Counterpart to #71: when current branch DOES touch the file, report it."""
@@ -437,11 +432,27 @@ class PairwiseConflictTests(unittest.TestCase):
 
             view = team.team_view(repo.root, load(repo.root))
             findings = team.pairwise_conflicts(view, current_only=True)
-            conflict_msgs = [f.message for f in findings if f.rule == "conflict"]
-            self.assertTrue(
-                any("CHANGELOG.md" in m for m in conflict_msgs),
-                "current branch touches CHANGELOG.md, conflict should be reported",
-            )
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0].rule, "conflict")
+            self.assertIn("CHANGELOG.md", findings[0].message)
+
+    def test_conflict_filter_works_without_merge_tree(self):
+        """Issue #71 fix also applies to the file-overlap fallback path."""
+        with TempRepo() as repo:
+            self._branch(repo, "old-work", "CHANGELOG.md", "old release notes\n")
+            repo.git("checkout", "-q", "main")
+            repo.write("CHANGELOG.md", "new main changelog\n")
+            repo.git("add", "CHANGELOG.md")
+            repo.git("commit", "-q", "-m", "update changelog on main")
+            repo.git("checkout", "-q", "-b", "my-feature", "main")
+            repo.write("src/a.py", "feature code\n")
+            repo.git("add", "src/a.py")
+            repo.git("commit", "-q", "-m", "my feature")
+
+            view = team.team_view(repo.root, load(repo.root))
+            with unittest.mock.patch.object(team, "_has_merge_tree", return_value=False):
+                findings = team.pairwise_conflicts(view, current_only=True)
+            self.assertEqual(findings, [])
 
 
 class MergeResultTests(unittest.TestCase):
