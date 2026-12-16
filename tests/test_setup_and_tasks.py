@@ -190,6 +190,26 @@ class LauncherAndUninstallTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0)
             self.assertIn("not installed", proc.stdout)
 
+    def test_launcher_finds_clerk_in_dot_venv(self):
+        with TempRepo() as repo:
+            _init(repo, ["kiro"])
+            sh, env = sh_without_clerk()
+            venv_bin = repo.root / ".venv" / "bin"
+            venv_bin.mkdir(parents=True)
+            stub = venv_bin / "clerk"
+            stub.write_text("#!/bin/sh\necho venv-clerk-found\n")
+            stub.chmod(0o755)
+            proc = subprocess.run(
+                [sh, ".clerk/bin/hook", "pre-commit"],
+                cwd=repo.root,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertIn("venv-clerk-found", proc.stdout)
+            self.assertNotIn("not installed", proc.stdout)
+
     def test_uninstall_removes_hooks_but_keeps_user_content(self):
         with TempRepo() as repo:
             repo.write(".claude/settings.json", json.dumps({"model": "x"}))
