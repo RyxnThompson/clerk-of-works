@@ -157,7 +157,10 @@ class ProjectLintTests(unittest.TestCase):
             fake_home = repo.root / "fakehome"
             fake_home.mkdir(parents=True)
             with tempfile.TemporaryDirectory() as tmp_bin:
-                os.symlink(sh, os.path.join(tmp_bin, "sh"))
+                try:
+                    os.symlink(sh, os.path.join(tmp_bin, "sh"))
+                except OSError:
+                    self.skipTest("os.symlink requires Developer Mode on Windows")
                 with (
                     mock.patch.dict(os.environ, {"HOME": str(fake_home)}),
                     mock.patch.object(os, "defpath", tmp_bin),
