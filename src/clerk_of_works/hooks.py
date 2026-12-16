@@ -539,14 +539,16 @@ def _record_session_head(config: Config, state: SessionState) -> None:
         state.session_start_head = head
 
 
-def _record_clerk_command(command: str, base: Path, state: SessionState) -> None:
+def _record_clerk_command(command: str, base: Path, config: Config, state: SessionState) -> None:
     for simple in shell.commands(command, base):
         if not simple.words:
             continue
         name = shell.program(simple.words[0])
         if name == "clerk":
             args = simple.words[1:]
-        elif name == "python" and "-m" in simple.words and "clerk_of_works" in simple.words:
+        elif (
+            name.startswith("python") and "-m" in simple.words and "clerk_of_works" in simple.words
+        ):
             idx = simple.words.index("clerk_of_works")
             args = simple.words[idx + 1 :]
         else:
@@ -556,6 +558,13 @@ def _record_clerk_command(command: str, base: Path, state: SessionState) -> None
             key = " ".join(sub_words[: i + 1])
             if key not in state.clerk_commands:
                 state.clerk_commands.append(key)
+        if "task" in sub_words and "log" in sub_words:
+            try:
+                head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+            except git.GitError:
+                head = ""
+            if head:
+                state.log_head_at_last_log = head
 
 
 def _uses_tasks(root: Path) -> bool:
@@ -604,9 +613,33 @@ def _team_brief(config: Config, state: SessionState) -> str:
     return "\n".join(parts)
 
 
+def _is_git_commit(command: str, base: Path) -> bool:
+    """True when the command includes a ``git commit``."""
+    for simple in shell.commands(command, base):
+        if not simple.words or shell.program(simple.words[0]) != "git":
+            continue
+        sub, _ = shell.git_subcommand(simple.words[1:])
+        if sub == "commit":
+            return True
+    return False
+
+
+def _record_session_commit(event: Event, config: Config, state: SessionState) -> None:
+    """After a git commit, record the new HEAD in session_commits."""
+    if not event.command or not _is_git_commit(event.command, event.base(config)):
+        return
+    try:
+        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
+    except git.GitError:
+        return
+    if head and head not in state.session_commits:
+        state.session_commits.append(head)
+
+
 def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
     if event.command:
-        _record_clerk_command(event.command, event.base(config), state)
+        _record_clerk_command(event.command, event.base(config), config, state)
+        _record_session_commit(event, config, state)
     advice = (
         _team_brief(config, state),
         _task_reminder(event, config, state),
@@ -640,8 +673,6 @@ def _unpushed_advice(config: Config, state: SessionState) -> str:
 def _log_reminder(config: Config, state: SessionState) -> str:
     if not _uses_tasks(config.root):
         return ""
-    if "task log" in state.clerk_commands:
-        return ""
     task_id, _ = guards.active_scope(config.root)
     if not task_id:
         return ""
@@ -651,6 +682,8 @@ def _log_reminder(config: Config, state: SessionState) -> str:
         return ""
     if not head or head == state.session_start_head:
         return ""
+    if head == state.log_head_at_last_log:
+        return ""
     if head == state.log_reminder_shown:
         return ""
     state.log_reminder_shown = head
@@ -658,50 +691,33 @@ def _log_reminder(config: Config, state: SessionState) -> str:
 
 
 def _committed_changes(config: Config, state: SessionState) -> list[git.FileChange]:
-    """Files changed by the current user's commits since the session started.
+    """Files changed by commits this session made.
 
-    A ``git pull`` or merge brings in other people's commits; those should
-    not trigger stop-hook checks for this session.
+    Only commits recorded in ``state.session_commits`` are checked, so a
+    ``git pull`` or merge that brings in other sessions' work is ignored.
     """
-    if not state.session_start_head:
+    if not state.session_commits:
         return []
-    try:
-        head = git.run(config.root, "rev-parse", "HEAD", check=False).strip()
-    except git.GitError:
-        return []
-    if not head or head == state.session_start_head:
-        return []
-    try:
-        email = git.run(config.root, "config", "user.email", check=False).strip()
-    except git.GitError:
-        email = ""
-    if not email:
+    changes: list[git.FileChange] = []
+    for sha in state.session_commits:
         try:
-            return git.collect(config.root, "base", state.session_start_head)
+            diff = git.run(
+                config.root,
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "-U0",
+                "--diff-filter=ACMRD",
+                f"{sha}~1",
+                sha,
+                check=False,
+            )
         except git.GitError:
-            return []
-    try:
-        own_files = git.run(
-            config.root,
-            "log",
-            "--no-merges",
-            "--first-parent",
-            "--format=",
-            "--name-only",
-            f"--author={email}",
-            f"{state.session_start_head}..HEAD",
-            check=False,
-        ).strip()
-    except git.GitError:
-        return []
-    if not own_files:
-        return []
-    paths = {p for p in own_files.splitlines() if p}
-    try:
-        all_changes = git.collect(config.root, "base", state.session_start_head)
-    except git.GitError:
-        return []
-    return [c for c in all_changes if c.path in paths]
+            continue
+        changes.extend(git.parse_diff(diff))
+    return changes
 
 
 def on_stop(event: Event, config: Config, state: SessionState) -> Result:

@@ -145,6 +145,7 @@ class StopTests(unittest.TestCase):
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
             repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
             repo.git("commit", "-q", "-m", "oops")
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "oops"'))
             code, _, err = _run(repo, "claude", "stop", {})
             self.assertEqual(code, 2)
             self.assertIn("secrets", err)
@@ -154,24 +155,16 @@ class StopTests(unittest.TestCase):
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
             repo.stage("app.py", "def add(a, b):\n    return a + b\n")
             repo.git("commit", "-q", "-m", "good")
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "good"'))
             code, _out, err = _run(repo, "claude", "stop", {})
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
 
-    def test_other_author_committed_secret_does_not_block_stop(self):
+    def test_pulled_commit_with_secret_does_not_block_stop(self):
         with TempRepo() as repo:
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
             repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
-            repo.git(
-                "-c",
-                "user.email=other@example.com",
-                "-c",
-                "user.name=Other",
-                "commit",
-                "-q",
-                "-m",
-                "from another author",
-            )
+            repo.git("commit", "-q", "-m", "from a pull")
             code, _out, err = _run(repo, "claude", "stop", {})
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
@@ -244,7 +237,7 @@ class TaskReminderTests(unittest.TestCase):
             _, second, _ = _run(repo, "claude", "stop", {})
             self.assertIn("log progress", second)
 
-    def test_log_reminder_suppressed_after_clerk_log(self):
+    def test_log_reminder_suppressed_until_new_commit(self):
         with TempRepo() as repo:
             (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
             (repo.root / ".clerk" / "local").mkdir(parents=True)
@@ -252,11 +245,15 @@ class TaskReminderTests(unittest.TestCase):
                 '{"task": "t1", "scope": []}', encoding="utf-8"
             )
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
-            _run(repo, "claude", "post-tool", _bash("clerk task log t1 'done'"))
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "progress")
-            _, out, _ = _run(repo, "claude", "stop", {})
-            self.assertNotIn("log progress", out)
+            _run(repo, "claude", "post-tool", _bash("clerk task log t1 'done'"))
+            _, quiet, _ = _run(repo, "claude", "stop", {})
+            self.assertNotIn("log progress", quiet)
+            repo.stage("b.py", "y = 2\n")
+            repo.git("commit", "-q", "-m", "more work")
+            _, again, _ = _run(repo, "claude", "stop", {})
+            self.assertIn("log progress", again)
 
 
 def _claude_context(output):
