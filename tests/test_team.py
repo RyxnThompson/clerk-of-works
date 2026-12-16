@@ -1,15 +1,19 @@
 import contextlib
 import io
 import json
+import os
 import subprocess
+import sys
+import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from clerk_of_works import cli, guards, hooks, tasks, team
 from clerk_of_works.checks import files
 from clerk_of_works.config import load
 from clerk_of_works.tasks import TaskError
-from tests.helpers import TeamRepos, TempRepo
+from tests.helpers import SH, TeamRepos, TempRepo
 
 
 def _run(*argv: str) -> tuple[int, str]:
@@ -1022,6 +1026,107 @@ class InitialCommitTests(unittest.TestCase):
                 text=True,
             ).stdout
             self.assertIn("start task IC1", log)
+
+
+def _clerk_shim(directory: Path) -> Path:
+    """Create a ``clerk`` shim script that delegates to the test's Python."""
+    src_dir = str(Path(__file__).resolve().parent.parent / "src")
+    shim = directory / "clerk"
+    shim.write_text(
+        f'#!/bin/sh\nPYTHONPATH="{src_dir}" exec "{sys.executable}" -m clerk_of_works "$@"\n'
+    )
+    shim.chmod(0o755)
+    return directory
+
+
+@unittest.skipIf(SH is None, "no POSIX shell available")
+class EndToEndTwoDeveloperTests(unittest.TestCase):
+    """Full chain: clerk init installs real hooks, git push fires pre-push."""
+
+    def test_conflict_shown_on_push_then_quiet_after_squash_merge(self):
+        with TeamRepos() as repos, tempfile.TemporaryDirectory() as shim_dir:
+            shim_bin = _clerk_shim(Path(shim_dir))
+            push_env = {**os.environ, "PATH": f"{shim_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
+
+            code, out = _run("-C", str(repos.alice.root), "init", "--agents", "claude")
+            self.assertEqual(code, 0, out)
+            repos.alice.git("add", "-A")
+            repos.alice.git("commit", "-q", "-m", "clerk init")
+            repos.alice.git("push", "-q", "origin", "main")
+            repos.bob.git("pull", "-q", "origin", "main")
+
+            repos.alice.git("checkout", "-q", "-b", "feat/alice", "origin/main")
+            repos.alice.write("shared.py", "from alice\n")
+            repos.alice.git("add", "shared.py")
+            repos.alice.git("commit", "-q", "-m", "alice work")
+
+            repos.bob_pushes("feat/bob", {"shared.py": "from bob\n"})
+
+            result = subprocess.run(
+                ["git", "push", "-u", "origin", "feat/alice"],
+                cwd=repos.alice.root,
+                capture_output=True,
+                text=True,
+                env=push_env,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, f"push should succeed: {result.stderr}")
+            combined = result.stdout + result.stderr
+            self.assertIn("conflict", combined.lower())
+            self.assertIn("feat/bob", combined)
+
+            repos.bob.git("checkout", "-q", "main")
+            repos.bob.git("merge", "-q", "--squash", "feat/bob")
+            repos.bob.git("commit", "-q", "-m", "squash feat/bob")
+            repos.bob.git("push", "-q", "origin", "main")
+            repos.bob.git("push", "-q", "origin", "--delete", "feat/bob")
+            repos.alice.git("fetch", "-q", "--prune")
+            repos.alice.write("shared.py", "from alice v2\n")
+            repos.alice.git("add", "shared.py")
+            repos.alice.git("commit", "-q", "-m", "alice v2")
+
+            result2 = subprocess.run(
+                ["git", "push", "origin", "feat/alice"],
+                cwd=repos.alice.root,
+                capture_output=True,
+                text=True,
+                env=push_env,
+                timeout=30,
+            )
+            self.assertEqual(result2.returncode, 0)
+            combined2 = result2.stdout + result2.stderr
+            self.assertNotIn("conflict", combined2.lower())
+
+
+class BriefSpeedTests(unittest.TestCase):
+    def test_brief_git_call_count_bounded(self):
+        """team.brief() with 30 remote branches makes a bounded number of git calls."""
+        with TeamRepos() as repos:
+            for i in range(30):
+                repos.bob_pushes(f"feat/branch-{i:02d}", {f"file_{i:02d}.py": f"branch {i}\n"})
+            repos.alice.git("fetch", "-q", "origin")
+            repos.alice.git("checkout", "-q", "-b", "feat/branch-00", "origin/feat/branch-00")
+
+            original_run = subprocess.run
+            git_calls = []
+
+            def counting_run(*args, **kwargs):
+                cmd = args[0] if args else kwargs.get("args", [])
+                if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "git":
+                    git_calls.append(list(cmd))
+                return original_run(*args, **kwargs)
+
+            with unittest.mock.patch("subprocess.run", side_effect=counting_run):
+                team.brief(repos.alice.root, load(repos.alice.root))
+
+            branches = 30
+            bound = 3 * branches + 25
+            self.assertLessEqual(
+                len(git_calls),
+                bound,
+                f"brief() made {len(git_calls)} git calls with {branches} branches "
+                f"(bound: {bound})",
+            )
 
 
 if __name__ == "__main__":
