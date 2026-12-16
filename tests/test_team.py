@@ -603,6 +603,16 @@ class TeamStatusCliTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("active branch", out.lower())
 
+    def test_fetch_prunes_deleted_remote_branches(self):
+        with TeamRepos() as repos:
+            repos.bob_pushes("feat/x", {"x.py": "code\n"})
+            branches_before = team.active_branches(repos.alice.root, load(repos.alice.root))
+            self.assertTrue(any("feat/x" in b.name for b in branches_before))
+            repos.bob.git("push", "-q", "origin", "--delete", "feat/x")
+            _run("-C", str(repos.alice.root), "team", "status", "--fetch")
+            branches_after = team.active_branches(repos.alice.root, load(repos.alice.root))
+            self.assertFalse(any("feat/x" in b.name for b in branches_after))
+
 
 class ScopeOverlapTests(unittest.TestCase):
     def test_warns_on_overlapping_scope(self):
@@ -639,6 +649,20 @@ class ScopeOverlapTests(unittest.TestCase):
             view = team.team_view(repo.root, load(repo.root))
             warnings = team.scope_overlap(view, ["src/auth/**"])
             self.assertEqual(warnings, [])
+
+    def test_prefix_overlap_on_non_existent_paths(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "task/other", "main")
+            tasks.start(repo.root, "other", "Other task")
+            tasks.write_scope(repo.root, "other", ["src/payments/**"])
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "other task state")
+            repo.git("checkout", "-q", "main")
+            repo.git("checkout", "-q", "-b", "task/mine")
+            view = team.team_view(repo.root, load(repo.root))
+            warnings = team.scope_overlap(view, ["src/payments/**"])
+            self.assertTrue(warnings)
+            self.assertIn("no matching files yet", warnings[0])
 
 
 class ScopeOverlapInheritedTaskTests(unittest.TestCase):

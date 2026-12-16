@@ -497,7 +497,7 @@ def _team(args: argparse.Namespace, root: Path) -> int:
     if args.team_command == "status":
         if args.fetch:
             remote = team.upstream_remote(root)
-            git.run(root, "fetch", "--quiet", remote, check=False)
+            git.run(root, "fetch", "--quiet", "--prune", remote, check=False)
         if args.as_json:
             data = team.dashboard_json(root, config)
             print(json.dumps(data, indent=2))

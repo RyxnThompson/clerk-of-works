@@ -633,6 +633,25 @@ def shared_core_warnings(view: TeamView, for_push: bool = False) -> list[Finding
 # --- scope overlap ------------------------------------------------------------
 
 
+def _glob_prefix(pattern: str) -> str:
+    """Extract the fixed folder prefix before any wildcard."""
+    for i, ch in enumerate(pattern):
+        if ch in ("*", "?", "["):
+            return pattern[:i].rstrip("/")
+    return pattern.rstrip("/")
+
+
+def _prefixes_overlap(a_patterns: list[str], b_patterns: list[str]) -> bool:
+    """True when any pair of patterns share a common folder prefix."""
+    a_prefixes = [_glob_prefix(p) for p in a_patterns if _glob_prefix(p)]
+    b_prefixes = [_glob_prefix(p) for p in b_patterns if _glob_prefix(p)]
+    for ap in a_prefixes:
+        for bp in b_prefixes:
+            if ap.startswith(bp + "/") or bp.startswith(ap + "/") or ap == bp:
+                return True
+    return False
+
+
 def _expand_globs(root: Path, patterns: list[str]) -> set[str]:
     """Expand glob patterns against git ls-files and folder prefixes."""
     all_files = git.run(root, "ls-files", "-z", check=False)
@@ -670,13 +689,13 @@ def _read_remote_scope(root: Path, ref: str, task_ids: tuple[str, ...]) -> list[
 def scope_overlap(view: TeamView, my_scope: list[str]) -> list[str]:
     """Check if any active task branch's scope overlaps with the given scope.
 
-    Returns a list of warning strings, one per overlapping task.
+    Returns a list of warning strings, one per overlapping task.  When no
+    tracked files match either scope (the directory does not exist yet),
+    falls back to comparing the fixed folder prefixes of the glob patterns.
     """
     if not my_scope:
         return []
     my_files = _expand_globs(view.root, my_scope)
-    if not my_files:
-        return []
 
     warnings: list[str] = []
     for branch in view.branches:
@@ -692,6 +711,13 @@ def scope_overlap(view: TeamView, my_scope: list[str]) -> list[str]:
             if len(common) > 3:
                 sample += f" and {len(common) - 3} more"
             warnings.append(f"task {branch.name} also declared scope covering {sample}")
+        elif _prefixes_overlap(my_scope, other_scope):
+            my_hint = ", ".join(my_scope[:2])
+            other_hint = ", ".join(other_scope[:2])
+            warnings.append(
+                f"task {branch.name} declared scope {other_hint} "
+                f"overlapping with {my_hint} (no matching files yet)"
+            )
     return warnings
 
 

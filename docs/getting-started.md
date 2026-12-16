@@ -147,7 +147,7 @@ When several people (or several agents) work on one codebase at once:
 | --- | --- |
 | Start a task without stepping on anyone | `clerk task start PAY-12 "Refund flow" --worktree`, then `cd` into the folder it prints. With three agents already active it asks you to finish one first (`--force` to override) |
 | Avoid port and database clashes | Read `.clerk/local/slot.env` in your worktree: each task gets its own port range, database suffix and temp folder |
-| See active branches, conflicts and shared-core changes | `clerk team status` (add `--fetch` to fetch from the remote first, `--json` for machine-readable output). For a simpler file-level check without merge-tree: `clerk overlap` |
+| See active branches, conflicts and shared-core changes | `clerk team status` (add `--fetch` to fetch and prune from the remote first, `--json` for machine-readable output). Merged branches drop out once pruned; `git config fetch.prune true` does this on every fetch. For a simpler file-level check without merge-tree: `clerk overlap` |
 | Check your branch merges cleanly with each active branch | Conflicts and shared-core warnings run automatically before each push. For an on-demand check: `clerk team status` |
 | Check your branch still works once merged with main | `clerk merge-check` (run `git fetch` first to test against the latest main) |
 | Check all active branches work once merged together | `clerk team merge-gate` (opt-in; runs other people's code). Use `--pair A B` to test a specific pair |
