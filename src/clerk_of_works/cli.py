@@ -89,6 +89,9 @@ def _parser() -> argparse.ArgumentParser:
         help="warnings fail too (same as [checks] fail_on = 'warn')",
     )
     check.add_argument("--full", action="store_true", help="list every finding, even in big audits")
+    check.add_argument(
+        "--verbose", action="store_true", help="show which checks ran and which were skipped"
+    )
 
     explain = sub.add_parser("explain", help="explain a rule: what, why and how to fix")
     explain.add_argument("rule", nargs="?", help="rule name, e.g. secrets")
@@ -112,7 +115,10 @@ def _parser() -> argparse.ArgumentParser:
     scope_cmd = task_sub.add_parser("scope", help="(people only) change a task's allowed paths")
     scope_cmd.add_argument("task_id")
     scope_cmd.add_argument("paths", nargs="*", help="globs; none removes the fence")
-    finish = task_sub.add_parser("finish", help="remove a task's worktree and free its slot")
+    finish = task_sub.add_parser(
+        "finish",
+        help="finish a task (remove worktree if any, clear scope)",
+    )
     finish.add_argument("task_id")
     finish.add_argument("--force", action="store_true", help="even with uncommitted work")
     note = task_sub.add_parser("log", help="add a progress note")
@@ -233,12 +239,22 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     if mode == "staged" and not changes and args.format == "text":
         print("clerk: nothing staged. Try `clerk check --worktree` for uncommitted work.")
         return 0
-    findings, ran = checks.run_all(changes, config, audit=mode == "all", branch=mode == "base")
+    verbose = getattr(args, "verbose", False)
+    if verbose:
+        findings, ran, ran_names, skipped_names = checks.run_all(
+            changes, config, audit=mode == "all", branch=mode == "base", verbose=True
+        )
+    else:
+        findings, ran = checks.run_all(changes, config, audit=mode == "all", branch=mode == "base")
     findings, skipped = accept.apply(findings, accept.accepted_for(root, mode, args.base))
     if skipped and args.format == "text":
         names = _join(sorted({f"{f.rule} {f.path}".strip() for f in skipped}))
         print(f"clerk: accepted by a person for this change: {names}")
     _print_findings(args, findings, ran, fail_on, mode)
+    if verbose and args.format == "text":
+        print(f"clerk: ran: {', '.join(ran_names)}")
+        if skipped_names:
+            print(f"clerk: skipped: {', '.join(skipped_names)}")
     return 1 if has_blocking(findings, fail_on) else 0
 
 
@@ -379,7 +395,10 @@ def _task(args: argparse.Namespace, root: Path) -> int:
         _start(args, root)
     elif args.task_command == "finish":
         path = team.finish(root, args.task_id, force=args.force)
-        print(f"clerk: removed {path}; branch {team.BRANCH_PREFIX}{args.task_id} kept")
+        if path is not None:
+            print(f"clerk: removed {path}; branch {team.BRANCH_PREFIX}{args.task_id} kept")
+        else:
+            print(f"clerk: task {args.task_id} finished; scope fence cleared")
     elif args.task_command == "scope":
         guards.set_scope(root, args.task_id, args.paths)
         fence = ", ".join(args.paths) if args.paths else "anywhere in the project"

@@ -192,6 +192,24 @@ class EndToEndCheckTests(unittest.TestCase):
             findings, _ = checks.run_all(git.collect(repo.root, "worktree"), config.load(repo.root))
             self.assertEqual([f.rule for f in findings], ["secrets"])
 
+    def test_verbose_returns_check_names(self):
+        with TempRepo() as repo:
+            repo.stage("app.py", "def add(a, b):\n    return a + b\n")
+            result = checks.run_all(
+                git.collect(repo.root, "staged"),
+                config.load(repo.root),
+                verbose=True,
+            )
+            self.assertEqual(len(result), 4)
+            findings, ran, ran_names, skipped_names = result
+            self.assertEqual(findings, [])
+            self.assertGreater(ran, 0)
+            self.assertEqual(len(ran_names), ran)
+            self.assertIsInstance(ran_names, list)
+            self.assertIsInstance(skipped_names, list)
+            for name in ran_names:
+                self.assertIsInstance(name, str)
+
 
 if __name__ == "__main__":
     unittest.main()
