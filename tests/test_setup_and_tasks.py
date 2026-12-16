@@ -171,6 +171,11 @@ class ExistingProjectTests(unittest.TestCase):
             self.assertEqual(hint.kind, "skip")
             self.assertIn("repo: local", hint.note)
             self.assertIn("clerk-pre-commit", hint.note)
+            self.assertIn("under `repos:`", hint.note)
+            self.assertIn("default_install_hook_types", hint.note)
+            self.assertIn("pre-commit 3.2+", hint.note)
+            self.assertIn("pass_filenames: false", hint.note)
+            self.assertNotIn('"$1"', hint.note)
             self.assertEqual((repo.root / ".pre-commit-config.yaml").read_text(), "repos: []\n")
 
     def test_existing_ci_selects_profile_a(self):

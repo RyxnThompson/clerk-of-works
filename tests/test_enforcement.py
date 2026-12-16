@@ -163,8 +163,13 @@ class ProjectLintTests(unittest.TestCase):
             self.assertIn("clerk-pre-commit", combined)
 
     def test_doctor_ok_when_pre_commit_config_has_clerk(self):
+        from clerk_of_works import adapters
+
         with TempRepo() as repo:
-            repo.write(".pre-commit-config.yaml", "repos:\n- id: clerk-pre-commit\n")
+            repo.write(
+                ".pre-commit-config.yaml",
+                f"repos:\n- repo: local\n  hooks:\n  - entry: sh {adapters.LAUNCHER_PATH}\n",
+            )
             lines = setup.doctor(repo.root)
             hook_lines = [ln for ln in lines if "pre-commit-config" in ln]
             self.assertTrue(hook_lines)
