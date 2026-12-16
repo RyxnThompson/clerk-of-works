@@ -633,8 +633,41 @@ def _lint_status(root: Path) -> list[str]:
     return [_status(linted, "pipeline runs a linter or type checker", "warn", hint)]
 
 
+def _hook_can_find_clerk(root: Path) -> bool:
+    """Run the launcher's probe in a minimal environment."""
+    launcher = root / adapters.LAUNCHER_PATH
+    if not launcher.exists():
+        return False
+    home = os.environ.get("HOME") or str(Path.home())
+    env: dict[str, str] = {"HOME": home, "PATH": os.defpath}
+    if "MISE_DATA_DIR" in os.environ:
+        env["MISE_DATA_DIR"] = os.environ["MISE_DATA_DIR"]
+    try:
+        result = subprocess.run(
+            ["sh", str(launcher), "probe"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            env=env,
+        )
+        return "clerk-not-found" not in result.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def _setup_status(root: Path, config: Config, setup_hint: str) -> list[str]:
     lines: list[str] = []
+    if (root / adapters.LAUNCHER_PATH).exists():
+        lines.append(
+            _status(
+                _hook_can_find_clerk(root),
+                "hooks can find clerk",
+                "fix",
+                "hooks started without your shell's PATH can't find clerk:"
+                " install with pipx, uv tool or mise, or into .venv",
+            )
+        )
     lines.extend(f"warn {w}" for w in config.warnings)
     packs = config.data.get("packs", [])
     lines.append(
