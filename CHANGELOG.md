@@ -31,6 +31,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - When all branches merge cleanly but no gate command is configured, the merge gate's warning now says the combined code was not tested, instead of only "no test command found".
 - Documentation now clarifies AI-trailer counting, locale independence of line counts, and the minimum git version for merge-tree.
 
+- The stop hook also checks work committed during the session, not only uncommitted changes. Only the session's own commits are checked, so a `git pull` or merge from another developer is ignored (#63).
+- The session brief shows the active task's next failing feature (#63).
+- In repositories that use tasks, one-off reminders to start a task and to log progress. The log reminder re-triggers after new commits unless the agent has already logged progress (#63).
+
 ### Fixed
 
 - `clerk mutate` and `clerk team merge-gate` now stop the whole test process when a run times out or you press Ctrl+C, instead of leaving it running (#57).

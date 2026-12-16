@@ -140,6 +140,171 @@ class StopTests(unittest.TestCase):
             repo.write("app.py", "def add(a, b):\n    return a + b\n")
             self.assertEqual(_run(repo, "claude", "stop", {}), (0, "", ""))
 
+    def test_committed_secret_is_caught_on_stop(self):
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "oops"'))
+            repo.git("commit", "-q", "-m", "oops")
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "oops"'))
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+
+    def test_committed_clean_code_allows_stop(self):
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", "def add(a, b):\n    return a + b\n")
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "good"'))
+            repo.git("commit", "-q", "-m", "good")
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "good"'))
+            code, _out, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
+    def test_failed_commit_does_not_record_head(self):
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "-m", "bad secret")
+            _run(repo, "claude", "pre-tool", _bash('git commit -m "nothing"'))
+            _run(repo, "claude", "post-tool", _bash('git commit -m "nothing"'))
+            code, _out, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
+    def test_root_commit_secret_is_caught_on_stop(self):
+        with TempRepo(init_git=False) as repo:
+            repo.git("init", "-q", "-b", "main")
+            repo.git("config", "user.email", "test@example.com")
+            repo.git("config", "user.name", "Test")
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "first"'))
+            repo.git("commit", "-q", "-m", "first")
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "first"'))
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+
+    def test_amend_with_secret_is_caught_on_stop(self):
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", "x = 1\n")
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "clean"'))
+            repo.git("commit", "-q", "-m", "clean")
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "clean"'))
+            repo.stage("secret.py", f'K = "{FAKE_AWS_KEY}"\n')
+            _run(repo, "claude", "pre-tool", _bash('git commit -q --amend -m "oops"'))
+            repo.git("commit", "-q", "--amend", "-m", "oops")
+            _run(repo, "claude", "post-tool", _bash('git commit -q --amend -m "oops"'))
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+
+    def test_pulled_commit_with_secret_does_not_block_stop(self):
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "-m", "from a pull")
+            code, _out, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
+
+def _bash(command):
+    return {"tool_name": "Bash", "tool_input": {"command": command}}
+
+
+class TaskReminderTests(unittest.TestCase):
+    def test_no_reminder_without_state_dir(self):
+        with TempRepo() as repo:
+            _, out, _ = _run(repo, "claude", "post-tool", _write("app.py", "x = 1"))
+            self.assertNotIn("task", out)
+
+    def test_no_task_reminder_when_task_is_active(self):
+        with TempRepo() as repo:
+            (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
+            (repo.root / ".clerk" / "local").mkdir(parents=True)
+            (repo.root / ".clerk" / "local" / "active-task.json").write_text(
+                '{"task": "t1", "scope": []}', encoding="utf-8"
+            )
+            _, out, _ = _run(repo, "claude", "post-tool", _write("app.py", "x = 1"))
+            self.assertNotIn("no active task", out)
+
+    def test_task_reminder_fires_once(self):
+        with TempRepo() as repo:
+            (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
+            _, first, _ = _run(repo, "claude", "post-tool", _write("app.py", "x = 1"))
+            _, second, _ = _run(repo, "claude", "post-tool", _write("app.py", "x = 2"))
+            self.assertIn("no active task", _claude_context(first))
+            self.assertNotIn("no active task", second)
+
+    def test_task_reminder_suppressed_after_clerk_command(self):
+        with TempRepo() as repo:
+            (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
+            _run(repo, "claude", "post-tool", _bash("clerk task start t2 'title'"))
+            _, out, _ = _run(repo, "claude", "post-tool", _write("app.py", "x = 1"))
+            self.assertNotIn("no active task", out)
+
+    def test_log_reminder_on_stop(self):
+        with TempRepo() as repo:
+            (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
+            (repo.root / ".clerk" / "local").mkdir(parents=True)
+            (repo.root / ".clerk" / "local" / "active-task.json").write_text(
+                '{"task": "t1", "scope": []}', encoding="utf-8"
+            )
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", "x = 1\n")
+            repo.git("commit", "-q", "-m", "progress")
+            _, first, _ = _run(repo, "claude", "stop", {})
+            _, second, _ = _run(repo, "claude", "stop", {})
+            self.assertIn("log progress", first)
+            self.assertNotIn("log progress", second)
+
+    def test_log_reminder_retriggers_after_new_commit(self):
+        with TempRepo() as repo:
+            (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
+            (repo.root / ".clerk" / "local").mkdir(parents=True)
+            (repo.root / ".clerk" / "local" / "active-task.json").write_text(
+                '{"task": "t1", "scope": []}', encoding="utf-8"
+            )
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", "x = 1\n")
+            repo.git("commit", "-q", "-m", "first")
+            _, first, _ = _run(repo, "claude", "stop", {})
+            self.assertIn("log progress", first)
+            repo.stage("b.py", "y = 2\n")
+            repo.git("commit", "-q", "-m", "second")
+            _, second, _ = _run(repo, "claude", "stop", {})
+            self.assertIn("log progress", second)
+
+    def test_log_reminder_suppressed_until_new_commit(self):
+        with TempRepo() as repo:
+            (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
+            (repo.root / ".clerk" / "local").mkdir(parents=True)
+            (repo.root / ".clerk" / "local" / "active-task.json").write_text(
+                '{"task": "t1", "scope": []}', encoding="utf-8"
+            )
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", "x = 1\n")
+            repo.git("commit", "-q", "-m", "progress")
+            _run(repo, "claude", "post-tool", _bash("clerk task log t1 'done'"))
+            _, quiet, _ = _run(repo, "claude", "stop", {})
+            self.assertNotIn("log progress", quiet)
+            repo.stage("b.py", "y = 2\n")
+            repo.git("commit", "-q", "-m", "more work")
+            _, again, _ = _run(repo, "claude", "stop", {})
+            self.assertIn("log progress", again)
+
+
+def _claude_context(output):
+    """Extract additionalContext from Claude Code's JSON output."""
+    try:
+        return json.loads(output)["hookSpecificOutput"]["additionalContext"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return output
+
 
 if __name__ == "__main__":
     unittest.main()
