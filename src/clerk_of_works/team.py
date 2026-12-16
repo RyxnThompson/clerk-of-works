@@ -20,7 +20,7 @@ from clerk_of_works import git, trailers
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.paths import matches_any
-from clerk_of_works.tasks import TaskError, task_dir
+from clerk_of_works.tasks import TaskError, changed_task_ids, task_dir
 
 SLOTS_FILE = "clerk-slots.json"
 DECISIONS = ".clerk/decisions.md"
@@ -42,7 +42,11 @@ class BranchInfo:
     ref: str
     author: str
     commit_time: datetime.datetime
-    has_task_state: bool = False
+    task_ids: tuple[str, ...] = ()
+
+    @property
+    def has_task_state(self) -> bool:
+        return bool(self.task_ids)
 
 
 @dataclass(frozen=True)
@@ -128,19 +132,14 @@ def _ignored(name: str, patterns: list[str]) -> bool:
     return matches_any(name, patterns)
 
 
-def _branch_extras(root: Path, ref: str, base: str) -> tuple[bool, bool]:
-    """Return ``(shares_history, has_task_state)`` in one git call.
+def _branch_extras(root: Path, ref: str, base: str) -> tuple[bool, tuple[str, ...]]:
+    """Return ``(shares_history, task_ids)``.
 
-    ``git diff base...ref`` uses the merge-base internally, so it fails
-    on orphan branches.  One call answers both questions.
+    ``changed_task_ids`` returns ``None`` when the diff fails (no shared
+    history), so a single call detects both orphan branches and task ids.
     """
-    code, out = git.run_with_code(
-        root, "diff", "--name-only", "-z", f"{base}...{ref}", "--", ".clerk/state/"
-    )
-    if code is None or code != 0:
-        return False, False
-    has_state = any(f for f in out.split("\0") if f)
-    return True, has_state
+    ids = changed_task_ids(root, base, ref)
+    return (ids is not None), (ids or ())
 
 
 def _already_in_base(root: Path, base: str, ref: str, base_tree: str) -> bool:
@@ -205,14 +204,14 @@ def active_branches(root: Path, config: Config) -> list[BranchInfo]:
             continue
         if _ignored(name, ignore):
             continue
-        shares, has_state = _branch_extras(root, ref, base)
+        shares, task_ids = _branch_extras(root, ref, base)
         if not shares or _already_in_base(root, base, ref, base_tree):
             continue
         commit_time = datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
         existing = by_name.get(name)
         if existing is not None and existing.commit_time > commit_time:
             continue
-        by_name[name] = BranchInfo(name, ref, author, commit_time, has_state)
+        by_name[name] = BranchInfo(name, ref, author, commit_time, task_ids)
 
     return list(by_name.values())
 
@@ -476,6 +475,10 @@ _OID_RE = re.compile(r"[0-9a-f]{40,64}")
 def merge_tree(root: Path, a: str, b: str) -> MergeResult:
     """In-memory merge via ``git merge-tree``.
 
+    The OID line and conflicted-file info are documented in the git
+    merge-tree man page under OUTPUT.  Only the informational messages
+    are described as unstable.
+
     ``--no-messages`` suppresses the informational section that otherwise
     leaks into the file list.  ``--write-tree`` writes tree objects to the
     object store; they are harmless and cleaned up by ``git gc``.
@@ -643,22 +646,25 @@ def _expand_globs(root: Path, patterns: list[str]) -> set[str]:
     return result
 
 
-def _read_remote_scope(root: Path, ref: str) -> list[str]:
-    """Read scope.json from a branch ref without checking it out."""
-    out = git.run(root, "ls-tree", "--name-only", ref, ".clerk/state/", check=False)
-    for entry in out.strip().splitlines():
-        task_dir_name = entry.strip().removeprefix(".clerk/state/").strip("/")
-        if not task_dir_name:
-            continue
-        scope_path = f".clerk/state/{task_dir_name}/scope.json"
+def _read_remote_scope(root: Path, ref: str, task_ids: tuple[str, ...]) -> list[str]:
+    """Read scope.json from a branch ref, unioning all task scopes."""
+    combined: list[str] = []
+    seen: set[str] = set()
+    for task_id in task_ids:
+        scope_path = f".clerk/state/{task_id}/scope.json"
         content = git.run(root, "show", f"{ref}:{scope_path}", check=False)
-        if content.strip():
-            try:
-                data = json.loads(content)
-                return [str(s) for s in data.get("scope", [])]
-            except (json.JSONDecodeError, ValueError):
-                pass
-    return []
+        if not content.strip():
+            continue
+        try:
+            data = json.loads(content)
+            for s in data.get("scope", []):
+                pattern = str(s)
+                if pattern not in seen:
+                    seen.add(pattern)
+                    combined.append(pattern)
+        except (json.JSONDecodeError, ValueError):
+            pass
+    return combined
 
 
 def scope_overlap(view: TeamView, my_scope: list[str]) -> list[str]:
@@ -674,9 +680,9 @@ def scope_overlap(view: TeamView, my_scope: list[str]) -> list[str]:
 
     warnings: list[str] = []
     for branch in view.branches:
-        if not branch.has_task_state:
+        if not branch.task_ids:
             continue
-        other_scope = _read_remote_scope(view.root, branch.ref)
+        other_scope = _read_remote_scope(view.root, branch.ref, branch.task_ids)
         if not other_scope:
             continue
         other_files = _expand_globs(view.root, other_scope)
@@ -864,23 +870,30 @@ def full_merge_gate(
                 return findings
 
         if not commands:
+            msg = (
+                f"all {len(refs)} branches merge cleanly, "
+                "but no test command is set, so the combined code was not tested"
+            )
             findings.append(
                 Finding(
                     "merge-gate",
                     "warn",
-                    "no test command found",
-                    fix="set [team] gate_commands in config",
+                    msg,
+                    fix="set [team] gate_commands in config to run tests",
                 )
             )
             return findings
 
         env = gate.environment(work, root)
         timeout = config.section("team")["gate_timeout"]
-        last_ref = refs[-1]
+        merged_names = ", ".join(refs)
+        pair_hint = "use --pair A B to find which branches interact"
         for command in commands:
             cmd_findings = gate.run_command(command, work, env, timeout, base)
-            findings += [
-                replace(f, message=f"after merging {last_ref}: {f.message}") for f in cmd_findings
-            ]
+            for f in cmd_findings:
+                fix = "; ".join(filter(None, [f.fix, pair_hint]))
+                findings.append(
+                    replace(f, message=f"after merging {merged_names}: {f.message}", fix=fix)
+                )
 
     return findings

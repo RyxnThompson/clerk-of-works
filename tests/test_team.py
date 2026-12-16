@@ -641,6 +641,36 @@ class ScopeOverlapTests(unittest.TestCase):
             self.assertEqual(warnings, [])
 
 
+class ScopeOverlapInheritedTaskTests(unittest.TestCase):
+    def test_scope_reads_branch_own_task_not_inherited(self):
+        """An old merged task's scope on main must not shadow the branch's own."""
+        with TeamRepos() as repos:
+            repos.alice.write("src/auth/login.py", "code\n")
+            repos.alice.write("docs/readme.md", "docs\n")
+            repos.alice.git("add", ".")
+            repos.alice.git("commit", "-q", "-m", "files")
+            tasks.start(repos.alice.root, "aaa-old", "Old task")
+            tasks.write_scope(repos.alice.root, "aaa-old", ["docs/**"])
+            repos.alice.git("add", ".")
+            repos.alice.git("commit", "-q", "-m", "old task merged")
+            repos.alice.git("push", "-q", "origin", "main")
+            repos.bob.git("pull", "-q", "origin", "main")
+            repos.bob.git("checkout", "-q", "-b", "task/zzz", "origin/main")
+            tasks.start(repos.bob.root, "zzz-new", "New task")
+            tasks.write_scope(repos.bob.root, "zzz-new", ["src/**"])
+            repos.bob.git("add", ".")
+            repos.bob.git("commit", "-q", "-m", "zzz task state")
+            repos.bob.git("push", "-q", "origin", "task/zzz")
+            repos.alice.git("fetch", "-q")
+            repos.alice.git("checkout", "-q", "-b", "task/mine", "origin/main")
+            view = team.team_view(repos.alice.root, load(repos.alice.root))
+            warnings = team.scope_overlap(view, ["src/**"])
+            self.assertTrue(warnings, "should warn about overlapping scope with zzz-new")
+            self.assertIn("zzz", warnings[0])
+            no_warnings = team.scope_overlap(view, ["docs/**"])
+            self.assertEqual(no_warnings, [], "docs/** should not overlap with zzz-new's src/**")
+
+
 class PrePushEnrichmentTests(unittest.TestCase):
     def test_pre_push_includes_conflict_findings(self):
         with TempRepo() as repo:
@@ -808,6 +838,17 @@ class TaskSummaryTests(unittest.TestCase):
             text = tasks.summary(repo.root, "S3", "main")
             self.assertIn("file", text.lower())
 
+    def test_summary_counts_binary_files(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "task/BIN", "main")
+            (repo.root / "image.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+            repo.write("code.py", "x = 1\n")
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "add binary and text")
+            text = tasks.summary(repo.root, "BIN", "main")
+            self.assertIn("2 files changed", text)
+            self.assertIn("+1 -0", text)
+
     def test_summary_no_task_still_works(self):
         with TempRepo() as repo:
             repo.git("checkout", "-q", "-b", "feat/plain", "main")
@@ -859,6 +900,15 @@ class FullMergeGateTests(unittest.TestCase):
             blocking = [f for f in findings if f.severity == "block"]
             self.assertEqual(blocking, [])
 
+    def test_clean_merge_without_gate_commands_warns_not_tested(self):
+        with TempRepo() as repo:
+            self._branch(repo, "feat/a", "a.py")
+            repo.git("checkout", "-q", "main")
+            findings = team.full_merge_gate(repo.root, load(repo.root))
+            untested = [f for f in findings if "not tested" in f.message]
+            self.assertEqual(len(untested), 1)
+            self.assertEqual(untested[0].severity, "warn")
+
     def test_conflicting_branches_produce_finding(self):
         with TempRepo() as repo:
             self._branch(repo, "feat/a", "shared.py", "from a\n")
@@ -867,6 +917,22 @@ class FullMergeGateTests(unittest.TestCase):
             repo.git("checkout", "-q", "main")
             findings = team.full_merge_gate(repo.root, load(repo.root))
             self.assertTrue(any("conflict" in f.message.lower() for f in findings))
+
+    def test_gate_failure_names_all_branches_and_keeps_fix(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/config.toml", '[team]\ngate_commands = ["false"]\n')
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "config")
+            self._branch(repo, "feat/a", "a.py")
+            repo.git("checkout", "-q", "main")
+            self._branch(repo, "feat/b", "b.py")
+            repo.git("checkout", "-q", "main")
+            findings = team.full_merge_gate(repo.root, load(repo.root))
+            failed = [f for f in findings if "after merging" in f.message]
+            self.assertTrue(len(failed) >= 1)
+            self.assertIn("feat/a", failed[0].message)
+            self.assertIn("feat/b", failed[0].message)
+            self.assertIn("--pair A B", failed[0].fix)
 
     def test_pair_mode_checks_specific_pair(self):
         with TempRepo() as repo:

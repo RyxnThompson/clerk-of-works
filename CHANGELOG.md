@@ -11,6 +11,8 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 ### Changed
 
 - `clerk task finish` validates that the task id exists (worktree, state directory or scope) before proceeding, and only reports "scope fence cleared" when one was actually set.
+- `clerk team merge-gate` now names every merged branch in each failure message and appends a `--pair` hint, so the user can narrow down which combination broke.
+- When all branches merge cleanly but no gate command is configured, the merge gate's warning now says the combined code was not tested, instead of only "no test command found".
 
 ## [0.6.0] - 2026-12-16
 
