@@ -849,14 +849,14 @@ class FullMergeGateTests(unittest.TestCase):
             blocking = [f for f in findings if f.severity == "block"]
             self.assertEqual(blocking, [])
 
-    def test_clean_merge_without_gate_commands_is_info_not_warn(self):
+    def test_clean_merge_without_gate_commands_warns_not_tested(self):
         with TempRepo() as repo:
             self._branch(repo, "feat/a", "a.py")
             repo.git("checkout", "-q", "main")
             findings = team.full_merge_gate(repo.root, load(repo.root))
-            no_cmd = [f for f in findings if "no test command" in f.message]
-            self.assertEqual(len(no_cmd), 1)
-            self.assertEqual(no_cmd[0].severity, "info")
+            untested = [f for f in findings if "not tested" in f.message]
+            self.assertEqual(len(untested), 1)
+            self.assertEqual(untested[0].severity, "warn")
 
     def test_conflicting_branches_produce_finding(self):
         with TempRepo() as repo:

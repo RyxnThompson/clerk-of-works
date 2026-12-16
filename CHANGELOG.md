@@ -4,6 +4,11 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Changed
+
+- `clerk team merge-gate` now names every merged branch in each failure message and appends a `--pair` hint, so the user can narrow down which combination broke.
+- When all branches merge cleanly but no gate command is configured, the merge gate warns that the combined code was not tested instead of reporting a silent success.
+
 ## [0.6.0] - 2026-12-16
 
 ### Added
