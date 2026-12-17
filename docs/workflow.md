@@ -27,13 +27,13 @@ In practice you give short instructions and the agent does the rest:
 | You say | The agent does |
 | --- | --- |
 | "Pick up issue 88" | Reads the issue and its comments, starts a task, writes a failing test, fixes it, runs `clerk check --base origin/main` and the evals, follows the self-review skill, and opens a pull request with the evidence |
-| "Review PR 99" | Checks out the branch, reruns the evidence, probes the risky cases, and leaves line-by-line comments |
+| "Review PR 99" | Checks out the branch, reruns the evidence, probes the risky cases, and leaves line-by-line comments. Best done by a second agent session that didn't write the code |
 | "Rereview" | Checks what changed since its last review, resolves fixed comments, and raises anything new |
-| "Merge if you're happy" | Waits for CI, checks the branch merges cleanly, and merges |
+| "Merge PR 99" | Waits for CI, checks the branch merges cleanly, and merges |
 | "Why was that blocked?" | Runs `clerk explain <rule>` and tells you |
 | "Release 0.7.2" | Assembles the changelog, bumps the version and opens the release pull request |
 
-You stay in charge of the decisions that need a person: what to work on, accepting a wrong finding, approving shared-core changes, merging and publishing a release. The clerk enforces that split: agents can't run `clerk accept` or `clerk approve`, or edit the clerk's config or CI files.
+You are accountable for the code, so you decide how much to hand over. An agent can merge or prepare a release when you ask it to, or you can do those yourself; that's your call. A few decisions always stay with a person: accepting a wrong finding and approving shared-core changes. The clerk enforces those: agents can't run `clerk accept` or `clerk approve`, or edit the clerk's config or CI files.
 
 The commands in the rest of this guide are what the agent runs on your behalf. They are listed so you know what is happening, and so you can run one yourself when you want to.
 
@@ -101,7 +101,7 @@ Decide together:
 
 ## Worked example: how this repository builds itself
 
-The clerk is built with the clerk, mostly by AI agents, with people reviewing. These are the parts of our workflow worth copying.
+The clerk is built with the clerk, mostly by AI agents, directed by a person who is accountable for what merges. These are the parts of our workflow worth copying.
 
 **Rules in the repository, not in people's heads.** [`AGENTS.md`](../AGENTS.md) holds only the rules an agent would not guess: red lines, architecture constraints (the core package uses only the standard library) and the exact commands to run. Everything else lives in skills that load when needed.
 
@@ -111,9 +111,9 @@ The clerk is built with the clerk, mostly by AI agents, with people reviewing. T
 
 **One issue per pull request, one fresh session per issue.** Small pull requests are easier to review, and a fresh session stops one task's assumptions leaking into the next.
 
-**Plain-language direction.** The maintainer rarely types a clerk command. Work is driven by short prompts such as "pick up issue 88", "review the latest PR", "rereview" or "merge if you're happy", and the agents run the commands, as described in [Talk to your agent, not the terminal](#talk-to-your-agent-not-the-terminal).
+**Plain-language direction.** The maintainer rarely types a clerk command. Work is driven by short prompts such as "pick up issue 88", "review the latest PR", "rereview" or "merge it", and the agents run the commands, as described in [Talk to your agent, not the terminal](#talk-to-your-agent-not-the-terminal).
 
-**A separate reviewer.** One agent session writes the code and another reviews it, with line-by-line comments, probes that reproduce each problem, and approval only when the probes pass. A person makes the final call to merge. The reviewer has caught things the author's own tests missed: processes left running after a timeout, a block lost on Windows when two hooks overlapped, and an eval that passed without the fix it was meant to guard.
+**Review in layers.** Review can come from three places, and you choose how many a change needs: the author's own self-review (above), a second agent session that reviews without the author's context, and a person. Here every change gets the self-review and a second agent's review, with line-by-line comments, probes that reproduce each problem, and approval only when the probes pass. The maintainer, who is accountable for the code, decides what merges, and either merges it or asks an agent to. The second reviewer has caught things the author's own tests missed: processes left running after a timeout, a block lost on Windows when two hooks overlapped, and an eval that passed without the fix it was meant to guard.
 
 **Tests that fail without the fix.** Every bug fix comes with a test, and the evidence shows that test failing on the old code. The evals in [`evals/`](../evals) cover the rules end to end, both cases that must be caught and clean changes that must stay quiet.
 
@@ -121,4 +121,4 @@ The clerk is built with the clerk, mostly by AI agents, with people reviewing. T
 
 **Dogfooding finds real issues.** The clerk's own pre-push check, Stop hook and self-check have each found bugs in the clerk while we built it. When something about the workflow is awkward for us, it becomes an issue.
 
-You don't need all of this on day one. A sensible order is: CI with `clerk init --ci`, then agent hooks and `AGENTS.md`, then `ci_fail_on = "warn"`, then an Evidence section in your pull request template, then a separate review session for anything that matters.
+You don't need all of this on day one. A sensible order is: CI with `clerk init --ci`, then agent hooks and `AGENTS.md`, then `ci_fail_on = "warn"`, then an Evidence section in your pull request template, then a second review (another agent session without the author's context, a person, or both) for anything that matters.
