@@ -20,6 +20,8 @@ SESSIONS_DIR = Path(".clerk") / "local" / "sessions"
 CHARS_PER_TOKEN = 4
 BASELINE_TOKENS = 15_000  # system prompt, tool definitions and project context
 DUPLICATE_WINDOW_SECONDS = 3.0
+_REPLACE_RETRIES = 5
+_REPLACE_DELAY = 0.02
 _SAFE_ID = re.compile(r"[^A-Za-z0-9_.-]")
 
 
@@ -87,16 +89,19 @@ class SessionState:
         data = {item.name: getattr(self, item.name) for item in fields(self) if item.name != "path"}
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
         try:
-            os.write(fd, json.dumps(data).encode("utf-8"))
-            os.close(fd)
-            fd = -1
-            os.replace(tmp, self.path)
-        except BaseException:
-            if fd >= 0:
-                os.close(fd)
-            with contextlib.suppress(OSError):
-                os.unlink(tmp)
-            raise
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(data))
+            for attempt in range(_REPLACE_RETRIES):
+                try:
+                    os.replace(tmp, self.path)
+                    return
+                except PermissionError:
+                    if attempt < _REPLACE_RETRIES - 1:
+                        time.sleep(_REPLACE_DELAY)
+        except OSError:
+            pass
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
 
 
 def fingerprint(tool: str, tool_input: Any) -> str:

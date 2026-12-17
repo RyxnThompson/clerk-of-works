@@ -133,12 +133,20 @@ class PersistenceTests(unittest.TestCase):
             state.calls = 10
             state.save()
             state.calls = 20
-            with patch("os.replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            with patch("os.replace", side_effect=OSError("disk full")):
                 state.save()
             loaded = SessionState.load(root, "test-session")
             self.assertEqual(loaded.calls, 10)
 
+    def test_save_never_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = SessionState.load(root, "test-session")
+            with patch("os.replace", side_effect=PermissionError("locked")):
+                state.save()
+
     def test_concurrent_saves_produce_valid_json(self):
+        """Guards against errors under concurrency, not atomicity per se."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             state_a = SessionState.load(root, "test-session")

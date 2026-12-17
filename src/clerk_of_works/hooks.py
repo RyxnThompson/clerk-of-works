@@ -9,6 +9,7 @@ stdout (Kiro, generic) or as ``additionalContext`` JSON (Claude Code).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -853,5 +854,7 @@ def handle(agent: str, event_name: str, raw: str, root: Path) -> int:
     else:
         result = HANDLERS[event_name](event, config, state)
         state.remember(key, agent, result.block_reason)
-    state.save()
-    return emit(agent, event_name, result)
+    exit_code = emit(agent, event_name, result)
+    with contextlib.suppress(OSError):
+        state.save()
+    return exit_code
