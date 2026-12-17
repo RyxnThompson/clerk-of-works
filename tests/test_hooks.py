@@ -2,8 +2,10 @@ import io
 import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 
 from clerk_of_works import hooks
+from clerk_of_works.session import SessionState
 from tests.helpers import FAKE_AWS_KEY, TempRepo
 
 
@@ -26,6 +28,14 @@ class PreToolTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("secrets", err)
             self.assertNotIn(FAKE_AWS_KEY, err)
+
+    def test_block_survives_save_failure(self):
+        with TempRepo() as repo:
+            payload = _write("app.py", f'K="{FAKE_AWS_KEY}"')
+            with patch.object(SessionState, "save", side_effect=OSError("disk full")):
+                code, _, err = _run(repo, "claude", "pre-tool", payload)
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
 
     def test_kiro_style_payload_is_understood(self):
         with TempRepo() as repo:

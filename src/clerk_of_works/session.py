@@ -5,9 +5,12 @@ State lives in ``.clerk/local/sessions/`` which is git-ignored.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import os
 import re
+import tempfile
 import time
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -17,6 +20,8 @@ SESSIONS_DIR = Path(".clerk") / "local" / "sessions"
 CHARS_PER_TOKEN = 4
 BASELINE_TOKENS = 15_000  # system prompt, tool definitions and project context
 DUPLICATE_WINDOW_SECONDS = 3.0
+_REPLACE_RETRIES = 5
+_REPLACE_DELAY = 0.02
 _SAFE_ID = re.compile(r"[^A-Za-z0-9_.-]")
 
 
@@ -82,7 +87,21 @@ class SessionState:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {item.name: getattr(self, item.name) for item in fields(self) if item.name != "path"}
-        self.path.write_text(json.dumps(data), encoding="utf-8")
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(data))
+            for attempt in range(_REPLACE_RETRIES):
+                try:
+                    os.replace(tmp, self.path)
+                    return
+                except PermissionError:
+                    if attempt < _REPLACE_RETRIES - 1:
+                        time.sleep(_REPLACE_DELAY)
+        except OSError:
+            pass
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
 
 
 def fingerprint(tool: str, tool_input: Any) -> str:

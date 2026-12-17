@@ -1,7 +1,9 @@
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from clerk_of_works.session import (
     SessionState,
@@ -123,6 +125,51 @@ class PersistenceTests(unittest.TestCase):
             loaded = SessionState.load(root, "test-session")
             self.assertEqual(loaded.last_time, 12345.0)
             self.assertIsInstance(loaded.last_time, float)
+
+    def test_save_does_not_corrupt_existing_file_on_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = SessionState.load(root, "test-session")
+            state.calls = 10
+            state.save()
+            state.calls = 20
+            with patch("os.replace", side_effect=OSError("disk full")):
+                state.save()
+            loaded = SessionState.load(root, "test-session")
+            self.assertEqual(loaded.calls, 10)
+
+    def test_save_never_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = SessionState.load(root, "test-session")
+            with patch("os.replace", side_effect=PermissionError("locked")):
+                state.save()
+
+    def test_concurrent_saves_produce_valid_json(self):
+        """Guards against errors under concurrency, not atomicity per se."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_a = SessionState.load(root, "test-session")
+            state_a.save()
+
+            errors = []
+
+            def save_with_value(value):
+                try:
+                    s = SessionState.load(root, "test-session")
+                    s.calls = value
+                    s.save()
+                except Exception as exc:
+                    errors.append(exc)
+
+            threads = [threading.Thread(target=save_with_value, args=(i,)) for i in range(10)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(errors, [])
+            loaded = SessionState.load(root, "test-session")
+            self.assertIn(loaded.calls, range(10))
 
 
 class EstimatedTokensTests(unittest.TestCase):
