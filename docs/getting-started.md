@@ -139,6 +139,8 @@ You can also tell your agent to run checks as guardrails, for example, "run `cle
 
 ## Working in a team
 
+For the workflow around these commands, solo and in a team, see [Building the clerk into how you work](workflow.md).
+
 Commit the clerk files so everyone gets the same rules. Teammates who have not installed the clerk are not locked out: their hooks say the clerk is missing and let them carry on, and CI still checks every pull request.
 
 When several people (or several agents) work on one codebase at once:

@@ -62,6 +62,8 @@ Requires Python 3.11 or newer. On Ubuntu 22.04 or WSL, the system Python is 3.10
 
 New to it? **[Try it in 10 minutes](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md).** The full walkthrough is in [docs/getting-started.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md).
 
+**Building it into how you or your team work?** See [docs/workflow.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/workflow.md): how the layers fit together, a solo and a team workflow, how to drive it by talking to your agent, and how this repository builds itself.
+
 ## What it checks
 
 The clerk runs deterministic code checks, not model calls, so it is fast and costs almost no tokens. They work the same in C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript, and in Terraform for infrastructure.
