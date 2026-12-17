@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "clerk-of-works"
-version = "0.7.1"
+version = "0.7.2"
 description = "Model-agnostic guardrails and workflow for AI-assisted software delivery."
 readme = "README.md"
 requires-python = ">=3.11"

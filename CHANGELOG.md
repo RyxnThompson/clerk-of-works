@@ -4,6 +4,17 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-17
+
+### Added
+
+- A guide to building the clerk into a solo or team workflow, with how this repository builds itself as a worked example: `docs/workflow.md` (#100).
+
+### Fixed
+
+- GitLab Code Quality fingerprints distinguish duplicate findings in the same file without using the line number, so they stay stable when code above shifts and duplicates are no longer collapsed (#85).
+- Session state is saved atomically, so overlapping hook calls or a hook killed mid-write can no longer corrupt it, and a save that fails (for example on Windows when two hooks overlap) no longer turns a block into an allow (#88).
+
 ## [0.7.1] - 2026-12-16
 
 ### Fixed
@@ -236,7 +247,8 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `clerk init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
-[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.5.0...v0.6.0
