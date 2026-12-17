@@ -69,23 +69,56 @@ def render_sections(sections: dict[str, list[str]]) -> str:
     return "\n".join(parts)
 
 
-def assemble(version: str, apply: bool) -> str:
+def _update_compare_links(text: str, version: str) -> str:
+    """Update the [Unreleased] compare link and add one for the new version."""
+    link_re = re.compile(
+        r"^\[Unreleased\]:\s+(\S+/compare/)v([\d.]+)\.\.\.HEAD\s*$",
+        re.MULTILINE,
+    )
+    m = link_re.search(text)
+    if not m:
+        return text
+    base = m.group(1)
+    prev = m.group(2)
+    new_unreleased = f"[Unreleased]: {base}v{version}...HEAD"
+    new_version = f"[{version}]: {base}v{prev}...v{version}"
+    return text[: m.start()] + new_unreleased + "\n" + new_version + text[m.end() :]
+
+
+def assemble(
+    version: str,
+    apply: bool,
+    *,
+    fragments_dir: Path | None = None,
+    changelog: Path | None = None,
+) -> str:
     """Build the new changelog text. When apply is True, write it and delete fragments."""
-    sections = load_fragments(FRAGMENTS_DIR)
+    fragments_dir = fragments_dir or FRAGMENTS_DIR
+    changelog = changelog or CHANGELOG
+    sections = load_fragments(fragments_dir)
     if not sections:
         raise SystemExit("no fragments in changelog.d/")
     new_block = render_sections(sections)
     today = date.today().isoformat()
     heading = f"## [{version}] - {today}"
-    text = CHANGELOG.read_text(encoding="utf-8")
+    text = changelog.read_text(encoding="utf-8")
     marker = "## [Unreleased]"
     if marker not in text:
         raise SystemExit(f"cannot find '{marker}' in CHANGELOG.md")
-    replacement = f"{marker}\n\n{heading}\n\n{new_block}"
+    if f"## [{version}]" in text:
+        raise SystemExit(f"version {version} already exists in CHANGELOG.md")
+    unreleased_end = text.index(marker) + len(marker)
+    next_heading = re.search(r"\n## \[", text[unreleased_end:])
+    if next_heading:
+        between = text[unreleased_end : unreleased_end + next_heading.start()]
+        if between.strip():
+            raise SystemExit("entries exist under ## [Unreleased]; move them to changelog.d/ first")
+    replacement = f"{marker}\n\n{heading}\n\n{new_block.rstrip()}"
     new_text = text.replace(marker, replacement, 1)
+    new_text = _update_compare_links(new_text, version)
     if apply:
-        CHANGELOG.write_text(new_text, encoding="utf-8")
-        for path in FRAGMENTS_DIR.iterdir():
+        changelog.write_text(new_text, encoding="utf-8")
+        for path in fragments_dir.iterdir():
             if path.name != ".gitkeep":
                 path.unlink()
         print(f"wrote CHANGELOG.md for {version}, deleted fragments")
