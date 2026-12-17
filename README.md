@@ -60,7 +60,9 @@ Requires Python 3.11 or newer. On Ubuntu 22.04 or WSL, the system Python is 3.10
 
 `init` detects which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod` or a Makefile, and never overwrites your files. Your existing code will not block you: checks only look at what you change from now on.
 
-New to it? **[Try it in 10 minutes](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md).** The full walkthrough is in [docs/getting-started.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md). To build it into how you or your team work, with this repository as a worked example, see [docs/workflow.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/workflow.md).
+New to it? **[Try it in 10 minutes](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md).** The full walkthrough is in [docs/getting-started.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md).
+
+**Building it into how you or your team work?** See [docs/workflow.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/workflow.md): how the layers fit together, a solo and a team workflow, how to drive it by talking to your agent, and how this repository builds itself.
 
 ## What it checks
 

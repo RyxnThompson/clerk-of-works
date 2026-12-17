@@ -1,6 +1,6 @@
 # Building the clerk into how you work
 
-[Getting started](getting-started.md) lists the commands. This guide is about the workflow around them: how the pieces fit together, what a good day looks like for one person and for a team, and how this repository uses the clerk to build itself.
+[Getting started](getting-started.md) lists the commands. This guide is about the workflow around them: how the pieces fit together, what a good day looks like for one person and for a team, and how this repository uses the clerk to build itself. If you learn best by example, skip to [the worked example](#worked-example-how-this-repository-builds-itself).
 
 ## How it works
 
@@ -17,6 +17,25 @@ Agent hooks and git hooks **fail open**: if the clerk is not installed, or has a
 A few rules never bend, in any layer: secrets, forbidden files (such as `.env`), protected paths (the clerk's own config and your CI files) and skipping hooks with `--no-verify`. Everything else can be tuned in `.clerk/config.toml`, and a person can accept a wrong finding once, on record, with `clerk accept <id>`. Agents cannot accept findings.
 
 The clerk only looks at what changes. Existing code never blocks you, so you can add it to a large old codebase on day one.
+
+## Talk to your agent, not the terminal
+
+You don't have to learn the commands. The clerk is built so that people work in plain language and agents run the commands. `AGENTS.md` and the skills teach the agent which commands to run and when, and the hooks enforce the rules whether or not anyone remembers them.
+
+In practice you give short instructions and the agent does the rest:
+
+| You say | The agent does |
+| --- | --- |
+| "Pick up issue 88" | Reads the issue and its comments, starts a task, writes a failing test, fixes it, runs `clerk check --base origin/main` and the evals, follows the self-review skill, and opens a pull request with the evidence |
+| "Review PR 99" | Checks out the branch, reruns the evidence, probes the risky cases, and leaves line-by-line comments |
+| "Rereview" | Checks what changed since its last review, resolves fixed comments, and raises anything new |
+| "Merge if you're happy" | Waits for CI, checks the branch merges cleanly, and merges |
+| "Why was that blocked?" | Runs `clerk explain <rule>` and tells you |
+| "Release 0.7.2" | Assembles the changelog, bumps the version and opens the release pull request |
+
+You stay in charge of the decisions that need a person: what to work on, accepting a wrong finding, approving shared-core changes, merging and publishing a release. The clerk enforces that split: agents can't run `clerk accept` or `clerk approve`, or edit the clerk's config or CI files.
+
+The commands in the rest of this guide are what the agent runs on your behalf. They are listed so you know what is happening, and so you can run one yourself when you want to.
 
 ## Working on your own
 
@@ -62,7 +81,7 @@ Commit everything `clerk init` creates: `AGENTS.md`, `.clerk/config.toml`, `.cle
 Decide together:
 
 - **Which packs** apply, for example `packs = ["uk-public-sector"]` for accessibility and government standards.
-- **Whether warnings fail CI.** `ci_fail_on = "warn"` under `[checks]` makes warnings fail in CI, but only on lines a pull request adds. Existing code never fails the build, and new code has to be clean. New projects get this from `clerk init`, and this repository uses it; set it to `"block"` to turn it off.
+- **Whether warnings fail CI.** `ci_fail_on = "warn"` under `[checks]` makes warnings fail in CI, but only on lines a pull request adds. Existing code never fails the build, and new code has to be clean. New projects get this from `clerk init`, and this repository uses it. Set it back to `"block"` (the default) if you only want blocking findings to fail CI.
 - **What is shared core.** List migrations, schemas and API contracts under `[paths] shared_core`. Agents need a person's `clerk approve <path>` before they change them, and teammates are warned when a branch touches them.
 - **Who is accountable.** Commits made with agent help get `AI-Assisted-By` and `Accountable-Human` trailers. If your git identity is shared or a bot, each person sets `CLERK_ACCOUNTABLE` to their own name.
 
@@ -91,6 +110,8 @@ The clerk is built with the clerk, mostly by AI agents, with people reviewing. T
 **Prove it, don't claim it.** Before opening a pull request, an agent follows the [self-review skill](../.agents/skills/self-review/SKILL.md): read the whole issue thread first, run the change the way a user would (through the real hook launcher, with a minimal PATH, on a real git repository), try to break it (Windows, parallel tool calls, other people's commits, Ctrl+C), then run `clerk check --base origin/main` and the evals. The commands and their output go in the pull request's **Evidence** section. A reviewer reruns the risky ones rather than taking them on trust.
 
 **One issue per pull request, one fresh session per issue.** Small pull requests are easier to review, and a fresh session stops one task's assumptions leaking into the next.
+
+**Plain-language direction.** The maintainer rarely types a clerk command. Work is driven by short prompts such as "pick up issue 88", "review the latest PR", "rereview" or "merge if you're happy", and the agents run the commands, as described in [Talk to your agent, not the terminal](#talk-to-your-agent-not-the-terminal).
 
 **A separate reviewer.** One agent session writes the code and another reviews it, with line-by-line comments, probes that reproduce each problem, and approval only when the probes pass. A person makes the final call to merge. The reviewer has caught things the author's own tests missed: processes left running after a timeout, a block lost on Windows when two hooks overlapped, and an eval that passed without the fix it was meant to guard.
 
