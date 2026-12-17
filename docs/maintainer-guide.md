@@ -71,8 +71,9 @@ Agents get the same list as steps in the [self-review skill](../.agents/skills/s
 - **Assert exact output.** Compare whole messages, lists and JSON with `assertEqual`. `assertIn` let "1 files" and git's own messages leaking into a file list pass review.
 - **Use public helpers across modules.** If another module needs a function, make it public. Calling `_private` helpers from elsewhere has been flagged in review more than once.
 - **Check your own warnings.** Run `clerk check --base origin/main` after committing and fix any warning in code you changed. Warnings left on main return on every run and teach people to ignore the clerk.
-- **Claims match the work.** Use `Closes #N` only when every item in the issue is done, and `Refs #N` otherwise. When review changes the behaviour, update the changelog line to match. Before calling a test failure pre-existing, check that it also fails on main in CI.
-- **Keep everything in step:** update the rule explanation (`clerk explain`), the docs, the changelog and the evals together with the behaviour.
+- **Claims match the work.** Use `Closes #N` only when every item in the issue is done, and `Refs #N` otherwise. When review changes the behaviour, update the changelog fragment to match. Before calling a test failure pre-existing, check that it also fails on main in CI.
+- **Keep everything in step:** update the rule explanation (`clerk explain`), the docs, the changelog fragment and the evals together with the behaviour.
+- **Changelog fragments, not CHANGELOG.md.** For user-visible changes, add `changelog.d/<issue>.<type>.md` (one line, starting with `- `). Valid types: `added`, `changed`, `fixed`, `security`. At release time, `python scripts/changelog.py <version> --apply` assembles them.
 - **Writing:** UK English, plain words, no em dashes.
 
 ## Where things live

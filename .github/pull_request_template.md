@@ -18,7 +18,7 @@ the `git push` through the installed hook, Ctrl+C during a run, the launcher wit
 - [ ] `python -m evals` passes
 - [ ] A new or changed rule has tests, eval cases (one it catches, one it stays quiet on) and an entry in `rules.py` and `docs/configuration.md`
 - [ ] A new default has its evidence in `docs/evidence.md`
-- [ ] `CHANGELOG.md` has a line under Unreleased, if users will notice the change, and it describes the final behaviour after review
+- [ ] If users will notice the change, a fragment in `changelog.d/<issue>.<added|changed|fixed|security>.md` describes the final behaviour
 - [ ] Hooks, installs or team features: checked against the real tool (a real `git push` through the hooks, real pre-commit, two clones of a shared remote, a minimal `PATH`), not only unit tests
 - [ ] `Closes #N` only for issues this PR fully resolves; `Refs #N` for the rest
 

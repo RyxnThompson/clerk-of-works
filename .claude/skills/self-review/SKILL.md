@@ -37,7 +37,8 @@ Write down the five most likely ways the change fails in real use, then test eac
 
 ## 4. Check the claims
 
-- **Changelog:** describe what users get compared with the last release, not what changed between review rounds. Name the commands people run, not internal functions.
+- **Issue thread:** re-read the full issue (description, comments, linked issues) before writing the PR description. The PR must reflect the problem as stated, not just the solution you built.
+- **Changelog:** add `changelog.d/<issue>.<type>.md` (not `CHANGELOG.md` directly). Describe what users get compared with the last release, not what changed between review rounds. Name the commands people run, not internal functions.
 - **`Closes #N`** only when every item in the issue is done; otherwise `Refs #N`, and say what is left.
 - **"Behaviour-preserving"** only after comparing output before and after.
 - **"Pre-existing failure"** only after checking the same test fails on `main` in CI.
