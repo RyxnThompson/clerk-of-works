@@ -16,24 +16,39 @@ class CodeQualityTests(unittest.TestCase):
             Finding("secrets", "block", "looks like a token", "app.py", 7, "move it to env"),
             Finding("change-size", "warn", "900 changed lines"),
         ]
-        first, second = json.loads(render_codequality(findings))
-        self.assertEqual(first["check_name"], "secrets")
-        self.assertEqual(first["severity"], "critical")
-        self.assertEqual(first["location"], {"path": "app.py", "lines": {"begin": 7}})
-        self.assertIn("Fix: move it to env", first["description"])
-        self.assertEqual(second["severity"], "minor")
-        self.assertEqual(second["location"]["lines"]["begin"], 1)
+        issues = {i["check_name"]: i for i in json.loads(render_codequality(findings))}
+        self.assertEqual(issues["secrets"]["severity"], "critical")
+        self.assertEqual(issues["secrets"]["location"], {"path": "app.py", "lines": {"begin": 7}})
+        self.assertIn("Fix: move it to env", issues["secrets"]["description"])
+        self.assertEqual(issues["change-size"]["severity"], "minor")
+        self.assertEqual(issues["change-size"]["location"]["lines"]["begin"], 1)
 
-    def test_different_lines_produce_different_fingerprints(self):
-        line3 = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 3)
-        line9 = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 9)
-        other_file = Finding("todo-without-ticket", "warn", "marker without ticket", "b.py", 3)
-        prints = [
-            json.loads(render_codequality([f]))[0]["fingerprint"]
-            for f in (line3, line9, other_file)
-        ]
-        self.assertNotEqual(prints[0], prints[1])
+    def test_fingerprint_survives_line_shifts_but_not_new_issues(self):
+        a = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 3)
+        moved = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 9)
+        other = Finding("todo-without-ticket", "warn", "marker without ticket", "b.py", 3)
+        prints = [json.loads(render_codequality([f]))[0]["fingerprint"] for f in (a, moved, other)]
+        self.assertEqual(prints[0], prints[1])
         self.assertNotEqual(prints[0], prints[2])
+
+    def test_duplicate_findings_get_distinct_fingerprints(self):
+        f1 = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 3)
+        f2 = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 7)
+        issues = json.loads(render_codequality([f1, f2]))
+        self.assertNotEqual(issues[0]["fingerprint"], issues[1]["fingerprint"])
+
+    def test_duplicate_fingerprints_stable_after_shift(self):
+        before = [
+            Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 3),
+            Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 7),
+        ]
+        after = [
+            Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 13),
+            Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 17),
+        ]
+        prints_before = [i["fingerprint"] for i in json.loads(render_codequality(before))]
+        prints_after = [i["fingerprint"] for i in json.loads(render_codequality(after))]
+        self.assertEqual(prints_before, prints_after)
 
     def test_empty_report_is_an_empty_array(self):
         self.assertEqual(json.loads(render_codequality([])), [])

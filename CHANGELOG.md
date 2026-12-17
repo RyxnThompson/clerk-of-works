@@ -6,7 +6,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 
-- GitLab Code Quality fingerprints now include the line number, so two findings with the same rule and message on different lines are no longer deduplicated (#85).
+- GitLab Code Quality fingerprints distinguish duplicate findings in the same file without using the line number, so they stay stable when code above shifts and duplicates are no longer collapsed (#85).
 
 ## [0.7.1] - 2026-12-16
 

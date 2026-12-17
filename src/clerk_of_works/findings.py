@@ -134,10 +134,13 @@ _CODEQUALITY_SEVERITY = {"block": "critical", "warn": "minor"}
 def render_codequality(findings: list[Finding]) -> str:
     """GitLab Code Quality report (a subset of the CodeClimate format), free on every tier."""
     issues = []
-    for finding in findings:
+    seen: dict[str, int] = {}
+    for finding in sorted(findings, key=lambda f: (f.path or "", f.line or 0)):
         text = finding.message + (f" Fix: {finding.fix}" if finding.fix else "")
-        # Stable across runs and line shifts, so GitLab can tell new issues from old.
-        key = f"{finding.rule}|{finding.path}|{finding.line or 1}|{finding.message}".encode()
+        # Stable across runs and line shifts; duplicates get an occurrence index.
+        base = f"{finding.rule}|{finding.path}|{finding.message}"
+        seen[base] = seen.get(base, 0) + 1
+        key = f"{base}|{seen[base]}".encode()
         issues.append(
             {
                 "description": text,
