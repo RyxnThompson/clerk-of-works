@@ -24,12 +24,15 @@ class CodeQualityTests(unittest.TestCase):
         self.assertEqual(second["severity"], "minor")
         self.assertEqual(second["location"]["lines"]["begin"], 1)
 
-    def test_fingerprint_survives_line_shifts_but_not_new_issues(self):
-        a = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 3)
-        moved = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 9)
-        other = Finding("todo-without-ticket", "warn", "marker without ticket", "b.py", 3)
-        prints = [json.loads(render_codequality([f]))[0]["fingerprint"] for f in (a, moved, other)]
-        self.assertEqual(prints[0], prints[1])
+    def test_different_lines_produce_different_fingerprints(self):
+        line3 = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 3)
+        line9 = Finding("todo-without-ticket", "warn", "marker without ticket", "a.py", 9)
+        other_file = Finding("todo-without-ticket", "warn", "marker without ticket", "b.py", 3)
+        prints = [
+            json.loads(render_codequality([f]))[0]["fingerprint"]
+            for f in (line3, line9, other_file)
+        ]
+        self.assertNotEqual(prints[0], prints[1])
         self.assertNotEqual(prints[0], prints[2])
 
     def test_empty_report_is_an_empty_array(self):

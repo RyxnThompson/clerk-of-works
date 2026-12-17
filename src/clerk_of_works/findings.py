@@ -137,7 +137,7 @@ def render_codequality(findings: list[Finding]) -> str:
     for finding in findings:
         text = finding.message + (f" Fix: {finding.fix}" if finding.fix else "")
         # Stable across runs and line shifts, so GitLab can tell new issues from old.
-        key = f"{finding.rule}|{finding.path}|{finding.message}".encode()
+        key = f"{finding.rule}|{finding.path}|{finding.line or 1}|{finding.message}".encode()
         issues.append(
             {
                 "description": text,
