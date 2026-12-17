@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Fixed
+
+- GitLab Code Quality fingerprints now include the line number, so two findings with the same rule and message on different lines are no longer deduplicated (#85).
+
 ## [0.7.1] - 2026-12-16
 
 ### Fixed
