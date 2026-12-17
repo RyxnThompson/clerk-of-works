@@ -1,6 +1,8 @@
 """Runs every eval case as part of the test suite. See evals/runner.py."""
 
+import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from evals import runner
 
@@ -10,9 +12,12 @@ class EvalTests(unittest.TestCase):
         cases = runner.load_cases()
         self.assertTrue(any(c.expect and not c.known_gap for c in cases), "no problem cases")
         self.assertTrue(any(not c.expect for c in cases), "no clean cases")
-        for case in cases:
+        workers = max(1, os.cpu_count() or 1)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            outcomes = list(pool.map(runner.run_case, cases))
+        for outcome in outcomes:
+            case = outcome.case
             with self.subTest(case.name):
-                outcome = runner.run_case(case)
                 if case.known_gap:
                     self.assertFalse(
                         outcome.passed,

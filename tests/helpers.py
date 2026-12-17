@@ -26,6 +26,30 @@ PRIVATE_KEY_HEADER = "-----BEGIN " + "RSA PRIVATE KEY-----"
 TODO_WORD = "TO" + "DO"
 
 
+_template_dir: Path | None = None
+
+
+def _get_template() -> Path:
+    global _template_dir
+    if _template_dir is not None:
+        return _template_dir
+    tmp = tempfile.mkdtemp(prefix="clerk-template-")
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+    root = Path(tmp)
+
+    def _run(*args: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+    _run("init", "-q", "-b", "main")
+    _run("config", "user.email", "test@example.com")
+    _run("config", "user.name", "Test")
+    (root / "README.md").write_text("# test\n", encoding="utf-8")
+    _run("add", ".")
+    _run("commit", "-q", "-m", "init")
+    _template_dir = root
+    return root
+
+
 class TempRepo:
     """A throwaway git repository with one initial commit."""
 
@@ -33,12 +57,8 @@ class TempRepo:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name).resolve()
         if init_git:
-            self.git("init", "-q", "-b", "main")
-            self.git("config", "user.email", "test@example.com")
-            self.git("config", "user.name", "Test")
-            self.write("README.md", "# test\n")
-            self.git("add", ".")
-            self.git("commit", "-q", "-m", "init")
+            template = _get_template()
+            shutil.copytree(template, self.root, dirs_exist_ok=True)
 
     def __enter__(self) -> TempRepo:
         return self

@@ -1,6 +1,7 @@
 import json
 import sys
 import unittest
+from unittest.mock import patch
 
 from clerk_of_works import mutation
 from clerk_of_works.config import load
@@ -123,15 +124,15 @@ class RunTests(unittest.TestCase):
             [finding] = mutation.run(repo.root, load(repo.root), changes).findings
             self.assertEqual(finding.severity, "warn")
 
+    @patch.object(mutation, "TIMEOUT_FLOOR", 1.0)
     def test_timeout_counts_in_timed_out_and_caught(self):
         """A test command that hangs on the mutant should count as timed_out
         and caught, not killed or survived."""
         with TempRepo() as repo:
-            # Test that sleeps 60s when is_adult(18) returns False (the mutant).
             sleepy_test = (
                 "import app, time\n"
                 "if not app.is_adult(18):\n"
-                "    time.sleep(15)\n"
+                "    time.sleep(10)\n"
                 "assert app.is_adult(30)\n"
             )
             command = f"{PY} -c \"exec(open('test_app.py').read())\""

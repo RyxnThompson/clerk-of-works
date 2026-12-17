@@ -21,6 +21,7 @@ from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 
 OUTPUT_LINES = 8
+KILL_WAIT = 5
 
 
 def run_in_group(
@@ -52,14 +53,14 @@ def run_in_group(
     except subprocess.TimeoutExpired:
         _kill_tree(proc)
         try:
-            stdout, stderr = proc.communicate(timeout=5)
+            stdout, stderr = proc.communicate(timeout=KILL_WAIT)
         except subprocess.TimeoutExpired:
             stdout, stderr = "", ""
         raise subprocess.TimeoutExpired(command, timeout, stdout, stderr) from None
     except BaseException:
         _kill_tree(proc)
         with contextlib.suppress(subprocess.TimeoutExpired):
-            proc.wait(timeout=5)
+            proc.wait(timeout=KILL_WAIT)
         raise
     return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
 
@@ -73,7 +74,7 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             subprocess.run(
                 ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                 capture_output=True,
-                timeout=5,
+                timeout=KILL_WAIT,
             )
     with contextlib.suppress(OSError):
         proc.kill()
