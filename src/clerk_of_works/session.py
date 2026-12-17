@@ -5,9 +5,12 @@ State lives in ``.clerk/local/sessions/`` which is git-ignored.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import os
 import re
+import tempfile
 import time
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -82,7 +85,18 @@ class SessionState:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {item.name: getattr(self, item.name) for item in fields(self) if item.name != "path"}
-        self.path.write_text(json.dumps(data), encoding="utf-8")
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
+        try:
+            os.write(fd, json.dumps(data).encode("utf-8"))
+            os.close(fd)
+            fd = -1
+            os.replace(tmp, self.path)
+        except BaseException:
+            if fd >= 0:
+                os.close(fd)
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
 
 
 def fingerprint(tool: str, tool_input: Any) -> str:
