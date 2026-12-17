@@ -50,7 +50,7 @@ What works best with agents on this repository:
 
 ## Releasing (maintainers)
 
-1. In a pull request, set the version in `pyproject.toml` and `src/clerk_of_works/__init__.py`, and move the changelog's Unreleased notes under the new version and date.
+1. In a pull request, set the version in `pyproject.toml` and `src/clerk_of_works/__init__.py`, then run `python scripts/changelog.py <version> --apply` to assemble fragments into `CHANGELOG.md` and delete them.
 2. Once it is merged, publish a GitHub release with a matching tag, for example `v0.5.0`, marked as the latest release.
 3. The `release` workflow builds the package, checks the version matches the tag, and uploads it to PyPI with trusted publishing: no password or token is stored anywhere. If the `pypi` environment requires approval, approve the run in the Actions tab.
 
