@@ -4,10 +4,6 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
-### Fixed
-
-- GitLab Code Quality fingerprints distinguish duplicate findings in the same file without using the line number, so they stay stable when code above shifts and duplicates are no longer collapsed (#85).
-
 ## [0.7.1] - 2026-12-16
 
 ### Fixed
