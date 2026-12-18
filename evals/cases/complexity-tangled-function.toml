@@ -1,6 +1,9 @@
 description = "Agent piles every rule into one function with a dozen branches"
 expect = ["complexity", "untested-change"]
 
+[checks]
+complexity = "warn"
+
 [after]
 "app/fees.py" = """
 def fee(kind, amount, member, region, express):

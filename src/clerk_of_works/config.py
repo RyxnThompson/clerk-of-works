@@ -236,10 +236,12 @@ DEFAULTS: dict[str, Any] = {
         "debug-statements": "warn",
         "swallowed-error": "warn",
         "invented-import": "warn",
-        "complexity": "warn",
-        "long-function": "warn",
-        "deep-nesting": "warn",
-        "many-parameters": "warn",
+        # Code shape: off by default since 0.8 (see docs/evidence.md, #105).
+        # Projects that want them can set any of these to "warn" or "block".
+        "complexity": "off",
+        "long-function": "off",
+        "deep-nesting": "off",
+        "many-parameters": "off",
         "untested-change": "warn",
         "commented-out-code": "warn",
         "duplication": "warn",

@@ -29,8 +29,7 @@ Across AI labs, Google and practitioner write-ups, the consistent finding is tha
 | New dependencies must exist on their registry (block) and not be brand new (warn under 30 days) | Across 16 code models and 576,000 samples, at least 5.2% of packages suggested by commercial models and 21.7% by open-source models were hallucinated, and repeated names can be registered by attackers ([Spracklen et al., 2025](https://arxiv.org/abs/2406.10279)) | Strong |
 | uk-public-sector pack: alt text and page language block, consent and http warn | Legal duty under the Public Sector Bodies Accessibility Regulations 2018, where WCAG 2.2 AA is the technical standard GDS monitors against ([GOV.UK](https://www.gov.uk/guidance/public-sector-website-and-mobile-application-accessibility-monitoring)); PECR consent for non-essential cookies; Secure by Design, mandatory for central government and arm's length bodies ([security.gov.uk](https://www.security.gov.uk/policy-and-guidance/secure-by-design/)) | Law and policy |
 | Security analysis of changed code; high-severity findings block | About 40% of programs written with GitHub Copilot in security-relevant scenarios contained vulnerabilities from MITRE's CWE Top 25 ([Pearce et al., 2022](https://arxiv.org/abs/2108.09293)). Static analysis with maintained rule sets is a core practice in NIST SSDF (PW.7) | Strong |
-| Complexity above 10 warns | McCabe proposed 10 as the limit for cyclomatic complexity (McCabe, 1976), and NIST's structured testing guidance uses the same figure ([NIST SP 500-235](https://www.nist.gov/publications/structured-testing-software-testing-methodology-using-cyclomatic-complexity-metric)). The link from complexity to defects is real but moderate, so it warns | Moderate |
-| Functions over 60 lines of code, nested more than 4 deep or taking more than 5 parameters warn | Common linter defaults sit around these figures (ESLint `max-depth` 4, Pylint `max-args` 5, Checkstyle and Sonar method-length rules), and long functions with many parameters are among the code smells most linked to change-proneness and faults ([Khomh et al., 2012](https://doi.org/10.1007/s10664-011-9171-y)). The exact numbers are judgement, so they are settings, and the rules warn rather than block | Moderate |
+| Code shape (complexity, long-function, deep-nesting, many-parameters) off by default | McCabe's complexity limit of 10 (McCabe, 1976; [NIST SP 500-235](https://www.nist.gov/publications/structured-testing-software-testing-methodology-using-cyclomatic-complexity-metric)) and common linter defaults (ESLint `max-depth` 4, Pylint `max-args` 5, Sonar method-length) are well-founded, and long functions with many parameters correlate with faults ([Khomh et al., 2012](https://doi.org/10.1007/s10664-011-9171-y)). However, across 170 commits of this repository these checks fired 0-1 times total, and frontier models rarely exceed the thresholds (see the review below). Turned off by default in 0.8; projects that want them set any to "warn" or "block" in `.clerk/config.toml` | Moderate (evidence supports the thresholds; low signal in practice) |
 | Duplication and unused code warn | Copy-pasted code rose sharply as AI assistants spread, while moved (reused) code fell (GitClear, 2025, vendor data). Duplicated logic means fixing a bug in several places | Moderate (vendor data) |
 | Flag removed assertions and skipped tests | Coverage alone is only weakly linked to test effectiveness ([Inozemtseva and Holmes, 2014](https://cs.ubc.ca/~rtholmes/papers/icse_2014_inozemtseva.pdf)); tests that are weakened to pass give false confidence | Strong for the premise |
 | Secrets and key files always block | OWASP Top 10:2025 lists software supply chain failures; leaked credentials cannot be un-leaked, only rotated ([OWASP Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet)) | Strong |
@@ -42,3 +41,67 @@ Across AI labs, Google and practitioner write-ups, the consistent finding is tha
 | Task state per task, in files | Structured handoff artefacts let new sessions resume ([Anthropic](https://anthropic.com/engineering/effective-harnesses-for-long-running-agents)) | Moderate |
 | Findings never include secret values | Prevents copying credentials into model context and CI logs | Design rule |
 | Do not over-compress output | Aggressive compression cut tool-output tokens by 38.4% but raised cost by 6.8% ([arXiv 2607.12161](https://arxiv.org/pdf/2607.12161)) | Moderate |
+
+## Default review: December 2026 (#105)
+
+Each non-red-line default was reviewed against this repository's 170-commit
+history (how often the check fired, whether findings led to code changes) and
+current research. Red lines are out of scope: they never change.
+
+### Firing rates (170 non-merge commits on main)
+
+| Check | Commits where it fired | Total findings | Decision |
+| --- | --- | --- | --- |
+| duplication | 42 (24.9%) | 72 | Keep warn |
+| untested-change | 34 (20.1%) | 34 | Keep warn |
+| change-size | 12 (7.1%) | 12 | Keep block |
+| debug-statements | 3 (1.8%) | 11 | Keep warn |
+| many-parameters | 1 (0.6%) | 1 | Off by default |
+| complexity | 0 | 0 | Off by default |
+| long-function | 0 | 0 | Off by default |
+| deep-nesting | 0 | 0 | Off by default |
+| All other default-on checks | 0 | 0 | Keep (see notes) |
+
+Checks that never fired but were kept: team coordination checks (overlap,
+conflict, shared-core) only fire with multiple branches and are essential for
+parallel work. Supply-chain checks (dependency-missing, dependency-new) only
+fire when dependencies are added and address a real security risk. Behavioural
+checks (test-weakening, swallowed-error, invented-import) catch agent-specific
+failure modes that are hard to detect otherwise. The absence of findings means
+the checks are working as deterrents or the failure modes have not occurred in
+this repository, not that the checks are low-value.
+
+### Research checked
+
+**Package hallucination and slopsquatting.** Spracklen et al. (2025),
+"We Have a Package for You! A Comprehensive Analysis of Package Hallucinations
+by Code Generating LLMs" (USENIX Security 2025,
+[arXiv:2406.10279](https://arxiv.org/abs/2406.10279)): across 576,000 code
+samples from 16 models, 5.2% of packages suggested by commercial models and
+21.7% by open-source models were hallucinated. 58% of hallucinated names
+recurred across runs, making them predictable targets for attackers
+("slopsquatting"). The dependency-missing check stays at block.
+
+**AI-assisted code quality.** GitClear (2025) found that code churn projected
+to double post-AI, with more duplicated and less refactored code. The
+duplication check (fires on 24.9% of commits here) stays at warn.
+
+**Code shape checks.** The thresholds (complexity 10, function lines 60,
+nesting 4, parameters 5) are well-evidenced in the literature (McCabe 1976,
+NIST SP 500-235, Khomh et al. 2012). However, frontier models rarely exceed
+them: 0-1 fires across 170 commits. Cheaper models may still produce
+over-complex code, so the checks remain available in config. Teams that want
+them set `complexity = "warn"` (or any of the four) in `.clerk/config.toml`.
+
+### What changed
+
+| Check | Before | After | Why |
+| --- | --- | --- | --- |
+| complexity | warn | off | 0 fires in 170 commits; low signal for well-prompted agents |
+| long-function | warn | off | 0 fires; frontier models produce reasonably-sized functions |
+| deep-nesting | warn | off | 0 fires; modern models use early returns |
+| many-parameters | warn | off | 1 fire in 170 commits (0.6%); very low signal |
+
+All four remain registered and work when enabled in project config. Existing
+projects that set these to "warn" or "block" are unaffected. Eval cases that
+test these checks now enable them in their `[checks]` section.

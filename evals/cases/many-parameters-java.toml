@@ -1,6 +1,9 @@
 description = "Agent adds a Java method that takes seven separate values"
 expect = ["many-parameters"]
 
+[checks]
+many-parameters = "warn"
+
 [after]
 "src/main/java/uk/gov/claims/Letters.java" = """
 package uk.gov.claims;
