@@ -147,7 +147,6 @@ class SessionCommitsTests(unittest.TestCase):
             self.assertIn(git.head(repo.root), shas)
 
     def test_checkout_start_does_not_truncate(self):
-        """Checking out the starting commit must not hide later commits."""
         with TempRepo() as repo:
             sts, start_head = self._start(repo.root)
             repo.git("checkout", "-q", "-b", "feat")
@@ -160,7 +159,6 @@ class SessionCommitsTests(unittest.TestCase):
             self.assertIn(new_sha, shas)
 
     def test_rebase_skips_upstream_commits(self):
-        """Rebase onto a branch must not attribute the upstream tip."""
         with TeamRepos() as repos:
             repos.bob.stage("b.py", "b = 1\n")
             repos.bob.git("commit", "-q", "-m", "bob work")
@@ -177,7 +175,6 @@ class SessionCommitsTests(unittest.TestCase):
             self.assertTrue(len(shas) >= 1)
 
     def test_reflog_expire_does_not_lose_commits(self):
-        """Full reflog expiry mid-session must not hide the session's commits."""
         with TempRepo() as repo:
             for i in range(3):
                 repo.stage(f"old{i}.py", f"x = {i}\n")
@@ -192,7 +189,6 @@ class SessionCommitsTests(unittest.TestCase):
             self.assertIn(new_sha, shas)
 
     def test_partial_expiry_does_not_lose_commits(self):
-        """Partial expiry (gc removes some old entries) must not drop session commits."""
         with TempRepo() as repo:
             self._backdate_reflog(repo.root)
             sts, start_head = self._start(repo.root)
@@ -206,7 +202,6 @@ class SessionCommitsTests(unittest.TestCase):
             self.assertIn(new_sha, shas)
 
     def test_upgrade_excludes_old_commits(self):
-        """Old commits before start_ts are not returned (upgrade path)."""
         with TempRepo() as repo:
             old_sha = git.head(repo.root)
             self._backdate_reflog(repo.root)
@@ -219,7 +214,6 @@ class SessionCommitsTests(unittest.TestCase):
             self.assertNotIn(old_sha, shas)
 
     def test_rebase_before_session_not_attributed(self):
-        """Multi-commit rebase before session must not attribute its picks."""
         with TempRepo() as repo:
             repo.git("checkout", "-q", "-b", "feat")
             for i in range(3):

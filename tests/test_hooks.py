@@ -174,8 +174,7 @@ class StopTests(unittest.TestCase):
             self.assertEqual(err, "")
 
     def test_direct_commit_with_secret_is_caught_on_stop(self):
-        """A commit made directly (without going through hooks) during the
-        session is still caught by the reflog scan."""
+        """A direct commit (no hook events) is still caught by the reflog scan."""
         with TempRepo() as repo:
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
             repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
@@ -214,8 +213,7 @@ class StopTests(unittest.TestCase):
             self.assertIn("secrets", err)
 
     def test_fast_forward_pull_with_secret_does_not_block_stop(self):
-        """A fast-forward pull that brings in another person's secret does
-        not block stop: the reflog marks it as a pull, not a local commit."""
+        """A fast-forward pull with a secret does not block stop."""
         with TeamRepos() as repos:
             _run(repos.alice, "claude", "pre-tool", _write("x.py", "1"))
             repos.bob.stage("leak.py", f'K = "{FAKE_AWS_KEY}"\n')
