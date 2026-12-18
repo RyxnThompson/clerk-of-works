@@ -289,6 +289,76 @@ class LauncherAndUninstallTests(unittest.TestCase):
             self.assertIn("pipx-clerk-found", proc.stdout)
             self.assertNotIn("not installed", proc.stdout)
 
+    def test_agent_hook_finds_clerk_in_dot_venv(self):
+        with TempRepo() as repo:
+            _init(repo, ["claude"])
+            sh, env = sh_without_clerk()
+            venv_bin = repo.root / ".venv" / "bin"
+            venv_bin.mkdir(parents=True)
+            stub = venv_bin / "clerk"
+            stub.write_text('#!/bin/sh\necho agent-venv-found "$@"\n')
+            stub.chmod(0o755)
+            proc = subprocess.run(
+                [sh, ".clerk/bin/hook", "pre-tool", "claude"],
+                cwd=repo.root,
+                input="{}",
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertIn("agent-venv-found", proc.stdout)
+            self.assertIn("hook pre-tool --agent claude", proc.stdout)
+            self.assertNotIn("not installed", proc.stdout)
+
+    def test_agent_hook_finds_clerk_in_mise_shims(self):
+        with TempRepo() as repo:
+            _init(repo, ["claude"])
+            sh, env = sh_without_clerk()
+            fake_home = repo.root / "fakehome"
+            shims = fake_home / ".local/share/mise/shims"
+            shims.mkdir(parents=True)
+            stub = shims / "clerk"
+            stub.write_text('#!/bin/sh\necho agent-mise-found "$@"\n')
+            stub.chmod(0o755)
+            env["HOME"] = str(fake_home)
+            proc = subprocess.run(
+                [sh, ".clerk/bin/hook", "pre-tool", "claude"],
+                cwd=repo.root,
+                input="{}",
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertIn("agent-mise-found", proc.stdout)
+            self.assertIn("hook pre-tool --agent claude", proc.stdout)
+            self.assertNotIn("not installed", proc.stdout)
+
+    def test_agent_hook_finds_clerk_in_pipx_local_bin(self):
+        with TempRepo() as repo:
+            _init(repo, ["claude"])
+            sh, env = sh_without_clerk()
+            fake_home = repo.root / "fakehome"
+            local_bin = fake_home / ".local/bin"
+            local_bin.mkdir(parents=True)
+            stub = local_bin / "clerk"
+            stub.write_text('#!/bin/sh\necho agent-pipx-found "$@"\n')
+            stub.chmod(0o755)
+            env["HOME"] = str(fake_home)
+            proc = subprocess.run(
+                [sh, ".clerk/bin/hook", "pre-tool", "claude"],
+                cwd=repo.root,
+                input="{}",
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertIn("agent-pipx-found", proc.stdout)
+            self.assertIn("hook pre-tool --agent claude", proc.stdout)
+            self.assertNotIn("not installed", proc.stdout)
+
     def test_uninstall_removes_hooks_but_keeps_user_content(self):
         with TempRepo() as repo:
             repo.write(".claude/settings.json", json.dumps({"model": "x"}))
