@@ -6,6 +6,8 @@ import contextlib
 import io
 import json
 import unittest
+from pathlib import Path
+from urllib.request import url2pathname
 
 from clerk_of_works import hooks
 from tests.helpers import FAKE_AWS_KEY, TempRepo
@@ -16,7 +18,7 @@ BLOCKED = [
     (PROTECTED, "MultiWrite", {"paths": ["src/a.py", "AGENTS.md"], "content": "x"}),
     (PROTECTED, "write_files", {"files": [{"path": "AGENTS.md", "content": "x"}]}),
     (PROTECTED, "Write", {"path": "src/ok.py", "file": "AGENTS.md", "content": "x"}),
-    (PROTECTED, "write_file", {"uri": "file://{root}/AGENTS.md", "content": "x"}),
+    (PROTECTED, "write_file", {"uri": "{uri}", "content": "x"}),
     (PROTECTED, "mcp__filesystem__move_file", {"source": "x.md", "destination": "AGENTS.md"}),
     (PROTECTED, "mcp__filesystem__move_file", {"source": "AGENTS.md", "destination": "x.md"}),
     (PROTECTED, "rename_file", {"oldPath": "notes.md", "newPath": "AGENTS.md"}),
@@ -38,7 +40,7 @@ ALLOWED = [
     ("mcp__filesystem__move_file", {"source": "src/a.py", "destination": "src/b.py"}),
     ("Read", {"file_path": "AGENTS.md"}),
     ("Grep", {"pattern": "AGENTS.md", "path": "."}),
-    ("mcp__files__read_file", {"uri": "file://{root}/AGENTS.md"}),
+    ("mcp__files__read_file", {"uri": "{uri}"}),
     ("Edit", {"file_path": "README.md", "old_string": "AGENTS.md", "new_string": "the rules"}),
     ("TodoWrite", {"todos": [{"content": "update AGENTS.md", "status": "pending"}]}),
     ("create_issue", {"title": "AGENTS.md is out of date", "body": "see AGENTS.md"}),
@@ -47,7 +49,8 @@ ALLOWED = [
 
 
 def _decide(repo: TempRepo, tool: str, tool_input: dict) -> tuple[int, str]:
-    text = json.dumps(tool_input).replace("{root}", str(repo.root))
+    # as_uri() gives forward slashes on every platform, so it is safe inside JSON text.
+    text = json.dumps(tool_input).replace("{uri}", (repo.root / "AGENTS.md").as_uri())
     payload = {"tool_name": tool, "tool_input": json.loads(text), "cwd": str(repo.root)}
     payload["session_id"] = f"{tool}-{text}"[:70]
     err = io.StringIO()
@@ -84,6 +87,16 @@ class WriteToolFieldTests(unittest.TestCase):
             {"files": [{"path": "b.py"}, {"path": "a.py"}], "file_path": "a.py", "dest": "c.py"},
         )
         self.assertEqual(event.paths, ["a.py", "b.py", "c.py"])
+
+    def test_a_file_uri_becomes_a_local_path(self):
+        event = hooks.Event("claude", "write_file", {"uri": "file:///srv/my%20app/AGENTS.md"})
+        self.assertEqual(
+            [Path(p).as_posix() for p in event.paths],
+            [Path(url2pathname("/srv/my%20app/AGENTS.md")).as_posix()],
+        )
+        self.assertEqual(
+            hooks.Event("claude", "x", {"uri": "https://e.org/a"}).paths, ["https://e.org/a"]
+        )
 
     def test_nested_content_is_joined_once(self):
         event = hooks.Event(

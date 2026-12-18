@@ -15,6 +15,8 @@ import os
 import re
 import sys
 import time
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -155,7 +157,7 @@ class Event:
         found = [self.path] if self.path else []
         for key, value in _keyed_strings(self.tool_input):
             if _is_path_key(key) and value and "\n" not in value:
-                name = value.removeprefix("file://")
+                name = _from_uri(value)
                 if name not in found:
                     found.append(name)
         return found
@@ -180,6 +182,13 @@ class Event:
             if isinstance(value, str):
                 return value
         return ""
+
+
+def _from_uri(value: str) -> str:
+    """The local path a file:// URI names (file:///C:/x on Windows, %20 for a space)."""
+    if not value.lower().startswith("file://"):
+        return value
+    return urllib.request.url2pathname(urllib.parse.urlsplit(value).path)
 
 
 def _is_path_key(key: str) -> bool:
