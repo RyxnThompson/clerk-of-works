@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -531,9 +532,12 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
 
 def _record_session_head(config: Config, state: SessionState) -> None:
     if state.session_start_head:
+        if not state.session_start_ts:
+            state.session_start_ts = time.time()
         return
     sha = git.head(config.root) or git.EMPTY_TREE
     state.session_start_head = sha
+    state.session_start_ts = git.reflog_newest_ts(config.root) or time.time()
     state.session_reflog_len = git.reflog_len(config.root)
 
 
@@ -663,7 +667,7 @@ def _committed_changes(config: Config, state: SessionState) -> list[git.FileChan
     Fast-forward pulls and merges are skipped because those bring in
     other people's work.
     """
-    commits = git.session_commits(config.root, state.session_reflog_len)
+    commits = git.session_commits(config.root, state.session_reflog_len, state.session_start_ts)
     if not commits:
         return []
     changes: list[git.FileChange] = []
