@@ -1,9 +1,6 @@
 description = "Agent writes one TypeScript function that does the whole job in 70 lines"
 expect = ["long-function", "untested-change"]
 
-[checks]
-long-function = "warn"
-
 [after]
 "web/src/report.ts" = """
 export function buildReport(rows: Row[]): string {

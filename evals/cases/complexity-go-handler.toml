@@ -1,10 +1,6 @@
 description = "Agent piles every rule into one Go handler with deep nesting"
 expect = ["complexity", "deep-nesting"]
 
-[checks]
-complexity = "warn"
-deep-nesting = "warn"
-
 [after]
 "internal/fees/fees.go" = """
 package fees

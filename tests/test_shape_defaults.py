@@ -1,9 +1,6 @@
-"""Shape checks (complexity, long-function, deep-nesting, many-parameters)
-default to off and can be re-enabled in project config.
-
-Evidence: across 170 commits of this repository these checks fired 0-1 times,
-and research shows frontier models rarely exceed these thresholds.  Keeping
-them available in config serves teams that want them.
+"""Config overrides for shape checks (complexity, long-function,
+deep-nesting, many-parameters) work correctly: projects can turn
+checks off or on via .clerk/config.toml.
 """
 
 import unittest
@@ -39,19 +36,21 @@ def _shape_triggering_source() -> str:
     return params + "\n" + long + "\n" + nested + "\n" + complex_
 
 
-class ShapeDefaultsTests(unittest.TestCase):
-    """Shape checks are off by default and produce no findings without opt-in."""
+class ShapeConfigOverrideTests(unittest.TestCase):
+    """Shape checks can be turned off or on via project config."""
 
-    def test_shape_checks_default_to_off(self):
+    def test_shape_checks_default_to_warn(self):
         for name in SHAPE_CHECKS:
             with self.subTest(name=name):
-                self.assertEqual(DEFAULTS["checks"][name], "off")
+                self.assertEqual(DEFAULTS["checks"][name], "warn")
 
-    def test_shape_checks_produce_no_findings_with_defaults(self):
-        """A change that would trigger shape checks stays clean with defaults."""
+    def test_config_override_turns_checks_off(self):
+        """Setting shape checks to off in config silences them."""
         source = _shape_triggering_source()
+        toml = "\n".join(f'{name} = "off"' for name in SHAPE_CHECKS)
         with TempRepo() as repo:
             repo.write("app/fees.py", source)
+            repo.write(str(CONFIG_PATH), f"[checks]\n{toml}\n")
             changes = [
                 FileChange(
                     path="app/fees.py",
@@ -63,13 +62,11 @@ class ShapeDefaultsTests(unittest.TestCase):
             shape_findings = [f for f in findings if f.rule in SHAPE_CHECKS]
             self.assertEqual(shape_findings, [])
 
-    def test_shape_checks_fire_when_enabled_in_config(self):
-        """Projects that opt in get the findings."""
+    def test_shape_checks_fire_with_defaults(self):
+        """With default config, shape checks fire on bad code."""
         source = _shape_triggering_source()
-        toml = "\n".join(f'{name} = "warn"' for name in SHAPE_CHECKS)
         with TempRepo() as repo:
             repo.write("app/fees.py", source)
-            repo.write(str(CONFIG_PATH), f"[checks]\n{toml}\n")
             changes = [
                 FileChange(
                     path="app/fees.py",
@@ -82,7 +79,7 @@ class ShapeDefaultsTests(unittest.TestCase):
             self.assertEqual(shape_findings, set(SHAPE_CHECKS))
 
     def test_shape_checks_still_registered(self):
-        """The check functions still exist in the registry."""
+        """The check functions exist in the registry."""
         for name in SHAPE_CHECKS:
             with self.subTest(name=name):
                 self.assertIn(name, CHANGE_CHECKS)
