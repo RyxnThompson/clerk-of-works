@@ -48,7 +48,6 @@ Each check takes `"block"`, `"warn"` or `"off"` under `[checks]`. Use `clerk exp
 | `shared-core` | block | An agent editing a `paths.shared_core` file (migrations, schemas, API contracts) without a person's `clerk approve` |
 | `lockfile-edit` | block | An agent writing a lockfile by hand instead of regenerating it |
 | `decision-log` | block | A change that edits or removes lines in `.clerk/decisions.md` (it is append-only) |
-| `changelog-noise` | warn | A changelog fragment was added but every other file in the change is internal-only (tests, evals, scripts, docs, CI) |
 | `agents-md-size` | warn | `AGENTS.md` longer than `context.agents_md_max_lines` |
 | `overlap` | warn | `clerk overlap`: another unmerged branch changes the same files |
 | `conflict` | warn | `git merge-tree` found real merge conflicts. Pre-push checks pairs involving the current branch; `clerk team status` checks all pairs |

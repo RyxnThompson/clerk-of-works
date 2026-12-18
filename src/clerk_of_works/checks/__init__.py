@@ -32,7 +32,6 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "decision-log": team.decision_log_edits,
     "dependency-unpinned": deps.unpinned,
     "dependency-source": deps.sources,
-    "changelog-noise": quality.changelog_noise,
     "lockfile-drift": deps.lockfile_drift,
     "a11y-img-alt": web.img_alt,
     "a11y-html-lang": web.html_lang,
@@ -44,14 +43,7 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
 
 # Checks that only make sense for a change, not for an audit of existing code.
 DIFF_ONLY = frozenset(
-    {
-        "change-size",
-        "test-weakening",
-        "untested-change",
-        "decision-log",
-        "lockfile-drift",
-        "changelog-noise",
-    }
+    {"change-size", "test-weakening", "untested-change", "decision-log", "lockfile-drift"}
 )
 
 

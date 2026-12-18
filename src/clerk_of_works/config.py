@@ -255,7 +255,6 @@ DEFAULTS: dict[str, Any] = {
         "conflict": "warn",
         "conflict-unchecked": "warn",
         "shared-core-change": "warn",
-        "changelog-noise": "warn",
         "decision-log": "block",
         "diff-coverage": "block",
         "mutation": "warn",

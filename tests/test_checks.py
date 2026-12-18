@@ -139,60 +139,6 @@ class QualityTests(unittest.TestCase):
         changes = [FileChange("src/tool/cli.py", added=line)]
         self.assertEqual(quality.debug_statements(changes, _cfg()), [])
 
-    def test_changelog_fragment_in_internal_only_change_is_flagged(self):
-        changes = [
-            FileChange("changelog.d/99.fixed.md", added=[(1, "- Internal fix (#99).")]),
-            FileChange("tests/test_app.py", added=[(1, "assert True")]),
-        ]
-        [finding] = quality.changelog_noise(changes, _cfg())
-        self.assertEqual(finding.rule, "changelog-noise")
-        self.assertEqual(finding.path, "changelog.d/99.fixed.md")
-
-    def test_changelog_fragment_with_source_change_is_not_flagged(self):
-        changes = [
-            FileChange("changelog.d/99.fixed.md", added=[(1, "- A fix (#99).")]),
-            FileChange("src/clerk_of_works/cli.py", added=[(10, "return 0")]),
-        ]
-        self.assertEqual(quality.changelog_noise(changes, _cfg()), [])
-
-    def test_changelog_fragment_alone_is_not_flagged(self):
-        changes = [
-            FileChange("changelog.d/99.fixed.md", added=[(1, "- A fix (#99).")]),
-        ]
-        self.assertEqual(quality.changelog_noise(changes, _cfg()), [])
-
-    def test_changelog_noise_matches_docs_and_scripts(self):
-        changes = [
-            FileChange("changelog.d/99.changed.md", added=[(1, "- Docs (#99).")]),
-            FileChange("docs/README.md", added=[(1, "new line")]),
-            FileChange("scripts/release.sh", added=[(1, "echo ok")]),
-        ]
-        [finding] = quality.changelog_noise(changes, _cfg())
-        self.assertEqual(finding.rule, "changelog-noise")
-
-    def test_changelog_noise_matches_evals_and_github(self):
-        changes = [
-            FileChange("changelog.d/99.changed.md", added=[(1, "- CI (#99).")]),
-            FileChange("evals/test_eval.py", added=[(1, "pass")]),
-            FileChange(".github/workflows/ci.yml", added=[(1, "steps:")]),
-        ]
-        [finding] = quality.changelog_noise(changes, _cfg())
-        self.assertEqual(finding.rule, "changelog-noise")
-
-    def test_changelog_noise_matches_standalone_markdown(self):
-        changes = [
-            FileChange("changelog.d/99.changed.md", added=[(1, "- Docs (#99).")]),
-            FileChange("CONTRIBUTING.md", added=[(1, "new guidance")]),
-        ]
-        [finding] = quality.changelog_noise(changes, _cfg())
-        self.assertEqual(finding.rule, "changelog-noise")
-
-    def test_no_changelog_fragment_means_no_finding(self):
-        changes = [
-            FileChange("tests/test_app.py", added=[(1, "assert True")]),
-        ]
-        self.assertEqual(quality.changelog_noise(changes, _cfg()), [])
-
     def test_off_switches_a_check_off(self):
         changes = [FileChange("a.py", added=[(1, f"# {TODO_WORD} later")])]
         findings, _ = checks.run_all(changes, _cfg(**{"todo-without-ticket": "off"}))
@@ -261,7 +207,6 @@ class EndToEndCheckTests(unittest.TestCase):
             self.assertIn("change-size", skipped)
             self.assertEqual(skipped["change-size"], "not applicable in audit mode")
             self.assertNotIn("change-size", will_run)
-            self.assertIn("changelog-noise", skipped)
 
 
 if __name__ == "__main__":

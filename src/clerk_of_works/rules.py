@@ -114,14 +114,6 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Restore the old lines. To change a decision, add a new one with "
         "`clerk decide` that says it supersedes the old one.",
     },
-    "changelog-noise": {
-        "what": "A changelog fragment was added, but every other file in the change is "
-        "internal-only (tests, evals, scripts, docs, CI config).",
-        "why": "Changelog entries describe what users of the tool notice. Internal refactors, "
-        "test fixes, eval changes and documentation edits do not belong in the changelog.",
-        "fix": "Remove the changelog.d/ fragment. If the change really is user-visible, "
-        "move at least one source file out of the internal-only set.",
-    },
     "diff-coverage": {
         "what": "Too few of the lines this change adds are run by the tests, measured from "
         "your test tool's coverage report.",
