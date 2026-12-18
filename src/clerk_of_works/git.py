@@ -143,7 +143,7 @@ def session_commits(root: Path, start_ts: float, start_head: str = "") -> list[s
             continue
         ts = float(m.group(1))
         if ts < start_ts:
-            break
+            continue
         after_brace = line.find("}")
         if after_brace < 0:
             continue

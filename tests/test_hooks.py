@@ -310,6 +310,15 @@ class StopTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
 
+    def test_stop_without_pre_tool_reports_nothing(self):
+        """Stop with no prior pre-tool must not scan the entire history."""
+        with TempRepo() as repo:
+            repo.stage("leak.py", f'K = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "-m", "old secret")
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
 
 def _bash(command):
     return {"tool_name": "Bash", "tool_input": {"command": command}}

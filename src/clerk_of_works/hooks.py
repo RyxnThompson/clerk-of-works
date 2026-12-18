@@ -666,6 +666,8 @@ def _committed_changes(config: Config, state: SessionState) -> list[git.FileChan
     Fast-forward pulls and merges are skipped because those bring in
     other people's work.
     """
+    if not state.session_start_ts:
+        return []
     commits = git.session_commits(config.root, state.session_start_ts, state.session_start_head)
     if not commits:
         return []
