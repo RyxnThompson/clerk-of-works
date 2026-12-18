@@ -29,8 +29,7 @@ Across AI labs, Google and practitioner write-ups, the consistent finding is tha
 | New dependencies must exist on their registry (block) and not be brand new (warn under 30 days) | Across 16 code models and 576,000 samples, at least 5.2% of packages suggested by commercial models and 21.7% by open-source models were hallucinated, and repeated names can be registered by attackers ([Spracklen et al., 2025](https://arxiv.org/abs/2406.10279)) | Strong |
 | uk-public-sector pack: alt text and page language block, consent and http warn | Legal duty under the Public Sector Bodies Accessibility Regulations 2018, where WCAG 2.2 AA is the technical standard GDS monitors against ([GOV.UK](https://www.gov.uk/guidance/public-sector-website-and-mobile-application-accessibility-monitoring)); PECR consent for non-essential cookies; Secure by Design, mandatory for central government and arm's length bodies ([security.gov.uk](https://www.security.gov.uk/policy-and-guidance/secure-by-design/)) | Law and policy |
 | Security analysis of changed code; high-severity findings block | About 40% of programs written with GitHub Copilot in security-relevant scenarios contained vulnerabilities from MITRE's CWE Top 25 ([Pearce et al., 2022](https://arxiv.org/abs/2108.09293)). Static analysis with maintained rule sets is a core practice in NIST SSDF (PW.7) | Strong |
-| Complexity above 10 warns | McCabe proposed 10 as the limit for cyclomatic complexity (McCabe, 1976), and NIST's structured testing guidance uses the same figure ([NIST SP 500-235](https://www.nist.gov/publications/structured-testing-software-testing-methodology-using-cyclomatic-complexity-metric)). The link from complexity to defects is real but moderate, so it warns | Moderate |
-| Functions over 60 lines of code, nested more than 4 deep or taking more than 5 parameters warn | Common linter defaults sit around these figures (ESLint `max-depth` 4, Pylint `max-args` 5, Checkstyle and Sonar method-length rules), and long functions with many parameters are among the code smells most linked to change-proneness and faults ([Khomh et al., 2012](https://doi.org/10.1007/s10664-011-9171-y)). The exact numbers are judgement, so they are settings, and the rules warn rather than block | Moderate |
+| Code shape (complexity, long-function, deep-nesting, many-parameters) warn | McCabe's complexity limit of 10 (McCabe, 1976; [NIST SP 500-235](https://www.nist.gov/publications/structured-testing-software-testing-methodology-using-cyclomatic-complexity-metric)) and common linter defaults (ESLint `max-depth` 4, Pylint `max-args` 5, Sonar method-length) are well-founded, and long functions with many parameters correlate with faults ([Khomh et al., 2012](https://doi.org/10.1007/s10664-011-9171-y)). Fired zero times across 176 commits of this repository (see review below), but low firing does not distinguish "models don't do this" from "the check deters it", so the checks stay at warn | Moderate |
 | Duplication and unused code warn | Copy-pasted code rose sharply as AI assistants spread, while moved (reused) code fell (GitClear, 2025, vendor data). Duplicated logic means fixing a bug in several places | Moderate (vendor data) |
 | Flag removed assertions and skipped tests | Coverage alone is only weakly linked to test effectiveness ([Inozemtseva and Holmes, 2014](https://cs.ubc.ca/~rtholmes/papers/icse_2014_inozemtseva.pdf)); tests that are weakened to pass give false confidence | Strong for the premise |
 | Secrets and key files always block | OWASP Top 10:2025 lists software supply chain failures; leaked credentials cannot be un-leaked, only rotated ([OWASP Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet)) | Strong |
@@ -42,3 +41,76 @@ Across AI labs, Google and practitioner write-ups, the consistent finding is tha
 | Task state per task, in files | Structured handoff artefacts let new sessions resume ([Anthropic](https://anthropic.com/engineering/effective-harnesses-for-long-running-agents)) | Moderate |
 | Findings never include secret values | Prevents copying credentials into model context and CI logs | Design rule |
 | Do not over-compress output | Aggressive compression cut tool-output tokens by 38.4% but raised cost by 6.8% ([arXiv 2607.12161](https://arxiv.org/pdf/2607.12161)) | Moderate |
+
+## Default review: December 2026 (#105)
+
+Each non-red-line default was reviewed against this repository's commit
+history (how often the check fired) and current research. Red lines are out
+of scope: they never change.
+
+To reproduce the firing-rate table, run `scripts/measure_firing_rates.py`
+from the repository root. The script replays each non-merge commit's diff
+through today's check suite and config against the current working tree.
+This measures what the checks would find now, not what the agent saw at the
+time (rules and thresholds may have changed since each commit was written).
+
+### Firing rates (176 non-merge commits on main)
+
+Generated by `python scripts/measure_firing_rates.py` on 2026-12-18.
+
+| Check | Commits where it fired | Total findings | Decision |
+| --- | --- | --- | --- |
+| duplication | 42 (23.9%) | 72 | Keep warn |
+| untested-change | 34 (19.3%) | 34 | Keep warn |
+| change-size | 12 (6.8%) | 12 | Keep block |
+| debug-statements | 3 (1.7%) | 11 | Keep warn |
+| secrets | 2 (1.1%) | 2 | Keep block (see note) |
+| 15 checks enabled but never fired | 0 | 0 | Keep (see notes) |
+
+**Secrets hits.** Both findings are in test fixtures from early commits:
+`260e75a` (`tests/test_checks.py:66`, a fake password used to test the
+secrets scanner itself) and `b071145` (`tests/test_guards.py:63`, a fake
+token testing the secrets-notice function). Neither is a real credential.
+They fire because the script replays old diffs through today's rules, and
+these test files were written before fixtures were built at runtime via
+`tests/helpers.py`. The secrets check stays at block.
+
+**Caveat on zero-fire checks.** A check that fires zero times in committed
+code does not prove models avoid the pattern. Shape checks were on at warn
+for the whole history, and the agent saw findings in its hooks while working.
+Code fixed before committing never appears as a firing. Zero fires may mean
+the check is working as a deterrent, the pattern has not occurred, or both.
+The same reasoning applies to team, supply-chain and behavioural checks that
+never fired: they are kept because a check that never fires costs nothing,
+and removing it loses the deterrent without evidence that the deterrent is
+unnecessary.
+
+### Research checked
+
+**Package hallucination and slopsquatting.** Spracklen et al. (2025),
+"We Have a Package for You! A Comprehensive Analysis of Package Hallucinations
+by Code Generating LLMs" (USENIX Security 2025,
+[arXiv:2406.10279](https://arxiv.org/abs/2406.10279)): across 576,000 code
+samples from 16 models, 5.2% of packages suggested by commercial models and
+21.7% by open-source models were hallucinated. 58% of hallucinated names
+recurred across runs, making them predictable targets for attackers
+("slopsquatting"). The dependency-missing check stays at block.
+
+**AI-assisted code quality.** GitClear (2025) found that code churn projected
+to double post-AI, with more duplicated and less refactored code. The
+duplication check (fires on 23.9% of commits here) stays at warn.
+
+**Code shape checks.** The thresholds (complexity 10, function lines 60,
+nesting 4, parameters 5) are well-evidenced in the literature (McCabe 1976,
+NIST SP 500-235, Khomh et al. 2012). They fired zero times across 176
+commits. This is a narrow sample (one project, one model family, five days),
+so it cannot support a general claim about model behaviour. The checks stay
+at warn; revisit after data from a pilot or a different model.
+
+### Outcome
+
+No defaults were changed. All checks stay at their current severity.
+The measurement, research and reproducible script are recorded here so
+future reviews can build on evidence rather than assumption. The remaining
+step from #105 is to measure the acted-on rate for high-firing checks
+(duplication, untested-change).

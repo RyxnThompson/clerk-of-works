@@ -36,6 +36,9 @@ Case format::
     [branches.bob]
     "src/types.py" = "..."
 
+    [checks]                     # optional: override check severities for this case
+    complexity = "warn"
+
     for_push = false            # optional: run team checks with pre-push gating
     stale = ["old-branch"]      # optional: branches committed with an old date
     orphan = ["gh-pages"]       # optional: branches created as orphans
@@ -97,6 +100,7 @@ class Case:
     current_scope: list[str] = field(default_factory=list)
     gate_commands: list[str] = field(default_factory=list)
     main_after: dict[str, str] = field(default_factory=dict)
+    checks: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -155,6 +159,7 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 current_scope=list(data.get("current_scope", [])),
                 gate_commands=list(data.get("gate_commands", [])),
                 main_after={k: _fill(v) for k, v in data.get("main_after", {}).items()},
+                checks={k: str(v) for k, v in data.get("checks", {}).items()},
             )
         )
     return cases
@@ -185,6 +190,9 @@ def run_case(case: Case) -> Outcome:
             cmds = [c.replace("{python}", sys.executable) for c in case.gate_commands]
             listed = ", ".join(json.dumps(c) for c in cmds)
             config_parts.append(f"[team]\ngate_commands = [{listed}]")
+        if case.checks:
+            pairs = "\n".join(f'{k} = "{v}"' for k, v in case.checks.items())
+            config_parts.append(f"[checks]\n{pairs}")
         if config_parts:
             _write(root, {".clerk/config.toml": "\n".join(config_parts) + "\n"})
         _write(root, {"README.md": "# eval\n", **case.before})
