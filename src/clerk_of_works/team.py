@@ -461,11 +461,11 @@ def _has_merge_tree(root: Path) -> bool:
     """Feature-detect git merge-tree --write-tree (Git 2.38+), once per process."""
     global _merge_tree_ok
     if _merge_tree_ok is None:
-        head = git.run(root, "rev-parse", "HEAD", check=False).strip()
-        if not head:
+        sha = git.head(root)
+        if not sha:
             _merge_tree_ok = False
         else:
-            _merge_tree_ok = git.succeeds(root, "merge-tree", "--write-tree", head, head)
+            _merge_tree_ok = git.succeeds(root, "merge-tree", "--write-tree", sha, sha)
     return _merge_tree_ok
 
 

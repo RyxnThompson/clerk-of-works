@@ -163,7 +163,9 @@ def run_command(
 
 def run(root: Path, config: Config, base: str | None = None) -> list[Finding]:
     base_ref = team.resolve_base(root, base, config)
-    head = git.run(root, "rev-parse", "HEAD").strip()
+    head = git.head(root)
+    if not head:
+        return [_finding("no commits to gate", "commit first")]
     findings: list[Finding] = []
     if git.run(root, "status", "--porcelain", "--untracked-files=no").strip():
         findings.append(

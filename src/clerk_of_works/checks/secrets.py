@@ -75,6 +75,8 @@ _PLAIN_URL = re.compile(r"^[a-z][a-z0-9+.-]*://[^@?\s]+$", re.I)
 
 
 def _entropy(value: str) -> float:
+    if not value:
+        return 0.0
     counts = Counter(value)
     return -sum(n / len(value) * math.log2(n / len(value)) for n in counts.values())
 
