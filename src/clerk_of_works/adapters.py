@@ -45,17 +45,7 @@ case "$1" in
   prepare-commit-msg) run trailers "$2" "$3"; exit 0 ;;
   probe) run --version; echo "clerk-not-found"; exit 0 ;;
 esac
-if command -v clerk >/dev/null 2>&1; then exec clerk hook "$1" --agent "$2"; fi
-if [ -n "$VIRTUAL_ENV" ] && [ -x "$VIRTUAL_ENV/bin/clerk" ]; then
-  exec "$VIRTUAL_ENV/bin/clerk" hook "$1" --agent "$2"; fi
-if [ -x .venv/bin/clerk ]; then exec .venv/bin/clerk hook "$1" --agent "$2"; fi
-if [ -x .venv/Scripts/clerk.exe ]; then exec .venv/Scripts/clerk.exe hook "$1" --agent "$2"; fi
-if [ -x "$_mise" ]; then exec "$_mise" hook "$1" --agent "$2"; fi
-if [ -x "$_pipx" ]; then exec "$_pipx" hook "$1" --agent "$2"; fi
-if [ -x "$_pipx_exe" ]; then exec "$_pipx_exe" hook "$1" --agent "$2"; fi
-if python3 -c "import clerk_of_works" >/dev/null 2>&1; then
-  exec python3 -m clerk_of_works hook "$1" --agent "$2"
-fi
+run hook "$1" --agent "$2"
 cat >/dev/null
 MESSAGE="clerk-of-works is not installed, so its guardrails are off. Tell the user."
 if [ "$2" = "copilot" ]; then echo '{}'; echo "$MESSAGE" >&2; else echo "$MESSAGE"; fi
