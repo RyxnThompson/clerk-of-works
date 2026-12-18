@@ -231,6 +231,45 @@ def git_subcommand(args: list[str]) -> tuple[str, list[str]]:
     return (args[i], args[i + 1 :]) if i < len(args) else ("", [])
 
 
+def _in_place_flag(args: list[str]) -> bool:
+    return any(re.match(r"^-[a-zA-Z]*i", a) or a.startswith("--in-place") for a in args)
+
+
+def _short_flag(args: list[str], letters: str) -> bool:
+    """True if a short option cluster holds one of ``letters``: -o, -uo, -ofile."""
+    return any(re.match(rf"^-[a-zA-Z]*[{letters}]", a) for a in args)
+
+
+def _long_flag(args: list[str], *names: str) -> bool:
+    return any(a.lower().startswith(names) for a in args)
+
+
+# sed's `w file` command and the `w` flag of s///: 'w out', '5w out', 's/a/b/gw out'.
+_SED_WRITE = re.compile(r"(?:^|[;{}\s]|[\d$/][gpiImMe\d]*)w\s+\S")
+# awk writes with `print > "file"`, pipes with `print | "cmd"` and runs commands with
+# system(). A comparison such as `$1 > 5` looks the same; it is only blocked when the
+# command also names a protected file, and `grep` or `cat` read those without it.
+_AWK_WRITE = re.compile(r">|\||system\s*\(")
+_UNIQ_VALUES = {"-f", "-s", "-w", "--skip-fields", "--skip-chars", "--check-chars"}
+_FIND_WRITES = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0",
+                "-fprintf", "-fls"}  # fmt: skip
+
+# Programs on the read-only list that write a file when called a certain way.
+# Each entry says whether these arguments make it a write.
+_WRITE_FORMS = {
+    "sed": lambda args: _in_place_flag(args) or any(_SED_WRITE.search(a) for a in args),
+    "awk": lambda args: _in_place_flag(args) or any(_AWK_WRITE.search(a) for a in args),
+    "jq": lambda args: "-i" in args or "--inplace" in args,
+    "yq": lambda args: "-i" in args or "--inplace" in args,
+    "find": lambda args: bool(_FIND_WRITES & set(args)),
+    "sort": lambda args: _short_flag(args, "o") or _long_flag(args, "--output"),
+    "uniq": lambda args: len(_without_values(args, _UNIQ_VALUES)) > 1,  # uniq IN OUT
+    "tree": lambda args: _short_flag(args, "o"),
+    "xxd": lambda args: any(re.match(r"^-+r", a) for a in args),  # -r writes its outfile
+    "less": lambda args: _short_flag(args, "oO") or _long_flag(args, "--log-file"),
+}
+
+
 def read_only(simple: Simple) -> bool:
     """True if the command only reads files (its redirects are judged separately)."""
     if not simple.words:
@@ -238,18 +277,13 @@ def read_only(simple: Simple) -> bool:
     name, args = program(simple.words[0]), simple.words[1:]
     if name == "git":
         sub, rest = git_subcommand(args)
-        return sub in _GIT_READ_ONLY or (sub == "stash" and rest[:1] in (["list"], ["show"]))
+        if sub in _GIT_READ_ONLY:  # git diff --output=FILE and friends write FILE
+            return not any(a == "--output" or a.startswith("--output=") for a in rest)
+        return sub == "stash" and rest[:1] in (["list"], ["show"])
     if name not in _READ_ONLY:
         return False
-    if name in ("sed", "awk", "perl"):
-        return not any(re.match(r"^-[a-zA-Z]*i", a) or a.startswith("--in-place") for a in args)
-    if name in ("jq", "yq"):
-        return "-i" not in args and "--inplace" not in args
-    if name == "find":
-        return not {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint"} & set(args)
-    if name == "sort":
-        return "-o" not in args and not any(a.startswith("--output") for a in args)
-    return True
+    writes = _WRITE_FORMS.get(name)
+    return not (writes and writes(args))
 
 
 def feeds_a_shell(simples: list[Simple]) -> bool:
@@ -274,6 +308,8 @@ def mentions(simple: Simple) -> list[str]:
             pieces.append(piece)
             if "=" in piece:  # --file=AGENTS.md, of=disk.img
                 pieces.append(piece.split("=", 1)[1])
+            if re.match(r"^-[a-zA-Z]", piece):  # a value joined to its option: -oAGENTS.md
+                pieces.extend(piece[i:] for i in (2, 3, 4) if len(piece) > i)
     return pieces
 
 
