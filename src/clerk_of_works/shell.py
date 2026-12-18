@@ -295,8 +295,23 @@ class Budget:
         self.deadline = time.monotonic() + (EXPAND_SECONDS if seconds is None else seconds)
 
 
+@dataclass(frozen=True)
+class Found:
+    """A path a target names. ``linked`` means a symbolic link was passed on the way (or the
+    path was typed, not found on disk), so its real location may be somewhere else."""
+
+    path: str
+    linked: bool
+
+
 def expand(base: Path | None, target: str, budget: Budget | None = None) -> Iterator[Path]:
-    """Paths a target names: itself, or what its wildcard matches on disk.
+    """Paths a target names: itself, or what its wildcard matches on disk."""
+    for found in find(base, target, budget):
+        yield Path(found.path)
+
+
+def find(base: Path | None, target: str, budget: Budget | None = None) -> Iterator[Found]:
+    """What a target names: itself, or what its wildcard matches on disk.
 
     Matches are produced one at a time, as the shell would find them (``**`` is any
     depth of folders, hidden names need a pattern that starts with a dot). A
@@ -310,13 +325,14 @@ def expand(base: Path | None, target: str, budget: Budget | None = None) -> Iter
     if path is None:
         return
     if not WILDCARD.search(target):
-        yield path
+        yield Found(str(path), True)
         return
     fixed = fixed_folder(path)
+    parts = path.parts[len(fixed.parts) :]
     deadline = (budget or Budget()).deadline
     try:
-        for match in _matches(str(fixed), path.parts[len(fixed.parts) :], deadline):
-            yield Path(match)
+        # From the real folder, so a match with no link on the way is at its real path.
+        yield from _matches(os.path.realpath(fixed), parts, deadline, False)
     except (TooWide, OSError, ValueError, RecursionError):
         raise TooWide(target) from None
 
@@ -329,18 +345,19 @@ def _is_dir(entry: os.DirEntry[str], follow: bool) -> bool:
         return False
 
 
-def _matches(folder: str, parts: tuple[str, ...], deadline: float) -> Iterator[str]:
+def _matches(folder: str, parts: tuple[str, ...], deadline: float, linked: bool) -> Iterator[Found]:
     """Paths under ``folder`` matching the remaining pattern ``parts``."""
     if time.monotonic() > deadline:
         raise TooWide
     if not parts:
-        yield folder
+        yield Found(folder, linked)
         return
     head, rest = parts[0], parts[1:]
     if not WILDCARD.search(head):
         child = os.path.join(folder, head)
         if os.path.lexists(child):
-            yield from _matches(child, rest, deadline)
+            # A typed name may be a link or `..`: its real place is not known here.
+            yield from _matches(child, rest, deadline, True)
         return
     try:
         with os.scandir(folder) as found:
@@ -348,26 +365,27 @@ def _matches(folder: str, parts: tuple[str, ...], deadline: float) -> Iterator[s
     except OSError:
         return  # a folder that cannot be listed cannot be matched into by the shell either
     if head == "**":
-        yield from _matches(folder, rest, deadline)  # ** also matches no folders at all
+        yield from _matches(folder, rest, deadline, linked)  # ** also matches no folders
     for entry in entries:
         if entry.name.startswith(".") and not head.startswith("."):
             continue
-        yield from _entry_matches(entry, head, parts, deadline)
+        yield from _entry_matches(entry, head, parts, deadline, linked)
 
 
 def _entry_matches(
-    entry: os.DirEntry[str], head: str, parts: tuple[str, ...], deadline: float
-) -> Iterator[str]:
+    entry: os.DirEntry[str], head: str, parts: tuple[str, ...], deadline: float, linked: bool
+) -> Iterator[Found]:
     rest = parts[1:]
+    link = entry.is_symlink()
     if head == "**":
         if _is_dir(entry, follow=False):
-            yield from _matches(entry.path, parts, deadline)
-        elif rest and entry.is_symlink() and _is_dir(entry, follow=True):
-            yield from _matches(entry.path, rest, deadline)  # one level, never walked
+            yield from _matches(entry.path, parts, deadline, linked)
+        elif rest and link and _is_dir(entry, follow=True):
+            yield from _matches(entry.path, rest, deadline, True)  # one level, never walked
         elif not rest:
-            yield entry.path  # a trailing ** names every file below as well
+            yield Found(entry.path, linked or link)  # a trailing ** names every file below
     elif fnmatch.fnmatchcase(entry.name, head) and (not rest or _is_dir(entry, follow=True)):
-        yield from _matches(entry.path, rest, deadline)
+        yield from _matches(entry.path, rest, deadline, linked or link)
 
 
 def write_targets(simple: Simple) -> list[tuple[str, bool]]:

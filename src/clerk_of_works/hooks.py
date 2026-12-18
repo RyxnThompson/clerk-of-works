@@ -370,15 +370,59 @@ def _protected_hits(
     def hit(rel: str) -> bool:
         return files.is_protected(rel, config) or (tree and files.covers_protected(rel, config))
 
+    shortlist = _Shortlist(config, tree) if shell.WILDCARD.search(name) else None
     matched = False
-    for path in shell.expand(base, name, budget) if base is not None else ():
+    for found in shell.find(base, name, budget) if base is not None else ():
         matched = True
-        rel = _relative(str(path), config.root)
+        if shortlist and not found.linked and not shortlist.might(found.path):
+            continue  # a real path that no protected pattern could match
+        rel = _relative(found.path, config.root)
         if hit(rel):
             return [rel]  # one is enough to block; no need to walk the rest
     if matched:
         return []
     return [normalise_path(name)] if hit(normalise_path(name)) else []
+
+
+class _Shortlist:
+    """A cheap test for "could this path be protected?".
+
+    A wildcard such as `**/*.js` can match a hundred thousand files in a project
+    with dependencies installed. Resolving each one and trying every protected
+    pattern on it takes longer than the hook has. Nearly all of them can be ruled
+    out from the text of the path alone: a protected pattern either names a file
+    (`AGENTS.md`, at any depth) or starts with a fixed folder (`.git/`). Only paths
+    that pass this test get the full check. It must never say no to a path the full
+    check would say yes to; a test compares the two over a whole project.
+    """
+
+    def __init__(self, config: Config, tree: bool) -> None:
+        patterns = [normalise_path(p).lower() for p in config.section("paths")["protected"]]
+        bare = [p for p in patterns if "/" not in p]
+        self.names = {p for p in bare if not shell.WILDCARD.search(p)}
+        self.loose = [p for p in bare if shell.WILDCARD.search(p)]
+        fixed = [re.split(r"[*?\[]", p, maxsplit=1)[0] for p in patterns if "/" in p]
+        self.prefixes = tuple(fixed)
+        self.above: set[str] = {""} if tree else set()
+        if tree:  # folders whose removal would take a protected file with them
+            for prefix in fixed:
+                parts = prefix.rstrip("/").split("/")
+                self.above.update("/".join(parts[:i]) for i in range(len(parts) + 1))
+        self.root = str(config.root).replace("\\", "/").lower().rstrip("/")
+
+    def might(self, path: str) -> bool:
+        rel = path.replace("\\", "/").lower().rstrip("/")
+        if rel == self.root:
+            rel = ""
+        elif rel.startswith(self.root + "/"):
+            rel = rel[len(self.root) + 1 :]
+        name = rel.rsplit("/", 1)[-1]
+        return (
+            name in self.names
+            or rel.startswith(self.prefixes)
+            or rel in self.above
+            or matches_any(name, self.loose)
+        )
 
 
 def _too_wide(pattern: str) -> Finding:
