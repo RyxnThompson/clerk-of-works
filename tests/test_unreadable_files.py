@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 from clerk_of_works import checks, git
 from clerk_of_works.config import load
@@ -12,6 +13,9 @@ KEY_LINE = f'KEY = "{FAKE_AWS_KEY}"\n'.encode()
 BINARY = KEY_LINE + b"\0\n"
 LATIN_1 = "# caf\xe9\n".encode("latin-1") + KEY_LINE
 UTF_16 = KEY_LINE.decode().encode("utf-16")
+# A guessed secret (a key name and a random value), which only the full scan finds.
+PASSWORD_LINE = ("pass" + 'word = "' + "Zq8vL2mN" + '9xR4tY7w"\n').encode()
+SOURCE_WITH_NUL = PASSWORD_LINE + b"# stray \0 byte\n"
 PNG_HEADER = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
 
 
@@ -19,6 +23,12 @@ def _rules(repo: TempRepo, mode: str, base: str | None = None) -> list[tuple[str
     config = load(repo.root)
     findings, _ = checks.run_all(git.collect(repo.root, mode, base), config, audit=mode == "all")
     return [(f.rule, f.path, f.line) for f in findings if f.rule == "secrets"]
+
+
+def _severities(repo: TempRepo, mode: str) -> list[tuple[str, str]]:
+    config = load(repo.root)
+    findings, _ = checks.run_all(git.collect(repo.root, mode), config, audit=mode == "all")
+    return [(f.severity, f.path) for f in findings if f.rule == "secrets"]
 
 
 class UnreadableFileTests(unittest.TestCase):
@@ -88,6 +98,50 @@ class UnreadableFileTests(unittest.TestCase):
         self._write("img/logo.png", PNG_HEADER + bytes(range(255, -1, -1)) * 20)
         self.repo.git("add", "-A")
         self.assertEqual(_rules(self.repo, "staged"), [])
+
+    def test_a_password_in_a_source_file_with_a_stray_nul_is_caught_in_every_mode(self):
+        self._write("src/c.py", SOURCE_WITH_NUL)
+        self.assertEqual(_rules(self.repo, "worktree"), [("secrets", "src/c.py", 1)])
+        self.repo.git("add", "-A")
+        self.assertEqual(_rules(self.repo, "staged"), [("secrets", "src/c.py", 1)])
+        self.repo.git("commit", "-q", "-m", "add")
+        self.assertEqual(_rules(self.repo, "all"), [("secrets", "src/c.py", 1)])
+
+    def test_a_password_in_a_utf16_file_is_caught(self):
+        self._write("deploy.ps1", PASSWORD_LINE.decode().encode("utf-16"))
+        self.repo.git("add", "-A")
+        self.assertEqual(_rules(self.repo, "staged"), [("secrets", "deploy.ps1", 1)])
+
+    def test_key_names_are_not_guessed_at_in_real_binary_data(self):
+        noise = bytes(range(256)) * 40
+        self._write("data/blob.bin", noise + b"\n" + PASSWORD_LINE + noise)
+        self.repo.git("add", "-A")
+        self.assertEqual(_rules(self.repo, "staged"), [])
+
+    def test_a_file_past_the_scan_limit_is_reported_not_passed(self):
+        with mock.patch.object(git, "RAW_LIMIT", 64):
+            self._write("data/big.dat", b"\0" + b"x" * 200 + b"\n" + KEY_LINE)
+            self._write("data/small.dat", b"\0" + b"x" * 20)
+            self.repo.git("add", "-A")
+            findings, _ = checks.run_all(
+                git.collect(self.repo.root, "staged"), load(self.repo.root)
+            )
+        self.assertEqual(
+            [f.render() for f in findings],
+            [
+                "data/big.dat [warn] secrets: only the first 64 bytes of this binary file were "
+                "scanned for secrets | fix: check the rest by hand; if the file is safe, a person "
+                "can list it in [paths] secrets_allow"
+            ],
+        )
+
+    def test_a_large_file_is_also_reported_in_worktree_and_audit_modes(self):
+        with mock.patch.object(git, "RAW_LIMIT", 64):
+            self._write("data/big.dat", b"\0\xff" + b"x" * 200)
+            self.assertEqual(_severities(self.repo, "worktree"), [("warn", "data/big.dat")])
+            self.repo.git("add", "-A")
+            self.repo.git("commit", "-q", "-m", "add")
+            self.assertEqual(_severities(self.repo, "all"), [("warn", "data/big.dat")])
 
     def test_only_the_secret_scan_sees_a_binary_file(self):
         self._write("data/blob.dat", BINARY)

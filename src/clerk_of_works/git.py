@@ -29,6 +29,8 @@ class FileChange:
     # leniently, for the secret scan alone: other checks would only see noise.
     binary: bool = False
     raw: list[tuple[int, str]] = field(default_factory=list)
+    # The file was longer than RAW_LIMIT, so ``raw`` is only its start.
+    truncated: bool = False
 
     @property
     def size(self) -> int:
@@ -245,14 +247,19 @@ _SNIFF = 8000
 def raw_lines(data: bytes) -> list[tuple[int, str]]:
     """Lines of a file that is not plain UTF-8 text, decoded as far as possible.
 
-    NUL bytes are dropped, which also turns UTF-16 text back into readable text.
+    UTF-16 with a byte-order mark is decoded as such. Otherwise NUL bytes are dropped,
+    which turns unmarked UTF-16 and a source file with a stray NUL back into text.
     """
-    text = data.replace(b"\0", b"").decode("utf-8", errors="replace")
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        text = data.decode("utf-16", errors="replace")
+    else:
+        text = data.replace(b"\0", b"").decode("utf-8", errors="replace")
     return [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line]
 
 
 def _blob(root: Path, spec: str) -> bytes:
-    """Up to RAW_LIMIT bytes of a blob such as ``:path`` (staged) or ``HEAD:path``."""
+    """A blob such as ``:path`` (staged) or ``HEAD:path``: one byte past RAW_LIMIT at
+    most, which is enough to tell that the file is longer than the limit."""
     try:
         with subprocess.Popen(
             ["git", "cat-file", "blob", spec],
@@ -260,7 +267,7 @@ def _blob(root: Path, spec: str) -> bytes:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         ) as proc:
-            data = proc.stdout.read(RAW_LIMIT) if proc.stdout else b""
+            data = proc.stdout.read(RAW_LIMIT + 1) if proc.stdout else b""
             proc.kill()
     except OSError:
         return b""
@@ -278,13 +285,19 @@ def fill_raw(root: Path, changes: list[FileChange], source: str) -> list[FileCha
         if source == "worktree":
             try:
                 with (root / change.path).open("rb") as handle:
-                    data = handle.read(RAW_LIMIT)
+                    data = handle.read(RAW_LIMIT + 1)
             except OSError:
                 data = b""
         else:
             data = _blob(root, f"{'' if source == 'index' else source}:{change.path}")
-        change.raw = raw_lines(data)
+        _set_raw(change, data)
     return changes
+
+
+def _set_raw(change: FileChange, data: bytes) -> None:
+    change.binary = True
+    change.truncated = len(data) > RAW_LIMIT
+    change.raw = raw_lines(data[:RAW_LIMIT])
 
 
 def parse_diff(diff: str) -> list[FileChange]:
@@ -338,12 +351,15 @@ def _whole_file(root: Path, rel: str) -> FileChange:
         data = (root / rel).read_bytes()
     except OSError:
         return change
-    if b"\0" in data[:_SNIFF]:
-        change.binary = True
-        change.raw = raw_lines(data[:RAW_LIMIT])
-        return change
-    # One byte that is not UTF-8 (a Latin-1 accent, say) must not hide the whole file.
-    text = data.decode("utf-8", errors="replace")
+    try:
+        # Valid UTF-8 goes through every check, a stray NUL byte or not, as it always has.
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        if b"\0" in data[:_SNIFF]:
+            _set_raw(change, data)
+            return change
+        # One byte that is not UTF-8 (a Latin-1 accent, say) must not hide the whole file.
+        text = data.decode("utf-8", errors="replace")
     change.added = [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line]
     return change
 
