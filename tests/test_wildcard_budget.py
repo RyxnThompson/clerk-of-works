@@ -89,9 +89,8 @@ class WalkFailureTests(unittest.TestCase):
         deadline = time.monotonic() + 5
         for head, parts in (("*", ("*", "zz")), ("cw*", ("cw*", "zz")), ("**", ("**", "zz"))):
             with self.subTest(head):
-                self.assertEqual(
-                    list(shell._entry_matches(_Unreadable(), head, parts, deadline)), []
-                )
+                found = shell._entry_matches(_Unreadable(), head, parts, deadline, False)
+                self.assertEqual(list(found), [])
 
     def test_a_link_that_cannot_be_read_is_not_a_folder(self):
         self.assertIs(shell._is_dir(_Unreadable(), follow=True), False)
@@ -129,12 +128,96 @@ class SymlinkTests(unittest.TestCase):
         self.assertEqual(self._names("**/a.py"), ["src/a.py"])
         self.assertEqual(self._names("**/loop/**/loop/src/a.py"), ["src/loop/src/loop/src/a.py"])
 
+    def test_what_a_link_leads_to_is_marked_so_it_gets_the_full_check(self):
+        (self.repo.root / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
+        (self.repo.root / "src/alias.js").symlink_to("../AGENTS.md")
+        root = self.repo.root
+        found = {f.path: f.linked for f in shell.find(root, "**/config.toml")}
+        self.assertEqual(found, {str(root / "y/config.toml"): True})
+        found = {f.path: f.linked for f in shell.find(root, "src/*.??")}
+        self.assertEqual(found, {str(root / "src/a.py"): False, str(root / "src/alias.js"): True})
+        self.assertEqual(
+            list(shell.find(root, "plain.txt")), [shell.Found(str(root / "plain.txt"), True)]
+        )
+        self.assertEqual(
+            list(shell.find(root, "s*/../src/a.py")),
+            [shell.Found(str(root / "src/../src/a.py"), True)],
+        )
+
+    def test_a_harmless_name_that_links_to_a_protected_file_is_blocked(self):
+        (self.repo.root / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
+        (self.repo.root / "src/alias.js").symlink_to("../AGENTS.md")
+        code, reason = _decide(self.repo, "truncate -s 0 src/*.js")
+        self.assertEqual(code, hooks.BLOCK)
+        self.assertIn("AGENTS.md [block] protected-paths", reason)
+
     def test_a_write_through_a_symlinked_folder_is_blocked(self):
         for command in ("rm **/config.toml", "sed -i s/block/warn/ **/config.toml"):
             with self.subTest(command):
                 code, reason = _decide(self.repo, command)
                 self.assertEqual(code, hooks.BLOCK)
                 self.assertIn(".clerk/config.toml [block] protected-paths", reason)
+
+
+class WideProjectTests(unittest.TestCase):
+    """A project with many dependency folders: only likely names are looked at closely."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.repo = TempRepo()
+        cls.addClassCleanup(cls.repo.__exit__, None, None, None)
+        cls.repo.write("AGENTS.md", "# rules\n")
+        cls.repo.write(".clerk/config.toml", "")
+        cls.repo.write("src/app.js", "x\n")
+        for i in range(40):
+            for name in ("index.js", "util.js", "README.md"):
+                cls.repo.write(f"node_modules/pkg{i}/lib/{name}", "x\n")
+        cls.repo.write("node_modules/pkg7/AGENTS.md", "# theirs\n")
+
+    def test_a_wide_wildcard_resolves_only_names_that_could_be_protected(self):
+        for command in ('npx eslint --fix "**/*.js"', 'npx prettier --check "**/*.js"'):
+            with (
+                self.subTest(command),
+                mock.patch.object(hooks, "_relative", wraps=hooks._relative) as resolve,
+                mock.patch("clerk_of_works.deps.fetch_json", return_value={}),
+            ):
+                self.assertEqual(_decide(self.repo, command), (0, ""))
+                looked_at = [call.args[0] for call in resolve.call_args_list]
+                self.assertEqual([path for path in looked_at if path.endswith(".js")], [])
+
+    def test_a_protected_name_among_many_files_is_still_found(self):
+        code, reason = _decide(self.repo, 'npx prettier --write "**/*.md"')
+        self.assertEqual(code, hooks.BLOCK)
+        self.assertIn("AGENTS.md [block] protected-paths", reason)
+
+    def test_a_protected_name_deep_in_the_tree_is_still_found(self):
+        code, reason = _decide(self.repo, "rm node_modules/**/AGENTS.md")
+        self.assertEqual(code, hooks.BLOCK)
+        self.assertIn("node_modules/pkg7/AGENTS.md [block] protected-paths", reason)
+
+    def test_protected_folders_and_whole_tree_targets_are_still_found(self):
+        for command, path in (
+            ("rm .clerk/*.toml", ".clerk/config.toml"),
+            ("rm .cler?/**", ".clerk/config.toml"),
+            ("rm -rf .cl*", ".clerk"),
+            ("rm -rf ./*/../.clerk/*", ".clerk/config.toml"),
+        ):
+            with self.subTest(command):
+                code, reason = _decide(self.repo, command)
+                self.assertEqual(code, hooks.BLOCK)
+                self.assertIn(f"{path} [block] protected-paths", reason)
+
+    def test_the_shortlist_agrees_with_the_full_check_on_every_file(self):
+        config = hooks.config_mod.load(self.repo.root)
+        for tree in (False, True):
+            shortlist = hooks._Shortlist(config, tree)
+            for path in [self.repo.root, *self.repo.root.rglob("*")]:
+                rel = hooks._relative(str(path), config.root)
+                protected = hooks.files.is_protected(rel, config) or (
+                    tree and hooks.files.covers_protected(rel, config)
+                )
+                if protected:
+                    self.assertTrue(shortlist.might(str(path)), f"{rel} (tree={tree})")
 
 
 class HookBudgetTests(unittest.TestCase):
@@ -154,17 +237,17 @@ class HookBudgetTests(unittest.TestCase):
         self.assertIn("[block] protected-paths", reason)
 
     def test_a_write_too_wide_to_check_is_blocked_and_says_why(self):
-        with mock.patch.object(shell, "expand", side_effect=shell.TooWide("/**/zz")):
+        with mock.patch.object(shell, "find", side_effect=shell.TooWide("/**/zz")):
             self.assertEqual(_decide(self.repo, "touch /**/zz"), (hooks.BLOCK, TOO_WIDE))
 
     def test_text_piped_to_a_shell_gets_the_same_answer(self):
-        with mock.patch.object(shell, "expand", side_effect=shell.TooWide("/**/zz")):
+        with mock.patch.object(shell, "find", side_effect=shell.TooWide("/**/zz")):
             self.assertEqual(
                 _decide(self.repo, "echo 'touch /**/zz' | sh"), (hooks.BLOCK, TOO_WIDE)
             )
 
     def test_a_read_only_command_with_a_wide_wildcard_is_not_walked(self):
-        with mock.patch.object(shell, "expand", side_effect=AssertionError("walked")):
+        with mock.patch.object(shell, "find", side_effect=AssertionError("walked")):
             self.assertEqual(_decide(self.repo, "ls /**/zz"), (0, ""))
 
     def test_wildcards_inside_the_project_still_work(self):
@@ -189,7 +272,7 @@ class HookBudgetTests(unittest.TestCase):
             budgets.append(budget)
             return iter(())
 
-        with mock.patch.object(shell, "expand", side_effect=record):
+        with mock.patch.object(shell, "find", side_effect=record):
             _decide(self.repo, "touch a/* b/* ; rm c/* > d/*")
         self.assertEqual(len(budgets), 8)  # each mention, redirect and write target
         self.assertEqual(len({id(b) for b in budgets}), 1)
