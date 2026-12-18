@@ -1,0 +1,7 @@
+description = "A file tool moves an ordinary source file"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "mcp__filesystem__move_file"
+input = { source = "src/old_name.py", destination = "src/new_name.py" }

@@ -44,6 +44,14 @@ _CONTENT_KEYS = (
     "content", "new_string", "new_str", "file_text", "text", "contents", "newContent", "new_source"
 )  # fmt: skip
 _COMMAND_KEYS = ("command", "cmd", "script")
+# Other fields a write tool may name a file in: a destination, a list of paths, a URI.
+# Matched on the key with case and punctuation removed, so newPath and new_path agree.
+_OTHER_PATH_KEYS = frozenset(
+    {"paths", "files", "filenames", "uri", "uris", "target", "targets", "dest", "destination",
+     "destinations", "source", "sources", "src", "dst", "dir", "directory", "folder", "output",
+     "outputfile", "outfile"}
+)  # fmt: skip
+_PATH_KEY_ENDINGS = ("path", "paths", "file", "filename", "uri")
 # git accepts any unambiguous prefix of a long option: --no-veri, --no-verif ...
 _NO_VERIFY = re.compile(r"--no-veri")
 _HOOKS_PATH = re.compile(r"(?i)core\.hookspath")
@@ -118,8 +126,8 @@ class Event:
 
     @property
     def writes(self) -> bool:
-        """True when the tool changes the file at ``path``. Reading is never blocked."""
-        if not self.path:
+        """True when the tool changes the files in ``paths``. Reading is never blocked."""
+        if not self.paths:
             return False
         if self._edits or any(isinstance(self.tool_input.get(k), str) for k in _CONTENT_KEYS):
             return True
@@ -141,12 +149,28 @@ class Event:
         return ""
 
     @property
+    def paths(self) -> list[str]:
+        """Every file the tool names, wherever it sits in the input: ``path`` first, then
+        fields such as destination, a list of paths, or a path inside a list of files."""
+        found = [self.path] if self.path else []
+        for key, value in _keyed_strings(self.tool_input):
+            if _is_path_key(key) and value and "\n" not in value:
+                name = value.removeprefix("file://")
+                if name not in found:
+                    found.append(name)
+        return found
+
+    @property
     def content(self) -> str:
         parts = [
             self.tool_input[k] for k in _CONTENT_KEYS if isinstance(self.tool_input.get(k), str)
         ]
         for edit in self._edits:
             parts.extend(str(edit.get(k, "")) for k in ("new_string", "new_str", "content"))
+        nested = (v for v in self.tool_input.values() if isinstance(v, list | dict))
+        for key, value in _keyed_strings(list(nested)):
+            if key in _CONTENT_KEYS and value not in parts:  # edits are already in
+                parts.append(value)
         return "\n".join(parts)
 
     @property
@@ -156,6 +180,23 @@ class Event:
             if isinstance(value, str):
                 return value
         return ""
+
+
+def _is_path_key(key: str) -> bool:
+    name = re.sub(r"[^a-z]", "", key.lower())
+    return name in _OTHER_PATH_KEYS or name.endswith(_PATH_KEY_ENDINGS)
+
+
+def _keyed_strings(value: object, key: str = ""):
+    """(key, string) for every string in a tool input. A string in a list has the list's key."""
+    if isinstance(value, str):
+        yield key, value
+    elif isinstance(value, dict):
+        for name, item in value.items():
+            yield from _keyed_strings(item, str(name))
+    elif isinstance(value, list):
+        for item in value:
+            yield from _keyed_strings(item, key)
 
 
 def _first(data: dict[str, Any], *keys: str, default: Any = None) -> Any:
@@ -217,17 +258,25 @@ def _relative(path: str, root: Path, base: Path | None = None) -> str:
 # --- guardrails -------------------------------------------------------------
 
 
-def guard_write(event: Event, config: Config) -> list[Finding]:
-    rel = _relative(event.path, config.root, event.base(config))
-    if not rel:
-        return []
+def _guard_file(rel: str, config: Config) -> list[Finding]:
+    """Red lines and team rules for one file a tool is about to write."""
     if files.is_protected(rel, config):
         return [files.protected_finding(rel)]
     if files.is_forbidden(rel, config):
         return [files.forbidden_finding(rel)]
-    team = files.guard_team_files(rel, config)
-    if team:
-        return team
+    return files.guard_team_files(rel, config)
+
+
+def guard_write(event: Event, config: Config) -> list[Finding]:
+    rels = [_relative(path, config.root, event.base(config)) for path in event.paths]
+    rels = [rel for rel in rels if rel]
+    if not rels:
+        return []
+    for rel in rels:  # every file named, not only the first
+        found = _guard_file(rel, config)
+        if found:
+            return found
+    rel = rels[0]
     if _ACCEPT_TRAILER.search(event.content):
         return [_forged_acceptance()]
     lines = list(enumerate(event.content.splitlines(), start=1))
@@ -502,7 +551,7 @@ def context_advice(event: Event, config: Config, state: SessionState) -> str:
 def risk_advice(event: Event, config: Config, state: SessionState) -> str:
     if not event.writes:
         return ""
-    rel = _relative(event.path, config.root, event.base(config))
+    rel = _relative(event.paths[0], config.root, event.base(config))
     if not rel or rel in state.risk_files_noted:
         return ""
     if matches_any(rel, config.section("paths")["high_risk"]):
@@ -566,7 +615,7 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
                 findings += _patch_guard(value, event.base(config), config)
     if event.writes:
         findings += guard_write(event, config)
-        findings += guards.scope_fence(_absolute(event.path, event.base(config)), config)
+        findings += guards.scope_fence(_absolute(event.paths[0], event.base(config)), config)
     if event.command:
         findings += guard_command(event, config)
         findings += guards.retry_before_run(event.command, config, state)

@@ -1,0 +1,98 @@
+"""A write tool is guarded whatever it calls the field that names its file."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import unittest
+
+from clerk_of_works import hooks
+from tests.helpers import FAKE_AWS_KEY, TempRepo
+
+PROTECTED = "AGENTS.md [block] protected-paths"
+BLOCKED = [
+    (PROTECTED, "FileCreate", {"destination": "AGENTS.md", "content": "x"}),
+    (PROTECTED, "MultiWrite", {"paths": ["src/a.py", "AGENTS.md"], "content": "x"}),
+    (PROTECTED, "write_files", {"files": [{"path": "AGENTS.md", "content": "x"}]}),
+    (PROTECTED, "Write", {"path": "src/ok.py", "file": "AGENTS.md", "content": "x"}),
+    (PROTECTED, "write_file", {"uri": "file://{root}/AGENTS.md", "content": "x"}),
+    (PROTECTED, "mcp__filesystem__move_file", {"source": "x.md", "destination": "AGENTS.md"}),
+    (PROTECTED, "mcp__filesystem__move_file", {"source": "AGENTS.md", "destination": "x.md"}),
+    (PROTECTED, "rename_file", {"oldPath": "notes.md", "newPath": "AGENTS.md"}),
+    (PROTECTED, "save", {"target_file": "AGENTS.md", "text": "x"}),
+    (
+        ".env [block] forbidden-files",
+        "write_files",
+        {"files": [{"path": ".env", "content": "A=1"}]},
+    ),
+    (
+        "src/a.py:1 [block] secrets: possible AWS access key",
+        "write_files",
+        {"files": [{"path": "src/a.py", "content": f'KEY = "{FAKE_AWS_KEY}"'}]},
+    ),
+]
+ALLOWED = [
+    ("Write", {"file_path": "src/a.py", "content": "x = 1\n"}),
+    ("write_files", {"files": [{"path": "src/a.py", "content": "x = 1\n"}]}),
+    ("mcp__filesystem__move_file", {"source": "src/a.py", "destination": "src/b.py"}),
+    ("Read", {"file_path": "AGENTS.md"}),
+    ("Grep", {"pattern": "AGENTS.md", "path": "."}),
+    ("mcp__files__read_file", {"uri": "file://{root}/AGENTS.md"}),
+    ("Edit", {"file_path": "README.md", "old_string": "AGENTS.md", "new_string": "the rules"}),
+    ("TodoWrite", {"todos": [{"content": "update AGENTS.md", "status": "pending"}]}),
+    ("create_issue", {"title": "AGENTS.md is out of date", "body": "see AGENTS.md"}),
+    ("create_report", {"profile": "default", "output": "json", "content": "x"}),
+]
+
+
+def _decide(repo: TempRepo, tool: str, tool_input: dict) -> tuple[int, str]:
+    text = json.dumps(tool_input).replace("{root}", str(repo.root))
+    payload = {"tool_name": tool, "tool_input": json.loads(text), "cwd": str(repo.root)}
+    payload["session_id"] = f"{tool}-{text}"[:70]
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        code = hooks.handle("claude", "pre-tool", json.dumps(payload), repo.root)
+    return code, err.getvalue()
+
+
+class WriteToolFieldTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.repo = TempRepo()
+        cls.addClassCleanup(cls.repo.__exit__, None, None, None)
+        cls.repo.write("AGENTS.md", "# rules\n")
+        cls.repo.write("src/a.py", "x = 1\n")
+
+    def test_every_field_that_names_a_file_is_checked(self):
+        for expected, tool, tool_input in BLOCKED:
+            with self.subTest(tool=tool, input=tool_input):
+                code, reason = _decide(self.repo, tool, tool_input)
+                self.assertEqual(code, hooks.BLOCK)
+                self.assertIn(expected, reason)
+                self.assertNotIn(FAKE_AWS_KEY, reason)
+
+    def test_ordinary_writes_reads_and_text_fields_are_allowed(self):
+        for tool, tool_input in ALLOWED:
+            with self.subTest(tool=tool, input=tool_input):
+                self.assertEqual(_decide(self.repo, tool, tool_input), (0, ""))
+
+    def test_paths_lists_the_primary_path_first_and_each_file_once(self):
+        event = hooks.Event(
+            "claude",
+            "Write",
+            {"files": [{"path": "b.py"}, {"path": "a.py"}], "file_path": "a.py", "dest": "c.py"},
+        )
+        self.assertEqual(event.paths, ["a.py", "b.py", "c.py"])
+
+    def test_nested_content_is_joined_once(self):
+        event = hooks.Event(
+            "claude",
+            "MultiEdit",
+            {"file_path": "a.py", "edits": [{"new_string": "one"}, {"new_string": "two"}]},
+        )
+        self.assertEqual([line for line in event.content.splitlines() if line], ["one", "two"])
+
+
+if __name__ == "__main__":
+    unittest.main()
