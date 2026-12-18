@@ -6,11 +6,11 @@ Usage:
     python scripts/measure_firing_rates.py --limit 50     # last 50 commits
     python scripts/measure_firing_rates.py --base v0.7.0  # commits since a tag
 
-Replays each commit's diff through the check suite and counts findings per
-rule. Output is a Markdown table sorted by firing rate, suitable for pasting
-into docs/evidence.md.
-
-This script uses only the clerk's own Python API, no external dependencies.
+Replays each commit's diff through today's check suite and config against
+the current working tree. This measures what the checks would find now, not
+what the agent saw at the time (rules and thresholds may have changed since
+each commit was written). Output is a Markdown table sorted by firing rate,
+suitable for pasting into docs/evidence.md.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from clerk_of_works.checks import CHANGE_CHECKS, run_all
 from clerk_of_works.config import Config, load
-from clerk_of_works.git import parse_diff
+from clerk_of_works.git import EMPTY_TREE, parse_diff
 
 
 def _git(*args: str) -> str:
@@ -49,6 +49,18 @@ def _commit_shas(base: str | None, limit: int | None) -> list[str]:
     return _git(*cmd).strip().splitlines()
 
 
+def _parent_or_empty_tree(sha: str) -> str:
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", f"{sha}^"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if result.returncode == 0 and result.stdout.strip():
+        return result.stdout.strip()
+    return EMPTY_TREE
+
+
 def _count_firings(
     shas: list[str],
     config: Config,
@@ -57,7 +69,8 @@ def _count_firings(
     findings_per_rule: Counter[str] = Counter()
     total = len(shas)
     for i, sha in enumerate(shas, 1):
-        diff = _git("diff", "-U0", f"{sha}~1..{sha}")
+        parent = _parent_or_empty_tree(sha)
+        diff = _git("diff", "-U0", f"{parent}..{sha}")
         changes = parse_diff(diff)
         if not changes:
             continue
