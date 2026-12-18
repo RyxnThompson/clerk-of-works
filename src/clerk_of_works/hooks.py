@@ -46,7 +46,9 @@ _CONTENT_KEYS = (
 _COMMAND_KEYS = ("command", "cmd", "script")
 # git accepts any unambiguous prefix of a long option: --no-veri, --no-verif ...
 _NO_VERIFY = re.compile(r"--no-veri")
-_HOOKS_PATH = re.compile(r"(?i)core\.hookspath")
+# core.hooksPath itself, or a config file pulled in by include.path that could set it.
+_HOOKS_PATH = re.compile(r"(?i)core\.hookspath|\binclude(?:if\.\S*)?\.path\b")
+_ALIAS = re.compile(r"(?i)^alias\.[^=\s]+(?:=(.*))?$", re.S)
 _HOOKS_PATH_READ = re.compile(r"\bconfig\b[^;&|\n]*(--get\b|--get-all\b|--list\b|\s-l\b)")
 _PROTECTED_BRANCHES = {"main", "master", "trunk"}
 _COMMIT_VALUE_OPTIONS = {
@@ -270,18 +272,55 @@ def _bypass(message: str, fix: str = "fix the failing check instead of bypassing
     return Finding("hook-bypass", "block", message, fix=fix)
 
 
+def _spellings(command: str, simples: list[shell.Simple]) -> tuple[str, str]:
+    """The command as typed, and as the shell reads it once quotes are removed.
+
+    `--no-"verify"` and `core.hooks"Path"` only match a pattern in the second form.
+    """
+    return command, "\n".join(" ".join(s.words) for s in simples)
+
+
+def _found(pattern: re.Pattern[str], texts: tuple[str, ...]) -> re.Match[str] | None:
+    for text in texts:
+        if (match := pattern.search(text)) is not None:
+            return match
+    return None
+
+
+def _alias_skips_hooks(simple: shell.Simple) -> bool:
+    """git config alias.ci 'commit -n', or git -c alias.ci='commit --no-verify' ci."""
+    if not simple.words or shell.program(simple.words[0]) != "git":
+        return False
+    for i, word in enumerate(simple.words):
+        match = _ALIAS.match(word)
+        if match is None:
+            continue
+        value = (
+            match.group(1) if match.group(1) is not None else "".join(simple.words[i + 1 : i + 2])
+        )
+        # An alias starting with ! is a shell command; otherwise it is git's arguments.
+        text = value[1:] if value.startswith("!") else f"git {value}"
+        if _NO_VERIFY.search(text):
+            return True
+        if any(_commit_skips_hooks(s) for s in shell.commands(text, simple.cwd or Path("."))):
+            return True
+    return False
+
+
 def _hook_bypass(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
     findings = []
     searching = _only_searches(simples)
-    skips = _NO_VERIFY.search(command) and not searching
-    redirects = _HOOKS_PATH.search(command) and not _HOOKS_PATH_READ.search(command)
-    if skips or redirects or any(_commit_skips_hooks(s) for s in simples):
+    texts = _spellings(command, simples)
+    skips = _found(_NO_VERIFY, texts) and not searching
+    redirects = any(_HOOKS_PATH.search(t) and not _HOOKS_PATH_READ.search(t) for t in texts)
+    by_command = any(_commit_skips_hooks(s) or _alias_skips_hooks(s) for s in simples)
+    if skips or redirects or by_command:
         findings.append(_bypass("skipping or redirecting git hooks is not allowed"))
     if any(_force_pushes_protected(s, config) for s in simples):
         findings.append(
             _bypass("force push to a protected branch", "push to a branch and open a pull request")
         )
-    if _TRAILER_FORGE.search(command) and not searching:
+    if _found(_TRAILER_FORGE, texts) and not searching:
         findings.append(_forged_acceptance())
     return findings
 
@@ -367,7 +406,8 @@ def _people_only(command: str, simples: list[shell.Simple], config: Config) -> l
         ]
     if _only_searches(simples) or _LISTING.match(command):
         return []
-    match = _PEOPLE_ONLY.search(command)
+    texts = _spellings(command, simples)
+    match = _found(_PEOPLE_ONLY, texts)
     if match:
         sub = match.group(1).lower()
         if sub == "approve":
@@ -380,10 +420,10 @@ def _people_only(command: str, simples: list[shell.Simple], config: Config) -> l
                 )
             ]
         return [_bypass(f"only a person can run `clerk {sub}`", "fix the finding, or ask the user")]
-    if _SCOPE_CHANGE.search(command):
+    if _found(_SCOPE_CHANGE, texts):
         return [_scope_finding(config, "only a person can set what a task may change")]
     task, scope = guards.active_scope(config.root)
-    if scope and _TASK_START.search(command):
+    if scope and _found(_TASK_START, texts):
         return [_scope_finding(config, f"a person limited task {task} to {', '.join(scope)}")]
     return []
 
