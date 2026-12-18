@@ -244,29 +244,94 @@ def _long_flag(args: list[str], *names: str) -> bool:
     return any(a.lower().startswith(names) for a in args)
 
 
-# sed's `w file` command and the `w` flag of s///: 'w out', '5w out', 's/a/b/gw out'.
-_SED_WRITE = re.compile(r"(?:^|[;{}\s]|[\d$/][gpiImMe\d]*)w\s+\S")
-# awk writes with `print > "file"`, pipes with `print | "cmd"` and runs commands with
-# system(). A comparison such as `$1 > 5` looks the same; it is only blocked when the
-# command also names a protected file, and `grep` or `cat` read those without it.
-_AWK_WRITE = re.compile(r">|\||system\s*\(")
+def _positionals(args: list[str], values: set[str]) -> list[str]:
+    """Arguments that are not options or option values. A bare `-` (standard input) counts."""
+    out, skip = [], False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg in values:
+            skip = True
+        elif arg == "-" or not arg.startswith("-"):
+            out.append(arg)
+    return out
+
+
+# sed can write a file (`w`, the `w` flag of s///) and run a program (`e`), in more
+# spellings than can be listed: 'wFILE', '$!w FILE', 's|a|b|w FILE'. So sed only counts
+# as reading when every command in its script is one of a few read forms: an optional
+# address, then p, d, q, = and the like, or s with flags that neither write nor run.
+_SED_ADDRESS = r"(?:\d+|\$|/(?:[^/\\]|\\.)*/)"
+_SED_READ = re.compile(
+    rf"^\s*(?:{_SED_ADDRESS}(?:\s*,\s*(?:{_SED_ADDRESS}|\+\d+))?)?\s*!?\s*"
+    r"(?:[pdqDPlnNhHgGx=]|s([^\w\s\\])(?:(?!\1)[^\\]|\\.)*\1(?:(?!\1)[^\\]|\\.)*\1[gpiImM\d]*)?\s*$"
+)
+_SED_FLAGS = {"-n", "-E", "-r", "-u", "-z", "-s", "--quiet", "--silent", "--regexp-extended",
+              "--posix", "--debug", "--null-data", "--separate", "--unbuffered"}  # fmt: skip
+
+
+def _sed_writes(args: list[str]) -> bool:
+    scripts, rest = [], []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("-e", "--expression") and i + 1 < len(args):
+            scripts.append(args[i + 1])
+            i += 1
+        elif arg.startswith("--expression="):
+            scripts.append(arg.split("=", 1)[1])
+        elif arg.startswith("-") and arg != "-" and arg not in _SED_FLAGS:
+            return True  # -i, -f FILE, or an option this reader does not know
+        elif not arg.startswith("-") or arg == "-":
+            rest.append(arg)
+        i += 1
+    if not scripts:
+        scripts = rest[:1]
+    commands = [c for script in scripts for c in re.split(r"[;\n]", script)]
+    return not all(_SED_READ.match(c) for c in commands)
+
+
+# awk writes with `print > "file"`, pipes to or from a command (`print | "sh"`,
+# `"cmd" | getline`) and runs one with system(). A comparison such as `NR > 5` is not a
+# write: `>` and `|` only redirect after print or printf in the same statement.
+_AWK_WRITE = re.compile(r"\bprintf?\b[^;}\n]*[>|]|\|\s*getline|system\s*\(")
+_AWK_VALUES = {"-F", "-v", "--field-separator", "--assign"}
+
+
+def _awk_writes(args: list[str]) -> bool:
+    known = {"-F", "-v"}
+    for i, arg in enumerate(args):
+        option = arg.startswith("-") and arg != "-"
+        value = i > 0 and args[i - 1] in _AWK_VALUES
+        joined = arg[:2] in known and len(arg) > 2  # -F: or -vn=1
+        if option and not value and arg not in _AWK_VALUES and not joined:
+            return True  # -f FILE, -i inplace, --source, or an option not known here
+    return any(_AWK_WRITE.search(a) for a in _positionals(args, _AWK_VALUES)[:1])
+
+
 _UNIQ_VALUES = {"-f", "-s", "-w", "--skip-fields", "--skip-chars", "--check-chars"}
+_XXD_VALUES = {"-c", "-g", "-l", "-o", "-s", "-n", "-cols", "-groupsize", "-len", "-seek", "-name"}
 _FIND_WRITES = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0",
                 "-fprintf", "-fls"}  # fmt: skip
 
 # Programs on the read-only list that write a file when called a certain way.
-# Each entry says whether these arguments make it a write.
+# Each entry says whether these arguments make it a write. GNU programs accept any
+# unambiguous start of a long option, so those are matched by their shortest form.
 _WRITE_FORMS = {
-    "sed": lambda args: _in_place_flag(args) or any(_SED_WRITE.search(a) for a in args),
-    "awk": lambda args: _in_place_flag(args) or any(_AWK_WRITE.search(a) for a in args),
-    "jq": lambda args: "-i" in args or "--inplace" in args,
-    "yq": lambda args: "-i" in args or "--inplace" in args,
+    "sed": _sed_writes,
+    "awk": _awk_writes,
+    "jq": lambda args: "-i" in args or _long_flag(args, "--inplace", "--in-place"),
+    "yq": lambda args: "-i" in args or _long_flag(args, "--inplace", "--in-place"),
     "find": lambda args: bool(_FIND_WRITES & set(args)),
-    "sort": lambda args: _short_flag(args, "o") or _long_flag(args, "--output"),
-    "uniq": lambda args: len(_without_values(args, _UNIQ_VALUES)) > 1,  # uniq IN OUT
+    # --output FILE, and --compress-program, which runs a program
+    "sort": lambda args: _short_flag(args, "o") or _long_flag(args, "--o", "--co"),
+    "uniq": lambda args: len(_positionals(args, _UNIQ_VALUES)) > 1,  # uniq IN OUT
     "tree": lambda args: _short_flag(args, "o"),
-    "xxd": lambda args: any(re.match(r"^-+r", a) for a in args),  # -r writes its outfile
-    "less": lambda args: _short_flag(args, "oO") or _long_flag(args, "--log-file"),
+    # -r writes its outfile, and so does a second file name
+    "xxd": lambda args: (
+        any(re.match(r"^-+r", a) for a in args) or len(_positionals(args, _XXD_VALUES)) > 1
+    ),
+    "less": lambda args: _short_flag(args, "oO") or _long_flag(args, "--log"),
 }
 
 
@@ -301,6 +366,7 @@ def words_in(text: str) -> list[str]:
 def mentions(simple: Simple) -> list[str]:
     """Every word, and every piece of a quoted word, that could name a file."""
     pieces = []
+    sed = bool(simple.words) and program(simple.words[0]) == "sed"
     for word in simple.words[1:]:
         for piece in re.split(r"[\s;&|<>()`'\"]+", word):
             if not piece:
@@ -310,7 +376,17 @@ def mentions(simple: Simple) -> list[str]:
                 pieces.append(piece.split("=", 1)[1])
             if re.match(r"^-[a-zA-Z]", piece):  # a value joined to its option: -oAGENTS.md
                 pieces.extend(piece[i:] for i in (2, 3, 4) if len(piece) > i)
+            if sed:
+                pieces.extend(_sed_names(piece))
     return pieces
+
+
+def _sed_names(piece: str) -> list[str]:
+    """File names glued into a sed script: 'wAGENTS.md', 's/a/b/wAGENTS.md', 's/a/cp x F/e'."""
+    cuts = [0, *(i + 1 for i, char in enumerate(piece) if char == "/")]
+    tails = [piece[i:] for i in cuts]
+    tails += [tail[1:] for tail in tails if tail[:1] in ("w", "W")]
+    return [name for tail in tails for name in (tail, tail.rsplit("/", 1)[0]) if name]
 
 
 def expand(base: Path | None, target: str, limit: int = 2000) -> list[Path]:

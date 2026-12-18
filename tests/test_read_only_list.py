@@ -17,6 +17,29 @@ WRITES = [
     "sed -n 'w AGENTS.md' README.md",
     "sed 's/test/x/w .clerk/config.toml' README.md",
     "sed -e 's/test/x/gw AGENTS.md' README.md",
+    # From review: forms the first version missed.
+    "sed -n 'wAGENTS.md' README.md",
+    "sed 's/a/b/wAGENTS.md' README.md",
+    "sed -n '$!w AGENTS.md' README.md",
+    "sed 's|test|x|w AGENTS.md' README.md",
+    "sed 's#test#x#w AGENTS.md' README.md",
+    "sed '1e cp README.md AGENTS.md' README.md",
+    "sed 's/x/cp README.md AGENTS.md/e' README.md",
+    "sed -f edit.sed AGENTS.md",
+    "sed -n '/x/{w AGENTS.md\n}' README.md",
+    "awk -f prog.awk AGENTS.md",
+    """awk '{ "cp README.md AGENTS.md" | getline }' README.md""",
+    """awk 'BEGIN { system("cp README.md AGENTS.md") }'""",
+    """awk 'BEGIN { c = "cp README.md AGENTS.md"; c | getline }'""",
+    """awk -v c="tee AGENTS.md" '{ print | c }' README.md""",
+    """awk -v f=AGENTS.md '{ print >> f }' README.md""",
+    "uniq - AGENTS.md",
+    "sort --out=AGENTS.md README.md",
+    "sort --o AGENTS.md README.md",
+    "sort --compress-program=./x AGENTS.md",
+    "xxd README.md AGENTS.md",
+    "xxd -c 8 README.md AGENTS.md",
+    "less --log=AGENTS.md README.md",
     "uniq README.md AGENTS.md",
     "uniq -f 1 README.md AGENTS.md",
     "tree -o AGENTS.md",
@@ -40,6 +63,24 @@ READS = [
     "sed 's/now/then/' AGENTS.md",
     "awk '{print $1}' AGENTS.md",
     "awk -F: 'NR==1' .clerk/config.toml",
+    "sed -n '2,$p' AGENTS.md",
+    "sed -n '/^## /,/^$/p' AGENTS.md",
+    "sed -n -e '1p' -e '$p' AGENTS.md",
+    "sed -E 's/[[:space:]]+$//; /^$/d' AGENTS.md",
+    "sed 's|rules|RULES|g' AGENTS.md",
+    "sed '5q' AGENTS.md",
+    "sed -n '$=' AGENTS.md",
+    "awk 'NR>5' AGENTS.md",
+    "awk 'length > 80' AGENTS.md",
+    "awk '/a|b/' AGENTS.md",
+    "awk '/a|b/ { print } END { print NR }' AGENTS.md",
+    "awk -F: '$1 > 5 { print $2 }' .clerk/config.toml",
+    "awk '{ if ($1 > 5) print; n++ } END { print n }' AGENTS.md",
+    "uniq -c - ",
+    "xxd -l 64 AGENTS.md",
+    "xxd -c 8 AGENTS.md",
+    "sort --reverse AGENTS.md",
+    "less --line-numbers AGENTS.md",
     "uniq AGENTS.md",
     "uniq -c -f 1 AGENTS.md",
     "sort -u AGENTS.md",
@@ -104,9 +145,17 @@ class ReadOnlyListTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(_decide(self.repo, command), (0, ""))
 
-    def test_an_awk_comparison_is_only_blocked_next_to_a_protected_file(self):
-        self.assertEqual(_decide(self.repo, "awk '$1 > 5' README.md"), (0, ""))
-        self.assertEqual(_decide(self.repo, "awk '$1 > 5' AGENTS.md")[0], hooks.BLOCK)
+    def test_a_sed_or_awk_script_the_reader_cannot_place_counts_as_a_write(self):
+        # Not write forms, but not on the short list of read forms either: blocked only
+        # because a protected file is named, with advice to use cat or grep.
+        for command in ("sed -n '/a/{p;p}' AGENTS.md", "sed 'y/abc/xyz/' AGENTS.md"):
+            with self.subTest(command):
+                code, reason = _decide(self.repo, command)
+                self.assertEqual(code, hooks.BLOCK)
+                self.assertIn("use the Read tool, `cat`, `grep`", reason)
+                self.assertEqual(
+                    _decide(self.repo, command.replace("AGENTS.md", "README.md")), (0, "")
+                )
 
 
 if __name__ == "__main__":
