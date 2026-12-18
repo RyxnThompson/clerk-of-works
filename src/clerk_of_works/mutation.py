@@ -27,6 +27,7 @@ from clerk_of_works.findings import Finding
 from clerk_of_works.paths import matches_any
 
 TIMEOUT_FLOOR = 10.0
+TIMEOUT_PADDING = 5.0
 
 # Fail-fast flags for known test runners, keyed by a marker in the command.
 # Applied only to auto-detected commands, never to a custom test_command.
@@ -310,6 +311,6 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
             return Result(
                 [_finding("tests fail before any mutation", "fix the tests first", "block")]
             )
-        timeout = max(TIMEOUT_FLOOR, took * 3 + 5)
+        timeout = max(TIMEOUT_FLOOR, took * 3 + TIMEOUT_PADDING)
         run_cfg = TestRun(command, work, env, timeout)
         return _try_mutants(mutants, report, run_cfg, severity)

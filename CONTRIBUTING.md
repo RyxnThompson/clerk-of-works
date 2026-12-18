@@ -36,6 +36,7 @@ Fix any warning `clerk check` raises about code you changed: a warning left on e
 - **Small pull requests.** Aim for under 400 changed lines; the clerk warns above that.
 - Every new rule needs an entry in `rules.py` (for `clerk explain`), a row in `docs/configuration.md`, tests, and [eval cases](docs/evals.md): at least one it must catch and one clean change it must stay quiet on.
 - Run `python -m evals` before you open a pull request. Turn every tester report into a case.
+- **Tests must not sleep or wait on real timeouts longer than 1 s.** Patch the module constant (e.g. `gate.KILL_WAIT`, `mutation.TIMEOUT_FLOOR`) instead.
 
 ## AI-assisted contributions
 

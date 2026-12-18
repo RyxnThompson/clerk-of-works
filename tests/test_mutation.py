@@ -171,6 +171,7 @@ class RunTests(unittest.TestCase):
             self.assertEqual(finding.severity, "warn")
 
     @patch.object(mutation, "TIMEOUT_FLOOR", 1.0)
+    @patch.object(mutation, "TIMEOUT_PADDING", 0.0)
     def test_timeout_counts_in_timed_out_and_caught(self):
         """A test command that hangs on the mutant should count as timed_out
         and caught, not killed or survived."""
@@ -178,13 +179,13 @@ class RunTests(unittest.TestCase):
             sleepy_test = (
                 "import app, time\n"
                 "if not app.is_adult(18):\n"
-                "    time.sleep(10)\n"
+                "    time.sleep(5)\n"
                 "assert app.is_adult(30)\n"
             )
             command = f"{PY} -c \"exec(open('test_app.py').read())\""
             repo.write(
                 ".clerk/config.toml",
-                f"[mutation]\ntest_command = {json.dumps(command)}\n[team]\ngate_timeout = 5\n",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n[team]\ngate_timeout = 3\n",
             )
             repo.git("checkout", "-q", "-b", "feature")
             repo.write("app.py", CODE)
@@ -197,6 +198,31 @@ class RunTests(unittest.TestCase):
             self.assertEqual(result.caught, 1)
             self.assertEqual(result.killed, 0)
             self.assertEqual(result.survived, 0)
+
+
+class TimeoutFormulaTests(unittest.TestCase):
+    @patch.object(mutation, "TIMEOUT_FLOOR", 0.0)
+    @patch.object(mutation, "TIMEOUT_PADDING", 7.0)
+    def test_mutant_timeout_includes_padding(self):
+        """The mutant timeout is max(TIMEOUT_FLOOR, took*3 + TIMEOUT_PADDING)."""
+        with TempRepo() as repo:
+            repo.write("pyproject.toml", '[project]\nname = "app"\n')
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            timeouts = []
+
+            def fake_run(command, work, env, timeout):
+                timeouts.append(timeout)
+                return (True, 1.0, False)
+
+            with patch.object(mutation, "_run", side_effect=fake_run):
+                mutation.run(repo.root, load(repo.root), changes)
+            mutant_timeout = timeouts[-1]
+            self.assertEqual(mutant_timeout, 10.0)
 
 
 class FailfastWiringTests(unittest.TestCase):
