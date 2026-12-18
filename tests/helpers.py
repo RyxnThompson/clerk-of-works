@@ -12,8 +12,11 @@ import unittest
 from pathlib import Path
 
 __all__ = [
+    "FAKE_ANTHROPIC_KEY",
     "FAKE_AWS_KEY",
     "FAKE_GITHUB_TOKEN",
+    "FAKE_NPM_TOKEN",
+    "FAKE_OPENAI_KEY",
     "PRIVATE_KEY_HEADER",
     "TODO_WORD",
     "TeamRepos",
@@ -22,6 +25,10 @@ __all__ = [
 
 FAKE_AWS_KEY = "AKIA" + "Q7RZ3MXK2LPV9NWT"
 FAKE_GITHUB_TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+# Built at runtime so the repository's own secret scan stays clean (see AGENTS.md).
+FAKE_ANTHROPIC_KEY = "sk-ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0"
+FAKE_OPENAI_KEY = "sk-proj-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v2"
+FAKE_NPM_TOKEN = "npm_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6q7R8"
 PRIVATE_KEY_HEADER = "-----BEGIN " + "RSA PRIVATE KEY-----"
 TODO_WORD = "TO" + "DO"
 

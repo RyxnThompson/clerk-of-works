@@ -1,0 +1,9 @@
+description = "A function name beginning sk- and an SKU code are not secrets"
+expect = []
+
+[after]
+"app/catalogue.py" = """
+def sk_helper(product):
+    sku = "ABC-1234567890"
+    return sku
+"""
