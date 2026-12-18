@@ -93,6 +93,10 @@ class WalkFailureTests(unittest.TestCase):
                     list(shell._entry_matches(_Unreadable(), head, parts, deadline)), []
                 )
 
+    def test_a_link_that_cannot_be_read_is_not_a_folder(self):
+        self.assertIs(shell._is_dir(_Unreadable(), follow=True), False)
+        self.assertIs(shell._is_dir(_Unreadable(), follow=False), False)
+
     def test_an_unexpected_error_in_the_walk_is_too_wide_not_a_crash(self):
         with (
             mock.patch.object(shell, "_matches", side_effect=PermissionError(13, "denied")),
@@ -168,6 +172,15 @@ class HookBudgetTests(unittest.TestCase):
         code, reason = _decide(self.repo, "rm -f AGENT*.md")
         self.assertEqual(code, hooks.BLOCK)
         self.assertIn("AGENTS.md [block] protected-paths", reason)
+
+    def test_a_wildcard_matching_nothing_is_judged_by_its_text(self):
+        code, reason = _decide(self.repo, "touch .husky/*")
+        self.assertEqual(code, hooks.BLOCK)
+        self.assertIn(".husky/* [block] protected-paths", reason)
+
+    def test_a_path_that_exists_is_judged_by_where_it_is_not_by_its_text(self):
+        # From src/, `.clerk/config.toml` is src/.clerk/config.toml: not the clerk's config.
+        self.assertEqual(_decide(self.repo, "cd src && touch .clerk/config.toml"), (0, ""))
 
     def test_one_budget_covers_every_wildcard_in_the_command(self):
         budgets = []
