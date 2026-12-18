@@ -5,23 +5,20 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENCE)
 
-AI coding tools are fast but unreliable: they invent package names, leave secrets in code, delete tests to make things pass, and declare the job done when it is not. Clerk of Works catches those mistakes automatically, so you can use AI tools with confidence.
-
-It works with any coding agent (Claude Code, GitHub Copilot, Kiro, or anything that uses git). The command is `clerk`.
+Deterministic guardrails for AI-assisted development. Independent checks that agents cannot switch off, red lines that never bend, and an evidence trail of who changed what and who approved it. Works with any coding agent, any language, zero dependencies, fully offline.
 
 > On a building project, the clerk of works inspects the contractor's work for the client, against the spec. This tool does the same for code.
 
-## How people use it
+## Why this exists
 
-**Most people never type a clerk command.** You install it, run `clerk init`, and from then on it works in the background: checking agent actions as they happen, blocking bad commits, and running in CI.
+AI models get better, but some problems do not go away:
 
-The two most common workflows:
+- **Agents can bypass their own instructions.** The clerk runs outside the agent, so it enforces rules the agent cannot talk itself out of. CI is the layer that cannot be skipped.
+- **Secrets, protected files and safety checks need hard boundaries.** Red lines always block: no setting, prompt or commit message can switch them off.
+- **Evidence and accountability matter.** Every accepted finding is recorded with a reason. Commits record AI assistance and the accountable person. Agents cannot accept findings or approve shared-core changes; only people can.
+- **Not every team runs frontier models.** The checks are deterministic code, not model calls, so they work the same with any model, any agent, and cost nothing to run.
 
-1. **Set it and forget it.** Install, init, commit the generated files. The hooks and CI do the rest. You only notice the clerk when it catches something.
-
-2. **Tell your AI agent to use it.** When you are working with an AI coding tool, tell it to run `clerk check`, `clerk coverage` and `clerk mutate` before it says it is done. The clerk gives you confidence that the AI's work is tested and clean, without you having to check every line yourself. The `AGENTS.md` file that `clerk init` creates already teaches the agent what to run and when.
-
-Either way, you stay in your normal flow. The clerk is there for the moments when the AI gets it wrong.
+The clerk only looks at what changes, so existing code never blocks you. Add it to a large old codebase on day one.
 
 ## What it looks like
 
@@ -29,24 +26,32 @@ The clerk works alongside the agent through a whole piece of work, not just at t
 
 | When | What happens |
 | --- | --- |
-| The agent tries to install a package that does not exist | Blocked before it runs. AI tools invent package names, and attackers register them |
+| The agent commits a secret or a `.env` file | Blocked. Red line: no setting can override it |
+| The agent edits protected files (clerk config, CI, hooks) | Blocked. Only a person can change these through review |
+| The agent tries to skip hooks or weaken safety checks | Blocked. The clerk detects `--no-verify`, emptied hooks directories and similar bypasses |
 | The agent edits files outside the task scope | Blocked, with instructions to ask a person to widen it |
-| Tests have failed five times in a row | The agent is told to stop, explain what it tried, and ask for help |
-| The agent deletes assertions to make tests pass | Flagged: change tests only when the spec changed |
-| A function grows too tangled to review | Flagged, with guidance on how to split it |
+| A finding is wrong | A person can accept it once, on record. Agents cannot |
 | The change gets too big to review | Warned, then blocked, with a suggestion to split |
-| The agent says it is done while checks fail | Refused: it must fix the remaining issues first |
-| A finding is wrong | A person can accept it once, recorded in the commit. Agents cannot |
+| The agent tries to install a package that does not exist | Blocked. Invented names are a supply-chain risk whether the model meant to or not |
+| The agent deletes assertions to make tests pass | Flagged: change tests only when the spec changed |
 
-What the agent sees is short and says how to put it right:
+What the agent sees is short and says how to fix it:
 
 ```text
-[block] dependency-missing: `reqeusts-oauth-helper` does not exist on the pypi registry | fix: check the name: AI tools invent package names that attackers then register
 src/auth/login.py [block] scope-fence: outside task PAY-12's scope (src/pay/**) | fix: stay within the task's scope, or ask the user to widen it with `clerk task scope PAY-12 <paths>`
+[block] secret: possible secret value on line 14 | fix: use an environment variable or a secrets manager
 tests/test_refund.py [warn] test-weakening: 2 assertions removed and not replaced | fix: do not weaken tests to make code pass; change tests only when the spec changed
 ```
 
-The same checks run inside the agent as it works, before each commit and in CI. CI is the one that can't be skipped. **[Try it in 10 minutes →](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md)**
+The same checks run inside the agent as it works, before each commit and in CI. CI is the one that cannot be skipped. **[Try it in 10 minutes →](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/quickstart.md)**
+
+## How people use it
+
+**Most people never type a clerk command.** You install it, run `clerk init`, and from then on it works in the background: checking agent actions as they happen, blocking bad commits, and running in CI.
+
+1. **Set it and forget it.** Install, init, commit the generated files. The hooks and CI do the rest. You only notice the clerk when it catches something.
+
+2. **Talk to your agent, not the terminal.** Tell the agent what to work on in plain language. `AGENTS.md` and the skills teach it which clerk commands to run and when. The hooks enforce the rules whether or not anyone remembers them. See [the workflow guide](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/workflow.md) for how this works in practice.
 
 ## Quick start
 
@@ -66,23 +71,23 @@ New to it? **[Try it in 10 minutes](https://github.com/RyxnThompson/clerk-of-wor
 
 ## What it checks
 
-The clerk runs deterministic code checks, not model calls, so it is fast and costs almost no tokens. They work the same in C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript, and in Terraform for infrastructure.
+All checks are deterministic code, not model calls, so they are fast, predictable and cost nothing to run. They work the same in C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript, and in Terraform for infrastructure.
 
-**Code quality:** functions that are too complex, too long, too deeply nested or take too many parameters; copied blocks; new code nothing uses; swallowed errors; imports of modules that do not exist; commented-out code; debug leftovers; and TODOs without tickets.
+**Red lines (always block, cannot be overridden):** secrets, forbidden files such as `.env` and Terraform state, protected clerk and CI files, and hook bypasses. No prompt, setting or commit message can switch them off.
 
-**Tests:** weakened or deleted tests, new code with no test change, how much of the changed code the tests run (`clerk coverage`), and whether they would notice a bug (`clerk mutate`).
+**People stay in charge:** only a person can approve edits to shared files, widen a task's scope, or accept a wrong finding (other than a red line). Each acceptance is recorded in the commit with a reason.
 
 **Security and supply chain:** a Semgrep scan of changed code, new packages and Terraform modules checked against their registry for invented or brand-new names, and unpinned dependencies.
 
-**Red lines:** secrets, forbidden files such as `.env` and Terraform state, protected clerk and CI files, and hook bypasses always block. No prompt, setting or commit message can switch them off.
+**Tests:** weakened or deleted tests, new code with no test change, how much of the changed code the tests run (`clerk coverage`), and whether they would notice a bug (`clerk mutate`).
 
 **Session guardrails:** package installs checked before they run, writes fenced to the task scope, a retry budget for failing tests, context-window warnings, loop detection, and a stop guard that refuses to let the agent claim done while blocking checks fail.
 
-**People stay in charge:** only a person can approve edits to shared files, widen a task's scope, or accept a wrong finding (other than a red line). Each acceptance is recorded in the commit.
+**Code quality:** functions that are too complex, too long, too deeply nested or take too many parameters; copied blocks; new code nothing uses; swallowed errors; imports of modules that do not exist; commented-out code; debug leftovers; and TODOs without tickets. These matter more with some models than others; all are tuneable in `.clerk/config.toml`.
 
 **Working as a team:** when several agents or people work on one codebase, the clerk shows clashes with teammates' branches before you push, warns about shared-core changes (migrations, schemas, API contracts), and can test all active branches merged together. See [Working in a team](https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md#working-in-a-team).
 
-> **What the clerk does not do:** it does not replace your linter or formatter. Run `ruff`, `eslint`, `black` or whatever your project uses alongside it. The clerk checks the things linters miss: secrets, test weakening, scope violations, and AI-specific mistakes.
+> **What the clerk does not do:** it does not replace your linter or formatter. Run `ruff`, `eslint`, `black` or whatever your project uses alongside it. The clerk checks the things linters miss: secrets, test weakening, scope violations, and the mistakes AI agents make that linters were never built to catch.
 
 ## Commands you will actually use
 
