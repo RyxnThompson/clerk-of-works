@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENCE)
 
-Deterministic guardrails for AI-assisted development. Independent checks that agents cannot switch off, red lines that never bend, and an evidence trail of who changed what and who approved it. Works with any coding agent, any language, zero dependencies, fully offline.
+Deterministic guardrails for AI-assisted development. Independent checks that agents cannot switch off, red lines that never bend, and an evidence trail of who changed what and who approved it. Works with any coding agent or anything that uses git, any language, no runtime dependencies.
 
 > On a building project, the clerk of works inspects the contractor's work for the client, against the spec. This tool does the same for code.
 
@@ -13,10 +13,10 @@ Deterministic guardrails for AI-assisted development. Independent checks that ag
 
 AI models get better, but some problems do not go away:
 
-- **Agents can bypass their own instructions.** The clerk runs outside the agent, so it enforces rules the agent cannot talk itself out of. CI is the layer that cannot be skipped.
+- **Agents can bypass their own instructions.** The clerk's checks are code, not instructions, so the agent cannot talk its way past them. CI runs them again where the agent cannot reach.
 - **Secrets, protected files and safety checks need hard boundaries.** Red lines always block: no setting, prompt or commit message can switch them off.
 - **Evidence and accountability matter.** Every accepted finding is recorded with a reason. Commits record AI assistance and the accountable person. Agents cannot accept findings or approve shared-core changes; only people can.
-- **Not every team runs frontier models.** The checks are deterministic code, not model calls, so they work the same with any model, any agent, and cost nothing to run.
+- **Not every team runs frontier models.** The checks are deterministic code, not model calls, so they work the same with any model, any agent, and make no model calls.
 
 The clerk only looks at what changes, so existing code never blocks you. Add it to a large old codebase on day one.
 
@@ -28,7 +28,7 @@ The clerk works alongside the agent through a whole piece of work, not just at t
 | --- | --- |
 | The agent commits a secret or a `.env` file | Blocked. Red line: no setting can override it |
 | The agent edits protected files (clerk config, CI, hooks) | Blocked. Only a person can change these through review |
-| The agent tries to skip hooks or weaken safety checks | Blocked. The clerk detects `--no-verify`, emptied hooks directories and similar bypasses |
+| The agent tries to skip hooks or weaken safety checks | Blocked. The clerk detects `--no-verify`, `core.hooksPath` redirects, `git commit -n` and force-pushes to protected branches |
 | The agent edits files outside the task scope | Blocked, with instructions to ask a person to widen it |
 | A finding is wrong | A person can accept it once, on record. Agents cannot |
 | The change gets too big to review | Warned, then blocked, with a suggestion to split |
@@ -39,7 +39,7 @@ What the agent sees is short and says how to fix it:
 
 ```text
 src/auth/login.py [block] scope-fence: outside task PAY-12's scope (src/pay/**) | fix: stay within the task's scope, or ask the user to widen it with `clerk task scope PAY-12 <paths>`
-[block] secret: possible secret value on line 14 | fix: use an environment variable or a secrets manager
+config.py:14 [block] secrets: possible AWS access key (value withheld) | fix: remove it, load from a secret manager or env var, rotate it if real
 tests/test_refund.py [warn] test-weakening: 2 assertions removed and not replaced | fix: do not weaken tests to make code pass; change tests only when the spec changed
 ```
 
@@ -71,7 +71,7 @@ New to it? **[Try it in 10 minutes](https://github.com/RyxnThompson/clerk-of-wor
 
 ## What it checks
 
-All checks are deterministic code, not model calls, so they are fast, predictable and cost nothing to run. They work the same in C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript, and in Terraform for infrastructure.
+All checks are deterministic code, not model calls, so they are fast, predictable and make no model calls. They work the same in C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript, and in Terraform for infrastructure.
 
 **Red lines (always block, cannot be overridden):** secrets, forbidden files such as `.env` and Terraform state, protected clerk and CI files, and hook bypasses. No prompt, setting or commit message can switch them off.
 
