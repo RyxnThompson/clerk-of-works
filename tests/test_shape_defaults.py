@@ -52,10 +52,12 @@ class ShapeDefaultsTests(unittest.TestCase):
         source = _shape_triggering_source()
         with TempRepo() as repo:
             repo.write("app/fees.py", source)
-            changes = [FileChange(
-                path="app/fees.py",
-                added=[(i, l) for i, l in enumerate(source.splitlines(), 1)],
-            )]
+            changes = [
+                FileChange(
+                    path="app/fees.py",
+                    added=list(enumerate(source.splitlines(), 1)),
+                )
+            ]
             config = load(repo.root)
             findings, _ = run_all(changes, config)
             shape_findings = [f for f in findings if f.rule in SHAPE_CHECKS]
@@ -68,10 +70,12 @@ class ShapeDefaultsTests(unittest.TestCase):
         with TempRepo() as repo:
             repo.write("app/fees.py", source)
             repo.write(str(CONFIG_PATH), f"[checks]\n{toml}\n")
-            changes = [FileChange(
-                path="app/fees.py",
-                added=[(i, l) for i, l in enumerate(source.splitlines(), 1)],
-            )]
+            changes = [
+                FileChange(
+                    path="app/fees.py",
+                    added=list(enumerate(source.splitlines(), 1)),
+                )
+            ]
             config = load(repo.root)
             findings, _ = run_all(changes, config)
             shape_findings = {f.rule for f in findings if f.rule in SHAPE_CHECKS}
