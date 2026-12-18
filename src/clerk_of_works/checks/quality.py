@@ -200,6 +200,40 @@ def agents_md_size(config: Config) -> list[Finding]:
     ]
 
 
+_CHANGELOG_FRAGMENT = re.compile(r"^changelog\.d/")
+_INTERNAL_ONLY = (
+    "evals/**",
+    "scripts/**",
+    "docs/**",
+    ".github/**",
+    ".gitlab-ci.yml",
+    "*.md",
+)
+
+
+def changelog_noise(changes: list[FileChange], config: Config) -> list[Finding]:
+    """Flag a changelog fragment when every other changed file is internal-only."""
+    fragments = [c for c in changes if _CHANGELOG_FRAGMENT.search(c.path)]
+    if not fragments:
+        return []
+    others = [c for c in changes if not _CHANGELOG_FRAGMENT.search(c.path)]
+    if not others:
+        return []
+    internal = config.section("paths").get("changelog_internal", list(_INTERNAL_ONLY))
+    tests = config.section("paths")["tests"]
+    all_patterns = list(internal) + list(tests)
+    if all(matches_any(c.path, all_patterns) for c in others):
+        return [
+            config.finding(
+                "changelog-noise",
+                "changelog fragment in an internal-only change",
+                "remove it; changelog entries are for changes users of the tool would notice",
+                fragments[0].path,
+            )
+        ]
+    return []
+
+
 _COMMENT_ONLY = re.compile(r"^\s*(#|//|/\*|\*|--|<!--)")
 
 
