@@ -112,6 +112,40 @@ def has_head(root: Path) -> bool:
     return bool(head(root))
 
 
+# Reflog actions that create a commit the agent authored locally.
+_LOCAL_ACTIONS = re.compile(
+    r"^commit|^cherry-pick|^revert|^rebase"
+)
+
+
+def session_commits(root: Path, start_head: str) -> list[str]:
+    """SHAs of commits the current session created, from the reflog.
+
+    Walks ``git reflog HEAD`` back to *start_head* and returns every entry
+    whose action is a local commit (``commit:``, ``commit (amend):``,
+    ``commit (merge):``, ``cherry-pick:``, ``revert:``, ``rebase:``).
+    Fast-forward pulls and merges are skipped because those bring in
+    other people's work.  When *start_head* is empty (the session began
+    in a repository with no commits), every local action in the reflog
+    is included.
+    """
+    out = run(root, "reflog", "--format=%H %gs", "HEAD", check=False)
+    if not out.strip():
+        return []
+    shas: list[str] = []
+    for line in out.splitlines():
+        parts = line.split(" ", 1)
+        if len(parts) < 2:
+            continue
+        sha, action = parts[0], parts[1]
+        if start_head and sha == start_head:
+            break
+        if _LOCAL_ACTIONS.match(action):
+            if sha not in shas:
+                shas.append(sha)
+    return shas
+
+
 _DIFF_HEADER = re.compile(r"^diff --git a/(.+) b/(.+)$")
 _ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
 
