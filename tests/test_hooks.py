@@ -346,6 +346,18 @@ class TaskReminderTests(unittest.TestCase):
             _, out, _ = _run(repo, "claude", "post-tool", _write("app.py", "x = 1"))
             self.assertNotIn("no active task", out)
 
+    def test_log_reminder_suppressed_without_commits(self):
+        """No log reminder when the session has not committed anything."""
+        with TempRepo() as repo:
+            (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
+            (repo.root / ".clerk" / "local").mkdir(parents=True)
+            (repo.root / ".clerk" / "local" / "active-task.json").write_text(
+                '{"task": "t1", "scope": []}', encoding="utf-8"
+            )
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            _, out, _ = _run(repo, "claude", "stop", {})
+            self.assertNotIn("log progress", out)
+
     def test_log_reminder_on_stop(self):
         with TempRepo() as repo:
             (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
