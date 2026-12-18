@@ -71,6 +71,19 @@ class SessionCommitsTests(unittest.TestCase):
     def _start(self, root):
         return git.reflog_newest_ts(root), git.head(root) or git.EMPTY_TREE
 
+    @staticmethod
+    def _backdate_reflog(root):
+        reflog = root / ".git" / "logs" / "HEAD"
+        text = reflog.read_text(encoding="utf-8")
+        lines = text.splitlines(keepends=True)
+        out = []
+        for line in lines:
+            parts = line.split(">", 1)
+            rest = parts[1].lstrip()
+            ts = rest.split()[0]
+            out.append(line.replace(f"> {ts}", "> 1704067200"))
+        reflog.write_text("".join(out), encoding="utf-8")
+
     def test_finds_commit(self):
         with TempRepo() as repo:
             sts, start_head = self._start(repo.root)
@@ -169,16 +182,7 @@ class SessionCommitsTests(unittest.TestCase):
             for i in range(3):
                 repo.stage(f"old{i}.py", f"x = {i}\n")
                 repo.git("commit", "-q", "-m", f"old {i}")
-            reflog = repo.root / ".git" / "logs" / "HEAD"
-            text = reflog.read_text(encoding="utf-8")
-            lines = text.splitlines(keepends=True)
-            backdated = []
-            for line in lines:
-                parts = line.split(">", 1)
-                rest = parts[1].lstrip()
-                ts = rest.split()[0]
-                backdated.append(line.replace(f"> {ts}", "> 1704067200"))
-            reflog.write_text("".join(backdated), encoding="utf-8")
+            self._backdate_reflog(repo.root)
             sts, start_head = self._start(repo.root)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "new")
@@ -188,23 +192,9 @@ class SessionCommitsTests(unittest.TestCase):
             self.assertIn(new_sha, shas)
 
     def test_partial_expiry_does_not_lose_commits(self):
-        """Partial reflog expiry must not silently drop session commits.
-
-        When gc expires some old entries but the session has added more
-        new entries than were removed, a count-based anchor computes the
-        wrong slice.  The time anchor is immune to this.
-        """
+        """Partial expiry (gc removes some old entries) must not drop session commits."""
         with TempRepo() as repo:
-            reflog = repo.root / ".git" / "logs" / "HEAD"
-            text = reflog.read_text(encoding="utf-8")
-            lines = text.splitlines(keepends=True)
-            backdated = []
-            for line in lines:
-                parts = line.split(">", 1)
-                rest = parts[1].lstrip()
-                ts = rest.split()[0]
-                backdated.append(line.replace(f"> {ts}", "> 1704067200"))
-            reflog.write_text("".join(backdated), encoding="utf-8")
+            self._backdate_reflog(repo.root)
             sts, start_head = self._start(repo.root)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "new")
@@ -216,20 +206,10 @@ class SessionCommitsTests(unittest.TestCase):
             self.assertIn(new_sha, shas)
 
     def test_upgrade_excludes_old_commits(self):
-        """Upgrade path (start_ts from time.time()) must not walk
-        the whole reflog; only commits after start_ts are returned."""
+        """Old commits before start_ts are not returned (upgrade path)."""
         with TempRepo() as repo:
             old_sha = git.head(repo.root)
-            reflog = repo.root / ".git" / "logs" / "HEAD"
-            text = reflog.read_text(encoding="utf-8")
-            lines = text.splitlines(keepends=True)
-            backdated = []
-            for line in lines:
-                parts = line.split(">", 1)
-                rest = parts[1].lstrip()
-                ts = rest.split()[0]
-                backdated.append(line.replace(f"> {ts}", "> 1704067200"))
-            reflog.write_text("".join(backdated), encoding="utf-8")
+            self._backdate_reflog(repo.root)
             sts, start_head = self._start(repo.root)
             repo.stage("new.py", "y = 1\n")
             repo.git("commit", "-q", "-m", "new")
