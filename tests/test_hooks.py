@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import subprocess
 import unittest
 from contextlib import redirect_stderr, redirect_stdout, suppress
@@ -277,6 +278,17 @@ class StopTests(unittest.TestCase):
             sha = repo.git("rev-parse", "HEAD").strip()
             repo.git("checkout", "-q", "main")
             repo.git("cherry-pick", sha)
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+
+    def test_backdated_commit_secret_is_caught_on_stop(self):
+        """A past committer date must not hide a session commit from Stop."""
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("leak.py", f'K = "{FAKE_AWS_KEY}"\n')
+            with patch.dict(os.environ, {"GIT_COMMITTER_DATE": "2020-01-01T00:00:00 +0000"}):
+                repo.git("commit", "-q", "-m", "has secret")
             code, _, err = _run(repo, "claude", "stop", {})
             self.assertEqual(code, 2)
             self.assertIn("secrets", err)
