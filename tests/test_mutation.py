@@ -171,6 +171,7 @@ class RunTests(unittest.TestCase):
             self.assertEqual(finding.severity, "warn")
 
     @patch.object(mutation, "TIMEOUT_FLOOR", 1.0)
+    @patch.object(mutation, "TIMEOUT_PADDING", 0.0)
     def test_timeout_counts_in_timed_out_and_caught(self):
         """A test command that hangs on the mutant should count as timed_out
         and caught, not killed or survived."""
@@ -178,13 +179,13 @@ class RunTests(unittest.TestCase):
             sleepy_test = (
                 "import app, time\n"
                 "if not app.is_adult(18):\n"
-                "    time.sleep(10)\n"
+                "    time.sleep(5)\n"
                 "assert app.is_adult(30)\n"
             )
             command = f"{PY} -c \"exec(open('test_app.py').read())\""
             repo.write(
                 ".clerk/config.toml",
-                f"[mutation]\ntest_command = {json.dumps(command)}\n[team]\ngate_timeout = 5\n",
+                f"[mutation]\ntest_command = {json.dumps(command)}\n[team]\ngate_timeout = 3\n",
             )
             repo.git("checkout", "-q", "-b", "feature")
             repo.write("app.py", CODE)
