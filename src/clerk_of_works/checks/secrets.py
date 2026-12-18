@@ -176,10 +176,36 @@ def scan_text(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
     return findings
 
 
+def scan_raw(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
+    """Known secret formats in a file git cannot show as text (binary, UTF-16).
+
+    Only the strong patterns: guessing from key names in arbitrary bytes would be
+    noise. There is no comment to carry an allow marker, so `secrets_allow` is
+    the exception for such a file.
+    """
+    findings = []
+    for line_no, text in lines:
+        kind = _strong_match(text, docs=False)
+        if kind:
+            findings.append(
+                Finding(
+                    rule=RULE,
+                    severity="block",
+                    message=f"possible {kind} in a binary or non-text file (value withheld)",
+                    path=path,
+                    line=line_no,
+                    fix="remove it and rotate it if real; if the file is safe, a person can "
+                    "list it in [paths] secrets_allow",
+                )
+            )
+    return findings
+
+
 def check(changes: list[FileChange], config: Config | None) -> list[Finding]:
     allowed = config.section("paths").get("secrets_allow", []) if config else []
     findings: list[Finding] = []
     for change in changes:
         if not change.deleted and not matches_any(change.path, allowed):
             findings.extend(scan_text(change.path, change.added))
+            findings.extend(scan_raw(change.path, change.raw))
     return findings

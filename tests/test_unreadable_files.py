@@ -1,0 +1,108 @@
+"""Files git cannot show as text must still reach the secret scan."""
+
+from __future__ import annotations
+
+import unittest
+
+from clerk_of_works import checks, git
+from clerk_of_works.config import load
+from tests.helpers import FAKE_AWS_KEY, TempRepo
+
+KEY_LINE = f'KEY = "{FAKE_AWS_KEY}"\n'.encode()
+BINARY = KEY_LINE + b"\0\n"
+LATIN_1 = "# caf\xe9\n".encode("latin-1") + KEY_LINE
+UTF_16 = KEY_LINE.decode().encode("utf-16")
+PNG_HEADER = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
+
+
+def _rules(repo: TempRepo, mode: str, base: str | None = None) -> list[tuple[str, str, int]]:
+    config = load(repo.root)
+    findings, _ = checks.run_all(git.collect(repo.root, mode, base), config, audit=mode == "all")
+    return [(f.rule, f.path, f.line) for f in findings if f.rule == "secrets"]
+
+
+class UnreadableFileTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = TempRepo()
+        self.addCleanup(self.repo.__exit__, None, None, None)
+
+    def _write(self, name: str, data: bytes) -> None:
+        path = self.repo.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    def test_a_key_in_a_binary_file_is_caught_when_staged(self):
+        self._write("data/blob.dat", BINARY)
+        self.repo.git("add", "-A")
+        self.assertEqual(_rules(self.repo, "staged"), [("secrets", "data/blob.dat", 1)])
+
+    def test_a_key_in_a_utf16_file_is_caught_when_staged(self):
+        self._write("deploy.ps1", UTF_16)
+        self.repo.git("add", "-A")
+        self.assertEqual(_rules(self.repo, "staged"), [("secrets", "deploy.ps1", 1)])
+
+    def test_the_staged_copy_is_read_not_the_worktree_copy(self):
+        self._write("data/blob.dat", BINARY)
+        self.repo.git("add", "-A")
+        self._write("data/blob.dat", b"clean\0\n")
+        self.assertEqual(_rules(self.repo, "staged"), [("secrets", "data/blob.dat", 1)])
+
+    def test_a_key_in_a_binary_file_is_caught_on_a_branch(self):
+        self.repo.git("checkout", "-q", "-b", "work")
+        self._write("data/blob.dat", BINARY)
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "add data")
+        self.assertEqual(_rules(self.repo, "base", "main"), [("secrets", "data/blob.dat", 1)])
+
+    def test_untracked_binary_and_latin_1_files_are_caught_in_the_worktree(self):
+        self._write("data/blob.dat", BINARY)
+        self._write("src/cafe.py", LATIN_1)
+        self.assertEqual(
+            _rules(self.repo, "worktree"),
+            [("secrets", "data/blob.dat", 1), ("secrets", "src/cafe.py", 2)],
+        )
+
+    def test_committed_binary_and_latin_1_files_are_caught_by_an_audit(self):
+        self._write("data/blob.dat", BINARY)
+        self._write("src/cafe.py", LATIN_1)
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "add")
+        self.assertEqual(
+            _rules(self.repo, "all"),
+            [("secrets", "data/blob.dat", 1), ("secrets", "src/cafe.py", 2)],
+        )
+
+    def test_a_modified_tracked_binary_file_is_caught_in_the_worktree(self):
+        self._write("data/blob.dat", b"clean\0\n")
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "add")
+        self._write("data/blob.dat", BINARY)
+        self.assertEqual(_rules(self.repo, "worktree"), [("secrets", "data/blob.dat", 1)])
+
+    def test_a_clean_binary_file_and_a_deleted_one_stay_quiet(self):
+        self._write("img/logo.png", PNG_HEADER + bytes(range(256)) * 20)
+        self._write("data/old.dat", BINARY)
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "add")
+        (self.repo.root / "data/old.dat").unlink()
+        self._write("img/logo.png", PNG_HEADER + bytes(range(255, -1, -1)) * 20)
+        self.repo.git("add", "-A")
+        self.assertEqual(_rules(self.repo, "staged"), [])
+
+    def test_only_the_secret_scan_sees_a_binary_file(self):
+        self._write("data/blob.dat", BINARY)
+        self.repo.git("add", "-A")
+        (change,) = git.collect(self.repo.root, "staged")
+        self.assertTrue(change.binary)
+        self.assertEqual(change.added, [])
+        self.assertEqual([n for n, _ in change.raw], [1])
+
+    def test_the_value_is_never_in_the_finding(self):
+        self._write("data/blob.dat", BINARY)
+        self.repo.git("add", "-A")
+        findings, _ = checks.run_all(git.collect(self.repo.root, "staged"), load(self.repo.root))
+        self.assertNotIn(FAKE_AWS_KEY, " ".join(f.render() for f in findings))
+
+
+if __name__ == "__main__":
+    unittest.main()

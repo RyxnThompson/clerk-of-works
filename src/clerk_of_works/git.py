@@ -25,6 +25,10 @@ class FileChange:
     added: list[tuple[int, str]] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
     deleted: bool = False
+    # Set when git cannot show the file as text. ``raw`` then holds its lines, read
+    # leniently, for the secret scan alone: other checks would only see noise.
+    binary: bool = False
+    raw: list[tuple[int, str]] = field(default_factory=list)
 
     @property
     def size(self) -> int:
@@ -230,6 +234,59 @@ def _header_line(raw: str, current: FileChange, old: list[str]) -> bool:
     return raw.startswith("@@")
 
 
+_BINARY = re.compile(r"^Binary files .* and (.*) differ$")
+# Bytes of a binary file read for the secret scan: enough for any config or key
+# file, and a bound on the time spent on a large image or archive.
+RAW_LIMIT = 5_000_000
+# git calls a file binary when a NUL byte appears in its first 8000 bytes.
+_SNIFF = 8000
+
+
+def raw_lines(data: bytes) -> list[tuple[int, str]]:
+    """Lines of a file that is not plain UTF-8 text, decoded as far as possible.
+
+    NUL bytes are dropped, which also turns UTF-16 text back into readable text.
+    """
+    text = data.replace(b"\0", b"").decode("utf-8", errors="replace")
+    return [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line]
+
+
+def _blob(root: Path, spec: str) -> bytes:
+    """Up to RAW_LIMIT bytes of a blob such as ``:path`` (staged) or ``HEAD:path``."""
+    try:
+        with subprocess.Popen(
+            ["git", "cat-file", "blob", spec],
+            cwd=root,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        ) as proc:
+            data = proc.stdout.read(RAW_LIMIT) if proc.stdout else b""
+            proc.kill()
+    except OSError:
+        return b""
+    return data
+
+
+def fill_raw(root: Path, changes: list[FileChange], source: str) -> list[FileChange]:
+    """Read the files git reported as binary, so the secret scan still sees them.
+
+    ``source`` says where the new content is: "worktree", "index", or a commit.
+    """
+    for change in changes:
+        if not change.binary or change.deleted or change.raw:
+            continue
+        if source == "worktree":
+            try:
+                with (root / change.path).open("rb") as handle:
+                    data = handle.read(RAW_LIMIT)
+            except OSError:
+                data = b""
+        else:
+            data = _blob(root, f"{'' if source == 'index' else source}:{change.path}")
+        change.raw = raw_lines(data)
+    return changes
+
+
 def parse_diff(diff: str) -> list[FileChange]:
     """Parse a unified diff (ideally -U0) into per-file added and removed lines."""
     changes: list[FileChange] = []
@@ -245,6 +302,10 @@ def parse_diff(diff: str) -> list[FileChange]:
             in_header, old = True, []
             continue
         if current is None:
+            continue
+        if in_header and (binary := _BINARY.match(raw)) is not None:
+            current.binary = True
+            current.deleted = binary.group(1) == "/dev/null"
             continue
         if in_header and not _header_line(raw, current, old):
             continue
@@ -274,9 +335,15 @@ def ls_files(root: Path, *args: str) -> list[str]:
 def _whole_file(root: Path, rel: str) -> FileChange:
     change = FileChange(path=rel)
     try:
-        text = (root / rel).read_text(encoding="utf-8")
-    except (UnicodeDecodeError, OSError):
+        data = (root / rel).read_bytes()
+    except OSError:
         return change
+    if b"\0" in data[:_SNIFF]:
+        change.binary = True
+        change.raw = raw_lines(data[:RAW_LIMIT])
+        return change
+    # One byte that is not UTF-8 (a Latin-1 accent, say) must not hide the whole file.
+    text = data.decode("utf-8", errors="replace")
     change.added = [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line]
     return change
 
@@ -289,14 +356,15 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
                  "--diff-filter=ACMRD"]  # fmt: skip
     if mode == "staged":
         ref = head(root) or EMPTY_TREE
-        return parse_diff(run(root, *diff_args, "--cached", ref))
+        return fill_raw(root, parse_diff(run(root, *diff_args, "--cached", ref)), "index")
     if mode == "worktree":
         ref = head(root) or EMPTY_TREE
-        return parse_diff(run(root, *diff_args, ref)) + _untracked(root)
+        tracked = fill_raw(root, parse_diff(run(root, *diff_args, ref)), "worktree")
+        return tracked + _untracked(root)
     if mode == "base":
         if not base:
             raise GitError("--base needs a ref, for example origin/main")
-        return parse_diff(run(root, *diff_args, f"{base}...HEAD"))
+        return fill_raw(root, parse_diff(run(root, *diff_args, f"{base}...HEAD")), "HEAD")
     if mode == "all":
         return [_whole_file(root, rel) for rel in ls_files(root)]
     raise GitError(f"unknown mode: {mode}")
