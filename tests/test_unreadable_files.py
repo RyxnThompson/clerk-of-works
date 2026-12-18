@@ -143,6 +143,25 @@ class UnreadableFileTests(unittest.TestCase):
             self.repo.git("commit", "-q", "-m", "add")
             self.assertEqual(_severities(self.repo, "all"), [("warn", "data/big.dat")])
 
+    def test_a_modified_tracked_file_past_the_limit_is_reported_in_the_worktree(self):
+        self._write("data/big.dat", b"\0\xff")
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "add")
+        with mock.patch.object(git, "RAW_LIMIT", 64):
+            self._write("data/big.dat", b"\0\xff" + b"x" * 63)  # one byte over
+            self.assertEqual(_severities(self.repo, "worktree"), [("warn", "data/big.dat")])
+            self._write("data/big.dat", b"\0\xff" + b"x" * 62)  # exactly at the limit
+            self.assertEqual(_severities(self.repo, "worktree"), [])
+
+    def test_a_web_token_in_real_binary_data_is_caught(self):
+        token = ".".join(
+            ("eyJ" + "hbGciOiJIUzI1NiJ9", "eyJ" + "zdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJlMTIz")
+        )
+        self._write("data/blob.bin", bytes(range(256)) * 4 + b"\n" + token.encode() + b"\n")
+        self.repo.git("add", "-A")
+        # Line 6, because the noise itself holds four line feeds.
+        self.assertEqual(_rules(self.repo, "staged"), [("secrets", "data/blob.bin", 6)])
+
     def test_only_the_secret_scan_sees_a_binary_file(self):
         self._write("data/blob.dat", BINARY)
         self.repo.git("add", "-A")
