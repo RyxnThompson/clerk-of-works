@@ -98,8 +98,18 @@ def is_repo(root: Path) -> bool:
     return proc.returncode == 0 and proc.stdout.strip() == "true"
 
 
+def head(root: Path) -> str:
+    """The current HEAD SHA, or empty string when there is no commit yet."""
+    return run(root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
+
+
+def parent(root: Path, sha: str) -> str:
+    """The first parent of *sha*, or empty string for root commits."""
+    return run(root, "rev-parse", "--verify", "-q", f"{sha}~1", check=False).strip()
+
+
 def has_head(root: Path) -> bool:
-    return bool(run(root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip())
+    return bool(head(root))
 
 
 _DIFF_HEADER = re.compile(r"^diff --git a/(.+) b/(.+)$")
@@ -221,10 +231,10 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
     diff_args = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-U0",
                  "--diff-filter=ACMRD"]  # fmt: skip
     if mode == "staged":
-        ref = "HEAD" if has_head(root) else EMPTY_TREE
+        ref = head(root) or EMPTY_TREE
         return parse_diff(run(root, *diff_args, "--cached", ref))
     if mode == "worktree":
-        ref = "HEAD" if has_head(root) else EMPTY_TREE
+        ref = head(root) or EMPTY_TREE
         return parse_diff(run(root, *diff_args, ref)) + _untracked(root)
     if mode == "base":
         if not base:

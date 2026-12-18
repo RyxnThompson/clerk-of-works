@@ -55,12 +55,6 @@ def _is_code(path: str) -> bool:
     return path.endswith(CODE_SUFFIXES)
 
 
-def _finding(
-    config: Config, rule: str, message: str, fix: str, path: str = "", line: int = 0
-) -> Finding:
-    return Finding(rule, config.severity(rule), message, path, line, fix)
-
-
 def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     limits = config.section("limits")
     kept = [c for c in changes if not matches_any(c.path, limits["change_exclude"])]
@@ -94,8 +88,7 @@ def _assertion_counts(change: FileChange) -> tuple[int, int]:
 
 def _skips(change: FileChange, config: Config) -> list[Finding]:
     return [
-        _finding(
-            config,
+        config.finding(
             "test-weakening",
             "test skipped or disabled",
             "fix the test or link a ticket explaining the skip",
@@ -123,8 +116,7 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
         total_removed, total_added = total_removed + removed, total_added + added
         if change.deleted and removed:
             findings.append(
-                _finding(
-                    config,
+                config.finding(
                     "test-weakening",
                     f"test file deleted with {removed} assertions",
                     "keep the tests or record why they are obsolete",
@@ -136,8 +128,7 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
     if net > 0 and not any("deleted" in f.message for f in findings):
         worst = max(tests, key=lambda c: _assertion_counts(c)[0] - _assertion_counts(c)[1])
         findings.append(
-            _finding(
-                config,
+            config.finding(
                 "test-weakening",
                 f"{net} assertion{'s' if net > 1 else ''} removed and not replaced",
                 "do not weaken tests to make code pass; change tests only when the spec changed",
@@ -154,8 +145,7 @@ def todo_without_ticket(changes: list[FileChange], config: Config) -> list[Findi
         for line_no, line in change.added:
             if _TODO.search(line) and not ticket.search(line):
                 findings.append(
-                    _finding(
-                        config,
+                    config.finding(
                         "todo-without-ticket",
                         "TODO or FIXME without a ticket reference",
                         "link a ticket (e.g. ABC-123 or #42) or do the work now",
@@ -181,8 +171,7 @@ def debug_statements(changes: list[FileChange], config: Config) -> list[Finding]
             code_only = view[line_no - 1] if line_no <= len(view) else line
             if _DEBUG.search(code_only):
                 findings.append(
-                    _finding(
-                        config,
+                    config.finding(
                         "debug-statements",
                         "debug output or breakpoint left in source",
                         "remove it or use the project's structured logger",
@@ -202,8 +191,7 @@ def agents_md_size(config: Config) -> list[Finding]:
     if count <= limit:
         return []
     return [
-        _finding(
-            config,
+        config.finding(
             "agents-md-size",
             f"AGENTS.md is {count} lines (limit {limit})",
             "keep only what agents cannot infer; move detail into skills loaded on demand",
@@ -232,8 +220,7 @@ def untested_change(changes: list[FileChange], config: Config) -> list[Finding]:
         return []
     biggest = max(counted, key=counted.get)
     return [
-        _finding(
-            config,
+        config.finding(
             "untested-change",
             f"{total} lines of new code and no test changed",
             "add or update a test that would fail without this change; if existing tests "

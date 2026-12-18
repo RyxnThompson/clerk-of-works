@@ -49,16 +49,13 @@ def _lines(changes: list[FileChange], suffixes: tuple[str, ...]) -> Iterator[tup
             yield change.path, number, text
 
 
-def _finding(config: Config, rule: str, path: str, line: int, message: str, fix: str) -> Finding:
-    return Finding(rule, config.severity(rule), message, path, line, fix)
-
-
 def img_alt(changes: list[FileChange], config: Config) -> list[Finding]:
     return [
-        _finding(
-            config, "a11y-img-alt", path, number,
+        config.finding(
+            "a11y-img-alt",
             "image without alt text (WCAG 2.2, 1.1.1)",
             'describe the image in alt="...", or use alt="" if it is decorative',
+            path, number,
         )
         for path, number, text in _lines(changes, MARKUP_SUFFIXES)
         for tag in _IMG.findall(text)
@@ -68,10 +65,11 @@ def img_alt(changes: list[FileChange], config: Config) -> list[Finding]:
 
 def html_lang(changes: list[FileChange], config: Config) -> list[Finding]:
     return [
-        _finding(
-            config, "a11y-html-lang", path, number,
+        config.finding(
+            "a11y-html-lang",
             "page without a language (WCAG 2.2, 3.1.1); screen readers mispronounce it",
             'add lang="en" (or "cy" for Welsh) to the <html> element',
+            path, number,
         )
         for path, number, text in _lines(changes, MARKUP_SUFFIXES)
         for tag in _HTML.findall(text)
@@ -81,10 +79,11 @@ def html_lang(changes: list[FileChange], config: Config) -> list[Finding]:
 
 def positive_tabindex(changes: list[FileChange], config: Config) -> list[Finding]:
     return [
-        _finding(
-            config, "a11y-positive-tabindex", path, number,
+        config.finding(
+            "a11y-positive-tabindex",
             "positive tabindex changes the focus order (WCAG 2.2, 2.4.3)",
             "use the page order, with tabindex 0 or -1 only where needed",
+            path, number,
         )
         for path, number, text in _lines(changes, MARKUP_SUFFIXES)
         if _TABINDEX.search(text)
@@ -93,10 +92,11 @@ def positive_tabindex(changes: list[FileChange], config: Config) -> list[Finding
 
 def tracking_consent(changes: list[FileChange], config: Config) -> list[Finding]:
     return [
-        _finding(
-            config, "tracking-consent", path, number,
+        config.finding(
+            "tracking-consent",
             "loads analytics or tracking, which needs the user's consent first (PECR, UK GDPR)",
             "load it only after the user accepts analytics cookies, as in the GOV.UK cookie banner",
+            path, number,
         )
         for path, number, text in _lines(changes, CODE_SUFFIXES + MARKUP_SUFFIXES)
         if _TRACKING.search(text) and not _COMMENT.match(text)
@@ -111,10 +111,11 @@ def insecure_http(changes: list[FileChange], config: Config) -> list[Finding]:
         hosts = [h for h in _HTTP.findall(text) if not _HTTP_OK.match(h)]
         if hosts:
             findings.append(
-                _finding(
-                    config, "insecure-http", path, number,
+                config.finding(
+                    "insecure-http",
                     f"unencrypted http:// link to {hosts[0]}",
                     "use https://; data in transit must be encrypted",
+                    path, number,
                 )
             )  # fmt: skip
     return findings

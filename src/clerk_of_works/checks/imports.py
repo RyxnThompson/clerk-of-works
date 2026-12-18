@@ -327,9 +327,9 @@ def invented_imports(changes: list[FileChange], config: Config) -> list[Finding]
     project = _Project(root)
     findings = []
     for change in changes:
-        other = next((f for s, f in _OTHER_LANGUAGES if change.path.endswith(s)), None)
         if change.deleted:
             continue
+        other = next((f for s, f in _OTHER_LANGUAGES if change.path.endswith(s)), None)
         if other is not None:
             findings.extend(_other_language(config, project, change, other))
             continue

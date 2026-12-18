@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,7 +50,8 @@ def _python(root: Path) -> Commands | None:
     if not any((root / m).exists() for m in markers):
         return None
     text = " ".join((root / m).read_text(errors="replace") for m in markers if (root / m).exists())
-    test = "pytest" if "pytest" in text else "python -m unittest discover"
+    py = "python3" if shutil.which("python3") else "python" if shutil.which("python") else "python3"
+    test = "pytest" if "pytest" in text else f"{py} -m unittest discover"
     lint = "ruff check ." if "ruff" in text else None
     return Commands("Python", test, lint)
 

@@ -10,7 +10,11 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from clerk_of_works.findings import Finding
+
 CONFIG_PATH = Path(".clerk") / "config.toml"
+
+_NON_PRODUCTION = ["scripts/**", "bin/**", "examples/**", "example/**", "docs/**", "docs_src/**"]
 
 # Rules that cannot be switched off or downgraded by project config.
 RED_LINES = frozenset({"secrets", "forbidden-files", "protected-paths", "hook-bypass"})
@@ -136,12 +140,7 @@ DEFAULTS: dict[str, Any] = {
         # Code that usually has no tests of its own: no untested-change warning.
         "tests_optional": [
             "**/migrations/**",
-            "scripts/**",
-            "bin/**",
-            "examples/**",
-            "example/**",
-            "docs/**",
-            "docs_src/**",
+            *_NON_PRODUCTION,
             "**/*.d.ts",
             "**/generated/**",
             # Infrastructure code often has no tests. Add "!**/*.tf" to require them.
@@ -151,12 +150,7 @@ DEFAULTS: dict[str, Any] = {
         "debug_allow": [
             "**/cli.py",
             "**/__main__.py",
-            "scripts/**",
-            "bin/**",
-            "examples/**",
-            "example/**",
-            "docs/**",
-            "docs_src/**",
+            *_NON_PRODUCTION,
         ],
         # Files many branches depend on. Agents need a person's approval to edit them.
         "shared_core": [
@@ -359,6 +353,9 @@ class Config:
             return "block"
         value = self.section("checks").get(rule, "warn")
         return value if value in SEVERITIES else "warn"
+
+    def finding(self, rule: str, message: str, fix: str, path: str = "", line: int = 0) -> Finding:
+        return Finding(rule, self.severity(rule), message, path, line, fix)
 
 
 def available_packs() -> list[str]:
