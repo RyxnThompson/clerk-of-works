@@ -397,52 +397,49 @@ def _shell_guard(
 ) -> list[Finding]:
     """Protected files: any command that changes files and mentions one is blocked, however
     the write is spelled. Scope fence: the files common commands write."""
+    try:
+        return _guard_simples(simples, config, budget)
+    except shell.TooWide as wide:  # the budget is spent and the command is blocked
+        return [_too_wide(str(wide))]
+
+
+def _guard_simples(
+    simples: list[shell.Simple], config: Config, budget: shell.Budget | None
+) -> list[Finding]:
     findings: list[Finding] = []
     for simple in simples:
-        try:
-            findings += _simple_guard(simple, config, budget)
-        except shell.TooWide as wide:
-            findings.append(_too_wide(str(wide)))
-            break  # the budget is spent and the command is blocked: stop walking
-    return findings[:5]
-
-
-def _simple_guard(
-    simple: shell.Simple, config: Config, budget: shell.Budget | None
-) -> list[Finding]:
-    """Protected-path and scope findings for one simple command."""
-    redirect_hits = [
-        h
-        for name in simple.redirects
-        for h in _protected_hits(name, simple.cwd, config, budget=budget)
-    ]
-    mention_hits: list[str] = []
-    if not shell.read_only(simple) and not redirect_hits:
-        mention_hits = [
+        redirect_hits = [
             h
-            for name in shell.mentions(simple)
+            for name in simple.redirects
             for h in _protected_hits(name, simple.cwd, config, budget=budget)
         ]
-    targets = shell.write_targets(simple)
-    target_hits = [
-        h for t, tree in targets for h in _protected_hits(t, simple.cwd, config, tree, budget)
-    ]
-    hits = redirect_hits or mention_hits or target_hits
-    if hits:
-        hint = ""
-        if mention_hits and not redirect_hits and not target_hits:
-            hint = shell.program(simple.words[0]) if simple.words else ""
-        return [files.protected_finding(hits[0], reading_hint=hint)]
-    findings: list[Finding] = []
-    for target, _ in targets:
-        path = shell.resolve(simple, target)
-        if path is None:
+        mention_hits: list[str] = []
+        if not shell.read_only(simple) and not redirect_hits:
+            mention_hits = [
+                h
+                for name in shell.mentions(simple)
+                for h in _protected_hits(name, simple.cwd, config, budget=budget)
+            ]
+        targets = shell.write_targets(simple)
+        target_hits = [
+            h for t, tree in targets for h in _protected_hits(t, simple.cwd, config, tree, budget)
+        ]
+        hits = redirect_hits or mention_hits or target_hits
+        if hits:
+            hint = ""
+            if mention_hits and not redirect_hits and not target_hits:
+                hint = shell.program(simple.words[0]) if simple.words else ""
+            findings.append(files.protected_finding(hits[0], reading_hint=hint))
             continue
-        wildcard = shell.WILDCARD.search(target) is not None
-        findings += guards.scope_fence(
-            shell.fixed_folder(path) if wildcard else path, config, wildcard=wildcard
-        )
-    return findings
+        for target, _ in targets:
+            path = shell.resolve(simple, target)
+            if path is None:
+                continue
+            wildcard = shell.WILDCARD.search(target) is not None
+            findings += guards.scope_fence(
+                shell.fixed_folder(path) if wildcard else path, config, wildcard=wildcard
+            )
+    return findings[:5]
 
 
 def _patch_guard(text: str, base: Path, config: Config) -> list[Finding]:
