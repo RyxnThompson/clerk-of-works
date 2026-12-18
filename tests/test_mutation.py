@@ -111,6 +111,8 @@ class FailfastTests(unittest.TestCase):
         cases = [
             "make test",
             "npm test",
+            "pnpm test",
+            "yarn test",
             "cargo test",
             "mvn test",
             "dotnet test",
