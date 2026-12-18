@@ -221,6 +221,48 @@ class StopTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
 
+    def test_interleaved_non_commit_does_not_clear_snapshot(self):
+        """PR #68 race fix: a non-commit pre-tool between commit pre/post
+        must not erase the HEAD snapshot that tracks the commit."""
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
+            # 1. pre-tool for git commit (snapshots HEAD)
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "secret"'))
+            # 2. pre-tool for a non-commit tool arrives before post-tool
+            _run(repo, "claude", "pre-tool", _bash("cat foo.py"))
+            # 3. post-tool for the non-commit tool
+            _run(repo, "claude", "post-tool", _bash("cat foo.py"))
+            # 4. the actual commit happens
+            repo.git("commit", "-q", "-m", "secret")
+            # 5. post-tool for the commit
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "secret"'))
+            state = SessionState.load(repo.root, "s1")
+            self.assertEqual(len(state.session_commits), 1)
+            # 6. stop must see the committed secret
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+
+    def test_interleaved_failed_commit_records_nothing(self):
+        """Failed commit with an interleaved non-commit tool: nothing is
+        recorded and stop does not block on the initial commit."""
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            # 1. pre-tool for git commit (snapshots HEAD)
+            _run(repo, "claude", "pre-tool", _bash('git commit -q -m "empty"'))
+            # 2. pre-tool for a non-commit tool
+            _run(repo, "claude", "pre-tool", _bash("cat foo.py"))
+            # 3. commit fails (nothing staged)
+            # 4. post-tool for the commit (HEAD unchanged)
+            _run(repo, "claude", "post-tool", _bash('git commit -q -m "empty"'))
+            state = SessionState.load(repo.root, "s1")
+            self.assertEqual(state.session_commits, [])
+            # 5. stop must not block
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
 
 def _bash(command):
     return {"tool_name": "Bash", "tool_input": {"command": command}}
