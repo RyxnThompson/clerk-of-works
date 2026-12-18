@@ -4,6 +4,7 @@ Claude Code reads skills from `.claude/skills/`, other agents from `.agents/skil
 A stale copy meant agents here followed old instructions without anyone noticing.
 """
 
+import re
 import unittest
 from pathlib import Path
 
@@ -28,6 +29,35 @@ class RepoSkillCopiesTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertEqual(repo, shipped)
+
+
+class HumanMergeGateTests(unittest.TestCase):
+    """No doc or skill may tell an agent it can merge."""
+
+    _AGENT_MERGE_RE = re.compile(
+        r"agent.{0,30}merge[sd]?\b"
+        r"|\"[Mm]erge\s+(PR|pr|it)\""
+        r"|asks?\s+an\s+agent\s+to.{0,20}merge",
+        re.IGNORECASE,
+    )
+
+    _DOCS = sorted((ROOT / "docs").glob("*.md"))
+    _SKILLS = sorted(ROOT.glob(".agents/skills/*/SKILL.md"))
+    _AGENT_FILES = [ROOT / "AGENTS.md"]
+
+    def test_docs_do_not_say_agents_can_merge(self) -> None:
+        for path in self._DOCS + self._SKILLS + self._AGENT_FILES:
+            with self.subTest(file=str(path.relative_to(ROOT))):
+                text = path.read_text(encoding="utf-8")
+                for lineno, line in enumerate(text.splitlines(), 1):
+                    if self._AGENT_MERGE_RE.search(line):
+                        # Allow lines that explicitly deny merging.
+                        if re.search(r"do not merge|don't merge|cannot merge", line, re.IGNORECASE):
+                            continue
+                        self.fail(
+                            f"{path.relative_to(ROOT)}:{lineno}: "
+                            f"tells an agent it can merge: {line.strip()!r}"
+                        )
 
 
 if __name__ == "__main__":
