@@ -70,7 +70,16 @@ DEFAULTS: dict[str, Any] = {
             ".venv/Scripts/clerk.exe",
             ".husky/**",
             ".claude/settings.json",
+            # Claude Code merges this over settings.json, and it is usually git-ignored,
+            # so a change to it (hooks off, say) would never show in a diff.
+            ".claude/settings.local.json",
             ".kiro/hooks/**",
+            # Instructions and tool servers each agent loads at the start of a session.
+            "CLAUDE.md",
+            ".kiro/steering/**",
+            ".github/copilot-instructions.md",
+            ".mcp.json",
+            ".github/dependabot.yml",
             ".github/workflows/**",
             ".github/hooks/**",
             ".github/copilot/**",
