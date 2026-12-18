@@ -1,7 +1,8 @@
 import unittest
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
-from clerk_of_works import deps
+from clerk_of_works import checks, deps
 from clerk_of_works.config import load
 from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
@@ -131,6 +132,32 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(places[5], ("project", "classifiers"))
         self.assertEqual(places[9], ("project", "dependencies"))
         self.assertEqual(places[16], ("project.urls", ""))
+
+
+class AddedDependenciesCachingTests(unittest.TestCase):
+    """added_dependencies should be called once per run, not per check."""
+
+    def test_unpinned_calls_added_dependencies_once(self):
+        with TempRepo() as repo:
+            config = load(repo.root)
+            repo.write("main.tf", 'module "net" {\n  source = "git::https://e.com/m.git"\n}\n')
+            changes = [
+                _change("package.json", '"a": "*"'),
+                _change("main.tf", '  source = "git::https://e.com/m.git"'),
+            ]
+            with patch.object(deps, "added_dependencies", wraps=deps.added_dependencies) as spy:
+                deps.unpinned(changes, config)
+                self.assertEqual(spy.call_count, 1)
+
+    def test_run_all_calls_added_dependencies_once(self):
+        with TempRepo() as repo:
+            repo.write("package-lock.json", "{}\n")
+            config = load(repo.root)
+            changes = [_change("package.json", '"a": "*"', '"d": "github:x/d"', '"c": "^1.0"')]
+            with patch.object(deps, "added_dependencies", wraps=deps.added_dependencies) as spy:
+                checks.run_all(changes, config)
+                self.assertGreaterEqual(spy.call_count, 1, "should call added_dependencies")
+                self.assertEqual(spy.call_count, 1, "should call added_dependencies only once")
 
 
 class OfflineCheckTests(unittest.TestCase):

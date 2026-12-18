@@ -247,8 +247,12 @@ def _is_source(spec: str) -> bool:
     )
 
 
-def unpinned(changes: list[FileChange], config: Config) -> list[Finding]:
+def unpinned(
+    changes: list[FileChange], config: Config, *, added: list[Dependency] | None = None
+) -> list[Finding]:
     severity = config.severity("dependency-unpinned")
+    if added is None:
+        added = added_dependencies(changes, config.root)
     return [
         Finding(
             "dependency-unpinned",
@@ -258,7 +262,7 @@ def unpinned(changes: list[FileChange], config: Config) -> list[Finding]:
             dep.line,
             "give a version range, and commit the lockfile",
         )
-        for dep in added_dependencies(changes, config.root)
+        for dep in added
         if dep.ecosystem != "go"
         and not _is_source(dep.spec)
         and dep.spec.strip() in ("", "*", "latest", "x")
@@ -271,13 +275,17 @@ def unpinned(changes: list[FileChange], config: Config) -> list[Finding]:
             dep.line,
             "pin it to a tag or commit with ?ref=, or use a versioned registry module",
         )
-        for dep in added_dependencies(changes, config.root)
+        for dep in added
         if dep.ecosystem == "terraform-module" and _is_source(dep.spec) and "ref=" not in dep.spec
     ]
 
 
-def sources(changes: list[FileChange], config: Config) -> list[Finding]:
+def sources(
+    changes: list[FileChange], config: Config, *, added: list[Dependency] | None = None
+) -> list[Finding]:
     severity = config.severity("dependency-source")
+    if added is None:
+        added = added_dependencies(changes, config.root)
     return [
         Finding(
             "dependency-source",
@@ -287,7 +295,7 @@ def sources(changes: list[FileChange], config: Config) -> list[Finding]:
             dep.line,
             "use a published, versioned release; if you must, pin to a commit or tag",
         )
-        for dep in added_dependencies(changes, config.root)
+        for dep in added
         if _is_source(dep.spec) and not _pinned_terraform_module(dep)
     ]
 
@@ -298,13 +306,16 @@ def _pinned_terraform_module(dep: Dependency) -> bool:
     return dep.ecosystem == "terraform-module" and "ref=" in dep.spec
 
 
-def lockfile_drift(changes: list[FileChange], config: Config) -> list[Finding]:
+def lockfile_drift(
+    changes: list[FileChange], config: Config, *, added: list[Dependency] | None = None
+) -> list[Finding]:
     severity = config.severity("lockfile-drift")
     changed = {c.path for c in changes}
     findings = []
-    deps = added_dependencies(changes, config.root)
+    if added is None:
+        added = added_dependencies(changes, config.root)
     # Terraform locks providers only, in the folder of the configuration.
-    for manifest in sorted({d.path for d in deps if d.ecosystem != "terraform-module"}):
+    for manifest in sorted({d.path for d in added if d.ecosystem != "terraform-module"}):
         folder = PurePosixPath(manifest).parent
         name = PurePosixPath(manifest).name
         locks = (".terraform.lock.hcl",) if name.endswith(".tf") else LOCKFILES.get(name, ())
