@@ -537,7 +537,7 @@ def _record_session_head(config: Config, state: SessionState) -> None:
         return
     sha = git.head(config.root) or git.EMPTY_TREE
     state.session_start_head = sha
-    state.session_start_ts = git.reflog_newest_ts(config.root) or float(int(time.time()))
+    state.session_start_ts = float(int(time.time()))
 
 
 def _record_clerk_command(command: str, base: Path, config: Config, state: SessionState) -> None:

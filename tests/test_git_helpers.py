@@ -1,5 +1,6 @@
 """Tests for git helpers against real repositories."""
 
+import time
 import unittest
 
 from clerk_of_works import git
@@ -69,7 +70,7 @@ class HasHeadTests(unittest.TestCase):
 
 class SessionCommitsTests(unittest.TestCase):
     def _start(self, root):
-        return git.reflog_newest_ts(root), git.head(root) or git.EMPTY_TREE
+        return float(int(time.time())), git.head(root) or git.EMPTY_TREE
 
     @staticmethod
     def _backdate_reflog(root):
@@ -122,7 +123,6 @@ class SessionCommitsTests(unittest.TestCase):
             repo.git("config", "user.email", "test@example.com")
             repo.git("config", "user.name", "Test")
             sts, start_head = self._start(repo.root)
-            self.assertEqual(sts, 0.0)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "first")
             shas = git.session_commits(repo.root, sts, start_head)
@@ -217,6 +217,23 @@ class SessionCommitsTests(unittest.TestCase):
             shas = git.session_commits(repo.root, sts, start_head)
             self.assertIn(new_sha, shas)
             self.assertNotIn(old_sha, shas)
+
+    def test_rebase_before_session_not_attributed(self):
+        """Multi-commit rebase before session must not attribute its picks."""
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feat")
+            for i in range(3):
+                repo.stage(f"f{i}.py", f"x = {i}\n")
+                repo.git("commit", "-q", "-m", f"feat {i}")
+            repo.git("checkout", "-q", "main")
+            repo.stage("base.py", "b = 1\n")
+            repo.git("commit", "-q", "-m", "base diverge")
+            repo.git("checkout", "-q", "feat")
+            repo.git("rebase", "main")
+            self._backdate_reflog(repo.root)
+            sts, start_head = self._start(repo.root)
+            shas = git.session_commits(repo.root, sts, start_head)
+            self.assertEqual(shas, [])
 
 
 class EntropyGuardTests(unittest.TestCase):

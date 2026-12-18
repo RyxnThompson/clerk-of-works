@@ -119,13 +119,6 @@ _LOCAL_ACTIONS = re.compile(
 _REFLOG_TS = re.compile(r"\{(\d+)\}")
 
 
-def reflog_newest_ts(root: Path) -> float:
-    """Unix timestamp of the newest HEAD reflog entry, or 0 when empty."""
-    out = run(root, "reflog", "--format=%gd", "--date=unix", "-1", "HEAD", check=False)
-    m = _REFLOG_TS.search(out) if out.strip() else None
-    return float(m.group(1)) if m else 0.0
-
-
 def session_commits(root: Path, start_ts: float, start_head: str = "") -> list[str]:
     """SHAs of commits the current session created, from the reflog."""
     out = run(root, "reflog", "--format=%gd %H %gs", "--date=unix", "HEAD", check=False)
