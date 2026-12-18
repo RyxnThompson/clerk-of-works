@@ -33,9 +33,7 @@ jobs:
           version: 2026.12.10
           cache: false
       - name: Build
-        run: |
-          mise exec -- python -m pip install build==1.6.1
-          mise exec -- python -m build
+        run: mise exec -- uv build
       - name: Check the version matches the tag
         env:
           TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}

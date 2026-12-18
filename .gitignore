@@ -17,6 +17,7 @@
 !/README.md
 !/SECURITY.md
 !/pyproject.toml
+!/uv.lock
 
 # endregion
 

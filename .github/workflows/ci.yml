@@ -20,20 +20,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     # Set for the whole job, so every later mise command uses this Python. Each
     # version must be listed in .mise/config.toml and locked in .mise/mise.lock.
     env:
       MISE_PYTHON_VERSION: ${{ matrix.python-version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Installs the tools .mise/mise.lock records and activates the project .venv.
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.10
-          cache_key: '{{default}}-python${{ matrix.python-version }}'
+          cache_key: "{{default}}-python${{ matrix.python-version }}"
       - name: Install
         run: mise run setup
       - name: Lint
@@ -46,14 +46,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.10
+      # The tests need only the package, so the dev tools are left out.
       - name: Install
-        run: mise exec -- python -m pip install -e .
+        run: mise exec -- uv sync --locked --no-dev
       - name: Test
         run: mise run test
 
@@ -66,11 +67,11 @@ jobs:
       EVENT_NAME: ${{ github.event_name }}
       BASE_REF: ${{ github.base_ref }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.10
       - name: Install
@@ -108,14 +109,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.10
       - name: Install
-        run: mise exec -- python -m pip install zizmor==1.33.1
+        run: mise exec -- uv sync --locked --only-group workflow-audit
       - name: Audit workflows
         # The token lets zizmor look up actions online, to catch known-vulnerable
         # versions and pins to commits that are not really from that action.

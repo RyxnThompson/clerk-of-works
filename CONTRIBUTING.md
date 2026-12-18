@@ -9,11 +9,18 @@ The repository uses [mise](https://mise.jdx.dev) to install its tools and run it
 ```sh
 mise trust          # allow mise to load .mise/config.toml
 mise install        # installs the tools .mise/mise.lock records
-mise run setup      # installs the package and dev tools into .venv
+mise run setup      # uv installs the package and dev tools into .venv
 mise run hooks      # installs the git hooks for this repository
 ```
 
-mise activates `.venv` in this directory, so `python`, `clerk` and the dev tools run from there. `mise tasks` lists every task. After changing `[tools]` in `.mise/config.toml`, run `mise lock` and commit `.mise/mise.lock` with it: mise installs only what the lockfile records.
+mise activates `.venv` in this directory, so `python`, `clerk` and the dev tools run from there. `mise tasks` lists every task.
+
+Both kinds of dependency are locked, and installs use only what the lockfiles record:
+
+- **Tools** such as Python and uv are in `[tools]` in `.mise/config.toml`. After changing them, run `mise lock` and commit `.mise/mise.lock`.
+- **Python packages** are in `pyproject.toml`; the dev tools are in its `dev` dependency group. After changing them, run `uv lock` and commit `uv.lock`.
+
+Both hold back releases less than a week old, so a compromised release has time to be noticed.
 
 `.gitignore` ignores every path it doesn't name. When you add a new file or directory, add it to `.gitignore` too, or git won't see it.
 

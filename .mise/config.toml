@@ -15,9 +15,8 @@ minimum_release_age = "7d"
 # Install only through backends that verify downloads. asdf and vfox plugins run
 # arbitrary scripts.
 enable_backends = ["core", "aqua"]
-# Create .venv with `python -m venv`, which includes pip, even where uv is installed
-# or global config lets uv create virtualenvs for projects with a uv.lock.
-python.venv_stdlib = true
+# uv owns .venv: mise creates it with uv when it is missing, and activates it.
+python.uv_venv_auto = "create|source"
 
 [tool_config]
 # Install only what the lockfile records. Run `mise lock` after changing [tools].
@@ -31,21 +30,31 @@ locked = true
 # Every Python the package supports. The first is the default; CI tests each one
 # by setting MISE_PYTHON_VERSION.
 python = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+# Matches required-version and the uv_build pin in pyproject.toml.
+uv = "0.13.14"
 
 # endregion
 
 # region Environment
 
 [env]
-_.python.venv = { path = ".venv", create = true }
+# uv uses the Python mise installed: the default, or the one MISE_PYTHON_VERSION
+# selects. It never downloads one of its own.
+UV_PYTHON = { value = "{% if tools.python is map %}{{ tools.python.path }}{% else %}{{ tools.python[0].path }}{% endif %}", tools = true }
+# uv resolves from PyPI here, whatever index a person's global config sets, so
+# uv.lock records the download URLs CI can reach. UV_INDEX_URL is the older
+# name for the same setting and would override this one, so it is unset.
+UV_DEFAULT_INDEX = "https://pypi.org/simple"
+UV_INDEX_URL = false
+UV_PYTHON_DOWNLOADS = "never"
 
 # endregion
 
 # region Setup tasks
 
 [tasks.setup]
-description = "Install the package and dev tools into .venv"
-run = "python -m pip install -e . ruff==0.16.9 coverage==7.18.0 semgrep==1.189.0"
+description = "Install the package and dev tools into .venv, as uv.lock records them"
+run = "uv sync --locked"
 
 [tasks.hooks]
 description = "Install the clerk git hooks for this repository"
