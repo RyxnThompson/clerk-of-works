@@ -80,6 +80,9 @@ def check_plan(
     return will_run, skipped
 
 
+_DEP_CHECKS = frozenset({"dependency-unpinned", "dependency-source", "lockfile-drift"})
+
+
 def run_all(
     changes: list[FileChange],
     config: Config,
@@ -88,11 +91,15 @@ def run_all(
 ) -> tuple[list[Finding], int]:
     """Run every enabled check."""
     will_run, _ = check_plan(config, audit=audit, branch=branch)
+    added = deps.added_dependencies(changes, config.root) if _DEP_CHECKS & set(will_run) else None
     findings: list[Finding] = []
     for name in will_run:
         check = CHANGE_CHECKS.get(name)
         if check is not None:
-            findings.extend(check(changes, config))
+            if added is not None and name in _DEP_CHECKS:
+                findings.extend(check(changes, config, added=added))
+            else:
+                findings.extend(check(changes, config))
         elif name == "agents-md-size":
             findings.extend(quality.agents_md_size(config))
     findings = accept.label([f for f in findings if f.severity != "off"], changes)
