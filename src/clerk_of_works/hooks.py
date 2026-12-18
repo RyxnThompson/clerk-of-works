@@ -317,11 +317,10 @@ def _alias_skips_hooks(simple: shell.Simple) -> bool:
     for value in _alias_values(simple).values():
         # An alias starting with ! is a shell command; otherwise it is git's arguments.
         text = value[1:] if value.startswith("!") else f"git {value}"
-        if _NO_VERIFY.search(text):
-            return True
         inner = shell.commands(text, simple.cwd or Path("."))
         runs = [run for s in inner for run in _git_runs(s.words, s.cwd)]
-        if any(_commit_skips_hooks(run) for run in runs):
+        # The alias has quotes of its own, so --no-verify is looked for in its parsed words.
+        if any(_commit_skips_hooks(r) or _NO_VERIFY.search(" ".join(r.words)) for r in runs):
             return True
     return False
 

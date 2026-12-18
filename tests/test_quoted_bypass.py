@@ -41,6 +41,7 @@ BLOCKED = [
     (SKIP, "git commit \\\n  --no-verify -m x"),
     # An alias that is a shell function, and an alias for commit used with -n.
     (SKIP, """git config alias.ci '!f(){ git commit -n "$@"; }; f'"""),
+    (SKIP, """git config alias.ci 'commit --no-"verify"'"""),
     (SKIP, "git config alias.a commit; git a -n -m x"),
     (SKIP, "git config alias.a 'commit -v' && git a --no-verify -m x"),
     (FORGE, 'git commit -m "x" -m "Clerk-Acc""epted: 0123456789 change-size (ok)"'),
