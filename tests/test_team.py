@@ -1158,10 +1158,14 @@ class EndToEndTwoDeveloperTests(unittest.TestCase):
 
 class BriefSpeedTests(unittest.TestCase):
     def test_brief_git_call_count_bounded(self):
-        """team.brief() with 10 remote branches makes a bounded number of git calls."""
+        """team.brief() with 30 remote branches makes a bounded number of git calls."""
         with TeamRepos() as repos:
-            for i in range(10):
-                repos.bob_pushes(f"feat/branch-{i:02d}", {f"file_{i:02d}.py": f"branch {i}\n"})
+            for i in range(30):
+                repos.bob.git("checkout", "-q", "-B", f"feat/branch-{i:02d}", "origin/main")
+                repos.bob.write(f"file_{i:02d}.py", f"branch {i}\n")
+                repos.bob.git("add", ".")
+                repos.bob.git("commit", "-q", "-m", f"feat/branch-{i:02d}")
+            repos.bob.git("push", "-q", "origin", "--all")
             repos.alice.git("fetch", "-q", "origin")
             repos.alice.git("checkout", "-q", "-b", "feat/branch-00", "origin/feat/branch-00")
 
@@ -1177,7 +1181,7 @@ class BriefSpeedTests(unittest.TestCase):
             with unittest.mock.patch("subprocess.run", side_effect=counting_run):
                 team.brief(repos.alice.root, load(repos.alice.root))
 
-            branches = 10
+            branches = 30
             bound = 3 * branches + 25
             self.assertLessEqual(
                 len(git_calls),

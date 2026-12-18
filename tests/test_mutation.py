@@ -204,7 +204,7 @@ class TimeoutFormulaTests(unittest.TestCase):
     @patch.object(mutation, "TIMEOUT_FLOOR", 0.0)
     @patch.object(mutation, "TIMEOUT_PADDING", 7.0)
     def test_mutant_timeout_includes_padding(self):
-        """The mutant timeout is at least took*3 + TIMEOUT_PADDING."""
+        """The mutant timeout is max(TIMEOUT_FLOOR, took*3 + TIMEOUT_PADDING)."""
         with TempRepo() as repo:
             repo.write("pyproject.toml", '[project]\nname = "app"\n')
             repo.git("checkout", "-q", "-b", "feature")
@@ -222,7 +222,7 @@ class TimeoutFormulaTests(unittest.TestCase):
             with patch.object(mutation, "_run", side_effect=fake_run):
                 mutation.run(repo.root, load(repo.root), changes)
             mutant_timeout = timeouts[-1]
-            self.assertGreaterEqual(mutant_timeout, 7.0)
+            self.assertEqual(mutant_timeout, 10.0)
 
 
 class FailfastWiringTests(unittest.TestCase):
