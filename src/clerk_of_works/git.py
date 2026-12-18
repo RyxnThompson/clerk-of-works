@@ -113,9 +113,7 @@ def has_head(root: Path) -> bool:
 
 
 # Reflog actions that create a commit the agent authored locally.
-_LOCAL_ACTIONS = re.compile(
-    r"^commit|^cherry-pick|^revert|^rebase"
-)
+_LOCAL_ACTIONS = re.compile(r"^commit|^cherry-pick|^revert|^rebase")
 
 
 def session_commits(root: Path, start_head: str) -> list[str]:
@@ -140,9 +138,8 @@ def session_commits(root: Path, start_head: str) -> list[str]:
         sha, action = parts[0], parts[1]
         if start_head and sha == start_head:
             break
-        if _LOCAL_ACTIONS.match(action):
-            if sha not in shas:
-                shas.append(sha)
+        if _LOCAL_ACTIONS.match(action) and sha not in shas:
+            shas.append(sha)
     return shas
 
 

@@ -2,7 +2,7 @@ import io
 import json
 import subprocess
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from unittest.mock import patch
 
 from clerk_of_works import hooks
@@ -251,7 +251,6 @@ class StopTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
 
-
     def test_merge_commit_secret_is_caught_on_stop(self):
         """A resolved merge conflict that introduces a secret is caught."""
         with TempRepo() as repo:
@@ -265,10 +264,8 @@ class StopTests(unittest.TestCase):
             repo.stage("shared.py", "x = 'main'\n")
             repo.git("commit", "-q", "-m", "main change")
             # merge will conflict; CalledProcessError is expected
-            try:
+            with suppress(subprocess.CalledProcessError):
                 repo.git("merge", "topic", "--no-edit")
-            except subprocess.CalledProcessError:
-                pass
             # resolve conflict with a secret
             repo.stage("shared.py", f'x = "{FAKE_AWS_KEY}"\n')
             repo.git("commit", "-q", "--no-edit")
