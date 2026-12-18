@@ -46,10 +46,12 @@ _CONTENT_KEYS = (
 _COMMAND_KEYS = ("command", "cmd", "script")
 # git accepts any unambiguous prefix of a long option: --no-veri, --no-verif ...
 _NO_VERIFY = re.compile(r"--no-veri")
-# core.hooksPath itself, or a config file pulled in by include.path that could set it.
-_HOOKS_PATH = re.compile(r"(?i)core\.hookspath|\binclude(?:if\.\S*)?\.path\b")
-_ALIAS = re.compile(r"(?i)^alias\.[^=\s]+(?:=(.*))?$", re.S)
-_HOOKS_PATH_READ = re.compile(r"\bconfig\b[^;&|\n]*(--get\b|--get-all\b|--list\b|\s-l\b)")
+_HOOKS_PATH = re.compile(r"(?i)core\.hookspath")
+# As a git config key: core.hooksPath itself, or a config file pulled in by include.path
+# that could set it. Matched on git's own arguments only, so `grep include.path` is fine.
+_HOOKS_KEY = re.compile(r"(?i)^(core\.hookspath|include\.path|includeif\..*\.path)(=|$)")
+_CONFIG_READS = {"--get", "--get-all", "--get-regexp", "--list", "-l", "get", "list"}
+_ALIAS = re.compile(r"(?i)^alias\.([^=\s]+)(?:=(.*))?$", re.S)
 _PROTECTED_BRANCHES = {"main", "master", "trunk"}
 _COMMIT_VALUE_OPTIONS = {
     "-m", "--message", "-F", "--file", "-c", "-C", "--reuse-message", "--reedit-message",
@@ -246,7 +248,9 @@ def _forged_acceptance() -> Finding:
 
 
 def guard_command(event: Event, config: Config) -> list[Finding]:
-    command, base = event.command, event.base(config)
+    # The shell joins a line ending in a backslash to the next before reading it, so
+    # `--no-ver\` newline `ify` is one word.
+    command, base = event.command.replace("\\\n", ""), event.base(config)
     simples = shell.commands(command, base)
     findings = _hook_bypass(command, simples, config)
     findings += _people_only(command, simples, config)
@@ -287,24 +291,100 @@ def _found(pattern: re.Pattern[str], texts: tuple[str, ...]) -> re.Match[str] | 
     return None
 
 
-def _alias_skips_hooks(simple: shell.Simple) -> bool:
-    """git config alias.ci 'commit -n', or git -c alias.ci='commit --no-verify' ci."""
+def _git_runs(words: list[str], cwd: Path | None) -> list[shell.Simple]:
+    """Each `git ...` inside a run of words, as in a shell function: f(){ git commit -n; }."""
+    starts = [i for i, word in enumerate(words) if shell.program(word) == "git"]
+    return [shell.Simple(words[i:], cwd, []) for i in starts]
+
+
+def _alias_values(simple: shell.Simple) -> dict[str, str]:
+    """Aliases a git command defines: git config alias.ci VALUE, git -c alias.ci=VALUE."""
+    found: dict[str, str] = {}
     if not simple.words or shell.program(simple.words[0]) != "git":
-        return False
+        return found
     for i, word in enumerate(simple.words):
         match = _ALIAS.match(word)
-        if match is None:
-            continue
-        value = (
-            match.group(1) if match.group(1) is not None else "".join(simple.words[i + 1 : i + 2])
-        )
+        if match is not None:
+            value = match.group(2)
+            found[match.group(1).lower()] = (
+                value if value is not None else "".join(simple.words[i + 1 : i + 2])
+            )
+    return found
+
+
+def _alias_skips_hooks(simple: shell.Simple) -> bool:
+    """git config alias.ci 'commit -n', or git -c alias.ci='commit --no-verify' ci."""
+    for value in _alias_values(simple).values():
         # An alias starting with ! is a shell command; otherwise it is git's arguments.
         text = value[1:] if value.startswith("!") else f"git {value}"
         if _NO_VERIFY.search(text):
             return True
-        if any(_commit_skips_hooks(s) for s in shell.commands(text, simple.cwd or Path("."))):
+        inner = shell.commands(text, simple.cwd or Path("."))
+        runs = [run for s in inner for run in _git_runs(s.words, s.cwd)]
+        if any(_commit_skips_hooks(run) for run in runs):
             return True
     return False
+
+
+def _alias_for_commit(name: str, simple: shell.Simple, simples: list[shell.Simple]) -> bool:
+    """True if ``name`` is an alias for commit: defined in this command line, or configured."""
+    value = ""
+    for other in simples:
+        value = _alias_values(other).get(name.lower(), value)
+    if not value:
+        try:
+            value = git.run(
+                simple.cwd or Path("."), "config", "--get", f"alias.{name}", check=False
+            )
+        except OSError:  # the folder is gone: there is no alias to find
+            return False
+    return value.split()[:1] == ["commit"]
+
+
+def _alias_use_skips_hooks(simple: shell.Simple, simples: list[shell.Simple]) -> bool:
+    """`git a -n`, where a is an alias for commit. Git is only asked when -n is there."""
+    if not simple.words or shell.program(simple.words[0]) != "git":
+        return False
+    sub, args = shell.git_subcommand(simple.words[1:])
+    if not sub or sub == "commit":
+        return False
+    as_commit = shell.Simple(["git", "commit", *args], simple.cwd, [])
+    skips = _commit_skips_hooks(as_commit) or any(_NO_VERIFY.search(a) for a in args)
+    return skips and _alias_for_commit(sub, simple, simples)
+
+
+def _redirects_hooks(simple: shell.Simple) -> bool:
+    """git config core.hooksPath DIR, git -c core.hooksPath=DIR ..., include.path likewise."""
+    words = simple.words
+    if not words or shell.program(words[0]) != "git":
+        return False
+    sub, args = shell.git_subcommand(words[1:])
+    before = words[1 : len(words) - len(args) - (1 if sub else 0)]
+    if any(_HOOKS_KEY.match(word) for word in before):
+        return True
+    return sub == "config" and not _CONFIG_READS & set(args) and any(map(_HOOKS_KEY.match, args))
+
+
+def _hooks_path_bypass(command: str, simples: list[shell.Simple]) -> bool:
+    """A change to where git finds its hooks. Each command is judged on its own, so a
+    read (`git config --get ...`) or a search never excuses a write beside it."""
+    if any(_redirects_hooks(s) for s in simples):
+        return True
+    mentions = [s for s in simples if _HOOKS_PATH.search(" ".join(s.words))]
+    if not mentions:
+        # Named only outside the parsed words: an environment prefix such as
+        # GIT_CONFIG_KEY_0=core.hooksPath, or a heredoc.
+        return _HOOKS_PATH.search(command) is not None
+    return not all(_only_searches([s]) or _reads_config(s) for s in mentions)
+
+
+def _reads_config(simple: shell.Simple) -> bool:
+    sub, args = shell.git_subcommand(simple.words[1:])
+    return (
+        shell.program(simple.words[0]) == "git"
+        and sub == "config"
+        and bool(_CONFIG_READS & set(args))
+    )
 
 
 def _hook_bypass(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
@@ -312,8 +392,11 @@ def _hook_bypass(command: str, simples: list[shell.Simple], config: Config) -> l
     searching = _only_searches(simples)
     texts = _spellings(command, simples)
     skips = _found(_NO_VERIFY, texts) and not searching
-    redirects = any(_HOOKS_PATH.search(t) and not _HOOKS_PATH_READ.search(t) for t in texts)
-    by_command = any(_commit_skips_hooks(s) or _alias_skips_hooks(s) for s in simples)
+    redirects = _hooks_path_bypass(command, simples)
+    by_command = any(
+        _commit_skips_hooks(s) or _alias_skips_hooks(s) or _alias_use_skips_hooks(s, simples)
+        for s in simples
+    )
     if skips or redirects or by_command:
         findings.append(_bypass("skipping or redirecting git hooks is not allowed"))
     if any(_force_pushes_protected(s, config) for s in simples):
