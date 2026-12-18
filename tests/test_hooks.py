@@ -300,6 +300,16 @@ class StopTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
 
+    def test_pre_session_commit_is_not_caught(self):
+        """A commit made before the session started is not caught."""
+        with TempRepo() as repo:
+            repo.stage("leak.py", f'K = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "-m", "before session")
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
 
 def _bash(command):
     return {"tool_name": "Bash", "tool_input": {"command": command}}
