@@ -58,6 +58,12 @@ _ACCEPT_TRAILER = re.compile(r"(?im)^clerk-accepted\s*[:=]")
 _TRAILER_FORGE = re.compile(r"(?i)clerk-accepted\s*[:=]|trailer\.[^\s=]*\.key|interpret-trailers")
 # People-only clerk commands, however they are reached: xargs, uv run, $(which clerk) ...
 _PEOPLE_ONLY = re.compile(r"(?i)\bclerk(?:_of_works)?\b[^;&|\n]*?\b(accept|approve|uninstall)\b")
+# Package managers that could remove, downgrade or replace the clerk itself.
+_PACKAGE_MANAGERS = {"pip", "uv", "pipx", "poetry", "pdm", "pipenv", "conda", "mamba", "mise",
+                     "easy_install"}  # fmt: skip
+_PACKAGE_ACTIONS = {"install", "uninstall", "remove", "add", "upgrade", "update", "inject",
+                    "reinstall", "reinstall-all", "uninstall-all"}  # fmt: skip
+_OWN_PACKAGE = re.compile(r"(?i)clerk[-_.]of[-_.]works")
 _LISTING = re.compile(r"^\s*clerk\s+(accept|approve)\s*$")
 _SCOPE_CHANGE = re.compile(
     r"(?i)\bclerk(?:_of_works)?\b[^;&|\n]*?\btask\b[^;&|\n]*?(\bscope\b|--scope)"
@@ -315,10 +321,35 @@ def _force_pushes_protected(simple: shell.Simple, config: Config) -> bool:
     return bool(targets & _PROTECTED_BRANCHES)
 
 
+def _changes_own_package(simple: shell.Simple) -> bool:
+    """pip uninstall clerk-of-works, uv tool install clerk-of-works==0.1, and the like.
+
+    With the clerk removed or swapped for another build, the launcher lets every
+    hook through, so only a person installs, upgrades or removes it. Installing
+    the project itself (`pip install -e .`) names no package and is not affected.
+    """
+    words = [w.lower() for w in simple.words]
+    if not words:
+        return False
+    name = shell.program(words[0])
+    if name in ("python", "py") and "-m" in words:
+        name = shell.program(words[words.index("-m") + 1]) if words[-1] != "-m" else ""
+    if name not in _PACKAGE_MANAGERS:
+        return False
+    return bool(_PACKAGE_ACTIONS & set(words)) and any(_OWN_PACKAGE.search(w) for w in words)
+
+
 def _people_only(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
     """Commands that change the guardrails themselves are for people, not agents."""
     if _only_searches(simples) or _LISTING.match(command):
         return []
+    if any(_changes_own_package(s) for s in simples):
+        return [
+            _bypass(
+                "only a person can install, upgrade or remove the clerk",
+                "carry on without changing it, or ask the user",
+            )
+        ]
     match = _PEOPLE_ONLY.search(command)
     if match:
         sub = match.group(1).lower()
