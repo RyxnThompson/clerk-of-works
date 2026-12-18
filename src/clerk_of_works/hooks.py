@@ -60,10 +60,18 @@ _TRAILER_FORGE = re.compile(r"(?i)clerk-accepted\s*[:=]|trailer\.[^\s=]*\.key|in
 _PEOPLE_ONLY = re.compile(r"(?i)\bclerk(?:_of_works)?\b[^;&|\n]*?\b(accept|approve|uninstall)\b")
 # Package managers that could remove, downgrade or replace the clerk itself.
 _PACKAGE_MANAGERS = {"pip", "uv", "pipx", "poetry", "pdm", "pipenv", "conda", "mamba", "mise",
-                     "easy_install"}  # fmt: skip
+                     "easy_install", "brew"}  # fmt: skip
 _PACKAGE_ACTIONS = {"install", "uninstall", "remove", "add", "upgrade", "update", "inject",
-                    "reinstall", "reinstall-all", "uninstall-all"}  # fmt: skip
-_OWN_PACKAGE = re.compile(r"(?i)clerk[-_.]of[-_.]works")
+                    "reinstall"}  # fmt: skip
+_REMOVALS = {"uninstall", "remove"}
+_REMOVE_EVERYTHING = {"uninstall-all", "reinstall-all"}
+# The package as a requirement (any run of - _ . separates the words, as pip reads it,
+# with extras or a version), or a URL that names it. A folder path is not the package:
+# `pip install -e ~/clerk-of-works` is a contributor installing their checkout.
+_OWN_NAME = r"clerk[-_.]+of[-_.]+works"
+_OWN_PACKAGE = re.compile(
+    rf"(?i)^{_OWN_NAME}(\[[^\]]*\])?([=<>!~@;].*)?$|^[a-z+]+://.*{_OWN_NAME}|^\w+:{_OWN_NAME}"
+)
 _LISTING = re.compile(r"^\s*clerk\s+(accept|approve)\s*$")
 _SCOPE_CHANGE = re.compile(
     r"(?i)\bclerk(?:_of_works)?\b[^;&|\n]*?\btask\b[^;&|\n]*?(\bscope\b|--scope)"
@@ -321,27 +329,30 @@ def _force_pushes_protected(simple: shell.Simple, config: Config) -> bool:
     return bool(targets & _PROTECTED_BRANCHES)
 
 
-def _changes_own_package(simple: shell.Simple) -> bool:
+def _changes_own_package(simple: shell.Simple, simples: list[shell.Simple]) -> bool:
     """pip uninstall clerk-of-works, uv tool install clerk-of-works==0.1, and the like.
 
     With the clerk removed or swapped for another build, the launcher lets every
     hook through, so only a person installs, upgrades or removes it. Installing
     the project itself (`pip install -e .`) names no package and is not affected.
+    The manager may be run by another tool (`hatch run pip ...`, `python -m pip ...`),
+    so it is looked for anywhere in the command, unless the command only reads.
     """
     words = [w.lower() for w in simple.words]
-    if not words:
+    if shell.read_only(simple) or not any(shell.program(w) in _PACKAGE_MANAGERS for w in words):
         return False
-    name = shell.program(words[0])
-    if name in ("python", "py") and "-m" in words:
-        name = shell.program(words[words.index("-m") + 1]) if words[-1] != "-m" else ""
-    if name not in _PACKAGE_MANAGERS:
-        return False
-    return bool(_PACKAGE_ACTIONS & set(words)) and any(_OWN_PACKAGE.search(w) for w in words)
+    if _REMOVE_EVERYTHING & set(words) or ("--all" in words and _REMOVALS & set(words)):
+        return True  # every tool at once includes the clerk
+    if any(_OWN_PACKAGE.search(w) for w in words):
+        return bool(_PACKAGE_ACTIONS & set(words))
+    # A removal that names no package here takes it from elsewhere: `echo NAME | xargs ...`.
+    named = any(_OWN_PACKAGE.search(w) for other in simples for w in other.words)
+    return named and bool(_REMOVALS & set(words))
 
 
 def _people_only(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
     """Commands that change the guardrails themselves are for people, not agents."""
-    if any(_changes_own_package(s) for s in simples):
+    if any(_changes_own_package(s, simples) for s in simples):
         return [
             _bypass(
                 "only a person can install, upgrade or remove the clerk",

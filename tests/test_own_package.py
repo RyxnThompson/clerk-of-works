@@ -31,10 +31,33 @@ BLOCKED = [
     "sudo pip uninstall clerk-of-works",
     "cd /tmp && pip uninstall -y clerk-of-works",
     "sh -c 'pip uninstall -y clerk-of-works'",
+    # From review. pip treats any run of - _ . as one separator.
+    "pip uninstall -y clerk--of--works",
+    "pip uninstall Clerk_Of.Works",
+    "pip install 'clerk-of-works[dev]==0.1.0'",
+    # Every tool at once includes the clerk.
+    "pipx uninstall-all",
+    "pipx reinstall-all",
+    "uv tool uninstall --all",
+    # The name arrives another way, or the manager is run by another tool.
+    "echo clerk-of-works | xargs pip uninstall -y",
+    "brew uninstall clerk-of-works",
+    "hatch run pip uninstall -y clerk-of-works",
+    "poetry run pip uninstall -y clerk-of-works",
 ]
 ALLOWED = [
     "pip install -e .",
     "pip show clerk-of-works",
+    # A checkout folder with the project's name is not the package.
+    "pip install -e /home/me/clerk-of-works",
+    "pip install -e ../clerk-of-works",
+    "uv --directory /home/me/clerk-of-works add requests",
+    "pip install -r ../clerk-of-works/requirements.txt",
+    "pip uninstall -y requests",
+    "pipx uninstall ruff",
+    "uv tool uninstall ruff",
+    "echo pip uninstall clerk-of-works",
+    "cat notes.txt | xargs pip uninstall -y",
     "pip index versions clerk-of-works",
     "pip list",
     "pipx list",
