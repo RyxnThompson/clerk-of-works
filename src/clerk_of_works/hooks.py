@@ -341,8 +341,6 @@ def _changes_own_package(simple: shell.Simple) -> bool:
 
 def _people_only(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
     """Commands that change the guardrails themselves are for people, not agents."""
-    if _only_searches(simples) or _LISTING.match(command):
-        return []
     if any(_changes_own_package(s) for s in simples):
         return [
             _bypass(
@@ -350,6 +348,8 @@ def _people_only(command: str, simples: list[shell.Simple], config: Config) -> l
                 "carry on without changing it, or ask the user",
             )
         ]
+    if _only_searches(simples) or _LISTING.match(command):
+        return []
     match = _PEOPLE_ONLY.search(command)
     if match:
         sub = match.group(1).lower()
