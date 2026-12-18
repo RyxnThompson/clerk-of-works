@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -506,16 +507,8 @@ def _strings(value: object):
             yield from _strings(item)
 
 
-def _remember_head_before_commit(event: Event, config: Config, state: SessionState) -> None:
-    """Snapshot HEAD before a git commit so post-tool can detect success."""
-    if not event.command or not _is_git_commit(event.command, event.base(config)):
-        return
-    state.head_before_commit = git.head(config.root)
-
-
 def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
     _record_session_head(config, state)
-    _remember_head_before_commit(event, config, state)
     if any("\0" in text for text in _strings(event.tool_input)):
         return Result(block_reason=_bypass("tool input contains a NUL character").render())
     findings: list[Finding] = []
@@ -539,10 +532,12 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
 
 def _record_session_head(config: Config, state: SessionState) -> None:
     if state.session_start_head:
+        if not state.session_start_ts:
+            state.session_start_ts = float(int(time.time()))
         return
-    sha = git.head(config.root)
-    if sha:
-        state.session_start_head = sha
+    sha = git.head(config.root) or git.EMPTY_TREE
+    state.session_start_head = sha
+    state.session_start_ts = float(int(time.time()))
 
 
 def _record_clerk_command(command: str, base: Path, config: Config, state: SessionState) -> None:
@@ -616,42 +611,9 @@ def _team_brief(config: Config, state: SessionState) -> str:
     return "\n".join(parts)
 
 
-def _is_git_commit(command: str, base: Path) -> bool:
-    """True when the command includes a ``git commit``."""
-    for simple in shell.commands(command, base):
-        if not simple.words or shell.program(simple.words[0]) != "git":
-            continue
-        sub, _ = shell.git_subcommand(simple.words[1:])
-        if sub == "commit":
-            return True
-    return False
-
-
-def _record_session_commit(event: Event, config: Config, state: SessionState) -> None:
-    """After a git commit, record the new HEAD if it actually changed."""
-    if not event.command or not _is_git_commit(event.command, event.base(config)):
-        return
-    snapshot = state.head_before_commit
-    state.head_before_commit = ""
-    head = git.head(config.root)
-    if not head or head == snapshot:
-        return
-    if head in state.session_commits:
-        return
-    parent = git.parent(config.root, head)
-    if snapshot:
-        if parent == snapshot:
-            state.session_commits.append(head)
-        elif snapshot in state.session_commits and parent == git.parent(config.root, snapshot):
-            state.session_commits[state.session_commits.index(snapshot)] = head
-    else:
-        state.session_commits.append(head)
-
-
 def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
     if event.command:
         _record_clerk_command(event.command, event.base(config), config, state)
-        _record_session_commit(event, config, state)
     advice = (
         _team_brief(config, state),
         _task_reminder(event, config, state),
@@ -699,13 +661,18 @@ def _log_reminder(config: Config, state: SessionState) -> str:
 def _committed_changes(config: Config, state: SessionState) -> list[git.FileChange]:
     """Files changed by commits this session made.
 
-    Only commits recorded in ``state.session_commits`` are checked, so a
-    ``git pull`` or merge that brings in other sessions' work is ignored.
+    Reads the reflog from the session's starting HEAD, keeping only
+    local actions (commit, amend, merge commit, cherry-pick, revert).
+    Fast-forward pulls and merges are skipped because those bring in
+    other people's work.
     """
-    if not state.session_commits:
+    if not state.session_start_ts:
+        return []
+    commits = git.session_commits(config.root, state.session_start_ts, state.session_start_head)
+    if not commits:
         return []
     changes: list[git.FileChange] = []
-    for sha in state.session_commits:
+    for sha in commits:
         parent = git.parent(config.root, sha) or git.EMPTY_TREE
         try:
             diff = git.run(

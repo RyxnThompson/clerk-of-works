@@ -1,12 +1,13 @@
 import io
 import json
+import subprocess
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from unittest.mock import patch
 
 from clerk_of_works import hooks
 from clerk_of_works.session import SessionState
-from tests.helpers import FAKE_AWS_KEY, TempRepo
+from tests.helpers import FAKE_AWS_KEY, TeamRepos, TempRepo
 
 
 def _run(repo, agent, event, payload):
@@ -172,16 +173,15 @@ class StopTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
 
-    def test_failed_commit_does_not_record_head(self):
+    def test_direct_commit_with_secret_is_caught_on_stop(self):
+        """A direct commit (no hook events) is still caught by the reflog scan."""
         with TempRepo() as repo:
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
             repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
             repo.git("commit", "-q", "-m", "bad secret")
-            _run(repo, "claude", "pre-tool", _bash('git commit -m "nothing"'))
-            _run(repo, "claude", "post-tool", _bash('git commit -m "nothing"'))
             code, _out, err = _run(repo, "claude", "stop", {})
-            self.assertEqual(code, 0)
-            self.assertEqual(err, "")
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
 
     def test_root_commit_secret_is_caught_on_stop(self):
         with TempRepo(init_git=False) as repo:
@@ -212,53 +212,101 @@ class StopTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("secrets", err)
 
-    def test_pulled_commit_with_secret_does_not_block_stop(self):
-        with TempRepo() as repo:
-            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
-            repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
-            repo.git("commit", "-q", "-m", "from a pull")
-            code, _out, err = _run(repo, "claude", "stop", {})
+    def test_fast_forward_pull_with_secret_does_not_block_stop(self):
+        """A fast-forward pull with a secret does not block stop."""
+        with TeamRepos() as repos:
+            _run(repos.alice, "claude", "pre-tool", _write("x.py", "1"))
+            repos.bob.stage("leak.py", f'K = "{FAKE_AWS_KEY}"\n')
+            repos.bob.git("commit", "-q", "-m", "bob leaked")
+            repos.bob.git("push", "-q", "origin", "main")
+            repos.alice.git("pull", "-q", "--ff-only", "origin", "main")
+            code, _out, err = _run(repos.alice, "claude", "stop", {})
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
 
-    def test_interleaved_non_commit_does_not_clear_snapshot(self):
-        """PR #68 race fix: a non-commit pre-tool between commit pre/post
-        must not erase the HEAD snapshot that tracks the commit."""
+    def test_interleaved_non_commit_is_still_caught(self):
+        """A commit made between interleaved tool calls is caught at stop."""
         with TempRepo() as repo:
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
             repo.stage("app.py", f'K = "{FAKE_AWS_KEY}"\n')
-            # 1. pre-tool for git commit (snapshots HEAD)
             _run(repo, "claude", "pre-tool", _bash('git commit -q -m "secret"'))
-            # 2. pre-tool for a non-commit tool arrives before post-tool
             _run(repo, "claude", "pre-tool", _bash("cat foo.py"))
-            # 3. post-tool for the non-commit tool
             _run(repo, "claude", "post-tool", _bash("cat foo.py"))
-            # 4. the actual commit happens
             repo.git("commit", "-q", "-m", "secret")
-            # 5. post-tool for the commit
             _run(repo, "claude", "post-tool", _bash('git commit -q -m "secret"'))
-            state = SessionState.load(repo.root, "s1")
-            self.assertEqual(len(state.session_commits), 1)
-            # 6. stop must see the committed secret
             code, _, err = _run(repo, "claude", "stop", {})
             self.assertEqual(code, 2)
             self.assertIn("secrets", err)
 
-    def test_interleaved_failed_commit_records_nothing(self):
-        """Failed commit with an interleaved non-commit tool: nothing is
-        recorded and stop does not block on the initial commit."""
+    def test_failed_commit_does_not_block_stop(self):
+        """A failed commit (nothing staged) does not block stop."""
         with TempRepo() as repo:
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
-            # 1. pre-tool for git commit (snapshots HEAD)
             _run(repo, "claude", "pre-tool", _bash('git commit -q -m "empty"'))
-            # 2. pre-tool for a non-commit tool
             _run(repo, "claude", "pre-tool", _bash("cat foo.py"))
-            # 3. commit fails (nothing staged)
-            # 4. post-tool for the commit (HEAD unchanged)
             _run(repo, "claude", "post-tool", _bash('git commit -q -m "empty"'))
-            state = SessionState.load(repo.root, "s1")
-            self.assertEqual(state.session_commits, [])
-            # 5. stop must not block
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
+    def test_merge_commit_secret_is_caught_on_stop(self):
+        """A resolved merge conflict that introduces a secret is caught."""
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.git("checkout", "-q", "-b", "topic")
+            repo.stage("shared.py", "x = 'topic'\n")
+            repo.git("commit", "-q", "-m", "topic change")
+            repo.git("checkout", "-q", "main")
+            repo.stage("shared.py", "x = 'main'\n")
+            repo.git("commit", "-q", "-m", "main change")
+            with suppress(subprocess.CalledProcessError):
+                repo.git("merge", "topic", "--no-edit")
+            repo.stage("shared.py", f'x = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "--no-edit")
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+
+    def test_cherry_pick_secret_is_caught_on_stop(self):
+        """A cherry-picked commit containing a secret is caught."""
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.git("checkout", "-q", "-b", "side")
+            repo.stage("leak.py", f'K = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "-m", "has secret")
+            sha = repo.git("rev-parse", "HEAD").strip()
+            repo.git("checkout", "-q", "main")
+            repo.git("cherry-pick", sha)
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 2)
+            self.assertIn("secrets", err)
+
+    def test_revert_is_tracked_on_stop(self):
+        """A revert commit is tracked and checked."""
+        with TempRepo() as repo:
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            repo.stage("app.py", "x = 1\n")
+            repo.git("commit", "-q", "-m", "add app")
+            repo.git("revert", "--no-edit", "HEAD")
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
+    def test_pre_session_commit_is_not_caught(self):
+        """A commit made before the session started is not caught."""
+        with TempRepo() as repo:
+            repo.stage("leak.py", f'K = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "-m", "before session")
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            code, _, err = _run(repo, "claude", "stop", {})
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "")
+
+    def test_stop_without_pre_tool_reports_nothing(self):
+        """Stop with no prior pre-tool must not scan the entire history."""
+        with TempRepo() as repo:
+            repo.stage("leak.py", f'K = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "-m", "old secret")
             code, _, err = _run(repo, "claude", "stop", {})
             self.assertEqual(code, 0)
             self.assertEqual(err, "")
@@ -298,6 +346,18 @@ class TaskReminderTests(unittest.TestCase):
             _run(repo, "claude", "post-tool", _bash("clerk task start t2 'title'"))
             _, out, _ = _run(repo, "claude", "post-tool", _write("app.py", "x = 1"))
             self.assertNotIn("no active task", out)
+
+    def test_log_reminder_suppressed_without_commits(self):
+        """No log reminder when the session has not committed anything."""
+        with TempRepo() as repo:
+            (repo.root / ".clerk" / "state" / "t1").mkdir(parents=True)
+            (repo.root / ".clerk" / "local").mkdir(parents=True)
+            (repo.root / ".clerk" / "local" / "active-task.json").write_text(
+                '{"task": "t1", "scope": []}', encoding="utf-8"
+            )
+            _run(repo, "claude", "pre-tool", _write("x.py", "1"))
+            _, out, _ = _run(repo, "claude", "stop", {})
+            self.assertNotIn("log progress", out)
 
     def test_log_reminder_on_stop(self):
         with TempRepo() as repo:
