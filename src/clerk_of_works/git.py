@@ -113,31 +113,43 @@ def has_head(root: Path) -> bool:
 
 
 # Reflog actions that create a commit the agent authored locally.
-_LOCAL_ACTIONS = re.compile(r"^commit|^cherry-pick|^revert|^rebase")
+# rebase (start) and (finish) are excluded: start checks out the upstream
+# tip (a teammate's commit) and finish is a no-op pointer move.
+_LOCAL_ACTIONS = re.compile(
+    r"^commit|^cherry-pick|^revert|^rebase \((pick|reword|edit|squash|fixup)\)"
+)
 
 
-def session_commits(root: Path, start_head: str) -> list[str]:
+def reflog_len(root: Path) -> int:
+    """Number of HEAD reflog entries, or 0 when there is no reflog yet."""
+    out = run(root, "reflog", "--format=%H", "HEAD", check=False)
+    return len(out.splitlines()) if out.strip() else 0
+
+
+def session_commits(root: Path, start_reflog_len: int) -> list[str]:
     """SHAs of commits the current session created, from the reflog.
 
-    Walks ``git reflog HEAD`` back to *start_head* and returns every entry
-    whose action is a local commit (``commit:``, ``commit (amend):``,
-    ``commit (merge):``, ``cherry-pick:``, ``revert:``, ``rebase:``).
-    Fast-forward pulls and merges are skipped because those bring in
-    other people's work.  When *start_head* is empty (the session began
-    in a repository with no commits), every local action in the reflog
-    is included.
+    Walks the newest HEAD reflog entries added since the session started
+    (determined by *start_reflog_len*, the number of entries that existed
+    at session start) and returns every entry whose action is a local
+    commit (``commit:``, ``commit (amend):``, ``commit (merge):``,
+    ``cherry-pick:``, ``revert:``, ``rebase (pick|reword|...)``).
+    Fast-forward pulls, merges and rebase bookkeeping are skipped because
+    those bring in other people's work.
     """
     out = run(root, "reflog", "--format=%H %gs", "HEAD", check=False)
     if not out.strip():
         return []
+    lines = out.splitlines()
+    new_entries = len(lines) - start_reflog_len
+    if new_entries <= 0:
+        return []
     shas: list[str] = []
-    for line in out.splitlines():
+    for line in lines[:new_entries]:
         parts = line.split(" ", 1)
         if len(parts) < 2:
             continue
         sha, action = parts[0], parts[1]
-        if start_head and sha == start_head:
-            break
         if _LOCAL_ACTIONS.match(action) and sha not in shas:
             shas.append(sha)
     return shas

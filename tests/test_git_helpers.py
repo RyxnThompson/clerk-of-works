@@ -70,54 +70,95 @@ class HasHeadTests(unittest.TestCase):
 class SessionCommitsTests(unittest.TestCase):
     def test_finds_commit(self):
         with TempRepo() as repo:
-            start = git.head(repo.root)
+            start_len = git.reflog_len(repo.root)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "new")
-            shas = git.session_commits(repo.root, start)
+            shas = git.session_commits(repo.root, start_len)
             self.assertEqual(len(shas), 1)
             self.assertEqual(shas[0], git.head(repo.root))
 
     def test_finds_cherry_pick(self):
         with TempRepo() as repo:
-            start = git.head(repo.root)
+            start_len = git.reflog_len(repo.root)
             repo.git("checkout", "-q", "-b", "side")
             repo.stage("side.py", "s = 1\n")
             repo.git("commit", "-q", "-m", "side")
             pick = git.head(repo.root)
             repo.git("checkout", "-q", "main")
             repo.git("cherry-pick", pick)
-            shas = git.session_commits(repo.root, start)
+            shas = git.session_commits(repo.root, start_len)
             self.assertEqual(len(shas), 1)
 
     def test_skips_fast_forward_pull(self):
         with TeamRepos() as repos:
-            start = git.head(repos.alice.root)
+            start_len = git.reflog_len(repos.alice.root)
             repos.bob.stage("b.py", "b = 1\n")
             repos.bob.git("commit", "-q", "-m", "bob")
             repos.bob.git("push", "-q", "origin", "main")
             repos.alice.git("pull", "-q", "--ff-only", "origin", "main")
-            shas = git.session_commits(repos.alice.root, start)
+            shas = git.session_commits(repos.alice.root, start_len)
             self.assertEqual(shas, [])
 
-    def test_empty_start_head_includes_all(self):
+    def test_empty_repo_includes_all(self):
         with TempRepo(init_git=False) as repo:
             repo.git("init", "-q", "-b", "main")
             repo.git("config", "user.email", "test@example.com")
             repo.git("config", "user.name", "Test")
+            start_len = git.reflog_len(repo.root)
+            self.assertEqual(start_len, 0)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "first")
-            shas = git.session_commits(repo.root, "")
+            shas = git.session_commits(repo.root, start_len)
             self.assertEqual(len(shas), 1)
+
+    def test_empty_repo_no_commits_returns_empty(self):
+        with TempRepo(init_git=False) as repo:
+            repo.git("init", "-q", "-b", "main")
+            repo.git("config", "user.email", "test@example.com")
+            repo.git("config", "user.name", "Test")
+            shas = git.session_commits(repo.root, 0)
+            self.assertEqual(shas, [])
 
     def test_amend_returns_amended_sha(self):
         with TempRepo() as repo:
-            start = git.head(repo.root)
+            start_len = git.reflog_len(repo.root)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "first")
             repo.stage("app.py", "x = 2\n")
             repo.git("commit", "-q", "--amend", "-m", "amended")
-            shas = git.session_commits(repo.root, start)
+            shas = git.session_commits(repo.root, start_len)
             self.assertIn(git.head(repo.root), shas)
+
+    def test_checkout_start_does_not_truncate(self):
+        """Checking out the starting commit must not hide later commits."""
+        with TempRepo() as repo:
+            start_len = git.reflog_len(repo.root)
+            start_sha = git.head(repo.root)
+            repo.git("checkout", "-q", "-b", "feat")
+            repo.stage("app.py", "x = 1\n")
+            repo.git("commit", "-q", "-m", "new")
+            new_sha = git.head(repo.root)
+            repo.git("checkout", "-q", start_sha)
+            repo.git("checkout", "-q", "feat")
+            shas = git.session_commits(repo.root, start_len)
+            self.assertIn(new_sha, shas)
+
+    def test_rebase_skips_upstream_commits(self):
+        """Rebase onto a branch must not attribute the upstream tip."""
+        with TeamRepos() as repos:
+            repos.bob.stage("b.py", "b = 1\n")
+            repos.bob.git("commit", "-q", "-m", "bob work")
+            bob_sha = git.head(repos.bob.root)
+            repos.bob.git("push", "-q", "origin", "main")
+            repos.alice.git("fetch", "-q", "origin")
+            repos.alice.git("checkout", "-q", "-b", "feat")
+            start_len = git.reflog_len(repos.alice.root)
+            repos.alice.stage("a.py", "a = 1\n")
+            repos.alice.git("commit", "-q", "-m", "alice work")
+            repos.alice.git("rebase", "origin/main")
+            shas = git.session_commits(repos.alice.root, start_len)
+            self.assertNotIn(bob_sha, shas)
+            self.assertTrue(len(shas) >= 1)
 
 
 class EntropyGuardTests(unittest.TestCase):

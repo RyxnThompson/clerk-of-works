@@ -534,6 +534,7 @@ def _record_session_head(config: Config, state: SessionState) -> None:
         return
     sha = git.head(config.root) or git.EMPTY_TREE
     state.session_start_head = sha
+    state.session_reflog_len = git.reflog_len(config.root)
 
 
 def _record_clerk_command(command: str, base: Path, config: Config, state: SessionState) -> None:
@@ -662,7 +663,7 @@ def _committed_changes(config: Config, state: SessionState) -> list[git.FileChan
     Fast-forward pulls and merges are skipped because those bring in
     other people's work.
     """
-    commits = git.session_commits(config.root, state.session_start_head)
+    commits = git.session_commits(config.root, state.session_reflog_len)
     if not commits:
         return []
     changes: list[git.FileChange] = []

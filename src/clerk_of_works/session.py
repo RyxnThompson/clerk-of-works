@@ -45,6 +45,7 @@ class SessionState:
     team_brief_shown: bool = False
     unpushed_warned: str = ""
     session_start_head: str = ""
+    session_reflog_len: int = 0
     clerk_commands: list[str] = field(default_factory=list)
     task_reminder_shown: bool = False
     log_reminder_shown: str = ""
