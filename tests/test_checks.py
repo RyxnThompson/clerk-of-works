@@ -4,8 +4,11 @@ from clerk_of_works import checks, config, git
 from clerk_of_works.checks import quality, secrets
 from clerk_of_works.git import FileChange
 from tests.helpers import (
+    FAKE_ANTHROPIC_KEY,
     FAKE_AWS_KEY,
     FAKE_GITHUB_TOKEN,
+    FAKE_NPM_TOKEN,
+    FAKE_OPENAI_KEY,
     PRIVATE_KEY_HEADER,
     TODO_WORD,
     TempRepo,
@@ -28,6 +31,25 @@ class SecretTests(unittest.TestCase):
         ):
             with self.subTest(line=line):
                 self.assertIsNotNone(secrets.scan_line(line))
+
+    def test_ai_provider_and_package_tokens_are_detected(self):
+        for line in (
+            f'ANTHROPIC_API_KEY = "{FAKE_ANTHROPIC_KEY}"',
+            f'client = OpenAI(api_key="{FAKE_OPENAI_KEY}")',
+            f"//registry.npmjs.org/:_authToken={FAKE_NPM_TOKEN}",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNotNone(secrets.scan_line(line))
+
+    def test_provider_token_patterns_do_not_flag_ordinary_text(self):
+        for line in (
+            'name = "sk-helper"',
+            "sku = 'ABC-1234567890'",
+            'url = "https://sdk.example.gov.uk/download"',
+            "task_id = 'SK-42'",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(secrets.scan_line(line))
 
     def test_high_entropy_assignment_is_detected(self):
         self.assertIsNotNone(secrets.scan_line('api_key = "' + "Zq8vL2mN9xR4tY7w" + '"'))
