@@ -1,6 +1,5 @@
 import io
 import json
-import shutil
 import subprocess
 import unittest
 from contextlib import redirect_stdout
@@ -79,15 +78,21 @@ class NewProjectTests(unittest.TestCase):
             "go.mod": "go test ./...",
             "Cargo.toml": "cargo test",
             "pom.xml": "mvn test",
-            "pyproject.toml": (
-                f"{shutil.which('python3') or shutil.which('python') or 'python3'}"
-                " -m unittest discover"
-            ),
+            "pyproject.toml": "python3 -m unittest discover",
         }
         for marker, expected in cases.items():
             with self.subTest(marker=marker), TempRepo() as repo:
                 repo.write(marker, "")
                 self.assertEqual(stacks.detect(repo.root).test, expected)
+
+    def test_python_test_command_in_agents_md_has_no_absolute_path(self):
+        with TempRepo() as repo:
+            repo.write("pyproject.toml", "[project]\n")
+            _init(repo, ["claude"])
+            text = (repo.root / "AGENTS.md").read_text()
+            for line in text.splitlines():
+                if "unittest" in line:
+                    self.assertNotIn("/", line.split("unittest")[0])
 
     def test_makefile_targets_take_priority(self):
         with TempRepo() as repo:
