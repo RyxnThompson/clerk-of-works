@@ -231,10 +231,6 @@ def git_subcommand(args: list[str]) -> tuple[str, list[str]]:
     return (args[i], args[i + 1 :]) if i < len(args) else ("", [])
 
 
-def _in_place_flag(args: list[str]) -> bool:
-    return any(re.match(r"^-[a-zA-Z]*i", a) or a.startswith("--in-place") for a in args)
-
-
 def _short_flag(args: list[str], letters: str) -> bool:
     """True if a short option cluster holds one of ``letters``: -o, -uo, -ofile."""
     return any(re.match(rf"^-[a-zA-Z]*[{letters}]", a) for a in args)
