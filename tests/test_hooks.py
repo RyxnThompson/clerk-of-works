@@ -1,5 +1,6 @@
 import io
 import json
+import subprocess
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
@@ -263,10 +264,10 @@ class StopTests(unittest.TestCase):
             repo.git("checkout", "-q", "main")
             repo.stage("shared.py", "x = 'main'\n")
             repo.git("commit", "-q", "-m", "main change")
-            # merge will conflict
+            # merge will conflict; CalledProcessError is expected
             try:
                 repo.git("merge", "topic", "--no-edit")
-            except Exception:
+            except subprocess.CalledProcessError:
                 pass
             # resolve conflict with a secret
             repo.stage("shared.py", f'x = "{FAKE_AWS_KEY}"\n')
