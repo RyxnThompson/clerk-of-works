@@ -127,12 +127,7 @@ def reflog_newest_ts(root: Path) -> float:
 
 
 def session_commits(root: Path, start_ts: float, start_head: str = "") -> list[str]:
-    """SHAs of commits the current session created, from the reflog.
-
-    Keeps entries whose reflog timestamp is strictly after *start_ts*.
-    Entries in the same unix second are included unless their SHA
-    matches *start_head* (the entry that existed at session start).
-    """
+    """SHAs of commits the current session created, from the reflog."""
     out = run(root, "reflog", "--format=%gd %H %gs", "--date=unix", "HEAD", check=False)
     if not out.strip():
         return []

@@ -254,19 +254,15 @@ class StopTests(unittest.TestCase):
     def test_merge_commit_secret_is_caught_on_stop(self):
         """A resolved merge conflict that introduces a secret is caught."""
         with TempRepo() as repo:
-            # record session start
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
-            # create a branch with a conflicting change
             repo.git("checkout", "-q", "-b", "topic")
             repo.stage("shared.py", "x = 'topic'\n")
             repo.git("commit", "-q", "-m", "topic change")
             repo.git("checkout", "-q", "main")
             repo.stage("shared.py", "x = 'main'\n")
             repo.git("commit", "-q", "-m", "main change")
-            # merge will conflict; CalledProcessError is expected
             with suppress(subprocess.CalledProcessError):
                 repo.git("merge", "topic", "--no-edit")
-            # resolve conflict with a secret
             repo.stage("shared.py", f'x = "{FAKE_AWS_KEY}"\n')
             repo.git("commit", "-q", "--no-edit")
             code, _, err = _run(repo, "claude", "stop", {})
@@ -277,13 +273,11 @@ class StopTests(unittest.TestCase):
         """A cherry-picked commit containing a secret is caught."""
         with TempRepo() as repo:
             _run(repo, "claude", "pre-tool", _write("x.py", "1"))
-            # create a commit on a side branch with a secret
             repo.git("checkout", "-q", "-b", "side")
             repo.stage("leak.py", f'K = "{FAKE_AWS_KEY}"\n')
             repo.git("commit", "-q", "-m", "has secret")
             sha = repo.git("rev-parse", "HEAD").strip()
             repo.git("checkout", "-q", "main")
-            # cherry-pick it
             repo.git("cherry-pick", sha)
             code, _, err = _run(repo, "claude", "stop", {})
             self.assertEqual(code, 2)
