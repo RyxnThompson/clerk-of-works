@@ -4,24 +4,37 @@ Thank you for helping. This repository is built with the clerk itself, so the sa
 
 ## Set up
 
+The repository uses [mise](https://mise.jdx.dev) to install its tools and run its tasks. [Install mise](https://mise.jdx.dev/installing-mise.html), then from the repository root:
+
 ```sh
-pip install -e .
-pip install ruff==0.16.9 coverage==7.18.0
-clerk init --agents claude,kiro,copilot   # installs the git hooks for this repository
+mise trust          # allow mise to load .mise/config.toml
+mise install        # installs the tools .mise/mise.lock records
+mise run setup      # installs the package and dev tools into .venv
+mise run hooks      # installs the git hooks for this repository
 ```
+
+mise activates `.venv` in this directory, so `python`, `clerk` and the dev tools run from there. `mise tasks` lists every task. After changing `[tools]` in `.mise/config.toml`, run `mise lock` and commit `.mise/mise.lock` with it: mise installs only what the lockfile records.
+
+`.gitignore` ignores every path it doesn't name. When you add a new file or directory, add it to `.gitignore` too, or git won't see it.
 
 ## Before you open a pull request
 
 Commit your work first, then:
 
 ```sh
-python -m unittest discover -s tests -t .
-ruff check src tests && ruff format --check src tests
-clerk check --base origin/main   # everything on your branch; --worktree only sees uncommitted changes
-python -m evals
-coverage run -m unittest discover -s tests -t . && coverage xml && clerk coverage --base origin/main
-clerk mutate                     # would the tests notice if your changed code were wrong?
+mise run pr
 ```
+
+That runs these tasks, which you can also run one at a time:
+
+| Task | Runs |
+| --- | --- |
+| `mise run test` | the unit tests |
+| `mise run lint` | `ruff check` and `ruff format --check`; `mise run fmt` fixes what it can |
+| `mise run check:branch` | `clerk check --base origin/main`, everything on your branch. `mise run check` only sees uncommitted changes |
+| `mise run evals` | the behaviour evals |
+| `mise run coverage` | the tests under coverage, then `clerk coverage --base origin/main` |
+| `mise run mutate` | `clerk mutate`: would the tests notice if your changed code were wrong? |
 
 Fix any warning `clerk check` raises about code you changed: a warning left on every run teaches people to ignore the clerk. Then go through the [review checklist](docs/maintainer-guide.md#review-checklist), which lists the mistakes that most often reach review.
 
@@ -35,7 +48,7 @@ Fix any warning `clerk check` raises about code you changed: a warning left on e
 - **Adapters only route events.** Rules never live in `adapters.py`.
 - **Small pull requests.** Aim for under 400 changed lines; the clerk warns above that.
 - Every new rule needs an entry in `rules.py` (for `clerk explain`), a row in `docs/configuration.md`, tests, and [eval cases](docs/evals.md): at least one it must catch and one clean change it must stay quiet on.
-- Run `python -m evals` before you open a pull request. Turn every tester report into a case.
+- Run `mise run evals` before you open a pull request. Turn every tester report into a case.
 - **Tests must not sleep or wait on real timeouts longer than 1 s.** Patch the module constant (e.g. `gate.KILL_WAIT`, `mutation.TIMEOUT_FLOOR`) instead.
 
 ## AI-assisted contributions

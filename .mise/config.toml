@@ -1,0 +1,111 @@
+# Older mise versions lack the lockfile and backend settings below.
+min_version = "2026.12.10"
+
+# region Settings
+
+[settings]
+# Create and update .mise/mise.lock, which pins each tool's version, download
+# URL and checksum. Commit it.
+lockfile = true
+# Lock the platforms that install these tools: CI runners, Windows and Mac laptops.
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "windows-x64"]
+# Pick only releases at least a week old, so a compromised release has time to
+# be noticed. Versions already in the lockfile still install.
+minimum_release_age = "7d"
+# Install only through backends that verify downloads. asdf and vfox plugins run
+# arbitrary scripts.
+enable_backends = ["core", "aqua"]
+# Create .venv with `python -m venv`, which includes pip, even where uv is installed
+# or global config lets uv create virtualenvs for projects with a uv.lock.
+python.venv_stdlib = true
+
+[tool_config]
+# Install only what the lockfile records. Run `mise lock` after changing [tools].
+locked = true
+
+# endregion
+
+# region Tools
+
+[tools]
+# Every Python the package supports. The first is the default; CI tests each one
+# by setting MISE_PYTHON_VERSION.
+python = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+
+# endregion
+
+# region Environment
+
+[env]
+_.python.venv = { path = ".venv", create = true }
+
+# endregion
+
+# region Setup tasks
+
+[tasks.setup]
+description = "Install the package and dev tools into .venv"
+run = "python -m pip install -e . ruff==0.16.9 coverage==7.18.0 semgrep==1.189.0"
+
+[tasks.hooks]
+description = "Install the clerk git hooks for this repository"
+depends = ["setup"]
+run = "clerk init --agents claude,kiro,copilot"
+
+# endregion
+
+# region Test and lint tasks
+
+[tasks.test]
+description = "Run the unit tests"
+run = "python -m unittest discover -s tests -t ."
+
+[tasks.lint]
+description = "Check lint and formatting"
+run = ["ruff check src tests", "ruff format --check src tests"]
+
+[tasks.fmt]
+description = "Fix lint findings and format the code"
+run = ["ruff check --fix src tests", "ruff format src tests"]
+
+# endregion
+
+# region Clerk tasks
+
+[tasks.check]
+description = "Run the clerk on uncommitted changes"
+run = "clerk check --worktree"
+
+[tasks."check:branch"]
+description = "Run the clerk on everything on this branch (commit first)"
+run = "clerk check --base origin/main"
+
+[tasks.evals]
+description = "Run the clerk's behaviour evals"
+run = "python -m evals"
+
+[tasks.coverage]
+description = "Check test coverage of the lines this branch changes"
+run = [
+  "coverage run -m unittest discover -s tests -t .",
+  "coverage xml",
+  "clerk coverage --base origin/main",
+]
+
+[tasks.mutate]
+description = "Check the tests notice when changed code is wrong (commit first)"
+run = "clerk mutate"
+
+[tasks.scan]
+description = "Security scan the lines this branch changes"
+run = "clerk scan --base origin/main"
+
+# endregion
+
+# region Pull request tasks
+
+[tasks.pr]
+description = "Everything to run before opening a pull request (commit first)"
+depends = ["test", "lint", "check:branch", "evals", "coverage", "mutate"]
+
+# endregion

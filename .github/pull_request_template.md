@@ -15,10 +15,10 @@ final commit. Derived figures (averages, percentages) show the arithmetic. -->
 
 - [ ] Self-review done (`.agents/skills/self-review/SKILL.md`), ideally by a fresh reviewer that didn't write the change
 
-- [ ] `python -m unittest discover -s tests -t .` passes
-- [ ] `ruff check src tests && ruff format --check src tests` passes
-- [ ] `clerk check --base origin/main` passes, run after committing, with no new warnings in code I changed
-- [ ] `python -m evals` passes
+- [ ] `mise run test` passes
+- [ ] `mise run lint` passes
+- [ ] `mise run check:branch` passes, run after committing, with no new warnings in code I changed
+- [ ] `mise run evals` passes
 - [ ] A new or changed rule has tests, eval cases (one it catches, one it stays quiet on) and an entry in `rules.py` and `docs/configuration.md`
 - [ ] A new default has its evidence in `docs/evidence.md`
 - [ ] If users will notice the change, a fragment in `changelog.d/<issue>.<added|changed|fixed|security>.md` describes the final behaviour. No fragment for internal-only changes (tests, evals, scripts, docs, refactors with no output change)

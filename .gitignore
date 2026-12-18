@@ -48,6 +48,10 @@
 !/.kiro/steering/
 !/.kiro/steering/*.md
 
+!/.mise/
+!/.mise/config.toml
+!/.mise/mise.lock
+
 # endregion
 
 # region GitHub

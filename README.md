@@ -157,12 +157,16 @@ Your own `.clerk/config.toml` always wins over a pack. Built to complement [ArcK
 
 ## Development
 
+The repository uses [mise](https://mise.jdx.dev) for its tools and tasks:
+
 ```sh
-pip install -e .
-python -m unittest discover -s tests -t .
-ruff check src tests && ruff format --check src tests
-clerk check --worktree
+mise install && mise run setup
+mise run test
+mise run lint
+mise run check
 ```
+
+`mise tasks` lists the rest. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full setup.
 
 The core uses only the Python standard library (3.11+) so it runs in locked-down environments.
 
