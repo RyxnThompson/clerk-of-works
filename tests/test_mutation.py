@@ -77,6 +77,52 @@ class MutantTests(unittest.TestCase):
             self.assertEqual([(m.path, m.line) for m in chosen], [("a.py", 1), ("b.py", 1)])
 
 
+class FailfastTests(unittest.TestCase):
+    def test_appends_flag_for_known_runners(self):
+        cases = [
+            ("pytest", "pytest -x"),
+            ("pytest -v", "pytest -v -x"),
+            ("python -m unittest discover", "python -m unittest discover --failfast"),
+            (
+                "python3 -m unittest discover -s tests -t .",
+                "python3 -m unittest discover -s tests -t . --failfast",
+            ),
+            ("go test ./...", "go test ./... -failfast"),
+            ("./gradlew test", "./gradlew test --fail-fast"),
+            ("gradle test", "gradle test --fail-fast"),
+        ]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual(mutation._failfast_command(command), expected)
+
+    def test_does_not_duplicate_existing_flag(self):
+        cases = [
+            "pytest -x",
+            "pytest -x -v",
+            "python -m unittest discover --failfast",
+            "go test ./... -failfast",
+            "./gradlew test --fail-fast",
+        ]
+        for command in cases:
+            with self.subTest(command=command):
+                self.assertEqual(mutation._failfast_command(command), command)
+
+    def test_leaves_unknown_runners_unchanged(self):
+        cases = [
+            "make test",
+            "npm test",
+            "pnpm test",
+            "yarn test",
+            "cargo test",
+            "mvn test",
+            "dotnet test",
+            "/usr/bin/custom-runner --all",
+        ]
+        for command in cases:
+            with self.subTest(command=command):
+                self.assertEqual(mutation._failfast_command(command), command)
+
+
 class RunTests(unittest.TestCase):
     def _project(self, repo: TempRepo, test_text: str) -> list[FileChange]:
         # A tiny runner, so the test does not depend on pytest being installed.
@@ -151,6 +197,52 @@ class RunTests(unittest.TestCase):
             self.assertEqual(result.caught, 1)
             self.assertEqual(result.killed, 0)
             self.assertEqual(result.survived, 0)
+
+
+class FailfastWiringTests(unittest.TestCase):
+    def test_autodetected_command_gets_failfast(self):
+        """When no custom test_command is set, the auto-detected command gets fail-fast."""
+        with TempRepo() as repo:
+            repo.write("pyproject.toml", '[project]\nname = "app"\n')
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            commands_used = []
+
+            def fake_run(command, work, env, timeout):
+                commands_used.append(command)
+                return (True, 1.0, False)
+
+            with patch.object(mutation, "_run", side_effect=fake_run):
+                mutation.run(repo.root, load(repo.root), changes)
+            self.assertTrue(commands_used)
+            for cmd in commands_used:
+                self.assertIn("--failfast", cmd)
+
+    def test_custom_command_unchanged_even_if_it_matches_a_runner(self):
+        """A custom test_command is left alone even when it looks like a known runner."""
+        with TempRepo() as repo:
+            repo.write(".clerk/config.toml", '[mutation]\ntest_command = "pytest"\n')
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            commands_used = []
+
+            def fake_run(command, work, env, timeout):
+                commands_used.append(command)
+                return (True, 1.0, False)
+
+            with patch.object(mutation, "_run", side_effect=fake_run):
+                mutation.run(repo.root, load(repo.root), changes)
+            self.assertTrue(commands_used)
+            for cmd in commands_used:
+                self.assertEqual(cmd, "pytest")
 
 
 class ResultSummaryTests(unittest.TestCase):

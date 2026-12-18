@@ -28,6 +28,16 @@ from clerk_of_works.paths import matches_any
 
 TIMEOUT_FLOOR = 10.0
 
+# Fail-fast flags for known test runners, keyed by a marker in the command.
+# Applied only to auto-detected commands, never to a custom test_command.
+_FAILFAST: tuple[tuple[str, str], ...] = (
+    ("pytest", " -x"),
+    ("unittest", " --failfast"),
+    ("go test", " -failfast"),
+    ("gradlew test", " --fail-fast"),
+    ("gradle test", " --fail-fast"),
+)
+
 # (pattern, replacement). Comparisons need spaces either side, which skips
 # generics such as List<String> and arrows such as -> and =>.
 OPERATORS: list[tuple[str, str]] = [
@@ -124,6 +134,18 @@ def select(root: Path, changes: list, config: Config, limit: int) -> list[Mutant
             if i < len(options) and len(chosen) < limit:
                 chosen.append(options[i])
     return chosen
+
+
+def _failfast_command(command: str) -> str:
+    """Append a fail-fast flag when the test runner is recognised."""
+    for marker, flag in _FAILFAST:
+        idx = command.find(marker)
+        if idx < 0 or flag.strip() in command:
+            continue
+        if idx > 0 and command[idx - 1].isalnum():
+            continue
+        return command + flag
+    return command
 
 
 def _test_command(root: Path, config: Config) -> str:
@@ -275,6 +297,8 @@ def run(root: Path, config: Config, changes: list, limit: int | None = None) -> 
     command = _test_command(root, config)
     if not command:
         return Result([_finding("no test command found", "set [mutation] test_command", "warn")])
+    if not settings["test_command"]:
+        command = _failfast_command(command)
     mutants = select(root, changes, config, limit or settings["max_mutants"])
     if not mutants:
         return Result([])
