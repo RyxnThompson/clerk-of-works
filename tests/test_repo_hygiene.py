@@ -41,9 +41,9 @@ class HumanMergeGateTests(unittest.TestCase):
         re.IGNORECASE,
     )
 
-    _DOCS = sorted((ROOT / "docs").glob("*.md"))
-    _SKILLS = sorted(ROOT.glob(".agents/skills/*/SKILL.md"))
-    _AGENT_FILES = [ROOT / "AGENTS.md"]
+    _DOCS = tuple(sorted((ROOT / "docs").glob("*.md")))
+    _SKILLS = tuple(sorted(ROOT.glob(".agents/skills/*/SKILL.md")))
+    _AGENT_FILES = (ROOT / "AGENTS.md",)
 
     def test_docs_do_not_say_agents_can_merge(self) -> None:
         for path in self._DOCS + self._SKILLS + self._AGENT_FILES:
