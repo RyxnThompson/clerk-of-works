@@ -299,9 +299,12 @@ def expand(base: Path | None, target: str, budget: Budget | None = None) -> Iter
     """Paths a target names: itself, or what its wildcard matches on disk.
 
     Matches are produced one at a time, as the shell would find them (``**`` is any
-    depth of folders, hidden names need a pattern that starts with a dot). Raises
-    ``TooWide`` once the ``budget`` runs out: `/**/x` would otherwise read the
-    whole disk before the hook could answer.
+    depth of folders, hidden names need a pattern that starts with a dot). A
+    symlinked folder is looked into one level for the rest of the pattern, which is
+    what bash does without ``globstar``, but never walked, so a link back up the tree
+    cannot loop. Raises ``TooWide`` once the ``budget`` runs out, or if the walk fails
+    in a way it does not expect: `/**/x` would otherwise read the whole disk, and an
+    error would otherwise end the hook, which then allows the call.
     """
     path = _resolve(base, target)
     if path is None:
@@ -314,8 +317,16 @@ def expand(base: Path | None, target: str, budget: Budget | None = None) -> Iter
     try:
         for match in _matches(str(fixed), path.parts[len(fixed.parts) :], deadline):
             yield Path(match)
-    except TooWide:
+    except (TooWide, OSError, ValueError, RecursionError):
         raise TooWide(target) from None
+
+
+def _is_dir(entry: os.DirEntry[str], follow: bool) -> bool:
+    """entry.is_dir() raises on a link whose target cannot be read (/proc/1/cwd)."""
+    try:
+        return entry.is_dir(follow_symlinks=follow)
+    except OSError:
+        return False
 
 
 def _matches(folder: str, parts: tuple[str, ...], deadline: float) -> Iterator[str]:
@@ -335,7 +346,7 @@ def _matches(folder: str, parts: tuple[str, ...], deadline: float) -> Iterator[s
         with os.scandir(folder) as found:
             entries = sorted(found, key=lambda entry: entry.name)
     except OSError:
-        return
+        return  # a folder that cannot be listed cannot be matched into by the shell either
     if head == "**":
         yield from _matches(folder, rest, deadline)  # ** also matches no folders at all
     for entry in entries:
@@ -349,11 +360,13 @@ def _entry_matches(
 ) -> Iterator[str]:
     rest = parts[1:]
     if head == "**":
-        if entry.is_dir(follow_symlinks=False):
+        if _is_dir(entry, follow=False):
             yield from _matches(entry.path, parts, deadline)
+        elif rest and entry.is_symlink() and _is_dir(entry, follow=True):
+            yield from _matches(entry.path, rest, deadline)  # one level, never walked
         elif not rest:
             yield entry.path  # a trailing ** names every file below as well
-    elif fnmatch.fnmatchcase(entry.name, head) and (not rest or entry.is_dir()):
+    elif fnmatch.fnmatchcase(entry.name, head) and (not rest or _is_dir(entry, follow=True)):
         yield from _matches(entry.path, rest, deadline)
 
 

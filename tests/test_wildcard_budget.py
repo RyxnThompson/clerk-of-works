@@ -72,6 +72,67 @@ class ExpandTests(unittest.TestCase):
         self.assertEqual(str(raised.exception), "src/**/*.py")
 
 
+class _Unreadable:
+    """A folder entry whose target cannot be read, like /proc/1/cwd for another user."""
+
+    name, path = "cwd", "/proc/1/cwd"
+
+    def is_symlink(self):
+        return True
+
+    def is_dir(self, follow_symlinks=True):
+        raise PermissionError(13, "Permission denied", self.path)
+
+
+class WalkFailureTests(unittest.TestCase):
+    def test_an_entry_that_cannot_be_read_is_skipped_not_raised(self):
+        deadline = time.monotonic() + 5
+        for head, parts in (("*", ("*", "zz")), ("cw*", ("cw*", "zz")), ("**", ("**", "zz"))):
+            with self.subTest(head):
+                self.assertEqual(
+                    list(shell._entry_matches(_Unreadable(), head, parts, deadline)), []
+                )
+
+    def test_an_unexpected_error_in_the_walk_is_too_wide_not_a_crash(self):
+        with (
+            mock.patch.object(shell, "_matches", side_effect=PermissionError(13, "denied")),
+            self.assertRaises(shell.TooWide) as raised,
+        ):
+            list(shell.expand(Path("/"), "proc/1/cw*/zz"))
+        self.assertEqual(str(raised.exception), "proc/1/cw*/zz")
+
+
+class SymlinkTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = TempRepo()
+        self.addCleanup(self.repo.__exit__, None, None, None)
+        self.repo.write(".clerk/config.toml", "")
+        self.repo.write("src/a.py", "x = 1\n")
+        try:
+            (self.repo.root / "y").symlink_to(".clerk", target_is_directory=True)
+            (self.repo.root / "src/loop").symlink_to("..", target_is_directory=True)
+        except OSError:
+            self.skipTest("symbolic links are not available here")
+
+    def _names(self, pattern: str) -> list[str]:
+        found = shell.expand(self.repo.root, pattern)
+        return [p.relative_to(self.repo.root).as_posix() for p in found]
+
+    def test_a_recursive_wildcard_looks_one_level_into_a_symlinked_folder(self):
+        self.assertEqual(self._names("**/config.toml"), ["y/config.toml"])
+
+    def test_a_symlink_back_up_the_tree_does_not_loop(self):
+        self.assertEqual(self._names("**/a.py"), ["src/a.py"])
+        self.assertEqual(self._names("**/loop/**/loop/src/a.py"), ["src/loop/src/loop/src/a.py"])
+
+    def test_a_write_through_a_symlinked_folder_is_blocked(self):
+        for command in ("rm **/config.toml", "sed -i s/block/warn/ **/config.toml"):
+            with self.subTest(command):
+                code, reason = _decide(self.repo, command)
+                self.assertEqual(code, hooks.BLOCK)
+                self.assertIn(".clerk/config.toml [block] protected-paths", reason)
+
+
 class HookBudgetTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
