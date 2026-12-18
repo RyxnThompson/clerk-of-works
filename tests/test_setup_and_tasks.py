@@ -3,6 +3,7 @@ import json
 import subprocess
 import unittest
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
 from clerk_of_works import adapters, cli, setup, stacks, tasks
 from tests.helpers import TempRepo, sh_without_clerk
@@ -78,18 +79,22 @@ class NewProjectTests(unittest.TestCase):
             "go.mod": "go test ./...",
             "Cargo.toml": "cargo test",
             "pom.xml": "mvn test",
-            "pyproject.toml": "python3 -m unittest discover",
         }
         for marker, expected in cases.items():
             with self.subTest(marker=marker), TempRepo() as repo:
                 repo.write(marker, "")
                 self.assertEqual(stacks.detect(repo.root).test, expected)
+        with self.subTest(marker="pyproject.toml"), TempRepo() as repo:
+            repo.write("pyproject.toml", "")
+            with patch("shutil.which", side_effect=lambda n: n if n == "python3" else None):
+                self.assertEqual(stacks.detect(repo.root).test, "python3 -m unittest discover")
 
     def test_python_test_command_in_agents_md_has_no_absolute_path(self):
         with TempRepo() as repo:
             repo.write("pyproject.toml", "[project]\n")
             _init(repo, ["claude"])
             text = (repo.root / "AGENTS.md").read_text()
+            self.assertIn("-m unittest discover", text)
             for line in text.splitlines():
                 if "unittest" in line:
                     self.assertNotIn("/", line.split("unittest")[0])
