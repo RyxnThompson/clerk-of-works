@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import json
 import time
@@ -143,6 +144,11 @@ class SymlinkTests(unittest.TestCase):
             list(shell.find(root, "s*/../src/a.py")),
             [shell.Found(str(root / "src/../src/a.py"), True)],
         )
+
+    def test_a_found_path_cannot_be_changed_after_the_walk(self):
+        found = shell.Found("/repo/a.py", False)
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            found.linked = True
 
     def test_a_harmless_name_that_links_to_a_protected_file_is_blocked(self):
         (self.repo.root / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
