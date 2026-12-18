@@ -122,12 +122,6 @@ _LOCAL_ACTIONS = re.compile(
 _REFLOG_TS = re.compile(r"\{(\d+)\}")
 
 
-def reflog_len(root: Path) -> int:
-    """Number of HEAD reflog entries, or 0 when there is no reflog yet."""
-    out = run(root, "reflog", "--format=%H", "HEAD", check=False)
-    return len(out.splitlines()) if out.strip() else 0
-
-
 def reflog_newest_ts(root: Path) -> float:
     """Unix timestamp of the newest HEAD reflog entry, or 0 when empty."""
     out = run(root, "reflog", "--format=%gd", "--date=unix", "-1", "HEAD", check=False)
@@ -135,37 +129,28 @@ def reflog_newest_ts(root: Path) -> float:
     return float(m.group(1)) if m else 0.0
 
 
-def session_commits(root: Path, start_reflog_len: int, start_ts: float) -> list[str]:
+def session_commits(root: Path, start_ts: float, start_head: str = "") -> list[str]:
     """SHAs of commits the current session created, from the reflog.
 
-    Uses the reflog entry count recorded at session start to slice the
-    newest entries precisely.  If ``git gc --auto`` expired old entries
-    mid-session (shrinking the reflog), falls back to timestamps and
-    keeps entries newer than *start_ts*.
-
-    Only local actions are returned (``commit:``, ``commit (amend):``,
-    ``commit (merge):``, ``cherry-pick:``, ``revert:``,
-    ``rebase (pick|reword|...)``).  Fast-forward pulls, merges and
-    rebase bookkeeping are skipped.
+    Keeps entries whose reflog timestamp is strictly after *start_ts*
+    (the timestamp of the newest HEAD reflog entry when the session
+    began, or ``time.time()`` for sessions that started before this
+    field existed).  Entries in the same unix second are included
+    unless their SHA matches *start_head*, which is the entry that
+    existed at session start.  ``git gc --auto`` only expires old
+    entries, so a time anchor survives expiry.
     """
     out = run(root, "reflog", "--format=%gd %H %gs", "--date=unix", "HEAD", check=False)
     if not out.strip():
         return []
-    lines = out.splitlines()
-    new_entries = len(lines) - start_reflog_len
     shas: list[str] = []
-    if new_entries > 0:
-        selected = lines[:new_entries]
-    elif start_ts > 0:
-        selected = []
-        for line in lines:
-            m = _REFLOG_TS.search(line)
-            if m and float(m.group(1)) <= start_ts:
-                break
-            selected.append(line)
-    else:
-        selected = lines
-    for line in selected:
+    for line in out.splitlines():
+        m = _REFLOG_TS.search(line)
+        if not m:
+            continue
+        ts = float(m.group(1))
+        if ts < start_ts:
+            break
         after_brace = line.find("}")
         if after_brace < 0:
             continue
@@ -174,6 +159,8 @@ def session_commits(root: Path, start_reflog_len: int, start_ts: float) -> list[
         if len(parts) < 2:
             continue
         sha, action = parts[0], parts[1]
+        if ts == start_ts and sha == start_head:
+            continue
         if _LOCAL_ACTIONS.match(action) and sha not in shas:
             shas.append(sha)
     return shas

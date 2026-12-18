@@ -69,38 +69,38 @@ class HasHeadTests(unittest.TestCase):
 
 class SessionCommitsTests(unittest.TestCase):
     def _start(self, root):
-        return git.reflog_len(root), git.reflog_newest_ts(root)
+        return git.reflog_newest_ts(root), git.head(root) or git.EMPTY_TREE
 
     def test_finds_commit(self):
         with TempRepo() as repo:
-            slen, sts = self._start(repo.root)
+            sts, start_head = self._start(repo.root)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "new")
-            shas = git.session_commits(repo.root, slen, sts)
+            shas = git.session_commits(repo.root, sts, start_head)
             self.assertEqual(len(shas), 1)
             self.assertEqual(shas[0], git.head(repo.root))
 
     def test_finds_cherry_pick(self):
         with TempRepo() as repo:
-            slen, sts = self._start(repo.root)
+            sts, start_head = self._start(repo.root)
             repo.git("checkout", "-q", "-b", "side")
             repo.stage("side.py", "s = 1\n")
             repo.git("commit", "-q", "-m", "side")
             pick = git.head(repo.root)
             repo.git("checkout", "-q", "main")
             repo.git("cherry-pick", pick)
-            shas = git.session_commits(repo.root, slen, sts)
+            shas = git.session_commits(repo.root, sts, start_head)
             cherry = git.head(repo.root)
             self.assertIn(cherry, shas)
 
     def test_skips_fast_forward_pull(self):
         with TeamRepos() as repos:
-            slen, sts = self._start(repos.alice.root)
+            sts, start_head = self._start(repos.alice.root)
             repos.bob.stage("b.py", "b = 1\n")
             repos.bob.git("commit", "-q", "-m", "bob")
             repos.bob.git("push", "-q", "origin", "main")
             repos.alice.git("pull", "-q", "--ff-only", "origin", "main")
-            shas = git.session_commits(repos.alice.root, slen, sts)
+            shas = git.session_commits(repos.alice.root, sts, start_head)
             self.assertEqual(shas, [])
 
     def test_empty_repo_includes_all(self):
@@ -108,11 +108,11 @@ class SessionCommitsTests(unittest.TestCase):
             repo.git("init", "-q", "-b", "main")
             repo.git("config", "user.email", "test@example.com")
             repo.git("config", "user.name", "Test")
-            slen, sts = self._start(repo.root)
-            self.assertEqual(slen, 0)
+            sts, start_head = self._start(repo.root)
+            self.assertEqual(sts, 0.0)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "first")
-            shas = git.session_commits(repo.root, slen, sts)
+            shas = git.session_commits(repo.root, sts, start_head)
             self.assertEqual(len(shas), 1)
 
     def test_empty_repo_no_commits_returns_empty(self):
@@ -120,30 +120,30 @@ class SessionCommitsTests(unittest.TestCase):
             repo.git("init", "-q", "-b", "main")
             repo.git("config", "user.email", "test@example.com")
             repo.git("config", "user.name", "Test")
-            shas = git.session_commits(repo.root, 0, 0.0)
+            shas = git.session_commits(repo.root, 0.0, git.EMPTY_TREE)
             self.assertEqual(shas, [])
 
     def test_amend_returns_amended_sha(self):
         with TempRepo() as repo:
-            slen, sts = self._start(repo.root)
+            sts, start_head = self._start(repo.root)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "first")
             repo.stage("app.py", "x = 2\n")
             repo.git("commit", "-q", "--amend", "-m", "amended")
-            shas = git.session_commits(repo.root, slen, sts)
+            shas = git.session_commits(repo.root, sts, start_head)
             self.assertIn(git.head(repo.root), shas)
 
     def test_checkout_start_does_not_truncate(self):
         """Checking out the starting commit must not hide later commits."""
         with TempRepo() as repo:
-            slen, sts = self._start(repo.root)
+            sts, start_head = self._start(repo.root)
             repo.git("checkout", "-q", "-b", "feat")
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "new")
             new_sha = git.head(repo.root)
             repo.git("checkout", "-q", "main")
             repo.git("checkout", "-q", "feat")
-            shas = git.session_commits(repo.root, slen, sts)
+            shas = git.session_commits(repo.root, sts, start_head)
             self.assertIn(new_sha, shas)
 
     def test_rebase_skips_upstream_commits(self):
@@ -155,16 +155,16 @@ class SessionCommitsTests(unittest.TestCase):
             repos.bob.git("push", "-q", "origin", "main")
             repos.alice.git("fetch", "-q", "origin")
             repos.alice.git("checkout", "-q", "-b", "feat")
-            slen, sts = self._start(repos.alice.root)
+            sts, start_head = self._start(repos.alice.root)
             repos.alice.stage("a.py", "a = 1\n")
             repos.alice.git("commit", "-q", "-m", "alice work")
             repos.alice.git("rebase", "origin/main")
-            shas = git.session_commits(repos.alice.root, slen, sts)
+            shas = git.session_commits(repos.alice.root, sts, start_head)
             self.assertNotIn(bob_sha, shas)
             self.assertTrue(len(shas) >= 1)
 
     def test_reflog_expire_does_not_lose_commits(self):
-        """Reflog expiry mid-session must not hide the session's commits."""
+        """Full reflog expiry mid-session must not hide the session's commits."""
         with TempRepo() as repo:
             for i in range(3):
                 repo.stage(f"old{i}.py", f"x = {i}\n")
@@ -179,15 +179,64 @@ class SessionCommitsTests(unittest.TestCase):
                 ts = rest.split()[0]
                 backdated.append(line.replace(f"> {ts}", "> 1704067200"))
             reflog.write_text("".join(backdated), encoding="utf-8")
-            slen, sts = self._start(repo.root)
-            self.assertEqual(slen, 4)
+            sts, start_head = self._start(repo.root)
             repo.stage("app.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "new")
             new_sha = git.head(repo.root)
             repo.git("reflog", "expire", "--expire=90.days.ago", "--all")
-            self.assertGreater(slen, git.reflog_len(repo.root))
-            shas = git.session_commits(repo.root, slen, sts)
+            shas = git.session_commits(repo.root, sts, start_head)
             self.assertIn(new_sha, shas)
+
+    def test_partial_expiry_does_not_lose_commits(self):
+        """Partial reflog expiry must not silently drop session commits.
+
+        When gc expires some old entries but the session has added more
+        new entries than were removed, a count-based anchor computes the
+        wrong slice.  The time anchor is immune to this.
+        """
+        with TempRepo() as repo:
+            reflog = repo.root / ".git" / "logs" / "HEAD"
+            text = reflog.read_text(encoding="utf-8")
+            lines = text.splitlines(keepends=True)
+            backdated = []
+            for line in lines:
+                parts = line.split(">", 1)
+                rest = parts[1].lstrip()
+                ts = rest.split()[0]
+                backdated.append(line.replace(f"> {ts}", "> 1704067200"))
+            reflog.write_text("".join(backdated), encoding="utf-8")
+            sts, start_head = self._start(repo.root)
+            repo.stage("app.py", "x = 1\n")
+            repo.git("commit", "-q", "-m", "new")
+            new_sha = git.head(repo.root)
+            repo.git("checkout", "-q", "-b", "side")
+            repo.git("checkout", "-q", "main")
+            repo.git("reflog", "expire", "--expire=90.days.ago", "--all")
+            shas = git.session_commits(repo.root, sts, start_head)
+            self.assertIn(new_sha, shas)
+
+    def test_upgrade_excludes_old_commits(self):
+        """Upgrade path (start_ts from time.time()) must not walk
+        the whole reflog; only commits after start_ts are returned."""
+        with TempRepo() as repo:
+            old_sha = git.head(repo.root)
+            reflog = repo.root / ".git" / "logs" / "HEAD"
+            text = reflog.read_text(encoding="utf-8")
+            lines = text.splitlines(keepends=True)
+            backdated = []
+            for line in lines:
+                parts = line.split(">", 1)
+                rest = parts[1].lstrip()
+                ts = rest.split()[0]
+                backdated.append(line.replace(f"> {ts}", "> 1704067200"))
+            reflog.write_text("".join(backdated), encoding="utf-8")
+            sts, start_head = self._start(repo.root)
+            repo.stage("new.py", "y = 1\n")
+            repo.git("commit", "-q", "-m", "new")
+            new_sha = git.head(repo.root)
+            shas = git.session_commits(repo.root, sts, start_head)
+            self.assertIn(new_sha, shas)
+            self.assertNotIn(old_sha, shas)
 
 
 class EntropyGuardTests(unittest.TestCase):
