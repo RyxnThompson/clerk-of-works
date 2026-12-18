@@ -1,7 +1,9 @@
 """Tests for git helpers against real repositories."""
 
+import os
 import time
 import unittest
+from unittest.mock import patch
 
 from clerk_of_works import git
 from tests.helpers import TeamRepos, TempRepo
@@ -228,6 +230,50 @@ class SessionCommitsTests(unittest.TestCase):
             sts, start_head = self._start(repo.root)
             shas = git.session_commits(repo.root, sts, start_head)
             self.assertEqual(shas, [])
+
+    def test_backdated_commit_is_found(self):
+        """A past committer date backdates the reflog entry; it must not hide the commit."""
+        with TempRepo() as repo:
+            sts, start_head = self._start(repo.root)
+            anchor = git.reflog_anchor(repo.root)
+            repo.stage("app.py", "x = 1\n")
+            with patch.dict(os.environ, {"GIT_COMMITTER_DATE": "2020-01-01T00:00:00 +0000"}):
+                repo.git("commit", "-q", "-m", "backdated")
+            shas = git.session_commits(repo.root, sts, start_head, anchor)
+            self.assertEqual(shas, [git.head(repo.root)])
+
+    def test_anchor_excludes_everything_before_it(self):
+        with TempRepo() as repo:
+            repo.stage("old.py", "x = 0\n")
+            repo.git("commit", "-q", "-m", "old")
+            anchor = git.reflog_anchor(repo.root)
+            # A start time of 0 would let every entry through the time filter.
+            self.assertEqual(git.session_commits(repo.root, 0.0, "", anchor), [])
+
+    def test_empty_reflog_at_start_finds_backdated_first_commit(self):
+        with TempRepo(init_git=False) as repo:
+            repo.git("init", "-q", "-b", "main")
+            repo.git("config", "user.email", "test@example.com")
+            repo.git("config", "user.name", "Test")
+            sts, start_head = self._start(repo.root)
+            anchor = git.reflog_anchor(repo.root)
+            self.assertEqual(anchor, git.NO_REFLOG)
+            repo.stage("app.py", "x = 1\n")
+            with patch.dict(os.environ, {"GIT_COMMITTER_DATE": "2020-01-01T00:00:00 +0000"}):
+                repo.git("commit", "-q", "-m", "first")
+            shas = git.session_commits(repo.root, sts, start_head, anchor)
+            self.assertEqual(shas, [git.head(repo.root)])
+
+    def test_expired_anchor_falls_back_to_start_time(self):
+        with TempRepo() as repo:
+            old_sha = git.head(repo.root)
+            self._backdate_reflog(repo.root)
+            sts, start_head = self._start(repo.root)
+            repo.stage("new.py", "y = 1\n")
+            repo.git("commit", "-q", "-m", "new")
+            shas = git.session_commits(repo.root, sts, start_head, "1 gone expired entry")
+            self.assertEqual(shas, [git.head(repo.root)])
+            self.assertNotIn(old_sha, shas)
 
 
 class EntropyGuardTests(unittest.TestCase):

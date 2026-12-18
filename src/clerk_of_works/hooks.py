@@ -538,6 +538,7 @@ def _record_session_head(config: Config, state: SessionState) -> None:
     sha = git.head(config.root) or git.EMPTY_TREE
     state.session_start_head = sha
     state.session_start_ts = float(int(time.time()))
+    state.session_reflog_anchor = git.reflog_anchor(config.root)
 
 
 def _record_clerk_command(command: str, base: Path, config: Config, state: SessionState) -> None:
@@ -668,7 +669,9 @@ def _committed_changes(config: Config, state: SessionState) -> list[git.FileChan
     """
     if not state.session_start_ts:
         return []
-    commits = git.session_commits(config.root, state.session_start_ts, state.session_start_head)
+    commits = git.session_commits(
+        config.root, state.session_start_ts, state.session_start_head, state.session_reflog_anchor
+    )
     if not commits:
         return []
     changes: list[git.FileChange] = []

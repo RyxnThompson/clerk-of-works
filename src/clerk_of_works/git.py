@@ -118,30 +118,52 @@ _LOCAL_ACTIONS = re.compile(
 
 _REFLOG_TS = re.compile(r"\{(\d+)\}")
 
+# Recorded as the anchor when HEAD had no reflog entries at session start.
+NO_REFLOG = "none"
 
-def session_commits(root: Path, start_ts: float, start_head: str = "") -> list[str]:
-    """SHAs of commits the current session created, from the reflog."""
-    out = run(root, "reflog", "--format=%gd %H %gs", "--date=unix", "HEAD", check=False)
-    if not out.strip():
-        return []
-    shas: list[str] = []
+
+def _reflog(root: Path, *args: str) -> list[tuple[float, str, str]]:
+    """HEAD reflog entries, newest first, as (unix time, sha, action)."""
+    out = run(root, "reflog", "--format=%gd %H %gs", "--date=unix", *args, "HEAD", check=False)
+    entries = []
     for line in out.splitlines():
         m = _REFLOG_TS.search(line)
-        if not m:
-            continue
-        ts = float(m.group(1))
-        if ts < start_ts:
-            continue
-        after_brace = line.find("}")
-        if after_brace < 0:
-            continue
-        rest = line[after_brace + 2 :]
-        parts = rest.split(" ", 1)
-        if len(parts) < 2:
-            continue
-        sha, action = parts[0], parts[1]
-        if ts == start_ts and sha == start_head:
-            continue
+        parts = line[m.end() :].split(" ", 2) if m else []
+        if len(parts) == 3:
+            entries.append((float(m.group(1)), parts[1], parts[2]))
+    return entries
+
+
+def reflog_anchor(root: Path) -> str:
+    """Identity of the newest HEAD reflog entry: its time, SHA and action together."""
+    newest = _reflog(root, "-1")
+    return "{:.0f} {} {}".format(*newest[0]) if newest else NO_REFLOG
+
+
+def session_commits(
+    root: Path, start_ts: float, start_head: str = "", anchor: str = ""
+) -> list[str]:
+    """SHAs of commits the current session created, from the reflog.
+
+    Entries written after *anchor* (from ``reflog_anchor`` at session start) are
+    the session's, whatever their date: git stamps an entry with the committer
+    date, which ``GIT_COMMITTER_DATE`` can set to the past. With no anchor, or
+    one that has since expired, entries older than *start_ts* are dropped.
+    """
+    entries = _reflog(root)
+    names = ["{:.0f} {} {}".format(*entry) for entry in entries]
+    if anchor == NO_REFLOG:
+        pass
+    elif anchor in names:
+        entries = entries[: len(names) - 1 - names[::-1].index(anchor)]
+    else:
+        entries = [
+            (ts, sha, action)
+            for ts, sha, action in entries
+            if ts > start_ts or (ts == start_ts and sha != start_head)
+        ]
+    shas: list[str] = []
+    for _, sha, action in entries:
         if _LOCAL_ACTIONS.match(action) and sha not in shas:
             shas.append(sha)
     return shas
