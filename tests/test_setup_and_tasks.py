@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 import subprocess
 import unittest
 from contextlib import redirect_stdout
@@ -78,7 +79,10 @@ class NewProjectTests(unittest.TestCase):
             "go.mod": "go test ./...",
             "Cargo.toml": "cargo test",
             "pom.xml": "mvn test",
-            "pyproject.toml": "python -m unittest discover",
+            "pyproject.toml": (
+                f"{shutil.which('python3') or shutil.which('python') or 'python3'}"
+                " -m unittest discover"
+            ),
         }
         for marker, expected in cases.items():
             with self.subTest(marker=marker), TempRepo() as repo:
