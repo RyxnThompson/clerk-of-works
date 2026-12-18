@@ -200,6 +200,31 @@ class RunTests(unittest.TestCase):
             self.assertEqual(result.survived, 0)
 
 
+class TimeoutFormulaTests(unittest.TestCase):
+    @patch.object(mutation, "TIMEOUT_FLOOR", 0.0)
+    @patch.object(mutation, "TIMEOUT_PADDING", 7.0)
+    def test_mutant_timeout_includes_padding(self):
+        """The mutant timeout is at least took*3 + TIMEOUT_PADDING."""
+        with TempRepo() as repo:
+            repo.write("pyproject.toml", '[project]\nname = "app"\n')
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app.py", CODE)
+            repo.write("test_app.py", STRONG_TEST)
+            repo.git("add", ".")
+            repo.git("commit", "-q", "-m", "feature")
+            changes = [FileChange("app.py", added=[(2, "    return age >= 18")])]
+            timeouts = []
+
+            def fake_run(command, work, env, timeout):
+                timeouts.append(timeout)
+                return (True, 1.0, False)
+
+            with patch.object(mutation, "_run", side_effect=fake_run):
+                mutation.run(repo.root, load(repo.root), changes)
+            mutant_timeout = timeouts[-1]
+            self.assertGreaterEqual(mutant_timeout, 7.0)
+
+
 class FailfastWiringTests(unittest.TestCase):
     def test_autodetected_command_gets_failfast(self):
         """When no custom test_command is set, the auto-detected command gets fail-fast."""
