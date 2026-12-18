@@ -21,10 +21,12 @@ show up in ``git diff``, at commit and in CI.
 
 from __future__ import annotations
 
-import glob
+import fnmatch
 import os
 import re
 import shlex
+import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -277,18 +279,82 @@ def mentions(simple: Simple) -> list[str]:
     return pieces
 
 
-def expand(base: Path | None, target: str, limit: int = 2000) -> list[Path]:
-    """Paths a target names: itself, or what its wildcard matches on disk."""
+# Seconds a wildcard may take to expand on disk. Agent hooks time out after 15 to 60
+# seconds and a timed-out hook does not block, so the answer must come well before that.
+EXPAND_SECONDS = 2.0
+
+
+class TooWide(Exception):
+    """A wildcard that could not be checked on disk in the time allowed."""
+
+
+class Budget:
+    """One time limit shared by every wildcard in a command, however many it has."""
+
+    def __init__(self, seconds: float | None = None) -> None:
+        self.deadline = time.monotonic() + (EXPAND_SECONDS if seconds is None else seconds)
+
+
+def expand(base: Path | None, target: str, budget: Budget | None = None) -> Iterator[Path]:
+    """Paths a target names: itself, or what its wildcard matches on disk.
+
+    Matches are produced one at a time, as the shell would find them (``**`` is any
+    depth of folders, hidden names need a pattern that starts with a dot). Raises
+    ``TooWide`` once the ``budget`` runs out: `/**/x` would otherwise read the
+    whole disk before the hook could answer.
+    """
     path = _resolve(base, target)
     if path is None:
-        return []
+        return
     if not WILDCARD.search(target):
-        return [path]
+        yield path
+        return
+    fixed = fixed_folder(path)
+    deadline = (budget or Budget()).deadline
     try:
-        matches = glob.glob(str(path), recursive=True)[:limit]
-    except (OSError, ValueError, re.error):
-        return []
-    return [Path(m) for m in matches]
+        for match in _matches(str(fixed), path.parts[len(fixed.parts) :], deadline):
+            yield Path(match)
+    except TooWide:
+        raise TooWide(target) from None
+
+
+def _matches(folder: str, parts: tuple[str, ...], deadline: float) -> Iterator[str]:
+    """Paths under ``folder`` matching the remaining pattern ``parts``."""
+    if time.monotonic() > deadline:
+        raise TooWide
+    if not parts:
+        yield folder
+        return
+    head, rest = parts[0], parts[1:]
+    if not WILDCARD.search(head):
+        child = os.path.join(folder, head)
+        if os.path.lexists(child):
+            yield from _matches(child, rest, deadline)
+        return
+    try:
+        with os.scandir(folder) as found:
+            entries = sorted(found, key=lambda entry: entry.name)
+    except OSError:
+        return
+    if head == "**":
+        yield from _matches(folder, rest, deadline)  # ** also matches no folders at all
+    for entry in entries:
+        if entry.name.startswith(".") and not head.startswith("."):
+            continue
+        yield from _entry_matches(entry, head, parts, deadline)
+
+
+def _entry_matches(
+    entry: os.DirEntry[str], head: str, parts: tuple[str, ...], deadline: float
+) -> Iterator[str]:
+    rest = parts[1:]
+    if head == "**":
+        if entry.is_dir(follow_symlinks=False):
+            yield from _matches(entry.path, parts, deadline)
+        elif not rest:
+            yield entry.path  # a trailing ** names every file below as well
+    elif fnmatch.fnmatchcase(entry.name, head) and (not rest or entry.is_dir()):
+        yield from _matches(entry.path, rest, deadline)
 
 
 def write_targets(simple: Simple) -> list[tuple[str, bool]]:
