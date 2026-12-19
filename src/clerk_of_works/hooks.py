@@ -248,12 +248,21 @@ def guard_command(event: Event, config: Config) -> list[Finding]:
     simples = shell.commands(command, base)
     findings = _hook_bypass(command, simples, config)
     findings += _people_only(command, simples, config)
-    findings += _shell_guard(simples, config)
+    budget = shell.Budget()
+    findings += _shell_guard(simples, config, budget)
     if not findings and shell.feeds_a_shell(simples):
-        # Text fed to a shell is code: any protected name in it, heredocs included, counts.
-        hits = [h for w in shell.words_in(command) for h in _protected_hits(w, base, config, False)]
-        findings += [files.protected_finding(hits[0])] if hits else []
+        findings += _fed_to_shell(command, base, config, budget)
     return findings + _patch_guard(command, base, config)
+
+
+def _fed_to_shell(command: str, base: Path, config: Config, budget: shell.Budget) -> list[Finding]:
+    """Text fed to a shell is code: any protected name in it, heredocs included, counts."""
+    try:
+        words = shell.words_in(command)
+        hits = [h for w in words for h in _protected_hits(w, base, config, budget=budget)]
+    except shell.TooWide as wide:
+        return [_too_wide(str(wide))]
+    return [files.protected_finding(hits[0])] if hits else []
 
 
 def _only_searches(simples: list[shell.Simple]) -> bool:
@@ -397,35 +406,71 @@ def _scope_finding(config: Config, reason: str) -> Finding:
     )
 
 
-def _protected_hits(name: str, base: Path | None, config: Config, tree: bool) -> list[str]:
+def _protected_hits(
+    name: str,
+    base: Path | None,
+    config: Config,
+    tree: bool = False,
+    budget: shell.Budget | None = None,
+) -> list[str]:
     """Protected paths that ``name`` (maybe a wildcard) refers to, relative to the root."""
-    paths = shell.expand(base, name) if base is not None else []
-    rels = [_relative(str(p), config.root) for p in paths] or [normalise_path(name)]
-    return [
-        rel
-        for rel in rels
-        if files.is_protected(rel, config) or (tree and files.covers_protected(rel, config))
-    ]
+
+    def hit(rel: str) -> bool:
+        return files.is_protected(rel, config) or (tree and files.covers_protected(rel, config))
+
+    matched = False
+    for path in shell.expand(base, name, budget) if base is not None else ():
+        matched = True
+        rel = _relative(str(path), config.root)
+        if hit(rel):
+            return [rel]  # one is enough to block; no need to walk the rest
+    if matched:
+        return []
+    return [normalise_path(name)] if hit(normalise_path(name)) else []
 
 
-def _shell_guard(simples: list[shell.Simple], config: Config) -> list[Finding]:
+def _too_wide(pattern: str) -> Finding:
+    return Finding(
+        "protected-paths",
+        "block",
+        "wildcard is too wide to check against protected files",
+        path=pattern,
+        fix="name the folder you mean instead of a wildcard across the whole tree, "
+        "or ask the user to run it",
+    )
+
+
+def _shell_guard(
+    simples: list[shell.Simple], config: Config, budget: shell.Budget | None = None
+) -> list[Finding]:
     """Protected files: any command that changes files and mentions one is blocked, however
     the write is spelled. Scope fence: the files common commands write."""
+    try:
+        return _guard_simples(simples, config, budget)
+    except shell.TooWide as wide:  # the budget is spent and the command is blocked
+        return [_too_wide(str(wide))]
+
+
+def _guard_simples(
+    simples: list[shell.Simple], config: Config, budget: shell.Budget | None
+) -> list[Finding]:
     findings: list[Finding] = []
     for simple in simples:
         redirect_hits = [
-            h for name in simple.redirects for h in _protected_hits(name, simple.cwd, config, False)
+            h
+            for name in simple.redirects
+            for h in _protected_hits(name, simple.cwd, config, budget=budget)
         ]
         mention_hits: list[str] = []
         if not shell.read_only(simple) and not redirect_hits:
             mention_hits = [
                 h
                 for name in shell.mentions(simple)
-                for h in _protected_hits(name, simple.cwd, config, False)
+                for h in _protected_hits(name, simple.cwd, config, budget=budget)
             ]
         targets = shell.write_targets(simple)
         target_hits = [
-            h for t, tree in targets for h in _protected_hits(t, simple.cwd, config, tree)
+            h for t, tree in targets for h in _protected_hits(t, simple.cwd, config, tree, budget)
         ]
         hits = redirect_hits or mention_hits or target_hits
         if hits:
