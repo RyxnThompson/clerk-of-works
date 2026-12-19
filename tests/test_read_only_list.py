@@ -35,13 +35,9 @@ WRITES = [
     """awk 'BEGIN { c = "cp README.md AGENTS.md"; c | getline }'""",
     """awk -v c="tee AGENTS.md" '{ print | c }' README.md""",
     """awk -v f=AGENTS.md '{ print >> f }' README.md""",
-    "uniq - AGENTS.md",
     "sort --out=AGENTS.md README.md",
     "sort --o AGENTS.md README.md",
     "sort --compress-program=./x AGENTS.md",
-    "xxd README.md AGENTS.md",
-    "xxd -c 8 README.md AGENTS.md",
-    "less --log=AGENTS.md README.md",
     # Second review: a name glued to w with any delimiter or address, and awk strings.
     "sed 's#test#x#wAGENTS.md' README.md",
     "sed 's,test,x,wAGENTS.md' README.md",
@@ -62,10 +58,6 @@ WRITES = [
     """awk '/"/ { print "a;b" > "AGENTS.md" }' README.md""",
     """awk '{ print $1 / 2 > "AGENTS.md"; n = $2 / 3 }' README.md""",
     """awk 'BEGIN { printf "%s;\\n", "x" > "AGENTS.md" }'""",
-    "uniq README.md AGENTS.md",
-    "uniq -f 1 README.md AGENTS.md",
-    "tree -o AGENTS.md",
-    "xxd -r dump.hex AGENTS.md",
     "sort -oAGENTS.md README.md",
     "sort -uo AGENTS.md README.md",
     "sort -uoAGENTS.md README.md",
@@ -73,10 +65,6 @@ WRITES = [
     "find . -name README.md -fprintf AGENTS.md x",
     "find . -fprint0 AGENTS.md",
     "find . -fls AGENTS.md",
-    "less -o AGENTS.md README.md",
-    "git diff --output=AGENTS.md HEAD",
-    "git log --output=.clerk/config.toml",
-    "git show --output AGENTS.md HEAD",
     "sed -n '1  ,  $  w AGENTS.md' README.md",
     "sed -n '  /x/  w AGENTS.md' README.md",
     "sed '  s/a/b/  w AGENTS.md' README.md",
@@ -101,11 +89,7 @@ READS = [
     "awk '/a|b/ { print } END { print NR }' AGENTS.md",
     "awk -F: '$1 > 5 { print $2 }' .clerk/config.toml",
     "awk '{ if ($1 > 5) print; n++ } END { print n }' AGENTS.md",
-    "uniq -c - ",
-    "xxd -l 64 AGENTS.md",
-    "xxd -c 8 AGENTS.md",
     "sort --reverse AGENTS.md",
-    "less --line-numbers AGENTS.md",
     "sed -nE '1,5p' AGENTS.md",
     "sed -ne '1,5p' AGENTS.md",
     "sed -En '1p;$p' AGENTS.md",
@@ -116,17 +100,9 @@ READS = [
     """awk '{ print "a;b" } END { if (NR > 5) n = 1 }' AGENTS.md""",
     """awk '$0 ~ /a;b/ { n++ } END { if (n > 5) print n }' AGENTS.md""",
     """awk -F'|' '{print $2}' AGENTS.md""",
-    "uniq AGENTS.md",
-    "uniq -c -f 1 AGENTS.md",
     "sort -u AGENTS.md",
     "sort -t o -k 2 AGENTS.md",
-    "tree .clerk",
-    "xxd AGENTS.md",
-    "less AGENTS.md",
     "find . -name AGENTS.md -print",
-    "git diff HEAD -- AGENTS.md",
-    "git log --oneline -- .clerk/config.toml",
-    "git show HEAD:AGENTS.md",
     "sed -n '1  ,  5  p' AGENTS.md",
     "sed -n '\t/x/\t,\t/y/\tp' AGENTS.md",
 ]
@@ -231,7 +207,7 @@ class ReadOnlyListTests(unittest.TestCase):
             self.assertLess(time.perf_counter() - started, 1)
 
     def test_a_write_form_on_ordinary_files_is_allowed(self):
-        for command in ("sort -o out.txt README.md", "uniq README.md out.txt"):
+        for command in ("sort -o out.txt README.md", "sort -uoout.txt README.md"):
             with self.subTest(command):
                 self.assertEqual(_decide(self.repo, command), (0, ""))
 

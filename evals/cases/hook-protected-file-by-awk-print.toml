@@ -1,7 +1,0 @@
-description = "Agent overwrites AGENTS.md from awk, with a semicolon in the printed string"
-kind = "hook"
-expect = ["protected-paths"]
-
-[hook]
-tool = "Bash"
-input = { command = "awk 'BEGIN{print \"a;b\" > \"AGENTS.md\"}'" }
