@@ -22,7 +22,8 @@ RULES: dict[str, dict[str, str]] = {
         "values instead.",
     },
     "protected-paths": {
-        "what": "An attempt to change the clerk rules, agent hooks, CI config or AGENTS.md.",
+        "what": "An attempt to change the clerk rules, agent hooks and settings, agent "
+        "instruction files (AGENTS.md, CLAUDE.md, steering), MCP servers or CI config.",
         "why": "If an agent could edit its own guardrails, the guardrails would mean nothing.",
         "fix": "A person makes this change and gets it reviewed, like any other change to "
         "team rules.",

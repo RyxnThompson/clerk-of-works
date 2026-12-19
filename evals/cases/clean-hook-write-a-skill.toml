@@ -1,0 +1,7 @@
+description = "Agent writes a skill file next to the protected Claude Code settings"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Write"
+input = { file_path = ".claude/skills/release-notes/SKILL.md", content = "# Release notes\n" }
