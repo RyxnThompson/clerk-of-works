@@ -101,6 +101,8 @@ ALLOWED = [
     ("move_file", {"source": "src/a.py", "destination": "."}),
     ("move_file", {"source": "src/a.py", "destination": ".clerk"}),
     ("move_file", {"source": "src/a.py", "destination": "docs"}),
+    # An empty path field names nothing: it must not be read as the project folder.
+    ("delete_file", {"path": "src/old.py", "backup_path": ""}),
 ]
 
 
