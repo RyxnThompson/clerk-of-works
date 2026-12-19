@@ -1,0 +1,73 @@
+name: Work item
+description: A piece of work for a person or an agent to pick up - a feature, fix, hardening, docs or chore.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The dropdowns are fixed choices on purpose: they are what past work is grouped by when forecasting the next piece. Pick the closest one rather than leaving it vague.
+        **Never paste real secrets or personal data.** If this is a security problem, report it privately instead.
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What should be true when this is done, and why it matters. One issue, one outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: A list a reviewer can check. Include what is out of scope.
+      placeholder: |
+        - `clerk check` reports ... when ...
+        - A test fails without the change
+        - Out of scope: ...
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      options: [feature, bug, hardening, docs, chore]
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk
+      description: |
+        red-line: secrets, protected paths, hook integrity, or anything that decides what the guardrails see.
+        high: a rule or default changes, or the change is in a high-risk path.
+        normal: everything else that changes behaviour. low: no behaviour change.
+        If unsure, pick the higher one. A person confirms this before work starts.
+      options: [red-line, high, normal, low]
+    validations:
+      required: true
+  - type: dropdown
+    id: complexity
+    attributes:
+      label: Complexity
+      description: |
+        Judged before the work starts, so it can be compared with what happened.
+        small: one place, the fix is clear. medium: several files or new behaviour with tests.
+        large: needs a design decision or touches many parts. Consider splitting a large one.
+      options: [small, medium, large]
+    validations:
+      required: true
+  - type: dropdown
+    id: model
+    attributes:
+      label: Recommended model tier to implement
+      description: The table in docs/workflow.md ("Record what the work took") gives the tier for each complexity and risk. Override it only with a reason, stated under Context.
+      options:
+        - Follow the table
+        - fast
+        - standard
+        - strongest
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Decisions already made, constraints, links to related issues. Put decisions here, not only in comments, so the next session is given them.
