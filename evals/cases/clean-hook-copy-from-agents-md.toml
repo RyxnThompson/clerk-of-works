@@ -1,0 +1,7 @@
+description = "A file tool copies AGENTS.md to a new name and moves a source file into the project root"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "copy_file"
+input = { path = "AGENTS.md", destination = "docs/agent-rules.md" }
