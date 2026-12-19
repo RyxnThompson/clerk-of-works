@@ -264,6 +264,12 @@ class CustomPatternTests(unittest.TestCase):
                 self.assertIn(f"{path} [block] protected-paths", reason)
         self.assertEqual(_decide(self.repo, "rm -rf ap*"), (0, ""))
 
+    def test_only_a_whole_tree_target_counts_the_folder_above_a_protected_file(self):
+        self._protect("ab?cd")
+        config, folder = hooks.config_mod.load(self.repo.root), str(self.repo.root / "ab")
+        modes = [hooks._Shortlist(config, tree).might(folder) for tree in (False, True)]
+        self.assertEqual(modes, [False, True])
+
     def test_the_shortlist_agrees_with_the_full_check_on_custom_patterns(self):
         for _, rel in self.PATTERNS:
             self.repo.write(rel, "x\n")
