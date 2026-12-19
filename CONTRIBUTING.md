@@ -4,38 +4,58 @@ Thank you for helping. This repository is built with the clerk itself, so the sa
 
 ## Set up
 
+The repository uses [mise](https://mise.jdx.dev) to install its tools and run its tasks. [Install mise](https://mise.jdx.dev/installing-mise.html), then from the repository root:
+
 ```sh
-pip install -e .
-pip install ruff==0.16.9 coverage==7.18.0
-clerk init --agents claude,kiro,copilot   # installs the git hooks for this repository
+mise trust          # allow mise to load .mise/config.toml
+mise install        # installs the tools .mise/mise.lock records
+mise run setup      # uv installs the package and dev tools into .venv
+mise run hooks      # installs the git hooks for this repository
 ```
+
+mise activates `.venv` in this directory, so `python`, `clerk` and the dev tools run from there. `mise tasks` lists every task.
+
+Both kinds of dependency are locked, and installs use only what the lockfiles record:
+
+- **Tools** such as Python and uv are in `[tools]` in `.mise/config.toml`. After changing them, run `mise lock` and commit `.mise/mise.lock`.
+- **Python packages** are in `pyproject.toml`; the dev tools are in its `dev` dependency group. After changing them, run `uv lock` and commit `uv.lock`.
+
+Both hold back releases less than a week old, so a compromised release has time to be noticed.
+
+`.gitignore` ignores every path it doesn't name. When you add a new file or directory, add it to `.gitignore` too, or git won't see it.
 
 ## Before you open a pull request
 
 Commit your work first, then:
 
 ```sh
-python -m unittest discover -s tests -t .
-ruff check src tests && ruff format --check src tests
-clerk check --base origin/main   # everything on your branch; --worktree only sees uncommitted changes
-python -m evals
-coverage run -m unittest discover -s tests -t . && coverage xml && clerk coverage --base origin/main
-clerk mutate                     # would the tests notice if your changed code were wrong?
+mise run pr
 ```
 
-Fix any warning `clerk check` raises about code you changed: a warning left on every run teaches people to ignore the clerk. Then go through the [review checklist](docs/maintainer-guide.md#review-checklist), which lists the mistakes that most often reach review.
+That runs these tasks, which you can also run one at a time:
+
+| Task                    | Runs                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `mise run test`         | the unit tests                                                                                              |
+| `mise run lint`         | `ruff check` and `ruff format --check`; `mise run fmt` fixes what it can                                    |
+| `mise run check:branch` | `clerk check --base origin/main`, everything on your branch. `mise run check` only sees uncommitted changes |
+| `mise run evals`        | the behaviour evals                                                                                         |
+| `mise run coverage`     | the tests under coverage, then `clerk coverage --base origin/main`                                          |
+| `mise run mutate`       | `clerk mutate`: would the tests notice if your changed code were wrong?                                     |
+
+Fix any warning `clerk check` raises about code you changed: a warning left on every run teaches people to ignore the clerk. Then go through the [review checklist](docs/reference/review-checklist.md), which lists the mistakes that most often reach review.
 
 ## Rules for this codebase
 
 - **Standard library only** in `src/clerk_of_works/`. The clerk has to run in locked-down environments with no extra packages.
 - **Checks are deterministic code, never model calls.** Every finding includes file, line, rule and fix, and never prints a detected secret.
-- **Read the [maintainer guide](docs/maintainer-guide.md) first.** It sets out the principles that settle design arguments, decisions already made and why, and a review checklist.
-- **Evidence for defaults.** A new default or threshold needs a source in `docs/evidence.md`, with an honest note of how strong the evidence is.
+- **Read the [product principles](docs/explanation/product-principles.md) first.** They set out the principles that settle design arguments, and decisions already made and why.
+- **Evidence for defaults.** A new default or threshold needs a source in `docs/explanation/evidence.md`, with an honest note of how strong the evidence is.
 - **Narrow checks that are right when they fire** beat broad ones that cry wolf. New checks read only added lines, so existing code never blocks a change.
 - **Adapters only route events.** Rules never live in `adapters.py`.
 - **Small pull requests.** Aim for under 400 changed lines; the clerk warns above that.
-- Every new rule needs an entry in `rules.py` (for `clerk explain`), a row in `docs/configuration.md`, tests, and [eval cases](docs/evals.md): at least one it must catch and one clean change it must stay quiet on.
-- Run `python -m evals` before you open a pull request. Turn every tester report into a case.
+- Every new rule needs an entry in `rules.py` (for `clerk explain`), a row in `docs/reference/checks.md`, tests, and [eval cases](docs/how-to/add-an-eval-case.md): at least one it must catch and one clean change it must stay quiet on.
+- Run `mise run evals` before you open a pull request. Turn every tester report into a case.
 - **Tests must not sleep or wait on real timeouts longer than 1 s.** Patch the module constant (e.g. `gate.KILL_WAIT`, `mutation.TIMEOUT_FLOOR`) instead.
 
 ## AI-assisted contributions

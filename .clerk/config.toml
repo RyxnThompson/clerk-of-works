@@ -1,5 +1,5 @@
 # Engineering clerk configuration.
-# Defaults are documented in docs/configuration.md. Only override what you need.
+# Defaults are documented in docs/reference/configuration.md. Only override what you need.
 # Red lines (secrets, forbidden-files, protected-paths, hook-bypass) cannot be switched off.
 
 [limits]

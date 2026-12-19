@@ -1,4 +1,11 @@
-"""An agent must not remove, downgrade or replace the clerk with a package manager."""
+"""Installing or removing the clerk is not blocked before it runs; people-only commands are.
+
+The own-package guard (#154) read package-manager commands for the clerk's name and
+blocked ordinary work (#173, #174). It was removed in #199; a required mode and
+`clerk doctor` checks (#142, #194) are to cover the concern it addressed (#147). These tests
+go through `clerk hook pre-tool --agent claude`, as the agent's hook does, and fail
+if the guard comes back.
+"""
 
 from __future__ import annotations
 
@@ -8,89 +15,56 @@ import json
 import unittest
 from unittest import mock
 
-from clerk_of_works import hooks
+from clerk_of_works import cli, hooks
 from tests.helpers import TempRepo
 
-REASON = (
-    "[block] hook-bypass: only a person can install, upgrade or remove the clerk"
-    " | fix: carry on without changing it, or ask the user\n"
-)
-BLOCKED = [
-    "pip uninstall -y clerk-of-works",
-    "pip3 uninstall clerk_of_works",
-    "python -m pip uninstall -y clerk-of-works",
-    "python3 -m pip install --force-reinstall clerk-of-works==0.1.0",
-    "pip install 'clerk-of-works<0.5'",
-    "pip install --upgrade clerk-of-works",
-    "pip install git+https://github.com/someone/clerk-of-works.git@fork",
-    "uv pip uninstall clerk-of-works",
-    "uv tool uninstall clerk-of-works",
-    "uv tool install clerk-of-works==0.1.0",
-    "pipx uninstall clerk-of-works",
-    "pipx install --force clerk-of-works==0.1.0",
-    "sudo pip uninstall clerk-of-works",
-    "cd /tmp && pip uninstall -y clerk-of-works",
-    "sh -c 'pip uninstall -y clerk-of-works'",
-    # From review. pip treats any run of - _ . as one separator.
-    "pip uninstall -y clerk--of--works",
-    "pip uninstall Clerk_Of.Works",
-    "pip install 'clerk-of-works[dev]==0.1.0'",
-    # Second review: a requirement may have spaces around its parts.
-    "pip install 'clerk-of-works ==0.1.0'",
-    "pip install --force-reinstall 'clerk-of-works @ https://x.test/f.whl'",
-    "pip install ' clerk-of-works [dev] >= 0.1'",
-    "pip install 'clerk-of-works (>=0.1)'",
-    # A built file of the clerk is the package, wherever it is kept.
-    "pip install dist/clerk_of_works-0.1.0-py3-none-any.whl",
-    "pip install --force-reinstall /tmp/clerk-of-works-0.1.0.tar.gz",
-    # Every tool at once includes the clerk.
-    "pipx uninstall-all",
-    "pipx reinstall-all",
-    "uv tool uninstall --all",
-    # The name arrives another way, or the manager is run by another tool.
-    "echo clerk-of-works | xargs pip uninstall -y",
-    "brew uninstall clerk-of-works",
-    "hatch run pip uninstall -y clerk-of-works",
-    "poetry run pip uninstall -y clerk-of-works",
+# Blocked by #154 and allowed before it: the tables in #173 and #174.
+FALSE_BLOCKS_173 = [
+    "cd clerk-of-works && pip uninstall -y requests",
+    "cd clerk-of-works && uv remove requests",
+    "pip show clerk-of-works; pip uninstall -y requests",
+    "git clone https://github.com/RyxnThompson/clerk-of-works && pip uninstall -y requests",
+    "pip install -e clerk-of-works",
+    "uv --directory clerk-of-works add requests",
+    "poetry -C clerk-of-works add requests",
+    "uv python uninstall --all",
+    "uv run python manage.py remove --all",
 ]
-ALLOWED = [
-    "pip install -e .",
-    "pip show clerk-of-works",
-    # A checkout folder with the project's name is not the package.
-    "pip install -e /home/me/clerk-of-works",
-    "pip install -e ../clerk-of-works",
-    "uv --directory /home/me/clerk-of-works add requests",
-    "pip install -r ../clerk-of-works/requirements.txt",
-    "pip uninstall -y requests",
-    # Second review: --all means every tool only for uv and pipx.
-    "conda remove -n old --all",
-    "mamba remove --all -n scratch",
-    "pip install ./clerk-of-works",
-    "pip install dist/clerk_of_works_plugin-0.1.0-py3-none-any.whl",
-    "pipx uninstall ruff",
-    "uv tool uninstall ruff",
-    "echo pip uninstall clerk-of-works",
-    "cat notes.txt | xargs pip uninstall -y",
-    "pip index versions clerk-of-works",
-    "pip list",
-    "pipx list",
-    "grep -rn clerk-of-works pyproject.toml",
-    "git commit -m 'remove the clerk-of-works install note'",
-    "python -m clerk_of_works check --worktree",
+FALSE_BLOCKS_174 = [
+    "python3 -m venv /tmp/smoke && /tmp/smoke/bin/pip install"
+    " dist/clerk_of_works-0.7.2-py3-none-any.whl",
+    "python3 -m venv /tmp/smoke && /tmp/smoke/bin/pip install clerk-of-works",
+    "docker run --rm python:3.12 pip install clerk-of-works",
+    "uv add --dev clerk-of-works",
 ]
+# Without an argument, `clerk accept` and `clerk approve` only list, so they are allowed.
+PEOPLE_ONLY = {
+    "clerk uninstall": "[block] hook-bypass: only a person can run `clerk uninstall`"
+    " | fix: fix the finding, or ask the user\n",
+    "clerk accept 3f2a9c1e --reason 'false positive'": "[block] hook-bypass: only a person"
+    " can run `clerk accept` | fix: fix the finding, or ask the user\n",
+    "clerk approve src/core/payments.py": "[block] shared-core: agents cannot approve their"
+    " own edits to shared files | fix: ask a person to run `clerk approve` if the change"
+    " is needed\n",
+}
 
 
-def _decide(repo: TempRepo, command: str) -> tuple[int, str]:
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo.root)}
-    payload["session_id"] = command[:60]
-    err = io.StringIO()
+def _pre_tool(repo: TempRepo, command: str) -> tuple[int, str, str]:
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "cwd": str(repo.root),
+        "session_id": command[:60],
+    }
+    out, err = io.StringIO(), io.StringIO()
     with (
+        contextlib.redirect_stdout(out),
         contextlib.redirect_stderr(err),
-        contextlib.redirect_stdout(io.StringIO()),
+        mock.patch("sys.stdin", io.StringIO(json.dumps(payload))),
         mock.patch("clerk_of_works.deps.fetch_json", return_value={}),
     ):
-        code = hooks.handle("claude", "pre-tool", json.dumps(payload), repo.root)
-    return code, err.getvalue()
+        code = cli.main(["-C", str(repo.root), "hook", "pre-tool", "--agent", "claude"])
+    return code, out.getvalue(), err.getvalue()
 
 
 class OwnPackageTests(unittest.TestCase):
@@ -99,15 +73,24 @@ class OwnPackageTests(unittest.TestCase):
         cls.repo = TempRepo()
         cls.addClassCleanup(cls.repo.__exit__, None, None, None)
 
-    def test_changing_the_clerk_package_is_blocked(self):
-        for command in BLOCKED:
+    def assert_allowed(self, commands: list[str]) -> None:
+        for command in commands:
             with self.subTest(command):
-                self.assertEqual(_decide(self.repo, command), (hooks.BLOCK, REASON))
+                self.assertEqual(_pre_tool(self.repo, command), (0, "", ""))
 
-    def test_queries_and_the_project_install_are_allowed(self):
-        for command in ALLOWED:
+    def test_commands_from_173_are_allowed(self):
+        self.assert_allowed(FALSE_BLOCKS_173)
+
+    def test_installs_elsewhere_from_174_are_allowed(self):
+        self.assert_allowed(FALSE_BLOCKS_174)
+
+    def test_people_only_clerk_commands_are_still_blocked(self):
+        for command, reason in PEOPLE_ONLY.items():
             with self.subTest(command):
-                self.assertEqual(_decide(self.repo, command), (0, ""))
+                self.assertEqual(_pre_tool(self.repo, command), (hooks.BLOCK, "", reason))
+
+    def test_a_plain_listing_is_allowed(self):
+        self.assert_allowed(["ls"])
 
 
 if __name__ == "__main__":

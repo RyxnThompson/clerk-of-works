@@ -97,28 +97,28 @@ Published on PyPI. Code quality checks in every common language and Terraform, s
 ### Added
 
 - **Install from PyPI:** `pip install clerk-of-works`. Each GitHub release is published by trusted publishing, with no stored password or token, and the version must match the tag. The update notice suggests `pip install --upgrade clerk-of-works` for PyPI installs. Pipeline templates install from PyPI.
-
 - **Terraform support.** Registry modules and providers need a `version`, git modules a `?ref=`, and adding providers must update `.terraform.lock.hcl`. `clerk deps` checks modules and providers exist on the Terraform Registry (`[deps] terraform_registry` for a mirror). A local module `source` must exist, unused variables and locals are flagged on branches, `.terraform/` folders join state files as forbidden, commented-out resources and duplicated blocks are caught, `*.tftest.hcl` files count as tests, and Terraform projects get `terraform test` and `terraform fmt` or `tflint` as their commands. `clerk doctor` recognises tflint, Checkov, tfsec, Trivy and terrascan in pipelines. Function rules do not apply: Terraform has no functions.
-
 - **Code quality checks in every common language.** A small reader finds functions in C, C++, C#, Dart, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, Scala, Swift and TypeScript, using only the standard library. On it, `complexity` now covers every language, and three new rules warn on new or changed functions: `long-function` (over 60 lines of code), `deep-nesting` (control blocks over 4 deep) and `many-parameters` (over 5). Limits are `[limits] function_lines`, `nesting` and `parameters`.
 - `unused-code` covers private definitions in every language: unexported Go names, non-exported JavaScript and TypeScript, `private` members in Java, Kotlin, C#, PHP, Scala and Swift, non-`pub` Rust items, `static` C functions and Ruby methods under `private`.
 - `swallowed-error` covers Go (`if err != nil {}`), Ruby (bare `rescue`, `rescue nil`), PHP, Dart, Swift and C++.
 - `invented-import` covers Go (`go.mod`), Java, Kotlin and Scala (declared packages), C# (declared namespaces), PHP (PSR-4 in `composer.json` and `__DIR__` includes), Ruby `require_relative`, Rust `mod` and C/C++ quoted includes.
-
 - `untested-change` warns when a change adds 20 or more lines of code outside tests and changes no test file (`[limits] untested_lines`, `[paths] tests_optional`).
 - `commented-out-code` warns on two or more comment lines in a row that read as code, in any common language. Prose, doc comments and examples are left alone.
 - `[checks] ci_fail_on`: with `"warn"`, warnings fail pull requests in CI for the lines they add, while commits stay gentle. New projects get it from `clerk init`; existing projects are unchanged. CI is recognised on GitHub, GitLab, Bitbucket, CircleCI, Azure Pipelines, Jenkins and TeamCity.
 - Pipeline templates carry the project's detected lint command, and `clerk doctor` warns when no pipeline runs a linter or type checker.
 - Docs for proxies and TLS inspection, and the runtime guards are documented as early feedback with the commit hook and CI as the boundary, including the gap between check and write.
+- [Try it in 10 minutes](docs/tutorials/try-it-in-10-minutes.md): install, see a bad commit stopped, deal with a wrong finding, use an agent and add the pipeline.
+- The GitHub workflow from `clerk init --ci github` runs [zizmor](https://docs.zizmor.sh) on the workflow files a change touches, catching injection, leaked credentials and unpinned actions. Existing workflows are not checked, so they never block a team. Semgrep is now pinned there too.
 
 ### Changed
 
 - The code reader handles quotes nested in string templates (`"${join(", ", x)}"`, `"#{h["k"]}"`) in Terraform, JavaScript, Ruby and other languages, so a brace after such a string is no longer misread.
-
 - Default test paths cover every common language and build layout: nested `tests/` and `test/` folders (including Maven and Gradle's `src/test`), `spec/`, and test file names for Java, Kotlin, Scala, C#, PHP, Ruby, Dart and Swift. Rules that skip or judge tests now see them.
 - `debug-statements` ignores text in strings, docstrings and comments, in every language.
 - Rule explanations (`clerk explain`) for `swallowed-error`, `invented-import`, `unused-code` and `debug-statements` describe every language they cover, and say why Rust and Scala are not checked for swallowed errors.
 - `swallowed-error` in brace languages only flags catches that take every error, as it always did in Python. An empty `catch (IOException e) {}` is a choice, common in tests; an empty `catch (Exception e) {}` is still flagged. Over the okio project this cut 84 findings to the one real one.
+- The GitLab and Azure DevOps pipeline templates pin Semgrep, as the GitHub one does.
+- Docs brought up to date after a full review: the runtime-guard rules and `clerk accept` in the configuration guide, new guardrails for testers to try, and current eval numbers.
 
 ### Security
 
@@ -130,16 +130,6 @@ Published on PyPI. Code quality checks in every common language and Terraform, s
 - The install check covers `uv pip`, `pdm`, `pipenv`, `bun`, `cargo install`, and tools that download and run a package (`npx`, `uvx`, `pipx`, `pnpm dlx`, `yarn dlx`, `bunx`), sees through `sudo` and `sh -c`, checks scoped npm packages, which it used to skip, and reads packages after options such as `--platform`, `--with` and `--from`. Local wheels and archives are not looked up.
 - Notebook edits are guarded like other writes.
 - File names are passed after `--` to Semgrep and git, so a file named like an option stays a file.
-
-### Added
-
-- [Try it in 10 minutes](docs/quickstart.md): install, see a bad commit stopped, deal with a wrong finding, use an agent and add the pipeline.
-- The GitHub workflow from `clerk init --ci github` runs [zizmor](https://docs.zizmor.sh) on the workflow files a change touches, catching injection, leaked credentials and unpinned actions. Existing workflows are not checked, so they never block a team. Semgrep is now pinned there too.
-
-### Changed
-
-- The GitLab and Azure DevOps pipeline templates pin Semgrep, as the GitHub one does.
-- Docs brought up to date after a full review: the runtime-guard rules and `clerk accept` in the configuration guide, new guardrails for testers to try, and current eval numbers.
 
 ### Fixed
 
@@ -159,7 +149,7 @@ First public release, under a new name. Runtime guards while agents work, securi
 
 ### Changed
 
-- **Renamed from engineering-harness to Clerk of Works.** The package is `clerk-of-works`, the command is `clerk` (it no longer clashes with Harness.io's `harness` command), the Python module is `clerk_of_works`, the folder is `.clerk/`, environment variables start `CLERK_`, the secret marker is `clerk:allow-secret` and the trailer is `Clerk-Accepted`. To upgrade a project, see [Upgrading from engineering-harness](docs/getting-started.md#upgrading-from-engineering-harness).
+- **Renamed from engineering-harness to Clerk of Works.** The package is `clerk-of-works`, the command is `clerk` (it no longer clashes with Harness.io's `harness` command), the Python module is `clerk_of_works`, the folder is `.clerk/`, environment variables start `CLERK_`, the secret marker is `clerk:allow-secret` and the trailer is `Clerk-Accepted`. To upgrade a project, see [Upgrading from engineering-harness](docs/how-to/upgrade-from-engineering-harness.md).
 
 ### Security
 

@@ -1,0 +1,16 @@
+# Settings for `mise run docs:links`, which checks Markdown links with lychee.
+
+# Check that #anchors exist in the pages they point at, not just the pages.
+include_fragments = "full"
+
+# Retry slow or flaky hosts rather than failing the run on one timeout.
+max_retries = 3
+timeout = 20
+
+exclude = [
+  # The published docs site. The README links to it, but the same pages are
+  # checked as Markdown under docs/, and the site only exists once main deploys.
+  '^https://ryxnthompson\.github\.io/clerk-of-works/',
+  # Answers automated requests with 403 Forbidden, though the pages exist.
+  '^https://www\.security\.gov\.uk/',
+]

@@ -20,20 +20,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    # Set for the whole job, so every later mise command uses this Python. Each
+    # version must be listed in .mise/config.toml and locked in .mise/mise.lock.
+    env:
+      MISE_PYTHON_VERSION: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      # Installs the tools .mise/mise.lock records and activates the project .venv.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          python-version: ${{ matrix.python-version }}
+          version: 2026.12.10
+          cache_key: "{{default}}-python${{ matrix.python-version }}"
       - name: Install
-        run: pip install -e . ruff==0.16.9
+        run: mise run setup
       - name: Lint
-        run: ruff check src tests && ruff format --check src tests
+        run: mise run lint
       - name: Test
-        run: python -m unittest discover -s tests -t . -v
+        run: mise run test
 
   windows:
     # Windows laptops are common in government, so the suite must pass there too.
@@ -43,13 +49,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          python-version: "3.12"
+          version: 2026.12.10
+      # The tests need only the package, so the dev tools are left out.
       - name: Install
-        run: pip install -e .
+        run: mise exec -- uv sync --locked --no-dev
       - name: Test
-        run: python -m unittest discover -s tests -t . -v
+        run: mise run test
 
   clerk:
     runs-on: ubuntu-latest
@@ -64,37 +71,37 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          python-version: "3.12"
+          version: 2026.12.10
       - name: Install
-        run: pip install -e . coverage==7.18.0 semgrep==1.189.0
+        run: mise run setup
       - name: Clerk self-check
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            clerk check --base "origin/$BASE_REF"
+            mise exec -- clerk check --base "origin/$BASE_REF"
           else
-            clerk check --all
+            mise exec -- clerk check --all
           fi
       # The clerk's behaviour suite: cases it must catch and clean changes it must
       # stay quiet on. Agents skip it locally, so CI runs it on every change.
       - name: Evals
-        run: python -m evals
+        run: mise run evals
       # The clerk's own security scan on its own code: Semgrep's OWASP rules on
       # the changed lines. High-severity issues fail the build.
       - name: Security scan
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            clerk scan --base "origin/$BASE_REF"
+            mise exec -- clerk scan --base "origin/$BASE_REF"
           else
-            clerk scan --base HEAD~1
+            mise exec -- clerk scan --base HEAD~1
           fi
       - name: Diff coverage
         if: github.event_name == 'pull_request'
         run: |
-          coverage run -m unittest discover -s tests -t .
-          coverage xml
-          clerk coverage --base "origin/$BASE_REF"
+          mise exec -- coverage run -m unittest discover -s tests -t .
+          mise exec -- coverage xml
+          mise exec -- clerk coverage --base "origin/$BASE_REF"
 
   workflows:
     # zizmor checks GitHub Actions workflows for security problems: injection,
@@ -105,14 +112,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          python-version: "3.12"
+          version: 2026.12.10
       - name: Install
-        run: pip install zizmor==1.33.1
+        run: mise exec -- uv sync --locked --only-group workflow-audit
       - name: Audit workflows
         # The token lets zizmor look up actions online, to catch known-vulnerable
         # versions and pins to commits that are not really from that action.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: zizmor .github/workflows .github/dependabot.yml src/clerk_of_works/templates/github-workflow.yml
+        run: mise exec -- zizmor .github/workflows .github/dependabot.yml src/clerk_of_works/templates/github-workflow.yml
+
+  links:
+    # lychee checks the docs and top-level Markdown for broken links and
+    # #anchors. Settings and exclusions are in lychee.toml.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs the tools .mise/mise.lock records, including lychee.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.10
+      - name: Check links
+        # lychee reads GITHUB_TOKEN to avoid GitHub's rate limit on github.com links.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mise run docs:links

@@ -1,0 +1,27 @@
+---
+title: "Why exceptions work this way"
+description: "Why wrong findings are accepted one at a time, and why red lines never are."
+icon: lucide/scale
+---
+
+People need a narrow way past a wrong finding, or they learn to use `--no-verify`, which skips everything. [Handle a wrong finding](../how-to/handle-a-wrong-finding.md) gives the steps; this page explains the design.
+
+## One finding, one commit, on record
+
+`clerk accept <id> --reason` covers one finding for one commit, for any rule except the red lines. The acceptance sits in `.clerk/local/accepted.json` (protected from agents) until the `prepare-commit-msg` hook turns it into a `Clerk-Accepted` trailer. `clerk check --base` reads those trailers from the branch's commits, so CI agrees with the commit hook and the exception is visible in review and in history.
+
+An acceptance counts only for the rule it names, so a trailer cannot borrow another finding's id. The id hashes the rule, file and line text, not the line number, so it survives lines moving but not the line changing.
+
+Agents are blocked from the command, the file and writing the trailer.
+
+A squash merge keeps the trailers only if the squashed message keeps the commit bodies, which is GitHub's default.
+
+## Why red lines cannot be accepted
+
+CI cannot tell whether a person or an agent wrote a trailer, and git can be made to write one without naming it (`-c trailer.<x>.key=...`). So a trailer must never be able to let a secret through.
+
+Red-line exceptions are always visible in the change itself instead: a `clerk:allow-secret` comment, or `secrets_allow` and `forbidden_allow` in the protected config. A reviewer sees them in the diff, and an agent cannot add the config entries.
+
+## Why other rules can be switched off
+
+A project can set any other rule to `"warn"` or `"off"` because teams differ, and a rule that is wrong for a project teaches people to ignore the clerk. The red lines (secrets, forbidden files, protected paths and hook bypasses) are different: a leaked credential cannot be un-leaked, only rotated, and the other three would let the checks themselves be switched off. So no setting, prompt or commit message switches them off.

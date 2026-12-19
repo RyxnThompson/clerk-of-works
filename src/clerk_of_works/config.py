@@ -494,7 +494,8 @@ def load(root: Path | str = ".", ref: str | None = None) -> Config:
     if (root / ".harness").is_dir() and not (root / ".clerk").exists():
         warnings.append(
             "found .harness/ from engineering-harness, the old name: run "
-            "`git mv .harness .clerk`, then `clerk init` (see docs/getting-started.md)"
+            "`git mv .harness .clerk`, then `clerk init` (see "
+            "https://ryxnthompson.github.io/clerk-of-works/how-to/upgrade-from-engineering-harness/)"
         )
     if ref is not None:
         text = _committed_config(root, ref)

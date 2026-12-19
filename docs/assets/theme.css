@@ -1,0 +1,72 @@
+/* Site-wide theme tweaks, loaded on every page via extra_css. */
+
+/* #region Icons */
+:root {
+  --md-status--deprecated: url('data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960"><path d="M480-120q-33 0-56.5-23.5T400-200q0-33 23.5-56.5T480-280q33 0 56.5 23.5T560-200q0 33-23.5 56.5T480-120Zm-80-240v-480h160v480H400Z"/></svg>');
+  --md-tasklist-icon: url('data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x-icon lucide-circle-x"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>');
+}
+/* #endregion */
+
+/* #region Navigation contrast */
+/* Active left-nav link contrast (WCAG 2 AA, 4.5:1 normal text).
+ *
+ * The theme's default active link colour is the indigo primary #526CFE, drawn
+ * over the active link's own indigo-at-10%-alpha tint. Against the resulting
+ * near-white nav tint that is only 3.76:1 (light) and 4.22:1 (slate) - both
+ * below 4.5:1. We keep the active link in the indigo family (so it stays
+ * visually distinct from inactive links) but shift it to an accessible shade
+ * per scheme:
+ *   light: #3538cd on the ~rgb(238,240,255) tint = 7.14:1
+ *   slate: #8c9eff on the ~rgb(18,22,39) tint   = 7.22:1
+ * Scoped to the active link (and its ellipsis/small) only; inactive links and
+ * the rest of the nav are untouched. */
+.md-nav__link--active,
+.md-nav__link--active .md-ellipsis,
+.md-nav__link--active .md-ellipsis small {
+  color: #3538cd;
+}
+
+[data-md-color-scheme="slate"] .md-nav__link--active,
+[data-md-color-scheme="slate"] .md-nav__link--active .md-ellipsis,
+[data-md-color-scheme="slate"] .md-nav__link--active .md-ellipsis small {
+  color: #8c9eff;
+}
+/* #endregion */
+
+/* #region Tables */
+
+/* The theme sizes every table to its content (inline-block), so a short table
+ * floats at the left of a wide column. Tables here span the column instead, on
+ * every page; the scroll wrapper still handles a table wider than that. */
+.md-typeset .md-typeset__table {
+  display: block;
+}
+
+.md-typeset table:not([class]) {
+  display: table;
+  width: 100%;
+}
+/* #endregion */
+
+/* #region Grid cards: link row pinned to the bottom */
+
+/* Cards in a row share a height, but their text rarely does, so the arrow links
+ * sat at different heights. Each card becomes a column and its last paragraph,
+ * the link, takes the leftover space above it, so the links line up along the
+ * bottom edge. The carousel lays its own cards out, so it is left alone. */
+.md-typeset .grid.cards > ul > li {
+  display: flex;
+  flex-direction: column;
+}
+
+.md-typeset .grid.cards > ul > li > p:last-child {
+  margin-top: auto;
+}
+
+/* Cards with no link row end with their description straight after the rule.
+ * That description stays at the top, under the rule, rather than being pushed
+ * to the bottom edge. */
+.md-typeset .grid.cards > ul > li > hr + p:last-child {
+  margin-top: 0;
+}
+/* #endregion */

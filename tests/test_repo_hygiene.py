@@ -41,7 +41,7 @@ class HumanMergeGateTests(unittest.TestCase):
         re.IGNORECASE,
     )
 
-    _DOCS = tuple(sorted((ROOT / "docs").glob("*.md")))
+    _DOCS = tuple(sorted((ROOT / "docs").glob("**/*.md")))
     _SKILLS = tuple(sorted(ROOT.glob(".agents/skills/*/SKILL.md")))
     _AGENT_FILES = (ROOT / "AGENTS.md",)
 

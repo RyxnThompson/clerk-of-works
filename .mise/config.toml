@@ -1,0 +1,146 @@
+# Older mise versions lack the lockfile and backend settings below.
+min_version = "2026.12.10"
+
+# region Settings
+
+[settings]
+# Create and update .mise/mise.lock, which pins each tool's version, download
+# URL and checksum. Commit it.
+lockfile = true
+# Lock the platforms that install these tools: CI runners, Windows and Mac laptops.
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "windows-x64"]
+# Pick only releases at least a week old, so a compromised release has time to
+# be noticed. Versions already in the lockfile still install.
+minimum_release_age = "7d"
+# Install only through backends that verify downloads. asdf and vfox plugins run
+# arbitrary scripts.
+enable_backends = ["core", "aqua"]
+# uv owns .venv: mise creates it with uv when it is missing, and activates it.
+python.uv_venv_auto = "create|source"
+
+[tool_config]
+# Install only what the lockfile records. Run `mise lock` after changing [tools].
+locked = true
+
+# endregion
+
+# region Tools
+
+[tools]
+# Every Python the package supports. The first is the default; CI tests each one
+# by setting MISE_PYTHON_VERSION.
+python = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+# Matches required-version and the uv_build pin in pyproject.toml.
+uv = "0.13.14"
+# Checks the docs for broken links (`mise run docs:links`). Not on PyPI, so mise
+# installs it rather than uv.
+lychee = "0.24.2"
+
+# endregion
+
+# region Environment
+
+[env]
+# uv uses the Python mise installed: the default, or the one MISE_PYTHON_VERSION
+# selects. It never downloads one of its own.
+UV_PYTHON = { value = "{% if tools.python is map %}{{ tools.python.path }}{% else %}{{ tools.python[0].path }}{% endif %}", tools = true }
+# uv resolves from PyPI here, whatever index a person's global config sets, so
+# uv.lock records the download URLs CI can reach. UV_INDEX_URL is the older
+# name for the same setting and would override this one, so it is unset.
+UV_DEFAULT_INDEX = "https://pypi.org/simple"
+UV_INDEX_URL = false
+UV_PYTHON_DOWNLOADS = "never"
+
+# endregion
+
+# region Setup tasks
+
+[tasks.setup]
+description = "Install the package and dev tools into .venv, as uv.lock records them"
+run = "uv sync --locked"
+
+[tasks.hooks]
+description = "Install the clerk git hooks for this repository"
+depends = ["setup"]
+run = "clerk init --agents claude,kiro,copilot"
+
+# endregion
+
+# region Test and lint tasks
+
+[tasks.test]
+description = "Run the unit tests"
+run = "python -m unittest discover -s tests -t ."
+
+[tasks.lint]
+description = "Check lint and formatting"
+run = ["ruff check src tests", "ruff format --check src tests"]
+
+[tasks.fmt]
+description = "Fix lint findings and format the code"
+run = ["ruff check --fix src tests", "ruff format src tests"]
+
+# endregion
+
+# region Clerk tasks
+
+[tasks.check]
+description = "Run the clerk on uncommitted changes"
+run = "clerk check --worktree"
+
+[tasks."check:branch"]
+description = "Run the clerk on everything on this branch (commit first)"
+run = "clerk check --base origin/main"
+
+[tasks.evals]
+description = "Run the clerk's behaviour evals"
+run = "python -m evals"
+
+[tasks.coverage]
+description = "Check test coverage of the lines this branch changes"
+run = [
+  "coverage run -m unittest discover -s tests -t .",
+  "coverage xml",
+  "clerk coverage --base origin/main",
+]
+
+[tasks.mutate]
+description = "Check the tests notice when changed code is wrong (commit first)"
+run = "clerk mutate"
+
+[tasks.scan]
+description = "Security scan the lines this branch changes"
+run = "clerk scan --base origin/main"
+
+# endregion
+
+# region Docs tasks
+
+[tasks."docs:build"]
+description = "Build the documentation site into site/"
+run = "uv run --locked --only-group docs zensical build --clean"
+
+[tasks."docs:serve"]
+description = "Preview the documentation site at http://localhost:8000"
+run = "uv run --locked --only-group docs zensical serve"
+
+[tasks."docs:fmt"]
+description = "Fix lint findings and format the docs with rumdl"
+run = [
+  "uv run --locked --only-group docs rumdl check --fix docs",
+  "uv run --locked --only-group docs rumdl fmt docs",
+]
+
+[tasks."docs:links"]
+description = "Check the docs and top-level Markdown for broken links and anchors"
+run = "lychee --no-progress 'docs/**/*.md' README.md CONTRIBUTING.md SECURITY.md"
+
+# endregion
+
+# region Pull request tasks
+
+[tasks.pr]
+description = "Everything to run before opening a pull request (commit first)"
+depends = ["test", "lint", "check:branch", "evals", "coverage", "mutate"]
+
+# endregion
