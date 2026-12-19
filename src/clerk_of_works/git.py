@@ -264,7 +264,7 @@ def raw_lines(data: bytes) -> list[tuple[int, str]]:
     ]
 
 
-def _blob(root: Path, spec: str, limit: int = RAW_LIMIT + 1) -> bytes:
+def _blob(root: Path, spec: str, limit: int | None = None) -> bytes:
     """A blob such as ``:path`` (staged) or ``HEAD:path``: one byte past RAW_LIMIT at
     most, which is enough to tell that the file is longer than the limit."""
     try:
@@ -274,7 +274,8 @@ def _blob(root: Path, spec: str, limit: int = RAW_LIMIT + 1) -> bytes:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         ) as proc:
-            data = proc.stdout.read(limit) if proc.stdout else b""
+            size = RAW_LIMIT + 1 if limit is None else limit
+            data = proc.stdout.read(size) if proc.stdout else b""
             proc.kill()
     except OSError:
         return b""
@@ -293,12 +294,12 @@ def fill_raw(root: Path, changes: list[FileChange], source: str) -> list[FileCha
     return changes
 
 
-def _content(root: Path, path: str, source: str, limit: int = RAW_LIMIT + 1) -> bytes:
+def _content(root: Path, path: str, source: str, limit: int | None = None) -> bytes:
     """A file's new content (one byte past RAW_LIMIT at most), from ``source``."""
     if source == "worktree":
         try:
             with (root / path).open("rb") as handle:
-                return handle.read(limit)
+                return handle.read(RAW_LIMIT + 1 if limit is None else limit)
         except OSError:
             return b""
     return _blob(root, f"{'' if source == 'index' else source}:{path}", limit)
