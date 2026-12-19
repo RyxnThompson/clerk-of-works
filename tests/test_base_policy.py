@@ -236,6 +236,8 @@ class PolicyChangeTests(unittest.TestCase):
         }
         for name, text in edits.items():
             with self.subTest(name), TempRepo() as repo:
+                # Keep the endings as written: Windows runners set core.autocrlf.
+                repo.git("config", "core.autocrlf", "false")
                 repo.stage(CONFIG, base)
                 repo.git("commit", "-q", "-m", "config")
                 repo.git("checkout", "-q", "-b", "feature")
