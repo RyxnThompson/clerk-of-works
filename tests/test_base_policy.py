@@ -157,7 +157,7 @@ class PolicyChangeTests(unittest.TestCase):
                     "rule": "policy-change",
                     "severity": "block",
                     "message": "branch changes its own clerk policy"
-                    ' (adds [checks]; debug-statements = "off"); it is judged by the base\'s',
+                    ' (checks.debug-statements: unset to "off"); it is judged by the base\'s',
                     "path": CONFIG,
                     "line": 2,
                     "fix": "a person reviews it and accepts it with `clerk accept <id>`",
@@ -169,11 +169,11 @@ class PolicyChangeTests(unittest.TestCase):
         with TempRepo() as repo:
             _branch(repo, {CONFIG: settings})
             _, out = _run(repo, "check", "--base", "main")
-            self.assertIn("adds s1 = 1; s2 = 2; s3 = 3 and 2 more", out)
+            self.assertIn("(s1: unset to 1; s2: unset to 2; s3: unset to 3 and 2 more)", out)
         with TempRepo() as repo:
             _branch(repo, {CONFIG: "".join(settings.splitlines(True)[:3])})
             _, out = _run(repo, "check", "--base", "main")
-            self.assertIn("adds s1 = 1; s2 = 2; s3 = 3)", out)
+            self.assertIn("(s1: unset to 1; s2: unset to 2; s3: unset to 3)", out)
 
     def test_moving_the_config_away_or_into_place_is_reported(self):
         # Git sees a file moved over the config as an edit of the config.
@@ -182,7 +182,7 @@ class PolicyChangeTests(unittest.TestCase):
             (
                 ".clerk/spare.toml",
                 CONFIG,
-                'branch changes its own clerk policy (adds debug-statements = "block");',
+                'branch changes its own clerk policy (checks.debug-statements: unset to "block");',
             ),
         )
         for old, new, message in cases:
@@ -226,6 +226,58 @@ class PolicyChangeTests(unittest.TestCase):
                 base={CONFIG: "[checks]\n"},
             )
             self.assertNotIn("policy-change", _rules(repo))
+
+    def test_edits_that_change_no_setting_are_quiet(self):
+        base = '[checks]\nci_fail_on = "warn"\nchange-size = "warn"\n'
+        edits = {
+            "comment on a setting": base.replace('"warn"\nc', '"warn"  # in CI\nc'),
+            "settings reordered": '[checks]\nchange-size = "warn"\nci_fail_on = "warn"\n',
+            "line endings only": base.replace("\n", "\r\n"),
+        }
+        for name, text in edits.items():
+            with self.subTest(name), TempRepo() as repo:
+                repo.stage(CONFIG, base)
+                repo.git("commit", "-q", "-m", "config")
+                repo.git("checkout", "-q", "-b", "feature")
+                (repo.root / CONFIG).write_bytes(text.encode())
+                repo.git("commit", "-q", "-am", "edit")
+                self.assertNotIn("policy-change", _rules(repo))
+
+    def test_names_settings_changed_and_removed(self):
+        with TempRepo() as repo:
+            _branch(
+                repo,
+                {CONFIG: '[checks]\ndebug-statements = "off"\n'},
+                base={CONFIG: '[checks]\ndebug-statements = "warn"\nchange-size = "block"\n'},
+            )
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn(
+                '(checks.change-size: "block" to unset; checks.debug-statements: "warn" to "off")',
+                out,
+            )
+
+    def test_compares_with_where_the_branch_left_the_base(self):
+        """A later config change on the base is not the branch's."""
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: '[checks]\ndebug-statements = "off"\n'})
+            repo.git("checkout", "-q", "main")
+            repo.stage(CONFIG, '[checks]\nchange-size = "block"\n')
+            repo.git("commit", "-q", "-m", "base moves on")
+            repo.git("checkout", "-q", "feature")
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn('(checks.debug-statements: unset to "off");', out)
+
+    def test_a_value_of_another_type_is_a_change(self):
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: "[checks]\nx = 1\n"}, base={CONFIG: "[checks]\nx = true\n"})
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn("(checks.x: true to 1)", out)
+
+    def test_config_that_is_not_toml_is_named_by_its_lines(self):
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: "[checks\n"}, base={CONFIG: "[checks]\n"})
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn("(adds [checks, removes [checks])", out)
 
     def test_not_reported_at_commit_time(self):
         with TempRepo() as repo:

@@ -353,6 +353,8 @@ class Config:
     root: Path
     data: dict[str, Any]
     warnings: list[str] = field(default_factory=list)
+    # The base the config was read from, for a branch judged by its base's config.
+    ref: str | None = None
 
     def section(self, name: str) -> dict[str, Any]:
         return self.data.get(name, {})
@@ -514,4 +516,4 @@ def load(root: Path | str = ".", ref: str | None = None) -> Config:
         if data["checks"].get(key) not in ("block", "warn"):
             warnings.append(f"checks.{key} must be 'block' or 'warn'; using 'block'")
             data["checks"][key] = "block"
-    return Config(root=root, data=data, warnings=warnings)
+    return Config(root=root, data=data, warnings=warnings, ref=ref)
