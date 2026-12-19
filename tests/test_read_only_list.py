@@ -5,6 +5,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import time
 import unittest
 from pathlib import Path
 
@@ -75,6 +77,10 @@ WRITES = [
     "git diff --output=AGENTS.md HEAD",
     "git log --output=.clerk/config.toml",
     "git show --output AGENTS.md HEAD",
+    # Third review: whitespace anywhere in a sed command reads as it did.
+    "sed -n '1  ,  $  w AGENTS.md' README.md",
+    "sed -n '  /x/  w AGENTS.md' README.md",
+    "sed '  s/a/b/  w AGENTS.md' README.md",
 ]
 READS = [
     "cat AGENTS.md",
@@ -122,6 +128,9 @@ READS = [
     "git diff HEAD -- AGENTS.md",
     "git log --oneline -- .clerk/config.toml",
     "git show HEAD:AGENTS.md",
+    "sed -n '1  ,  5  p' AGENTS.md",
+    "sed -n '  $  !  d  ' AGENTS.md",
+    "sed -n '\t/x/\t,\t/y/\tp' AGENTS.md",
 ]
 
 
@@ -185,6 +194,49 @@ class ReadOnlyListTests(unittest.TestCase):
         self.assertIn("AGENTS.md", names)
         self.assertLess(len(names), 9 * len(script))
         self.assertEqual([n for n in shell._sed_names("s/a*/b?/w[x]") if set(n) & set("*?[")], [])
+
+    def test_a_name_after_w_runs_to_the_end_and_is_one_sed_could_open(self):
+        for piece in ("wAGENTS.md", "1wAGENTS.md", "gwAGENTS.md", "sxaxbxwAGENTS.md",
+                      "w" * 300 + "AGENTS.md", "s/" + "a" * 5000 + "/b/wAGENTS.md",
+                      "w" + "d/" * 2000 + "AGENTS.md"):  # fmt: skip
+            with self.subTest(piece[:12]):
+                self.assertIn("AGENTS.md", shell._sed_names(piece))
+        # A part over 255 characters, or a path over 4096, cannot be opened.
+        self.assertIn("a" * 255 + "/AGENTS.md", shell._sed_names("w" + "a" * 255 + "/AGENTS.md"))
+        self.assertNotIn("a" * 256 + "/AGENTS.md", shell._sed_names("w" + "a" * 256 + "/AGENTS.md"))
+        self.assertNotIn("d/" * 2100, shell._sed_names("w" + "d/" * 2100))
+
+    def test_the_write_checks_answer_in_under_a_second_on_100_kb(self):
+        # From review: runs of spaces, `print` and `w` made these checks try every cut.
+        for body in (" ", "\t", "a", "1", "w", "W.", "-", "/", "w/", "1 ,", "s/", "s/a/b/", "!",
+                     "~", "{", ";", "|", "| ", '"', "print x ", "printf ", "system ",
+                     "w" * 254 + "-", "///" + "w" * 300):  # fmt: skip
+            filler = (body * 100_000)[:100_000]
+            for words in (["sed", "-n", filler + "w"], ["sed", "1" + filler + ",x"],
+                          ["awk", "{" + filler + "}"]):  # fmt: skip
+                simple = shell.Simple(words, None, [])
+                with self.subTest(body=body[:10], words=words[:2]):
+                    started = time.perf_counter()
+                    shell.read_only(simple)
+                    shell.mentions(simple)
+                    self.assertLess(time.perf_counter() - started, 1)
+
+    def test_a_long_path_is_placed_in_the_project_without_comparing_every_parent(self):
+        root = self.repo.root.resolve()
+        for path, expected in (
+            (str(root / "docs" / "AGENTS.md"), "docs/AGENTS.md"),
+            ("docs/../AGENTS.md", "AGENTS.md"),
+            (str(root), "."),
+            (str(root.parent / f"{root.name}x" / "AGENTS.md"), None),  # a sibling folder
+            (str(root.parent), None),
+        ):
+            with self.subTest(path):
+                self.assertEqual(hooks._relative(path, root), expected or path)
+        if os.name != "nt":  # Windows resolves a missing path one part at a time
+            name = "a/" * 30_000 + "x"
+            started = time.perf_counter()
+            self.assertEqual(hooks._relative(name, root), name)
+            self.assertLess(time.perf_counter() - started, 1)
 
     def test_a_write_form_on_ordinary_files_is_allowed(self):
         for command in ("sort -o out.txt README.md", "uniq README.md out.txt"):

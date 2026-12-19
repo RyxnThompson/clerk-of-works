@@ -21,6 +21,7 @@ show up in ``git diff``, at commit and in CI.
 
 from __future__ import annotations
 
+import bisect
 import glob
 import os
 import re
@@ -297,7 +298,9 @@ def _sed_writes(args: list[str]) -> bool:
         scripts = rest[:1]
     # A brace group is read command by command: /x/{p;q} is an address, then p, then q.
     commands = [c for script in scripts for c in re.split(r"[;{}\n]", script)]
-    return not all(_SED_READ.match(c) for c in commands)
+    # Runs of whitespace are made one space first: _SED_READ reads one as it reads many,
+    # and on a long run its several \s* would otherwise try every way to share it out.
+    return not all(_SED_READ.match(re.sub(r"\s+", " ", c)) for c in commands)
 
 
 # awk writes with `print > "file"`, pipes to or from a command (`print | "sh"`,
@@ -305,7 +308,19 @@ def _sed_writes(args: list[str]) -> bool:
 # write: `>` and `|` only redirect after print or printf in the same statement. A `;` or
 # `}` inside a string or a regular expression does not end the statement, so those are
 # emptied before looking, and a line continued with a backslash is one line.
-_AWK_WRITE = re.compile(r"\bprintf?\b[^;}\n]*[>|]|\|\s*getline|system\s*\(")
+_AWK_RUNS = re.compile(r"\|\s*getline|system\s*\(")
+
+
+def _awk_redirects(text: str) -> bool:
+    """A `>` or `|` after the first print of a statement, or a command run. Only the
+    first print is looked at, so a long statement is read once, not once per print."""
+    for statement in re.split(r"[;}\n]", text):
+        found = re.search(r"\bprintf?\b", statement)
+        if found and re.search(r"[>|]", statement[found.end() :]):
+            return True
+    return bool(_AWK_RUNS.search(text))
+
+
 _AWK_STRING = re.compile(r'''"(?:[^"\\\n]|\\.)*"''')
 _AWK_REGEX = re.compile(r"/(?:[^/\\\n]|\\.)*/")
 _AWK_VALUES = {"-F", "-v", "--field-separator", "--assign"}
@@ -325,7 +340,7 @@ def _awk_writes(args: list[str]) -> bool:
         # Each emptying can go wrong (a quote inside a regular expression, two division
         # signs), so every reading is tried and a redirection in any of them is a write.
         readings = (script, plain, bare, _AWK_REGEX.sub("//", plain), _AWK_STRING.sub('""', bare))
-        if any(_AWK_WRITE.search(reading) for reading in readings):
+        if any(_awk_redirects(reading) for reading in readings):
             return True
     return False
 
@@ -387,15 +402,23 @@ def words_in(text: str) -> list[str]:
 def _sed_names(piece: str) -> list[str]:
     """Every name that may be glued into a sed script: after a `w`, or between delimiters
     of any kind. 'wAGENTS.md', '$!wAGENTS.md', 's,a,b,wAGENTS.md', 's-a-cp x AGENTS.md-e'.
-    A name ends at one of the next few marks (a path has its own) or at the end. Names
-    with wildcards are left out: the script's own `*` is not a file pattern."""
+    After a w the name runs to the end, as sed reads it; otherwise it ends at one of the
+    next 8 marks (a path has its own), or at the end if that comes first. Names with
+    wildcards are left out: the script's own `*` is not a file pattern. So are names no
+    file can have, a part over 255 characters or a whole over 4096.
+
+    The hook resolves every name, so a long script is read only near its end, where a w
+    file name or an e command finishes: after the first and last 8 w's of the last 4096
+    characters, and from marks in the last 1024. The rest reads like any argument."""
+    end = len(piece)
     edges = [i for i, char in enumerate(piece) if not (char.isalnum() or char in "._")]
-    after_w = [i + 1 for i, char in enumerate(piece) if char in "wW"]
-    names = set()
-    for start in {0, *after_w, *(i + 1 for i in edges)}:
-        ends = [e for e in edges if e > start][:8]
-        names.update(piece[start:end] for end in (*ends, len(piece)) if start < end)
-    return sorted(name for name in names if not re.search(r"[*?\[]", name))
+    after_w = [i + 1 for i, char in enumerate(piece) if char in "wW" and i >= end - 4096]
+    names = {piece[start:] for start in after_w[:8] + after_w[-8:]}
+    for start in (0, *(i + 1 for i in edges if i >= end - 1024)):
+        first = bisect.bisect_right(edges, start)
+        ends = edges[first : first + 8] + ([end] if len(edges) - first < 8 else [])
+        names.update(piece[start:stop] for stop in ends if start < stop <= start + 4096)
+    return sorted(name for name in names if name and not re.search(r"[*?\[]|[^/]{256}", name))
 
 
 def mentions(simple: Simple) -> list[str]:
@@ -413,7 +436,7 @@ def mentions(simple: Simple) -> list[str]:
                 pieces.extend(piece[i:] for i in (2, 3, 4) if len(piece) > i)
             if sed:
                 pieces.extend(_sed_names(piece))
-    return pieces
+    return list(dict.fromkeys(pieces))  # each once: a long script repeats its words
 
 
 def expand(base: Path | None, target: str, limit: int = 2000) -> list[Path]:

@@ -208,10 +208,11 @@ def _absolute(path: str, base: Path) -> Path:
 
 def _relative(path: str, root: Path, base: Path | None = None) -> str:
     """Path relative to the project root, or the path as given if it is outside."""
-    try:
-        return _absolute(path, base or root).relative_to(root).as_posix()
-    except ValueError:
+    # As relative_to(root), which compares root with every parent: slow on a long path.
+    parts = _absolute(path, base or root).parts
+    if Path(*parts[: len(root.parts)]) != root:
         return path
+    return Path(*parts[len(root.parts) :]).as_posix()
 
 
 # --- guardrails -------------------------------------------------------------
