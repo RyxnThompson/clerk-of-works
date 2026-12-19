@@ -132,10 +132,6 @@ class GitHookSetupTests(unittest.TestCase):
             self.assertIn("conflict", out.getvalue())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # How GitHub writes a squash commit. Git reads only the last paragraph as trailers,
 # so the clerk's lines are missed by `%(trailers)` in both shapes (#185).
 SQUASH_ONE_COMMIT = (
@@ -173,3 +169,23 @@ class ProvenanceAfterSquashTests(unittest.TestCase):
                 repo.git("commit", "-q", "-m", message)
             stats = tasks._commit_stats(repo.root, base)
             self.assertEqual((stats["total_commits"], stats["ai_assisted"]), (3, 2))
+
+    def test_reads_the_key_as_git_does_in_any_case_and_with_space_before_the_colon(self):
+        for line in (
+            "ai-assisted-by: Claude Code",
+            "AI-ASSISTED-BY: Claude Code",
+            "AI-Assisted-By : Claude Code",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(trailers.provenance(f"fix: thing\n\n{line}\n")[0], "Claude Code")
+
+    def test_task_summary_with_a_base_that_does_not_exist_counts_nothing(self):
+        from clerk_of_works import tasks
+
+        with TempRepo() as repo:
+            stats = tasks._commit_stats(repo.root, "no-such-base")
+            self.assertEqual((stats["total_commits"], stats["ai_assisted"]), (0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

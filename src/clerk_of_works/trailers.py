@@ -27,9 +27,10 @@ ACTIVITY = Path(".clerk") / "local" / "agent-activity.json"
 TOOL_TRAILER = "AI-Assisted-By"
 HUMAN_TRAILER = "Accountable-Human"
 SKIP_SOURCES = {"merge", "squash"}
-_LINE = r"^{}:[ \t]*(\S.*?)[ \t]*$"
-_TOOL_LINE = re.compile(_LINE.format(TOOL_TRAILER), re.MULTILINE)
-_HUMAN_LINE = re.compile(_LINE.format(HUMAN_TRAILER), re.MULTILINE)
+# Any case, and space before the colon, as git itself reads a trailer key.
+_LINE = r"^{}[ \t]*:[ \t]*(\S.*?)[ \t]*$"
+_TOOL_LINE = re.compile(_LINE.format(TOOL_TRAILER), re.MULTILINE | re.IGNORECASE)
+_HUMAN_LINE = re.compile(_LINE.format(HUMAN_TRAILER), re.MULTILINE | re.IGNORECASE)
 
 
 def provenance(message: str) -> tuple[str, str]:
