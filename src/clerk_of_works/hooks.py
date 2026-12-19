@@ -10,6 +10,7 @@ stdout (Kiro, generic) or as ``additionalContext`` JSON (Claude Code).
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import os
 import re
@@ -47,7 +48,24 @@ _COMMAND_KEYS = ("command", "cmd", "script")
 # git accepts any unambiguous prefix of a long option: --no-veri, --no-verif ...
 _NO_VERIFY = re.compile(r"--no-veri")
 _HOOKS_PATH = re.compile(r"(?i)core\.hookspath")
-_HOOKS_PATH_READ = re.compile(r"\bconfig\b[^;&|\n]*(--get\b|--get-all\b|--list\b|\s-l\b)")
+# As a git config key: core.hooksPath itself, or a config file pulled in by include.path
+# that could set it. Matched on git's own arguments only, so `grep include.path` is fine.
+_HOOKS_KEY = re.compile(
+    r"(?i)^(--config-env=)?(core\.hookspath|include\.path|includeif\..*\.path)(=|$)"
+)
+_CONFIG_READ_FLAGS = {"--get", "--get-all", "--get-regexp", "--list", "-l"}
+# git config options that take the next word as their value, whatever it looks like.
+_CONFIG_VALUE_OPTIONS = {"-f", "--file", "--blob", "-t", "--type", "--default", "--comment",
+                         "--value", "--url"}  # fmt: skip
+# Every git config option. git takes an unambiguous prefix of a long one: --fil is --file.
+_CONFIG_OPTIONS = _CONFIG_READ_FLAGS | _CONFIG_VALUE_OPTIONS | {
+    "-z", "-e", "--global", "--system", "--local", "--worktree", "--get-urlmatch", "--get-color",
+    "--get-colorbool", "--replace-all", "--add", "--unset", "--unset-all", "--rename-section",
+    "--remove-section", "--edit", "--fixed-value", "--bool", "--int", "--bool-or-int", "--path",
+    "--expiry-date", "--no-type", "--null", "--name-only", "--show-origin", "--show-scope",
+    "--show-names", "--includes", "--no-includes", "--all", "--regexp"}  # fmt: skip
+# A backslash before a newline joins the two lines, unless the backslash is itself escaped.
+_CONTINUED = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
 _PROTECTED_BRANCHES = {"main", "master", "trunk"}
 _COMMIT_VALUE_OPTIONS = {
     "-m", "--message", "-F", "--file", "-c", "-C", "--reuse-message", "--reedit-message",
@@ -244,7 +262,66 @@ def _forged_acceptance() -> Finding:
 
 
 def guard_command(event: Event, config: Config) -> list[Finding]:
-    command, base = event.command, event.base(config)
+    """Judge the command as typed, and again with continued lines joined.
+
+    The shell joins a line ending in a backslash to the next, so `--no-ver\\` newline
+    `ify` is one word. But it does not always: not after an escaped backslash, in a
+    comment or in a quoted heredoc, and there the next line is a command of its own.
+    Telling the cases apart is the shell's job, so both readings are checked and either
+    one can block. A third reading is what the line runs through $(...), backticks and
+    <(...): inside double quotes the parser sees one word, so `cat "$(...)"` would pass as
+    a search. Each extra reading can only add findings, never remove one.
+    """
+    base = event.base(config)
+    findings = _guard_text(event.command, base, config)
+    readings = [_CONTINUED.sub(r"\1", event.command)]
+    runs = dict.fromkeys((event.command, *readings))
+    bodies = dict.fromkeys(body for text in runs for body in _substitutions(text))
+    readings += ["\n".join(bodies)] if bodies else []
+    for text in readings:
+        if text != event.command:
+            seen = {f.render() for f in findings}
+            findings += [f for f in _guard_text(text, base, config) if f.render() not in seen]
+    return findings
+
+
+def _substitutions(command: str) -> list[str]:
+    """The text of each $(...), `...`, <(...) and >(...) the shell would run, each with the
+    ones nested in it left out (they come as entries of their own). Single quotes and a
+    backslash hide them; double quotes hide only <( and >(. One pass, so a long line
+    costs no more than its length."""
+    if not any(mark in command for mark in ("$(", "`", "<(", ">(")):
+        return []
+    stack: list[list] = [["", 0, None, []]]  # closer, open parens, quote, text
+    bodies, i = [], 0
+    while i < len(command):
+        closer, parens, quote, text = stack[-1]
+        char, pair = command[i], command[i : i + 2]
+        i += 1
+        if quote == "'":  # a backslash is only a backslash here
+            stack[-1][2] = None if char == "'" else quote
+            text.append(char)
+        elif char == "\\":
+            text.append(command[i - 1 : i + 1])
+            i += 1
+        elif (closer == "`" and char == "`") or (
+            char == ")" and closer == ")" and not parens and quote is None
+        ):
+            bodies.append("".join(stack.pop()[3]))
+        elif pair == "$(" or char == "`" or (quote is None and pair in ("<(", ">(")):
+            text.append(" ")
+            stack.append([char if char == "`" else ")", 0, None, []])
+            i += char != "`"
+        else:
+            if char in "\"'" and quote in (None, char) and not (char == "'" and quote):
+                stack[-1][2] = None if quote else char
+            elif quote is None and char in "()":
+                stack[-1][1] += 1 if char == "(" else -1
+            text.append(char)
+    return bodies + ["".join(level[3]) for level in stack[1:]]
+
+
+def _guard_text(command: str, base: Path, config: Config) -> list[Finding]:
     simples = shell.commands(command, base)
     findings = _hook_bypass(command, simples, config)
     findings += _people_only(command, simples, config)
@@ -270,18 +347,102 @@ def _bypass(message: str, fix: str = "fix the failing check instead of bypassing
     return Finding("hook-bypass", "block", message, fix=fix)
 
 
+def _spellings(command: str, simples: list[shell.Simple]) -> tuple[str, str]:
+    """The command as typed, and as the shell reads it once quotes are removed.
+
+    `--no-"verify"` and `core.hooks"Path"` only match a pattern in the second form.
+    """
+    return command, "\n".join(" ".join(s.words) for s in simples)
+
+
+def _found(pattern: re.Pattern[str], texts: tuple[str, ...]) -> re.Match[str] | None:
+    for text in texts:
+        if (match := pattern.search(text)) is not None:
+            return match
+    return None
+
+
+def _redirects_hooks(simple: shell.Simple) -> bool:
+    """git config core.hooksPath DIR, git -c core.hooksPath=DIR ..., include.path likewise."""
+    words = simple.words
+    if not words or shell.program(words[0]) != "git":
+        return False
+    sub, args = shell.git_subcommand(words[1:])
+    before = words[1 : len(words) - len(args) - (1 if sub else 0)]
+    if any(_HOOKS_KEY.match(word) for word in before):
+        return True
+    return sub == "config" and not _reads_config(simple) and any(map(_HOOKS_KEY.match, args))
+
+
+def _config_read(args: list[str]) -> bool:
+    """True if these arguments to `git config` only read.
+
+    git stops looking for options at the first word that is not one, so a read flag
+    counts only before that word, and not as the value of an option such as --comment
+    or after `--`. The first plain word is a read if it is the action `get` or `list`.
+    Anything later is a value: `git config core.hooksPath list` and `git config
+    core.hooksPath --get` both set the hooks folder, to ./list and ./--get. An option we
+    do not know, or a prefix git would find ambiguous, is taken to have a value.
+    """
+    takes_value = False
+    for arg in args:
+        if takes_value:
+            takes_value = False
+        elif arg == "--" or not arg.startswith("-"):
+            return arg in ("get", "list")
+        elif "=" not in arg:
+            option = _config_option(arg)
+            if option in _CONFIG_READ_FLAGS:
+                return True
+            takes_value = option in _CONFIG_VALUE_OPTIONS or option not in _CONFIG_OPTIONS
+    return False
+
+
+@functools.lru_cache(maxsize=1024)
+def _config_option(arg: str) -> str:
+    """The git config option ``arg`` names, as git reads it: itself, or the one long option
+    it is a prefix of. "" when it names none, or more than one."""
+    if arg in _CONFIG_OPTIONS or not arg.startswith("--"):
+        return arg
+    found = [option for option in _CONFIG_OPTIONS if option.startswith(arg)]
+    return found[0] if len(found) == 1 else ""
+
+
+def _hooks_path_bypass(command: str, simples: list[shell.Simple]) -> bool:
+    """A change to where git finds its hooks. Each command is judged on its own, so a
+    read (`git config --get ...`) never excuses a write beside it. A search may name the
+    setting only when it is the whole command: piped into a shell, its output is code."""
+    if any(_redirects_hooks(s) for s in simples):
+        return True
+    mentions = [s for s in simples if _HOOKS_PATH.search(" ".join(s.words))]
+    if not mentions:
+        # Named only outside the parsed words: an environment prefix such as
+        # GIT_CONFIG_KEY_0=core.hooksPath, or a heredoc.
+        return _HOOKS_PATH.search(command) is not None
+    return not (_only_searches(simples) or all(_reads_config(s) for s in mentions))
+
+
+def _reads_config(simple: shell.Simple) -> bool:
+    if not simple.words or shell.program(simple.words[0]) != "git":
+        return False
+    sub, args = shell.git_subcommand(simple.words[1:])
+    return sub == "config" and _config_read(args) and shell.git_options_known(simple.words[1:])
+
+
 def _hook_bypass(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
     findings = []
     searching = _only_searches(simples)
-    skips = _NO_VERIFY.search(command) and not searching
-    redirects = _HOOKS_PATH.search(command) and not _HOOKS_PATH_READ.search(command)
-    if skips or redirects or any(_commit_skips_hooks(s) for s in simples):
+    texts = _spellings(command, simples)
+    skips = _found(_NO_VERIFY, texts) and not searching
+    redirects = _hooks_path_bypass(command, simples)
+    by_command = any(_commit_skips_hooks(s) for s in simples)
+    if skips or redirects or by_command:
         findings.append(_bypass("skipping or redirecting git hooks is not allowed"))
     if any(_force_pushes_protected(s, config) for s in simples):
         findings.append(
             _bypass("force push to a protected branch", "push to a branch and open a pull request")
         )
-    if _TRAILER_FORGE.search(command) and not searching:
+    if _found(_TRAILER_FORGE, texts) and not searching:
         findings.append(_forged_acceptance())
     return findings
 
@@ -367,7 +528,8 @@ def _people_only(command: str, simples: list[shell.Simple], config: Config) -> l
         ]
     if _only_searches(simples) or _LISTING.match(command):
         return []
-    match = _PEOPLE_ONLY.search(command)
+    texts = _spellings(command, simples)
+    match = _found(_PEOPLE_ONLY, texts)
     if match:
         sub = match.group(1).lower()
         if sub == "approve":
@@ -380,10 +542,10 @@ def _people_only(command: str, simples: list[shell.Simple], config: Config) -> l
                 )
             ]
         return [_bypass(f"only a person can run `clerk {sub}`", "fix the finding, or ask the user")]
-    if _SCOPE_CHANGE.search(command):
+    if _found(_SCOPE_CHANGE, texts):
         return [_scope_finding(config, "only a person can set what a task may change")]
     task, scope = guards.active_scope(config.root)
-    if scope and _TASK_START.search(command):
+    if scope and _found(_TASK_START, texts):
         return [_scope_finding(config, f"a person limited task {task} to {', '.join(scope)}")]
     return []
 
