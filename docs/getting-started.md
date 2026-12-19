@@ -153,7 +153,7 @@ When several people (or several agents) work on one codebase at once:
 | Check your branch merges cleanly with each active branch | Conflicts and shared-core warnings run automatically before each push. For an on-demand check: `clerk team status` |
 | Check your branch still works once merged with main | `clerk merge-check` (run `git fetch` first to test against the latest main) |
 | Check all active branches work once merged together | `clerk team merge-gate` (opt-in; runs other people's code). Use `--pair A B` to test a specific pair |
-| See a summary of task progress for CI or review | `clerk task summary` (or `clerk task summary PAY-12 --base origin/main`). The AI-assisted count comes from `AI-Assisted-By` trailers, which the clerk adds automatically; commits made without the clerk's hooks are not counted |
+| See a summary of task progress for CI or review | `clerk task summary` (or `clerk task summary PAY-12 --base origin/main`). The AI-assisted count comes from the `AI-Assisted-By` line the clerk adds to commit messages, and is still read after a squash merge moves it out of the trailer block. Commits made without the clerk's hooks are not counted, and neither is a squash merge that kept only the title |
 | Let an agent change a migration, schema or API contract | A person runs `clerk approve db/migrations/**`, then `--revoke` afterwards |
 | Know which commits had AI help | Nothing to do: commits made soon after an agent was active get `AI-Assisted-By` and `Accountable-Human` trailers. Set `CLERK_ACCOUNTABLE` if your git identity is shared or a bot |
 | Record a team decision | `clerk decide "Use Postgres for sessions because..." --task PAY-12`. The log only grows; to change a decision, add a new one |

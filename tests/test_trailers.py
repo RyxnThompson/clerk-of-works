@@ -134,3 +134,42 @@ class GitHookSetupTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# How GitHub writes a squash commit. Git reads only the last paragraph as trailers,
+# so the clerk's lines are missed by `%(trailers)` in both shapes (#185).
+SQUASH_ONE_COMMIT = (
+    "chore: release (#61)\n\nSet the version.\n\n"
+    "AI-Assisted-By: Claude Code (m-1)\nAccountable-Human: Ada\n\n"
+    "Co-authored-by: Claude <noreply@anthropic.com>\n"
+)
+SQUASH_SEVERAL = (
+    "refactor: launcher (#119)\n\n* refactor: launcher\n\nCloses #86\n\n"
+    "AI-Assisted-By: Claude Code\nAccountable-Human: Ada\n\n"
+    "* chore: drop fragment\n\nAI-Assisted-By: Claude Code\n\n---------\n\n"
+    "Co-authored-by: Ada <ada@example.gov.uk>\n"
+)
+
+
+class ProvenanceAfterSquashTests(unittest.TestCase):
+    def test_reads_lines_git_does_not_treat_as_trailers(self):
+        self.assertEqual(trailers.provenance(SQUASH_ONE_COMMIT), ("Claude Code (m-1)", "Ada"))
+        self.assertEqual(trailers.provenance(SQUASH_SEVERAL), ("Claude Code", "Ada"))
+
+    def test_ignores_the_words_inside_a_sentence_or_an_indented_quote(self):
+        prose = "docs: explain labels\n\nWe add AI-Assisted-By: Claude Code to commits.\n"
+        quoted = "docs: example\n\n    AI-Assisted-By: Claude Code\n"
+        self.assertEqual(trailers.provenance(prose), ("", ""))
+        self.assertEqual(trailers.provenance(quoted), ("", ""))
+        self.assertEqual(trailers.provenance("fix: human only\n"), ("", ""))
+
+    def test_task_summary_counts_squash_commits(self):
+        from clerk_of_works import tasks
+
+        with TempRepo() as repo:
+            base = repo.git("rev-parse", "HEAD").strip()
+            for index, message in enumerate([SQUASH_ONE_COMMIT, SQUASH_SEVERAL, "fix: by hand\n"]):
+                repo.stage(f"f{index}.txt", "x\n")
+                repo.git("commit", "-q", "-m", message)
+            stats = tasks._commit_stats(repo.root, base)
+            self.assertEqual((stats["total_commits"], stats["ai_assisted"]), (3, 2))
