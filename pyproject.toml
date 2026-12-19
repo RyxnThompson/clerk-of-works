@@ -24,7 +24,7 @@ dependencies = []
 
 [project.urls]
 Changelog = "https://github.com/RyxnThompson/clerk-of-works/blob/main/CHANGELOG.md"
-Documentation = "https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md"
+Documentation = "https://ryxnthompson.github.io/clerk-of-works/"
 Issues = "https://github.com/RyxnThompson/clerk-of-works/issues"
 Source = "https://github.com/RyxnThompson/clerk-of-works"
 
@@ -33,6 +33,9 @@ clerk = "clerk_of_works.cli:main"
 
 [dependency-groups]
 dev = ["coverage==7.18.0", "ruff==0.17.7", "semgrep==1.189.0"]
+# Builds, formats and lints the documentation. Installed only by the `docs:*`
+# mise tasks and the jobs that build or check the docs.
+docs = ["rumdl==0.4.2", "zensical==0.1.6"]
 # Installed only by the CI job that audits GitHub Actions workflows.
 workflow-audit = ["zizmor==1.33.1"]
 

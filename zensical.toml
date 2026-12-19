@@ -1,0 +1,242 @@
+# region Site
+# Builds the documentation site from docs/ into site/. Preview it with
+# `mise run docs:serve` and build it with `mise run docs:build`. The docs
+# workflow publishes main to GitHub Pages.
+[project]
+site_name = "Clerk of Works"
+site_description = "Deterministic guardrails for AI-assisted software delivery."
+site_url = "https://ryxnthompson.github.io/clerk-of-works/"
+
+copyright = "<svg aria-hidden='true' focusable='false' height='17' width='41' viewBox='0 0 483.2 195.7' xmlns='http://www.w3.org/2000/svg'><path fill='currentColor' d='M421.5 142.8V.1l-50.7 32.3v161.1h112.4v-50.7zm-122.3-9.6A47.12 47.12 0 0 1 221 97.8c0-26 21.1-47.1 47.1-47.1 16.7 0 31.4 8.7 39.7 21.8l42.7-27.2A97.63 97.63 0 0 0 268.1 0c-36.5 0-68.3 20.1-85.1 49.7A98 98 0 0 0 97.8 0C43.9 0 0 43.9 0 97.8s43.9 97.8 97.8 97.8c36.5 0 68.3-20.1 85.1-49.7a97.76 97.76 0 0 0 149.6 25.4l19.4 22.2h3v-87.8h-80l24.3 27.5zM97.8 145c-26 0-47.1-21.1-47.1-47.1s21.1-47.1 47.1-47.1 47.2 21 47.2 47S123.8 145 97.8 145'></path></svg> All documentation is available under the <a target='_blank' href='https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/' rel='license noopener'>Open Government Licence v3.0</a>, except where otherwise stated"
+
+repo_url = "https://github.com/RyxnThompson/clerk-of-works"
+repo_name = "RyxnThompson/clerk-of-works"
+
+edit_uri = "edit/main/docs/"
+
+docs_dir = "docs"
+site_dir = "site"
+
+extra_css = ["assets/theme.css"]
+extra_javascript = []
+
+# The four Diataxis sections, in the order a new reader needs them.
+nav = [
+  { "Home" = "index.md" },
+  { "Tutorials" = [
+    "tutorials/index.md",
+    "tutorials/try-it-in-10-minutes.md",
+  ] },
+  { "How-to guides" = [
+    "how-to/index.md",
+    { "Getting set up" = [
+      "how-to/install.md",
+      "how-to/set-up-a-project.md",
+      "how-to/upgrade-from-engineering-harness.md",
+      "how-to/work-on-a-restricted-network.md",
+      "how-to/troubleshoot.md",
+    ] },
+    { "Working with the clerk" = [
+      "how-to/work-solo.md",
+      "how-to/work-in-a-team.md",
+      "how-to/handle-a-wrong-finding.md",
+      "how-to/show-findings-in-ci.md",
+      "how-to/record-what-the-work-took.md",
+      "how-to/pilot-the-clerk.md",
+    ] },
+    { "Contributing" = [
+      "how-to/extend-the-clerk.md",
+      "how-to/add-an-eval-case.md",
+    ] },
+  ] },
+  { "Reference" = [
+    "reference/index.md",
+    "reference/commands.md",
+    "reference/checks.md",
+    "reference/configuration.md",
+    { "Contributing" = [
+      "reference/code-map.md",
+      "reference/eval-cases.md",
+      "reference/review-checklist.md",
+    ] },
+  ] },
+  { "Explanation" = [
+    "explanation/index.md",
+    "explanation/how-it-works.md",
+    "explanation/design-principles.md",
+    "explanation/how-the-checks-work.md",
+    "explanation/runtime-guards.md",
+    "explanation/team-mode.md",
+    "explanation/exceptions.md",
+    "explanation/evidence.md",
+    { "Contributing" = [
+      "explanation/architecture.md",
+      "explanation/product-principles.md",
+      "explanation/how-this-repository-builds-itself.md",
+    ] },
+  ] },
+  { "Changelog" = "https://github.com/RyxnThompson/clerk-of-works/blob/main/CHANGELOG.md" },
+]
+# endregion
+
+# region Extra
+[project.extra]
+generator = false
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/RyxnThompson/clerk-of-works"
+name = "Contribute on GitHub"
+
+[[project.extra.social]]
+icon = "govuk/govuk-crest"
+link = "https://www.nationalarchives.gov.uk/information-management/re-using-public-sector-information/uk-government-licensing-framework/crown-copyright/"
+name = "Crown Copyright"
+
+[project.extra.status]
+draft = "Work in progress. Not approved for general use."
+approved = "Actively maintained. Suitable for production use."
+deprecated = "Use alternatives. Existing implementations should plan migration."
+
+# endregion
+
+# region Theme
+[project.theme]
+variant = "modern"
+
+language = "en"
+
+custom_dir = "overrides"
+
+features = [
+  "announce.dismiss",
+  "content.action.edit",  # Edit this page
+  "content.action.view",  # View source of this page
+  "content.action.copy",  # Copy page as Markdown (llms.txt)
+  "content.code.copy",
+  "content.code.select",
+  "content.code.annotate",
+  "content.tabs.link",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.instant.progress",
+  "navigation.footer",
+  "navigation.path",
+  "navigation.prune",
+  "navigation.tabs",
+  "navigation.tabs.sticky",
+  "navigation.tracking",
+  "navigation.top",
+  "navigation.sections",
+  "search.highlight",
+  "toc.follow",
+]
+
+[project.theme.icon]
+logo = "lucide/shield-check"
+
+[project.theme.icon.tag]
+default = "lucide/hash"
+
+# Palette toggle for automatic mode
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+# Palette toggle for light mode
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+# Palette toggle for dark mode
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+# endregion
+
+# region Markdown extensions
+[project.markdown_extensions.abbr]
+
+[project.markdown_extensions.admonition]
+
+[project.markdown_extensions.attr_list]
+
+[project.markdown_extensions.def_list]
+
+[project.markdown_extensions.footnotes]
+
+[project.markdown_extensions.md_in_html]
+
+[project.markdown_extensions.toc]
+permalink = true
+
+[project.markdown_extensions.tables]
+
+[project.markdown_extensions.pymdownx.caret]
+
+[project.markdown_extensions.pymdownx.mark]
+
+[project.markdown_extensions.pymdownx.tilde]
+
+[project.markdown_extensions.pymdownx.details]
+
+[project.markdown_extensions.pymdownx.emoji]
+emoji_index = "zensical.extensions.emoji.twemoji"
+emoji_generator = "zensical.extensions.emoji.to_svg"
+options.custom_icons = ["overrides/.icons"]
+
+[project.markdown_extensions.pymdownx.highlight]
+pygments_lang_class = true
+auto_title = true
+anchor_linenums = true
+
+[project.markdown_extensions.pymdownx.inlinehilite]
+
+[project.markdown_extensions.pymdownx.keys]
+
+[project.markdown_extensions.pymdownx.snippets]
+
+[project.markdown_extensions.pymdownx.superfences]
+custom_fences = [{ name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" }]
+
+[project.markdown_extensions.pymdownx.tabbed]
+alternate_style = true
+
+[project.markdown_extensions.pymdownx.tabbed.slugify]
+object = "pymdownx.slugs.slugify"
+kwds = { case = "lower" }
+
+[project.markdown_extensions.pymdownx.tasklist]
+custom_checkbox = true
+# endregion
+
+# region Plugins
+[project.plugins.meta]
+
+[project.plugins.mkdocs-nav-weight]
+section_renamed = true
+
+[project.plugins.llmstxt]
+[project.plugins.llmstxt.sections]
+
+[project.plugins.minify]
+# css_files = ["**/*.css"]
+# js_files = ["**/*.js"]
+minify_html = true
+minify_js = true
+minify_inline_js = true
+minify_css = true
+minify_inline_css = true
+htmlmin_opts = { remove_comments = true, pre_tags = ["pre", "textarea", "noscript"] }
+cache_safe = true
+
+[project.plugins.tags]
+tags_hierarchy = true
+tags_hierarchy_separator = "::"
+# endregion

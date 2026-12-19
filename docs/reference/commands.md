@@ -1,0 +1,97 @@
+---
+title: "Commands"
+description: "Every clerk command and its options."
+icon: lucide/terminal
+---
+
+Every command takes `-C ROOT` to run in another project folder. `clerk --version` prints the version and `clerk <command> --help` lists a command's options.
+
+Commands marked **people only** are blocked for agents, however they are spelled.
+
+## Setup
+
+| Command                                   | What it does                                                                                                                                       |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clerk init`                              | Sets up the clerk in this project: agent hooks, git hooks, `AGENTS.md` and `.clerk/config.toml`. Never overwrites your files and is safe to re-run |
+| `clerk init --agents claude,kiro,copilot` | Sets up only the named agents (default: detect)                                                                                                    |
+| `clerk init --ci github`                  | Also adds a pipeline: `github`, `gitlab` or `azure`                                                                                                |
+| `clerk init --pack uk-public-sector`      | Adds a standards pack. Repeatable                                                                                                                  |
+| `clerk init --dry-run`                    | Shows what would change and changes nothing                                                                                                        |
+| `clerk init --init-git`                   | Creates a git repository first if needed                                                                                                           |
+| `clerk doctor`                            | Shows what is set up and what is missing, and checks for a new release                                                                             |
+| `clerk uninstall`                         | **People only.** Removes the hooks and generated files. Keeps `AGENTS.md`, config and task state                                                   |
+
+## Checking changes
+
+| Command                                          | What it does                                                                                 |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `clerk check`                                    | Checks staged changes (the default, as the commit hook does)                                 |
+| `clerk check --worktree`                         | Checks everything not yet committed                                                          |
+| `clerk check --base origin/main`                 | Checks every change since a ref, as CI does                                                  |
+| `clerk check --all`                              | Audits every file in the repository. Large audits are summarised by rule                     |
+| `--format text\|json\|sarif\|codequality\|junit` | Output format for `clerk check`. See [Show findings in CI](../how-to/show-findings-in-ci.md) |
+| `--strict`                                       | Warnings fail too, the same as `[checks] fail_on = "warn"`                                   |
+| `--full`                                         | Lists every finding, even in big audits                                                      |
+| `--verbose`                                      | Shows which checks ran and which were skipped                                                |
+| `clerk explain [rule]`                           | Explains a rule: what it catches, why, and how to fix it. With no rule, lists every rule     |
+
+## Deeper checks
+
+These take `--base REF` (default: `[team] base`) to compare with a branch. `coverage`, `deps` and `scan` also take `--worktree` for uncommitted changes only.
+
+| Command          | What it does                                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `clerk coverage` | Reads the coverage report your tests wrote (Cobertura, JaCoCo or LCOV) and judges only the lines you changed. `--report PATH` names the report                                             |
+| `clerk mutate`   | Makes up to 10 small deliberate bugs in your committed changes, in a throwaway copy, and lists any your tests miss. `--max N` changes the limit                                            |
+| `clerk deps`     | Looks up each new dependency on PyPI, npm, crates.io, the Go proxy or the Terraform Registry, and flags names that do not exist or are brand new                                           |
+| `clerk scan`     | Runs Semgrep on the lines you changed and reports injection, unsafe deserialisation, weak cryptography and similar flaws. `--all` audits the whole repository. Needs `pip install semgrep` |
+
+## Exceptions and approvals
+
+| Command                                 | What it does                                                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `clerk accept <id> --reason "why"`      | **People only.** Lets the next commit past one wrong finding, recorded as a `Clerk-Accepted` trailer. Not for red lines. With no id, lists acceptances |
+| `clerk approve <path-or-glob>`          | **People only.** Lets agents edit a shared-core file in this worktree. With no path, lists approvals                                                   |
+| `clerk approve --revoke <path-or-glob>` | **People only.** Removes the approval                                                                                                                  |
+
+## Tasks
+
+| Command                                       | What it does                                                                                                              |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `clerk task start <id> "<title>"`             | Starts a task so the next session can pick up                                                                             |
+| `--worktree`                                  | Gives the task its own branch (`task/<id>`), folder and slot (team mode)                                                  |
+| `--from BASE`                                 | Branch to start from (default: `HEAD`)                                                                                    |
+| `--scope "<glob>"`                            | Fences the agent into these paths. Repeatable. Agents cannot set it while a task is fenced                                |
+| `--force`                                     | Ignores the active agent limit                                                                                            |
+| `clerk task scope <id> [globs...]`            | **People only.** Replaces a task's allowed paths with the full new list. No globs removes the fence                       |
+| `clerk task log <id> "<note>"`                | Adds a progress note                                                                                                      |
+| `clerk task feature <id> add "<description>"` | Adds a feature to the task's definition of done                                                                           |
+| `clerk task feature <id> done\|undo <n>`      | Marks feature `n` done, or not done                                                                                       |
+| `clerk task feature <id> list`                | Lists the task's features                                                                                                 |
+| `clerk task status`                           | Lists tasks                                                                                                               |
+| `clerk task summary [id] [--base REF]`        | Writes a Markdown summary of task progress, AI-assisted share and accepted findings, for CI or review                     |
+| `clerk task finish <id>`                      | Removes the task's worktree, if any, and clears its scope. The branch is kept. `--force` works even with uncommitted work |
+
+## Team
+
+| Command                               | What it does                                                                                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clerk team status`                   | Shows active branches, merge conflicts, shared-core changes and task progress. `--fetch` fetches and prunes from the remote first; `--json` gives machine-readable output |
+| `clerk team merge-gate`               | Merges all active branches together in a throwaway copy and runs the gate commands. Opt-in, because it runs other people's code. `--pair A B` tests one pair              |
+| `clerk merge-check`                   | Merges this branch onto the latest base in a throwaway copy and runs the gate commands. `--base` names the base                                                           |
+| `clerk overlap`                       | Warns if other unmerged branches change the same files. A simpler, file-level check than `team status`                                                                    |
+| `clerk decide "<text>" [--task <id>]` | Adds a line to the append-only team decisions log, `.clerk/decisions.md`                                                                                                  |
+
+## Used by hooks
+
+You don't run these yourself. The hooks `clerk init` installs call them.
+
+| Command                                  | Called by                                                                                                   |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `clerk hook <event> --agent <name>`      | Agent hooks, with the event as JSON on stdin                                                                |
+| `clerk pre-push`                         | The git pre-push hook                                                                                       |
+| `clerk trailers <message-file> [source]` | The git prepare-commit-msg hook, to add `AI-Assisted-By`, `Accountable-Human` and `Clerk-Accepted` trailers |
+
+## Exit codes
+
+`clerk check` exits non-zero when a finding at or above the `fail_on` level is found (see [What fails a check](configuration.md#what-fails-a-check)). Agent hooks block a tool call with exit code 2 and the reason on stderr, except for GitHub Copilot, which receives JSON on stdout.

@@ -103,8 +103,23 @@
 
 # region Docs and changelog
 
+!/.rumdl.toml
 !/docs/
+!/docs/assets/
+!/docs/assets/**
 !/docs/*.md
+!/docs/tutorials/
+!/docs/tutorials/*.md
+!/docs/how-to/
+!/docs/how-to/*.md
+!/docs/reference/
+!/docs/reference/*.md
+!/docs/explanation/
+!/docs/explanation/*.md
+!/overrides/
+!/overrides/**
+!/zensical.toml
+!/lychee.toml
 
 !/changelog.d/
 !/changelog.d/.gitkeep

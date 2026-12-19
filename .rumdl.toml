@@ -1,0 +1,134 @@
+# region Global
+[global]
+exclude = [
+  ".git",
+  ".ruff_cache",
+  ".venv",
+  ".worktrees",
+  "build",
+  "dist",
+  "site",
+]
+
+flavor = "standard"
+
+respect-gitignore = true
+
+extend-enable = ["MD060", "MD063", "MD070", "MD073", "MD080", "MD082", "MD087", "MD088"]
+
+[per-file-flavor]
+"docs/**/*.md" = "mkdocs"
+"**/*.mdx" = "mdx"
+".github/**/*.md" = "gfm"
+"wiki/**/*.md" = "kramdown"
+"notebooks/**/*.qmd" = "quarto"
+
+[per-file-ignores]
+".github/**/*.md" = ["MD041", "MD082"]
+".kiro/steering/*.md" = ["MD018"]
+"AGENTS.md" = ["MD063"]
+"CLAUDE.md" = ["MD041"]
+# MD038: one entry quotes ` b/`, where the leading space is the point.
+"CHANGELOG.md" = ["MD038", "MD080", "MD082"]
+"README.md" = ["MD063"]
+"docs/index.md" = ["MD063"]
+# The pack's headings name standards, such as Secure by Design.
+"src/clerk_of_works/packs/*/SKILL.md" = ["MD063"]
+# endregion
+
+# region Rules
+[MD003]
+style = "atx"  # Heading style
+
+[MD004]
+style = "dash"  # Unordered list style (asterisk, plus, dash, consistent)
+
+[MD007]
+style = "fixed"  # Text-aligned indentation is preferred, but zensical features such as admonitions do not support CommonMark yet.
+
+[MD013]
+enabled = false
+line-length = 100
+reflow = true
+code-blocks = false
+tables = false
+
+[MD024]
+siblings-only = true
+
+[MD030]
+enabled = false
+
+[MD033]
+allowed-elements = ["div"]
+disallowed-elements = ["iframe", "noframes", "noembed", "plaintext", "script", "style", "textarea", "title", "xmp"]
+
+[MD036]
+fix = false
+
+[MD040]
+style = "consistent"
+unknown-language-action = "error"
+# Highlight languages that are not in GitHub Linguist but are valid for
+# zensical and Pygments.
+custom-languages = ["plaintext"]
+
+[MD046]
+style = "fenced"
+
+[MD048]
+style = "backtick"
+
+[MD055]
+style = "leading-and-trailing"
+
+[MD060]
+style = "aligned"
+max-width = 0
+# endregion
+
+# region Heading case
+[MD063]
+style = "sentence-case"
+ignore-words = [
+  # Months, used in dated headings
+  "January",
+  "February",
+  "March",
+  "April",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+  # Languages and platforms
+  "Python",
+  "Docker",
+  "Linux",
+  "Windows",
+  # Tools and projects
+  "Ruff",
+  "Semgrep",
+  "Podman",
+  "Diataxis",
+  "Mermaid",
+  "Zensical",
+]
+preserve-cased-words = true
+sentence-case-restart-after = ["."]
+# endregion
+
+# region Links and typography
+[MD080]
+anchor-style = "python-markdown"
+
+[MD082]
+allow-parent-headings = true
+
+[MD088]
+normalize-quotes = true
+normalize-dashes = true
+normalize-spaces = true
+# endregion

@@ -54,7 +54,7 @@ Write down the five most likely ways the change fails in real use, then test eac
 - **`Closes #N`** only when every item in the issue is done; otherwise `Refs #N`, and say what is left.
 - **"Behaviour-preserving"** only after comparing output before and after.
 - **"Pre-existing failure"** only after checking the same test fails on `main` in CI.
-- **Docs** (README, `docs/`, the maintainer guide) match the final behaviour.
+- **Docs** (README and `docs/`) match the final behaviour.
 
 ### Status words
 
@@ -88,6 +88,6 @@ When in doubt, leave it out. A reviewer can always ask you to add one.
 
 ## 5. Get a second pair of eyes
 
-If your tools allow it, ask a fresh sub-agent that has not seen your work to review the diff against this skill and the review checklist in `docs/maintainer-guide.md`. A reviewer who didn't write the code sees more.
+If your tools allow it, ask a fresh sub-agent that has not seen your work to review the diff against this skill and the review checklist in `docs/reference/review-checklist.md`. A reviewer who didn't write the code sees more.
 
 Then fill in the PR template's Evidence section with the commands you ran and what they printed.

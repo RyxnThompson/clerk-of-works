@@ -123,3 +123,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: mise exec -- zizmor .github/workflows .github/dependabot.yml src/clerk_of_works/templates/github-workflow.yml
+
+  links:
+    # lychee checks the docs and top-level Markdown for broken links and
+    # #anchors. Settings and exclusions are in lychee.toml.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs the tools .mise/mise.lock records, including lychee.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.10
+      - name: Check links
+        # lychee reads GITHUB_TOKEN to avoid GitHub's rate limit on github.com links.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mise run docs:links

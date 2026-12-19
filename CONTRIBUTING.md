@@ -34,27 +34,27 @@ mise run pr
 
 That runs these tasks, which you can also run one at a time:
 
-| Task | Runs |
-| --- | --- |
-| `mise run test` | the unit tests |
-| `mise run lint` | `ruff check` and `ruff format --check`; `mise run fmt` fixes what it can |
+| Task                    | Runs                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `mise run test`         | the unit tests                                                                                              |
+| `mise run lint`         | `ruff check` and `ruff format --check`; `mise run fmt` fixes what it can                                    |
 | `mise run check:branch` | `clerk check --base origin/main`, everything on your branch. `mise run check` only sees uncommitted changes |
-| `mise run evals` | the behaviour evals |
-| `mise run coverage` | the tests under coverage, then `clerk coverage --base origin/main` |
-| `mise run mutate` | `clerk mutate`: would the tests notice if your changed code were wrong? |
+| `mise run evals`        | the behaviour evals                                                                                         |
+| `mise run coverage`     | the tests under coverage, then `clerk coverage --base origin/main`                                          |
+| `mise run mutate`       | `clerk mutate`: would the tests notice if your changed code were wrong?                                     |
 
-Fix any warning `clerk check` raises about code you changed: a warning left on every run teaches people to ignore the clerk. Then go through the [review checklist](docs/maintainer-guide.md#review-checklist), which lists the mistakes that most often reach review.
+Fix any warning `clerk check` raises about code you changed: a warning left on every run teaches people to ignore the clerk. Then go through the [review checklist](docs/reference/review-checklist.md), which lists the mistakes that most often reach review.
 
 ## Rules for this codebase
 
 - **Standard library only** in `src/clerk_of_works/`. The clerk has to run in locked-down environments with no extra packages.
 - **Checks are deterministic code, never model calls.** Every finding includes file, line, rule and fix, and never prints a detected secret.
-- **Read the [maintainer guide](docs/maintainer-guide.md) first.** It sets out the principles that settle design arguments, decisions already made and why, and a review checklist.
-- **Evidence for defaults.** A new default or threshold needs a source in `docs/evidence.md`, with an honest note of how strong the evidence is.
+- **Read the [product principles](docs/explanation/product-principles.md) first.** They set out the principles that settle design arguments, and decisions already made and why.
+- **Evidence for defaults.** A new default or threshold needs a source in `docs/explanation/evidence.md`, with an honest note of how strong the evidence is.
 - **Narrow checks that are right when they fire** beat broad ones that cry wolf. New checks read only added lines, so existing code never blocks a change.
 - **Adapters only route events.** Rules never live in `adapters.py`.
 - **Small pull requests.** Aim for under 400 changed lines; the clerk warns above that.
-- Every new rule needs an entry in `rules.py` (for `clerk explain`), a row in `docs/configuration.md`, tests, and [eval cases](docs/evals.md): at least one it must catch and one clean change it must stay quiet on.
+- Every new rule needs an entry in `rules.py` (for `clerk explain`), a row in `docs/reference/checks.md`, tests, and [eval cases](docs/how-to/add-an-eval-case.md): at least one it must catch and one clean change it must stay quiet on.
 - Run `mise run evals` before you open a pull request. Turn every tester report into a case.
 - **Tests must not sleep or wait on real timeouts longer than 1 s.** Patch the module constant (e.g. `gate.KILL_WAIT`, `mutation.TIMEOUT_FLOOR`) instead.
 

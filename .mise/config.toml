@@ -32,6 +32,9 @@ locked = true
 python = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 # Matches required-version and the uv_build pin in pyproject.toml.
 uv = "0.13.14"
+# Checks the docs for broken links (`mise run docs:links`). Not on PyPI, so mise
+# installs it rather than uv.
+lychee = "0.24.2"
 
 # endregion
 
@@ -108,6 +111,29 @@ run = "clerk mutate"
 [tasks.scan]
 description = "Security scan the lines this branch changes"
 run = "clerk scan --base origin/main"
+
+# endregion
+
+# region Docs tasks
+
+[tasks."docs:build"]
+description = "Build the documentation site into site/"
+run = "uv run --locked --only-group docs zensical build --clean"
+
+[tasks."docs:serve"]
+description = "Preview the documentation site at http://localhost:8000"
+run = "uv run --locked --only-group docs zensical serve"
+
+[tasks."docs:fmt"]
+description = "Fix lint findings and format the docs with rumdl"
+run = [
+  "uv run --locked --only-group docs rumdl check --fix docs",
+  "uv run --locked --only-group docs rumdl fmt docs",
+]
+
+[tasks."docs:links"]
+description = "Check the docs and top-level Markdown for broken links and anchors"
+run = "lychee --no-progress 'docs/**/*.md' README.md CONTRIBUTING.md SECURITY.md"
 
 # endregion
 
