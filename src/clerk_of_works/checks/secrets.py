@@ -11,6 +11,7 @@ import re
 import urllib.parse
 from collections import Counter
 
+from clerk_of_works import git
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -176,10 +177,75 @@ def scan_text(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
     return findings
 
 
+def _mostly_text(lines: list[tuple[int, str]]) -> bool:
+    """True when under 1% of the characters are undecodable or control characters."""
+    total = sum(len(text) for _, text in lines)
+    odd = sum(
+        1 for _, text in lines for c in text if c == "\ufffd" or (c < " " and c not in "\t\r")
+    )
+    return odd * 100 < total
+
+
+def scan_raw(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
+    """Secrets in a file git cannot show as text (a NUL byte, UTF-16, real binary data).
+
+    Content that reads as text gets the same scan as any source file. In real binary
+    data only the known key formats count: guessing from key names there is noise.
+    """
+    readings: list[list[tuple[int, str]]] = []
+    for line in lines:  # a file read two ways starts its line numbers again
+        if not readings or line[0] <= readings[-1][-1][0]:
+            readings.append([])
+        readings[-1].append(line)
+    found: list[Finding] = []
+    for reading in readings:
+        lines_seen = {f.line for f in found}  # a line both readings flag is reported once
+        found += [f for f in _scan_reading(path, reading) if f.line not in lines_seen]
+    return found
+
+
+def _scan_reading(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
+    if _mostly_text(lines):
+        return scan_text(path, lines)
+    findings = []
+    for line_no, text in lines:
+        kind = _strong_match(text, docs=False)
+        if kind:
+            findings.append(
+                Finding(
+                    rule=RULE,
+                    severity="block",
+                    message=f"possible {kind} in a binary or non-text file (value withheld)",
+                    path=path,
+                    line=line_no,
+                    fix="remove it and rotate it if real; if the file is safe, a person can "
+                    "list it in [paths] secrets_allow",
+                )
+            )
+    return findings
+
+
+def _partly_scanned(path: str) -> Finding:
+    """A warning, so that a partial scan never reads as a pass."""
+    limit = git.RAW_LIMIT
+    size = f"{limit // 1_000_000} MB" if limit >= 1_000_000 else f"{limit} bytes"
+    return Finding(
+        rule=RULE,
+        severity="warn",
+        message=f"only the first {size} of this binary file were scanned for secrets",
+        path=path,
+        fix="check the rest by hand; if the file is safe, a person can list it in "
+        "[paths] secrets_allow",
+    )
+
+
 def check(changes: list[FileChange], config: Config | None) -> list[Finding]:
     allowed = config.section("paths").get("secrets_allow", []) if config else []
     findings: list[Finding] = []
     for change in changes:
         if not change.deleted and not matches_any(change.path, allowed):
             findings.extend(scan_text(change.path, change.added))
+            findings.extend(scan_raw(change.path, change.raw))
+            if change.truncated:
+                findings.append(_partly_scanned(change.path))
     return findings

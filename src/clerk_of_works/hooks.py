@@ -693,7 +693,7 @@ def _committed_changes(config: Config, state: SessionState) -> list[git.FileChan
             )
         except git.GitError:
             continue
-        changes.extend(git.parse_diff(diff))
+        changes.extend(git.fill_raw(config.root, git.parse_diff(diff), sha))
     return changes
 
 
