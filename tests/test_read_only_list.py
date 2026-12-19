@@ -56,7 +56,7 @@ WRITES = [
     """awk 'BEGIN{print /;/ > "AGENTS.md"}'""",
     """awk '/"/ { print > "AGENTS.md" } /"/' README.md""",
     """awk '/"/ { print "a;b" > "AGENTS.md" }' README.md""",
-    """awk '{ print $1 / 2 > "AGENTS.md"; n = $2 / 3 }' README.md""",
+    """awk -F: '{ print $1 / 2 > "AGENTS.md"; n = $2 / 3 }' README.md""",
     """awk 'BEGIN { printf "%s;\\n", "x" > "AGENTS.md" }'""",
     "sort -oAGENTS.md README.md",
     "sort -uo AGENTS.md README.md",
