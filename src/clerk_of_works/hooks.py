@@ -15,8 +15,6 @@ import os
 import re
 import sys
 import time
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -47,8 +45,8 @@ _CONTENT_KEYS = (
 )  # fmt: skip
 _COMMAND_KEYS = ("command", "cmd", "script")
 # Other fields a write tool may name a file in, matched on the key with case and
-# punctuation removed, so newPath and new_path agree. Keys ending in path, file, filename
-# or uri are taken at their word in any write tool. The looser names below could hold
+# punctuation removed, so newPath and new_path agree. Keys ending in path, file or filename
+# are taken at their word in any write tool. The looser names below could hold
 # anything (an issue's target, a message's source), so they count only in a tool whose
 # name says it works on files.
 _LOOSE_PATH_KEYS = frozenset(
@@ -59,9 +57,9 @@ _LOOSE_PATH_KEYS = frozenset(
 # In a copy tool, a field named like these is where the copy comes from: it is only read.
 # A plain `path` or `file` is the source too when another field names the destination.
 _COPY_SOURCE_STARTS = ("source", "src", "from", "orig")
-_PLAIN_PATH_KEYS = frozenset({"path", "file", "filepath", "filename", "uri"})
+_PLAIN_PATH_KEYS = frozenset({"path", "file", "filepath", "filename"})
 _DESTINATION_STARTS = ("dest", "dst", "target", "to", "new", "output", "out")
-_PATH_KEY_ENDINGS = ("path", "paths", "file", "filename", "uri")
+_PATH_KEY_ENDINGS = ("path", "paths", "file", "filename")
 # git accepts any unambiguous prefix of a long option: --no-veri, --no-verif ...
 _NO_VERIFY = re.compile(r"--no-veri")
 _HOOKS_PATH = re.compile(r"(?i)core\.hookspath")
@@ -197,7 +195,7 @@ class Event:
             return [(self.path, "")] if self.path else []
         loose = bool(_FILE_TOOLS.search(tool))
         keyed = [
-            (name, _from_uri(value))
+            (name, value)
             for name, value in ((_letters(k), v) for k, v in _keyed_strings(self.tool_input))
             if value and "\n" not in value
             if name.endswith(_PATH_KEY_ENDINGS) or (loose and name in _LOOSE_PATH_KEYS)
@@ -240,13 +238,6 @@ class Event:
             if isinstance(value, str):
                 return value
         return ""
-
-
-def _from_uri(value: str) -> str:
-    """The local path a file:// URI names (file:///C:/x on Windows, %20 for a space)."""
-    if not value.lower().startswith("file://"):
-        return value
-    return urllib.request.url2pathname(urllib.parse.urlsplit(value).path)
 
 
 def _letters(key: str) -> str:
