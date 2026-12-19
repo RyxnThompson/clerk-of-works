@@ -292,11 +292,26 @@ def _empty_worktree(args: argparse.Namespace, config: Config) -> int:
     return 0
 
 
+def _policy(root: Path, base: str | None) -> Config:
+    """The config a branch is judged by: its base's when checking against a base, so a
+    branch cannot relax the rules for itself; otherwise the working tree's."""
+    return load(root, ref=base) if base else load(root)
+
+
+def _branch_policy(root: Path, base: str | None) -> Config:
+    """For commands that diff against ``team.resolve_base``: read the config from that
+    same ref, so `--base main` uses origin/main's config where only that exists. With no
+    --base (--all, --worktree, or the default base), the working config."""
+    if not base:
+        return load(root)
+    return load(root, ref=team.resolve_base(root, base, load(root)))
+
+
 def _check(args: argparse.Namespace, root: Path) -> int:
-    config = load(root)
+    mode = _mode(args)
+    config = _policy(root, args.base if mode == "base" else None)
     for warning in config.warnings:
         print(f"clerk: {warning}", file=sys.stderr)
-    mode = _mode(args)
     changes = git.collect(config.root, mode, args.base)
     fail_on = _fail_on(config, args.strict, mode)
     files_checked, lines_checked = _change_counts(changes)
@@ -602,7 +617,7 @@ def _decide(args: argparse.Namespace, root: Path) -> int:
 
 
 def _coverage(args: argparse.Namespace, root: Path) -> int:
-    config = load(root)
+    config = _branch_policy(root, args.base)
     report_path = Path(args.report) if args.report else coverage.find_report(root, config)
     report = coverage.load_report(report_path)
     changes = _branch_changes(root, config, args.base, args.worktree)
@@ -632,7 +647,7 @@ def _deps(args: argparse.Namespace, root: Path) -> int:
 
 
 def _scan(args: argparse.Namespace, root: Path) -> int:
-    config = load(root)
+    config = _branch_policy(root, args.base)
     changes = [] if args.all else _branch_changes(root, config, args.base, args.worktree)
     findings = security.scan(config, changes, audit=args.all)
     fail_on = config.section("checks")["fail_on"]

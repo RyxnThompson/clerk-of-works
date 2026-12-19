@@ -222,12 +222,31 @@ def run_case(case: Case) -> Outcome:
             if case.kind == "branch":
                 _git(root, "checkout", "-q", "-b", "feature")
                 _git(root, "commit", "-q", "-m", "after")
-                changes = git.collect(root, "base", "main")
+                fired = _run_ci_check(root)
             else:
                 changes = git.collect(root, "staged")
-            findings, _ = checks.run_all(changes, config, branch=case.kind == "branch")
-            fired = [f.rule for f in findings]
+                findings, _ = checks.run_all(changes, config)
+                fired = [f.rule for f in findings]
     return Outcome(case, fired)
+
+
+def _run_ci_check(root: Path) -> list[str]:
+    """Judge the branch the way CI does: `clerk check --base main`, run fresh, so the
+    policy is whatever the command itself loads, not the config loaded above."""
+    env = {**os.environ, "CI": "true"}
+    proc = subprocess.run(
+        [sys.executable, "-m", "clerk_of_works", "check", "--base", "main", "--format", "json"],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    try:
+        doc = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError(f"clerk check failed: {proc.stderr.strip()}") from None
+    return [f["rule"] for f in doc["findings"]]
 
 
 def _create_branches(root: Path, case: Case) -> str:

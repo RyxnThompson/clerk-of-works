@@ -1,0 +1,24 @@
+description = "A branch that leaves the config alone is judged by main's config, which turns a check off"
+kind = "branch"
+expect = []
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+debug-statements = "off"
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    print(amount)
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""
