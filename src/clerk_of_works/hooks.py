@@ -10,6 +10,7 @@ stdout (Kiro, generic) or as ``additionalContext`` JSON (Claude Code).
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import os
 import re
@@ -56,6 +57,13 @@ _CONFIG_READ_FLAGS = {"--get", "--get-all", "--get-regexp", "--list", "-l"}
 # git config options that take the next word as their value, whatever it looks like.
 _CONFIG_VALUE_OPTIONS = {"-f", "--file", "--blob", "-t", "--type", "--default", "--comment",
                          "--value", "--url"}  # fmt: skip
+# Every git config option. git takes an unambiguous prefix of a long one: --fil is --file.
+_CONFIG_OPTIONS = _CONFIG_READ_FLAGS | _CONFIG_VALUE_OPTIONS | {
+    "-z", "-e", "--global", "--system", "--local", "--worktree", "--get-urlmatch", "--get-color",
+    "--get-colorbool", "--replace-all", "--add", "--unset", "--unset-all", "--rename-section",
+    "--remove-section", "--edit", "--fixed-value", "--bool", "--int", "--bool-or-int", "--path",
+    "--expiry-date", "--no-type", "--null", "--name-only", "--show-origin", "--show-scope",
+    "--show-names", "--includes", "--no-includes", "--all", "--regexp"}  # fmt: skip
 # A backslash before a newline joins the two lines, unless the backslash is itself escaped.
 _CONTINUED = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
 _ALIAS = re.compile(r"(?i)^alias\.([^=\s]+)(?:=(.*))?$", re.S)
@@ -261,15 +269,57 @@ def guard_command(event: Event, config: Config) -> list[Finding]:
     `ify` is one word. But it does not always: not after an escaped backslash, in a
     comment or in a quoted heredoc, and there the next line is a command of its own.
     Telling the cases apart is the shell's job, so both readings are checked and either
-    one can block. The second reading can only add findings, never remove one.
+    one can block. A third reading is what the line runs through $(...), backticks and
+    <(...): inside double quotes the parser sees one word, so `cat "$(...)"` would pass as
+    a search. Each extra reading can only add findings, never remove one.
     """
     base = event.base(config)
     findings = _guard_text(event.command, base, config)
-    joined = _CONTINUED.sub(r"\1", event.command)
-    if joined != event.command:
-        seen = {f.render() for f in findings}
-        findings += [f for f in _guard_text(joined, base, config) if f.render() not in seen]
+    readings = [_CONTINUED.sub(r"\1", event.command)]
+    runs = dict.fromkeys((event.command, *readings))
+    bodies = dict.fromkeys(body for text in runs for body in _substitutions(text))
+    readings += ["\n".join(bodies)] if bodies else []
+    for text in readings:
+        if text != event.command:
+            seen = {f.render() for f in findings}
+            findings += [f for f in _guard_text(text, base, config) if f.render() not in seen]
     return findings
+
+
+def _substitutions(command: str) -> list[str]:
+    """The text of each $(...), `...`, <(...) and >(...) the shell would run, each with the
+    ones nested in it left out (they come as entries of their own). Single quotes and a
+    backslash hide them; double quotes hide only <( and >(. One pass, so a long line
+    costs no more than its length."""
+    if not any(mark in command for mark in ("$(", "`", "<(", ">(")):
+        return []
+    stack: list[list] = [["", 0, None, []]]  # closer, open parens, quote, text
+    bodies, i = [], 0
+    while i < len(command):
+        closer, parens, quote, text = stack[-1]
+        char, pair = command[i], command[i : i + 2]
+        i += 1
+        if quote == "'":  # a backslash is only a backslash here
+            stack[-1][2] = None if char == "'" else quote
+            text.append(char)
+        elif char == "\\":
+            text.append(command[i - 1 : i + 1])
+            i += 1
+        elif (closer == "`" and char == "`") or (
+            char == ")" and closer == ")" and not parens and quote is None
+        ):
+            bodies.append("".join(stack.pop()[3]))
+        elif pair == "$(" or char == "`" or (quote is None and pair in ("<(", ">(")):
+            text.append(" ")
+            stack.append([char if char == "`" else ")", 0, None, []])
+            i += char != "`"
+        else:
+            if char in "\"'" and quote in (None, char) and not (char == "'" and quote):
+                stack[-1][2] = None if quote else char
+            elif quote is None and char in "()":
+                stack[-1][1] += 1 if char == "(" else -1
+            text.append(char)
+    return bodies + ["".join(level[3]) for level in stack[1:]]
 
 
 def _guard_text(command: str, base: Path, config: Config) -> list[Finding]:
@@ -383,7 +433,7 @@ def _redirects_hooks(simple: shell.Simple) -> bool:
     before = words[1 : len(words) - len(args) - (1 if sub else 0)]
     if any(_HOOKS_KEY.match(word) for word in before):
         return True
-    return sub == "config" and not _config_read(args) and any(map(_HOOKS_KEY.match, args))
+    return sub == "config" and not _reads_config(simple) and any(map(_HOOKS_KEY.match, args))
 
 
 def _config_read(args: list[str]) -> bool:
@@ -393,19 +443,31 @@ def _config_read(args: list[str]) -> bool:
     counts only before that word, and not as the value of an option such as --comment
     or after `--`. The first plain word is a read if it is the action `get` or `list`.
     Anything later is a value: `git config core.hooksPath list` and `git config
-    core.hooksPath --get` both set the hooks folder, to ./list and ./--get.
+    core.hooksPath --get` both set the hooks folder, to ./list and ./--get. An option we
+    do not know, or a prefix git would find ambiguous, is taken to have a value.
     """
     takes_value = False
     for arg in args:
         if takes_value:
             takes_value = False
-        elif arg in _CONFIG_VALUE_OPTIONS:
-            takes_value = True
-        elif arg in _CONFIG_READ_FLAGS:
-            return True
         elif arg == "--" or not arg.startswith("-"):
             return arg in ("get", "list")
+        elif "=" not in arg:
+            option = _config_option(arg)
+            if option in _CONFIG_READ_FLAGS:
+                return True
+            takes_value = option in _CONFIG_VALUE_OPTIONS or option not in _CONFIG_OPTIONS
     return False
+
+
+@functools.lru_cache(maxsize=1024)
+def _config_option(arg: str) -> str:
+    """The git config option ``arg`` names, as git reads it: itself, or the one long option
+    it is a prefix of. "" when it names none, or more than one."""
+    if arg in _CONFIG_OPTIONS or not arg.startswith("--"):
+        return arg
+    found = [option for option in _CONFIG_OPTIONS if option.startswith(arg)]
+    return found[0] if len(found) == 1 else ""
 
 
 def _hooks_path_bypass(command: str, simples: list[shell.Simple]) -> bool:
@@ -423,8 +485,10 @@ def _hooks_path_bypass(command: str, simples: list[shell.Simple]) -> bool:
 
 
 def _reads_config(simple: shell.Simple) -> bool:
+    if not simple.words or shell.program(simple.words[0]) != "git":
+        return False
     sub, args = shell.git_subcommand(simple.words[1:])
-    return shell.program(simple.words[0]) == "git" and sub == "config" and _config_read(args)
+    return sub == "config" and _config_read(args) and shell.git_options_known(simple.words[1:])
 
 
 def _hook_bypass(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:

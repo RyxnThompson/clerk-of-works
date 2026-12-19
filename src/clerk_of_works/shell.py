@@ -21,6 +21,7 @@ show up in ``git diff``, at commit and in CI.
 
 from __future__ import annotations
 
+import functools
 import glob
 import os
 import re
@@ -52,7 +53,12 @@ _GIT_READ_ONLY = {"log", "show", "diff", "status", "blame", "grep", "add", "comm
                   "fetch", "describe", "rev-parse", "ls-files", "ls-tree", "remote", "shortlog",
                   "reflog", "cat-file", "show-ref", "merge-base", "name-rev", "branch", "tag",
                   "help", "version"}  # fmt: skip
-_GIT_OPTIONS_WITH_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+_GIT_OPTIONS_WITH_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
+                            "--attr-source", "--config-env"}  # fmt: skip
+# git's global options that take no value.
+_GIT_FLAGS = {"-p", "--paginate", "-P", "--no-pager", "--bare", "--no-replace-objects",
+              "--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--literal-pathspecs",
+              "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs"}  # fmt: skip
 
 
 def fixed_folder(path: Path) -> Path:
@@ -100,6 +106,7 @@ def _tokens(command: str) -> list[str]:
         return [t.strip("'\"") for t in _ROUGH_TOKEN.findall(command)]
 
 
+@functools.lru_cache(maxsize=1024)  # asked for every word of every command, often the same
 def program(word: str) -> str:
     """The program name without its folder or version suffix: /usr/bin/pip3.12 -> pip."""
     name = word.replace("\\", "/").rsplit("/", 1)[-1].lower()
@@ -229,6 +236,20 @@ def git_subcommand(args: list[str]) -> tuple[str, list[str]]:
     while i < len(args) and args[i].startswith("-"):
         i += 2 if args[i] in _GIT_OPTIONS_WITH_VALUES else 1
     return (args[i], args[i + 1 :]) if i < len(args) else ("", [])
+
+
+def git_options_known(args: list[str]) -> bool:
+    """True if git reads every option before its subcommand as git_subcommand does. An
+    option we do not know may take a value, and then the real subcommand is elsewhere."""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        if args[i] in _GIT_OPTIONS_WITH_VALUES:
+            i += 2
+        elif args[i] in _GIT_FLAGS or (args[i].startswith("--") and "=" in args[i]):
+            i += 1
+        else:
+            return False
+    return True
 
 
 def read_only(simple: Simple) -> bool:

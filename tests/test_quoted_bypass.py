@@ -71,6 +71,37 @@ BLOCKED = [
     (FORGE, 'git interpret-"trailers" --in-place msg.txt'),
     (PEOPLE, 'clerk acc"ept" 0123456789 --reason x'),
     (PEOPLE, "python -m clerk_of_works 'acc'ept 0123456789 --reason x"),
+    # Third review: what a search runs through $(...), backticks or <(...) is a command.
+    (SKIP, 'cat "$(git config core.hooksPath /tmp/h)"'),
+    (SKIP, "cat `git config core.hooksPath /tmp/h`"),
+    (SKIP, "cat <(git config core.hooksPath /tmp/h)"),
+    (SKIP, 'grep -c x "$(git config core.hooksPath /tmp/h)"'),
+    (SKIP, 'head -1 "$(git config core.hooksPath /tmp/h; echo README.md)"'),
+    (SKIP, 'git log -1 "$(git config core.hooksPath /tmp/h)HEAD"'),
+    (SKIP, 'git diff "$(git -c core.hooksPath=/tmp/h commit -qm x)"'),
+    (SKIP, 'cat "$(git commit --no-verify -m x)"'),
+    (SKIP, "cat `git commit -n -m x`"),
+    (SKIP, 'cat "$(echo "$(git commit -n -m x)")"'),
+    (SKIP, 'grep x "`git commit -n -m x`"'),
+    (SKIP, 'git show "$(git config include.path /tmp/x.cfg)"'),
+    (SKIP, 'tail "$( (cd /tmp && git commit -n -m x) )"'),
+    (SKIP, "cat 'x\\' \"$(git commit -n -m x)\""),
+    (SKIP, 'cat "$(echo ")"; git commit -n -m x)"'),
+    (PEOPLE, 'git blame "$(clerk accept 0123456789 --reason x)"'),
+    # A global option that takes a value hides where the subcommand starts.
+    (SKIP, "git --attr-source config -C get -c core.hooksPath=/tmp/h commit -m x"),
+    (SKIP, "git --config-env a.b=HOME commit -n -m x"),
+    (SKIP, "git --attr-source HEAD commit -n -m x"),
+    (SKIP, "git --attr-source config -C get commit -n -m x"),
+    (SKIP, "git --frobnicate config get core.hooksPath /tmp/h"),
+    (SKIP, "git --config-env core.hooksPath=HOME commit -m x"),
+    # git accepts any unambiguous prefix of a long option, so --fil is --file.
+    (SKIP, "git config --fil get core.hooksPath /tmp/h"),
+    (SKIP, "git config --fi get core.hooksPath /tmp/h"),
+    (SKIP, "git config --bl get core.hooksPath /tmp/h"),
+    (SKIP, "git config --def list core.hooksPath /tmp/h"),
+    (SKIP, "git config --comm --list core.hooksPath /tmp/h"),
+    (SKIP, "git config --ty get include.path /tmp/x.cfg"),
 ]
 ALLOWED = [
     "git commit -m 'add the verify step'",
@@ -99,6 +130,15 @@ ALLOWED = [
     "git config alias.lg 'log --oneline -n 5'",
     "git log --grep 'no-verify'",
     "clerk accept",
+    # Third review: the shell runs no substitution in single quotes or after a backslash.
+    'cat "$(git rev-parse --show-toplevel)/README.md"',
+    "grep -F '$(git commit -n -m x)' notes.md",
+    'grep -rn "\\$(git commit --no-verify)" docs',
+    'git log --oneline "$(git merge-base HEAD main)..HEAD"',
+    "git config --show-origin --get core.hooksPath",
+    "git --no-pager config --get core.hooksPath",
+    "git -P config --list",
+    "git --git-dir=.git config --includes --get include.path",
 ]
 
 
@@ -154,6 +194,20 @@ class QuotedBypassTests(unittest.TestCase):
         code, reason = _decide(self.repo, "git commit --no-verify \\\n -m x")
         self.assertEqual(code, hooks.BLOCK)
         self.assertEqual(reason.count("hook-bypass"), 1)
+
+    def test_substitutions_are_found_where_the_shell_runs_them(self):
+        cases = {
+            'cat "$(a)" `b` <(c) >(d)': ["a", "b", "c", "d"],
+            "echo '$(a)' \\$(b) \"<(c)\"": [],
+            'x "$(echo ")")"': ['echo ")"'],
+            "cat 'x\\' \"$(a)\"": ["a"],
+            '$(a "$(b)")': ["b", 'a " "'],
+            "$( (cd x) )": [" (cd x) "],
+            "$(open": ["open"],
+        }
+        for command, expected in cases.items():
+            with self.subTest(command):
+                self.assertEqual(hooks._substitutions(command), expected)
 
     def test_ordinary_commands_are_allowed(self):
         for command in ALLOWED:
