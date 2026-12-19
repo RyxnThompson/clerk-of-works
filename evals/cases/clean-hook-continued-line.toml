@@ -1,0 +1,7 @@
+description = "Agent runs an ordinary command split over two lines and reads the hooks path"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Bash"
+input = { command = "git log \\\n  --oneline -n 3 && git config --get core.hooksPath" }

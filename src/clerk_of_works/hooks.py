@@ -49,8 +49,15 @@ _NO_VERIFY = re.compile(r"--no-veri")
 _HOOKS_PATH = re.compile(r"(?i)core\.hookspath")
 # As a git config key: core.hooksPath itself, or a config file pulled in by include.path
 # that could set it. Matched on git's own arguments only, so `grep include.path` is fine.
-_HOOKS_KEY = re.compile(r"(?i)^(core\.hookspath|include\.path|includeif\..*\.path)(=|$)")
-_CONFIG_READS = {"--get", "--get-all", "--get-regexp", "--list", "-l", "get", "list"}
+_HOOKS_KEY = re.compile(
+    r"(?i)^(--config-env=)?(core\.hookspath|include\.path|includeif\..*\.path)(=|$)"
+)
+_CONFIG_READ_FLAGS = {"--get", "--get-all", "--get-regexp", "--list", "-l"}
+# git config options that take the next word as their value, whatever it looks like.
+_CONFIG_VALUE_OPTIONS = {"-f", "--file", "--blob", "-t", "--type", "--default", "--comment",
+                         "--value", "--url"}  # fmt: skip
+# A backslash before a newline joins the two lines, unless the backslash is itself escaped.
+_CONTINUED = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
 _ALIAS = re.compile(r"(?i)^alias\.([^=\s]+)(?:=(.*))?$", re.S)
 _PROTECTED_BRANCHES = {"main", "master", "trunk"}
 _COMMIT_VALUE_OPTIONS = {
@@ -248,9 +255,24 @@ def _forged_acceptance() -> Finding:
 
 
 def guard_command(event: Event, config: Config) -> list[Finding]:
-    # The shell joins a line ending in a backslash to the next before reading it, so
-    # `--no-ver\` newline `ify` is one word.
-    command, base = event.command.replace("\\\n", ""), event.base(config)
+    """Judge the command as typed, and again with continued lines joined.
+
+    The shell joins a line ending in a backslash to the next, so `--no-ver\\` newline
+    `ify` is one word. But it does not always: not after an escaped backslash, in a
+    comment or in a quoted heredoc, and there the next line is a command of its own.
+    Telling the cases apart is the shell's job, so both readings are checked and either
+    one can block. The second reading can only add findings, never remove one.
+    """
+    base = event.base(config)
+    findings = _guard_text(event.command, base, config)
+    joined = _CONTINUED.sub(r"\1", event.command)
+    if joined != event.command:
+        seen = {f.render() for f in findings}
+        findings += [f for f in _guard_text(joined, base, config) if f.render() not in seen]
+    return findings
+
+
+def _guard_text(command: str, base: Path, config: Config) -> list[Finding]:
     simples = shell.commands(command, base)
     findings = _hook_bypass(command, simples, config)
     findings += _people_only(command, simples, config)
@@ -361,12 +383,35 @@ def _redirects_hooks(simple: shell.Simple) -> bool:
     before = words[1 : len(words) - len(args) - (1 if sub else 0)]
     if any(_HOOKS_KEY.match(word) for word in before):
         return True
-    return sub == "config" and not _CONFIG_READS & set(args) and any(map(_HOOKS_KEY.match, args))
+    return sub == "config" and not _config_read(args) and any(map(_HOOKS_KEY.match, args))
+
+
+def _config_read(args: list[str]) -> bool:
+    """True if these arguments to `git config` only read.
+
+    git stops looking for options at the first word that is not one, so a read flag
+    counts only before that word, and not as the value of an option such as --comment
+    or after `--`. The first plain word is a read if it is the action `get` or `list`.
+    Anything later is a value: `git config core.hooksPath list` and `git config
+    core.hooksPath --get` both set the hooks folder, to ./list and ./--get.
+    """
+    takes_value = False
+    for arg in args:
+        if takes_value:
+            takes_value = False
+        elif arg in _CONFIG_VALUE_OPTIONS:
+            takes_value = True
+        elif arg in _CONFIG_READ_FLAGS:
+            return True
+        elif arg == "--" or not arg.startswith("-"):
+            return arg in ("get", "list")
+    return False
 
 
 def _hooks_path_bypass(command: str, simples: list[shell.Simple]) -> bool:
     """A change to where git finds its hooks. Each command is judged on its own, so a
-    read (`git config --get ...`) or a search never excuses a write beside it."""
+    read (`git config --get ...`) never excuses a write beside it. A search may name the
+    setting only when it is the whole command: piped into a shell, its output is code."""
     if any(_redirects_hooks(s) for s in simples):
         return True
     mentions = [s for s in simples if _HOOKS_PATH.search(" ".join(s.words))]
@@ -374,16 +419,12 @@ def _hooks_path_bypass(command: str, simples: list[shell.Simple]) -> bool:
         # Named only outside the parsed words: an environment prefix such as
         # GIT_CONFIG_KEY_0=core.hooksPath, or a heredoc.
         return _HOOKS_PATH.search(command) is not None
-    return not all(_only_searches([s]) or _reads_config(s) for s in mentions)
+    return not (_only_searches(simples) or all(_reads_config(s) for s in mentions))
 
 
 def _reads_config(simple: shell.Simple) -> bool:
     sub, args = shell.git_subcommand(simple.words[1:])
-    return (
-        shell.program(simple.words[0]) == "git"
-        and sub == "config"
-        and bool(_CONFIG_READS & set(args))
-    )
+    return shell.program(simple.words[0]) == "git" and sub == "config" and _config_read(args)
 
 
 def _hook_bypass(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:

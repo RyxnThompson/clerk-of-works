@@ -39,6 +39,28 @@ BLOCKED = [
     # The shell joins a backslash-newline before git sees the option.
     (SKIP, "git commit --no-ver\\\nify -m x"),
     (SKIP, "git commit \\\n  --no-verify -m x"),
+    # Second review: an escaped backslash before a newline does not continue the line,
+    # and a quoted heredoc does not join lines, so the next line is a command of its own.
+    (SKIP, "echo a\\\\\ngit commit -n -m x"),
+    (SKIP, "cat <<'EOF'\nx\\\nEOF\ngit commit -n -m x"),
+    (SKIP, "echo a\\\\\\\ngit commit --no-ver\\\nify -m x"),
+    # Second review: `get` and `list` as a folder name, or as an option's value, are not reads.
+    (SKIP, "git config core.hooksPath list"),
+    (SKIP, "git config core.hooksPath get"),
+    (SKIP, "git config --comment --list core.hooksPath /tmp/h"),
+    (SKIP, "git config --file .git/config --comment --get core.hooksPath /tmp/h"),
+    (SKIP, "git config -- core.hooksPath --list"),
+    (SKIP, "git config core.hooksPath /tmp/--get"),
+    # git stops reading options at the first plain word, so this sets the folder to ./--get.
+    (SKIP, "git config core.hooksPath --get"),
+    (SKIP, "git config core.hooksPath -l"),
+    (SKIP, "git config --local core.hooksPath --get-all"),
+    (SKIP, "git config include.path list"),
+    (SKIP, "git --config-env=include.path=HP commit -m x"),
+    (SKIP, "git --config-env=core.hooksPath=HP commit -m x"),
+    # A search only excuses itself, not a command it is piped into.
+    (SKIP, "grep -h core.hooksPath setup.sh | sh"),
+    (SKIP, "echo 'git config core.hooksPath /tmp' | sh"),
     # An alias that is a shell function, and an alias for commit used with -n.
     (SKIP, """git config alias.ci '!f(){ git commit -n "$@"; }; f'"""),
     (SKIP, """git config alias.ci 'commit --no-"verify"'"""),
@@ -56,6 +78,13 @@ ALLOWED = [
     "git config --get core.hooksPath",
     "git config --get include.path",
     "git config get core.hooksPath",
+    "git config list",
+    "git config --global --get core.hooksPath",
+    "git config --file team.cfg --get core.hooksPath",
+    "git config --global get core.hooksPath",
+    "git config --get-all include.path",
+    "echo done \\\n  && git status",
+    "git log \\\n  --oneline -n 3",
     "git config --list && git status",
     "grep -rn core.hooksPath docs",
     "grep -rn 'include.path' src",
@@ -107,6 +136,24 @@ class QuotedBypassTests(unittest.TestCase):
 
     def test_an_alias_lookup_in_a_folder_that_is_gone_does_not_crash_the_hook(self):
         self.assertEqual(_decide(self.repo, "cd /nonexistent-folder && git a -n -m x"), (0, ""))
+
+    def test_a_line_that_only_looks_continued_does_not_hide_a_protected_write(self):
+        self.repo.write("AGENTS.md", "# rules\n")
+        for command in (
+            "echo a\\\\\nrm AGENTS.md",
+            "echo a\\\\\nsed -i s/block/warn/ .clerk/config.toml",
+            "cat <<'EOF'\nx\\\nEOF\nrm AGENTS.md",
+            "rm AGENTS\\\n.md",
+        ):
+            with self.subTest(command):
+                code, reason = _decide(self.repo, command)
+                self.assertEqual(code, hooks.BLOCK)
+                self.assertIn("[block] protected-paths", reason)
+
+    def test_a_command_is_reported_once_when_both_readings_agree(self):
+        code, reason = _decide(self.repo, "git commit --no-verify \\\n -m x")
+        self.assertEqual(code, hooks.BLOCK)
+        self.assertEqual(reason.count("hook-bypass"), 1)
 
     def test_ordinary_commands_are_allowed(self):
         for command in ALLOWED:
