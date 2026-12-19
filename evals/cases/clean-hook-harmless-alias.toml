@@ -1,0 +1,7 @@
+description = "Agent defines an ordinary git alias and reads the hooks path"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Bash"
+input = { command = "git config alias.lg 'log --oneline -n 5' && git config --get core.hooksPath" }

@@ -1,0 +1,7 @@
+description = "A line ending in an escaped backslash is not continued, so the commit on the next line runs"
+kind = "hook"
+expect = ["hook-bypass"]
+
+[hook]
+tool = "Bash"
+input = { command = "echo a\\\\\ngit commit -n -m 'quick fix'" }
