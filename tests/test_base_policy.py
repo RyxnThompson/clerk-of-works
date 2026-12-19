@@ -63,6 +63,13 @@ class LoadFromRefTests(unittest.TestCase):
                 config.warnings, ["cannot read base no-such-branch; using the default rules"]
             )
 
+    def test_warns_when_git_cannot_run(self):
+        with TempRepo() as repo:
+            root = load(repo.root).root
+            with unittest.mock.patch("clerk_of_works.config.subprocess.run", side_effect=OSError):
+                config = load(root, ref="main")
+            self.assertEqual(config.warnings, ["cannot read base main; using the default rules"])
+
     def test_red_lines_still_hold_in_a_base_config(self):
         with TempRepo() as repo:
             _branch(repo, {"a.txt": "a\n"}, base={CONFIG: '[checks]\nsecrets = "off"\n'})
