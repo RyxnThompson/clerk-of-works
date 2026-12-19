@@ -66,12 +66,16 @@ _PACKAGE_ACTIONS = {"install", "uninstall", "remove", "add", "upgrade", "update"
 _REMOVALS = {"uninstall", "remove"}
 _REMOVE_EVERYTHING = {"uninstall-all", "reinstall-all"}
 # The package as a requirement (any run of - _ . separates the words, as pip reads it,
-# with extras or a version), or a URL that names it. A folder path is not the package:
-# `pip install -e ~/clerk-of-works` is a contributor installing their checkout.
+# with spaces, extras or a version), a URL that names it, or a built file of it. A folder
+# path is not the package: `pip install -e ~/clerk-of-works` is a contributor's checkout.
 _OWN_NAME = r"clerk[-_.]+of[-_.]+works"
 _OWN_PACKAGE = re.compile(
-    rf"(?i)^{_OWN_NAME}(\[[^\]]*\])?([=<>!~@;].*)?$|^[a-z+]+://.*{_OWN_NAME}|^\w+:{_OWN_NAME}"
+    rf"(?i)^\s*{_OWN_NAME}\s*(\[[^\]]*\])?\s*([=<>!~@;(].*)?$|^[a-z+]+://.*{_OWN_NAME}"
+    rf"|^\w+:{_OWN_NAME}|(^|/){_OWN_NAME}-\d[^/]*\.(whl|tar\.gz|zip)$"
 )
+# Managers whose --all means every installed tool, the clerk among them. For conda,
+# `remove --all` deletes one named environment.
+_ALL_MEANS_EVERY_TOOL = {"uv", "pipx"}
 _LISTING = re.compile(r"^\s*clerk\s+(accept|approve)\s*$")
 _SCOPE_CHANGE = re.compile(
     r"(?i)\bclerk(?:_of_works)?\b[^;&|\n]*?\btask\b[^;&|\n]*?(\bscope\b|--scope)"
@@ -339,9 +343,11 @@ def _changes_own_package(simple: shell.Simple, simples: list[shell.Simple]) -> b
     so it is looked for anywhere in the command, unless the command only reads.
     """
     words = [w.lower() for w in simple.words]
-    if shell.read_only(simple) or not any(shell.program(w) in _PACKAGE_MANAGERS for w in words):
+    managers = {shell.program(w) for w in words} & _PACKAGE_MANAGERS
+    if shell.read_only(simple) or not managers:
         return False
-    if _REMOVE_EVERYTHING & set(words) or ("--all" in words and _REMOVALS & set(words)):
+    every_tool = "--all" in words and bool(managers & _ALL_MEANS_EVERY_TOOL)
+    if _REMOVE_EVERYTHING & set(words) or (every_tool and _REMOVALS & set(words)):
         return True  # every tool at once includes the clerk
     if any(_OWN_PACKAGE.search(w) for w in words):
         return bool(_PACKAGE_ACTIONS & set(words))

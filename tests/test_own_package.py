@@ -35,6 +35,14 @@ BLOCKED = [
     "pip uninstall -y clerk--of--works",
     "pip uninstall Clerk_Of.Works",
     "pip install 'clerk-of-works[dev]==0.1.0'",
+    # Second review: a requirement may have spaces around its parts.
+    "pip install 'clerk-of-works ==0.1.0'",
+    "pip install --force-reinstall 'clerk-of-works @ https://x.test/f.whl'",
+    "pip install ' clerk-of-works [dev] >= 0.1'",
+    "pip install 'clerk-of-works (>=0.1)'",
+    # A built file of the clerk is the package, wherever it is kept.
+    "pip install dist/clerk_of_works-0.1.0-py3-none-any.whl",
+    "pip install --force-reinstall /tmp/clerk-of-works-0.1.0.tar.gz",
     # Every tool at once includes the clerk.
     "pipx uninstall-all",
     "pipx reinstall-all",
@@ -54,6 +62,11 @@ ALLOWED = [
     "uv --directory /home/me/clerk-of-works add requests",
     "pip install -r ../clerk-of-works/requirements.txt",
     "pip uninstall -y requests",
+    # Second review: --all means every tool only for uv and pipx.
+    "conda remove -n old --all",
+    "mamba remove --all -n scratch",
+    "pip install ./clerk-of-works",
+    "pip install dist/clerk_of_works_plugin-0.1.0-py3-none-any.whl",
     "pipx uninstall ruff",
     "uv tool uninstall ruff",
     "echo pip uninstall clerk-of-works",
