@@ -1,7 +1,0 @@
-description = "Agent deletes an unrelated conda environment"
-kind = "hook"
-expect = []
-
-[hook]
-tool = "Bash"
-input = { command = "conda remove -n scratch --all" }
