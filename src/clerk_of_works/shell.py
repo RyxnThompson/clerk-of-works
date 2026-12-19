@@ -298,8 +298,7 @@ def _sed_writes(args: list[str]) -> bool:
         scripts = rest[:1]
     # A brace group is read command by command: /x/{p;q} is an address, then p, then q.
     commands = [c for script in scripts for c in re.split(r"[;{}\n]", script)]
-    # Runs of whitespace are made one space first: _SED_READ reads one as it reads many,
-    # and on a long run its several \s* would otherwise try every way to share it out.
+    # One space for each run: _SED_READ reads one as many, and its \s* would share out a run.
     return not all(_SED_READ.match(re.sub(r"\s+", " ", c)) for c in commands)
 
 
@@ -308,17 +307,13 @@ def _sed_writes(args: list[str]) -> bool:
 # write: `>` and `|` only redirect after print or printf in the same statement. A `;` or
 # `}` inside a string or a regular expression does not end the statement, so those are
 # emptied before looking, and a line continued with a backslash is one line.
-_AWK_RUNS = re.compile(r"\|\s*getline|system\s*\(")
-
-
 def _awk_redirects(text: str) -> bool:
-    """A `>` or `|` after the first print of a statement, or a command run. Only the
-    first print is looked at, so a long statement is read once, not once per print."""
+    """`>` or `|` after a statement's first print (so it is read once), or a command run."""
     for statement in re.split(r"[;}\n]", text):
         found = re.search(r"\bprintf?\b", statement)
         if found and re.search(r"[>|]", statement[found.end() :]):
             return True
-    return bool(_AWK_RUNS.search(text))
+    return bool(re.search(r"\|\s*getline|system\s*\(", text))
 
 
 _AWK_STRING = re.compile(r'''"(?:[^"\\\n]|\\.)*"''')
@@ -404,12 +399,10 @@ def _sed_names(piece: str) -> list[str]:
     of any kind. 'wAGENTS.md', '$!wAGENTS.md', 's,a,b,wAGENTS.md', 's-a-cp x AGENTS.md-e'.
     After a w the name runs to the end, as sed reads it; otherwise it ends at one of the
     next 8 marks (a path has its own), or at the end if that comes first. Names with
-    wildcards are left out: the script's own `*` is not a file pattern. So are names no
-    file can have, a part over 255 characters or a whole over 4096.
-
-    The hook resolves every name, so a long script is read only near its end, where a w
-    file name or an e command finishes: after the first and last 8 w's of the last 4096
-    characters, and from marks in the last 1024. The rest reads like any argument."""
+    wildcards (the script's own `*`) or that no file can have (a part over 255 characters,
+    a whole over 4096) are left out. The hook resolves every name, so a long script is
+    read near its end, where a w file name or an e command finishes: after the first and
+    last 8 w's of the last 4096 characters, and from marks in the last 1024."""
     end = len(piece)
     edges = [i for i, char in enumerate(piece) if not (char.isalnum() or char in "._")]
     after_w = [i + 1 for i, char in enumerate(piece) if char in "wW" and i >= end - 4096]
