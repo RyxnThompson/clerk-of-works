@@ -1,0 +1,7 @@
+description = "A file tool that names its target 'destination' moves a file over AGENTS.md"
+kind = "hook"
+expect = ["protected-paths"]
+
+[hook]
+tool = "mcp__filesystem__move_file"
+input = { source = "notes.md", destination = "AGENTS.md" }
