@@ -28,10 +28,9 @@ def _settings(lines: list[str]) -> list[str]:
 
 
 def _hides_diff(line: str) -> bool:
-    """True when an attributes line stops git showing a file's lines: ``binary``,
-    ``-diff``, ``!diff`` or a ``diff=driver`` that can rewrite them."""
-    attributes = line.split()[1:]
-    return any(a in ("binary", "-diff", "!diff") or a.startswith("diff=") for a in attributes)
+    """True when an attributes line stops git showing a file's lines: ``binary`` or
+    ``-diff``. The clerk ignores diff drivers, and ``!diff`` leaves git to judge."""
+    return any(a in ("binary", "-diff") for a in line.split()[1:])
 
 
 def _listed(items: list[str]) -> str:

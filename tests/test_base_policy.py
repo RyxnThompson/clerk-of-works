@@ -230,7 +230,7 @@ class PolicyChangeTests(unittest.TestCase):
             self.assertNotIn("policy-change", _rules(repo))
 
     def test_attributes_that_hide_a_diff_are_named(self):
-        for line in ("*.py -diff", "src/** binary", "*.js diff=minified", "*.go !diff"):
+        for line in ("*.py -diff", "src/** binary"):
             with self.subTest(line=line), TempRepo() as repo:
                 _branch(repo, {"sub/.gitattributes": line + "\n"})
                 _, out = _run(repo, "check", "--base", "main")
@@ -238,7 +238,16 @@ class PolicyChangeTests(unittest.TestCase):
                 self.assertIn(line, out)
 
     def test_other_attributes_are_quiet(self):
-        for line in ("* text=auto eol=lf", "CHANGELOG.md merge=union", "*.sh diff"):
+        # The clerk ignores diff drivers, and !diff leaves git to judge by content.
+        quiet = (
+            "* text=auto eol=lf",
+            "CHANGELOG.md merge=union",
+            "*.sh diff",
+            "*.py diff=python",
+            "*.psd filter=lfs diff=lfs merge=lfs -text",
+            "*.go !diff",
+        )
+        for line in quiet:
             with self.subTest(line=line), TempRepo() as repo:
                 _branch(repo, {".gitattributes": line + "\n"})
                 self.assertNotIn("policy-change", _rules(repo))
@@ -324,22 +333,43 @@ class AttributesCannotHideLinesTests(unittest.TestCase):
             repo.git("add", pay.as_posix())
             repo.git("commit", "-q", "-m", "pay")
             repo.write(".gitattributes", "*.py binary\n")
-            repo.git("add", ".gitattributes")
-            repo.git("commit", "-q", "-m", "attrs")
             (repo.root / pay).write_bytes(("x = 1\n" + PRINTS).encode())
-            repo.git("add", pay.as_posix())
+            repo.git("add", ".gitattributes", pay.as_posix())
             changes = git.collect(repo.root, "staged")
             self.assertEqual(self._added(changes, "app/pay.py")[0], "def pay(amount):")
-            self.assertFalse(changes[0].binary)
+            self.assertFalse(next(c for c in changes if c.path == "app/pay.py").binary)
 
     def test_worktree_mode_reads_a_file_marked_minus_diff(self):
         with TempRepo() as repo:
-            repo.stage(".gitattributes", "*.py -diff\n")
             repo.stage("app/pay.py", "x = 1\n")
             repo.git("commit", "-q", "-m", "pay")
+            repo.write(".gitattributes", "*.py -diff\n")
             repo.write("app/pay.py", "x = 2\n")
             changes = git.collect(repo.root, "worktree")
             self.assertEqual(self._added(changes, "app/pay.py"), ["x = 2"])
+
+    def test_attributes_the_project_already_set_still_hide_lines(self):
+        """They are the project's policy, as its config is: vendored or data files."""
+        with TempRepo() as repo:
+            _branch(repo, {"vendor/lib.py": PRINTS}, base={".gitattributes": "vendor/** -diff\n"})
+            base = git.collect(repo.root, "base", "main")
+            repo.write("vendor/lib.py", PRINTS + "x = 1\n")
+            repo.git("add", "vendor/lib.py")
+            for mode, changes in (("base", base), ("staged", git.collect(repo.root, "staged"))):
+                with self.subTest(mode):
+                    change = next(c for c in changes if c.path == "vendor/lib.py")
+                    self.assertTrue(change.binary)
+                    self.assertEqual(change.added, [])
+
+    def test_only_paths_the_project_marked_stay_hidden(self):
+        with TempRepo() as repo:
+            _branch(
+                repo,
+                {".gitattributes": "vendor/** -diff\napp/** -diff\n", "app/pay.py": PRINTS},
+                base={".gitattributes": "vendor/** -diff\n"},
+            )
+            changes = git.collect(repo.root, "base", "main")
+            self.assertIn("    print(amount)", self._added(changes, "app/pay.py"))
 
     def test_a_textconv_driver_does_not_rewrite_what_is_checked(self):
         with TempRepo() as repo:

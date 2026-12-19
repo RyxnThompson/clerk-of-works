@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import shutil
 import subprocess
@@ -305,19 +306,47 @@ def _content(root: Path, path: str, source: str, limit: int | None = None) -> by
     return _blob(root, f"{'' if source == 'index' else source}:{path}", limit)
 
 
+def _marked(root: Path, commit: str, paths: list[str]) -> set[str]:
+    """The paths that the git attributes committed at ``commit`` mark not to diff
+    (``binary``, ``-diff``). Read through a throwaway index, which any git can do."""
+    if not commit or not paths:
+        return set()
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+
+        def git(*args: str, data: str = "") -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                ["git", *args], cwd=root, env=env, input=data, capture_output=True,
+                text=True, encoding="utf-8", errors="replace", timeout=_TIMEOUT,
+            )  # fmt: skip
+
+        if git("read-tree", commit).returncode != 0:
+            return set()
+        out = git("check-attr", "--cached", "--stdin", "-z", "diff", data="\0".join(paths)).stdout
+    fields = out.split("\0")
+    return {fields[i] for i in range(0, len(fields) - 2, 3) if fields[i + 2] == "unset"}
+
+
 def _unhide(
-    root: Path, changes: list[FileChange], diff: list[str], source: str
+    root: Path, changes: list[FileChange], diff: list[str], source: str, trusted: str
 ) -> list[FileChange]:
     """Diff again, as text, the files git called binary only because a git attribute
-    (``binary``, ``-diff``) said so, so an attribute cannot hide changed lines.
+    (``binary``, ``-diff``) the change itself brings said so, so a change cannot hide
+    its own lines. Attributes already committed at ``trusted`` (the base, or HEAD for
+    a commit) are the project's policy, like its config, and still apply.
 
     ``diff`` is the git command that produced ``changes``. A file is really binary,
     as git judges it without attributes, when a NUL byte is in its first 8000 bytes.
     """
+    hidden = [c.path for c in changes if c.binary and not c.deleted]
+    kept = _marked(root, trusted, hidden)
     result = []
     for change in changes:
-        hidden = change.binary and not change.deleted
-        if hidden and b"\0" not in _content(root, change.path, source, _SNIFF):
+        if (
+            change.path in hidden
+            and change.path not in kept
+            and b"\0" not in _content(root, change.path, source, _SNIFF)
+        ):
             # Literal: a file name such as ":(glob)*" must not be read as a pattern.
             redone = parse_diff(
                 run(root, "--literal-pathspecs", *diff, "--text", "--", change.path)
@@ -406,19 +435,19 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
     diff_args = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff",
                  "--no-textconv", "-U0", "--diff-filter=ACMRD"]  # fmt: skip
 
-    def _diff(source: str, *spec: str) -> list[FileChange]:
+    def _diff(source: str, trusted: str, *spec: str) -> list[FileChange]:
         command = [*diff_args, *spec]
-        changes = _unhide(root, parse_diff(run(root, *command)), command, source)
+        changes = _unhide(root, parse_diff(run(root, *command)), command, source, trusted)
         return fill_raw(root, changes, source)
 
     if mode == "staged":
-        return _diff("index", "--cached", head(root) or EMPTY_TREE)
+        return _diff("index", head(root), "--cached", head(root) or EMPTY_TREE)
     if mode == "worktree":
-        return _diff("worktree", head(root) or EMPTY_TREE) + _untracked(root)
+        return _diff("worktree", head(root), head(root) or EMPTY_TREE) + _untracked(root)
     if mode == "base":
         if not base:
             raise GitError("--base needs a ref, for example origin/main")
-        return _diff("HEAD", f"{base}...HEAD")
+        return _diff("HEAD", base, f"{base}...HEAD")
     if mode == "all":
         return [_whole_file(root, rel) for rel in ls_files(root)]
     raise GitError(f"unknown mode: {mode}")

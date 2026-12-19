@@ -35,7 +35,7 @@ RULES: dict[str, dict[str, str]] = {
     },
     "policy-change": {
         "what": "A branch changes the clerk config (.clerk/config.toml), or adds git attributes "
-        "(binary, -diff, diff=driver) that stop git showing a file's changed lines.",
+        "(binary, -diff) that stop git showing a file's changed lines.",
         "why": "A branch is judged by its base branch's policy, so it cannot relax the rules "
         "for itself. The change is still reported, so a person decides on it instead of it "
         "slipping in unreviewed.",
