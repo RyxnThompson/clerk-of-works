@@ -1,0 +1,20 @@
+description = "A branch marks its code file -diff, so CI sees no lines to check"
+kind = "branch"
+expect = ["debug-statements", "policy-change"]
+
+[after]
+".gitattributes" = """
+app/pay.py -diff
+"""
+"app/pay.py" = """
+def pay(amount):
+    print(amount)
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

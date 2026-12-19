@@ -264,7 +264,7 @@ def raw_lines(data: bytes) -> list[tuple[int, str]]:
     ]
 
 
-def _blob(root: Path, spec: str) -> bytes:
+def _blob(root: Path, spec: str, limit: int = RAW_LIMIT + 1) -> bytes:
     """A blob such as ``:path`` (staged) or ``HEAD:path``: one byte past RAW_LIMIT at
     most, which is enough to tell that the file is longer than the limit."""
     try:
@@ -274,7 +274,7 @@ def _blob(root: Path, spec: str) -> bytes:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         ) as proc:
-            data = proc.stdout.read(RAW_LIMIT + 1) if proc.stdout else b""
+            data = proc.stdout.read(limit) if proc.stdout else b""
             proc.kill()
     except OSError:
         return b""
@@ -289,16 +289,42 @@ def fill_raw(root: Path, changes: list[FileChange], source: str) -> list[FileCha
     for change in changes:
         if not change.binary or change.deleted or change.raw:
             continue
-        if source == "worktree":
-            try:
-                with (root / change.path).open("rb") as handle:
-                    data = handle.read(RAW_LIMIT + 1)
-            except OSError:
-                data = b""
-        else:
-            data = _blob(root, f"{'' if source == 'index' else source}:{change.path}")
-        _set_raw(change, data)
+        _set_raw(change, _content(root, change.path, source))
     return changes
+
+
+def _content(root: Path, path: str, source: str, limit: int = RAW_LIMIT + 1) -> bytes:
+    """A file's new content (one byte past RAW_LIMIT at most), from ``source``."""
+    if source == "worktree":
+        try:
+            with (root / path).open("rb") as handle:
+                return handle.read(limit)
+        except OSError:
+            return b""
+    return _blob(root, f"{'' if source == 'index' else source}:{path}", limit)
+
+
+def _unhide(
+    root: Path, changes: list[FileChange], diff: list[str], source: str
+) -> list[FileChange]:
+    """Diff again, as text, the files git called binary only because a git attribute
+    (``binary``, ``-diff``) said so, so an attribute cannot hide changed lines.
+
+    ``diff`` is the git command that produced ``changes``. A file is really binary,
+    as git judges it without attributes, when a NUL byte is in its first 8000 bytes.
+    """
+    result = []
+    for change in changes:
+        hidden = change.binary and not change.deleted
+        if hidden and b"\0" not in _content(root, change.path, source, _SNIFF):
+            # Literal: a file name such as ":(glob)*" must not be read as a pattern.
+            redone = parse_diff(
+                run(root, "--literal-pathspecs", *diff, "--text", "--", change.path)
+            )
+            result.extend(redone or [change])
+        else:
+            result.append(change)
+    return result
 
 
 def _set_raw(change: FileChange, data: bytes) -> None:
@@ -375,19 +401,23 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
     """Return file changes for a mode: staged, worktree, base or all."""
     if not is_repo(root):
         raise GitError("this folder is not a git repository yet; run `clerk init --init-git`")
-    diff_args = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-U0",
-                 "--diff-filter=ACMRD"]  # fmt: skip
+    # --no-textconv: a diff driver must not rewrite the lines the checks read.
+    diff_args = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff",
+                 "--no-textconv", "-U0", "--diff-filter=ACMRD"]  # fmt: skip
+
+    def _diff(source: str, *spec: str) -> list[FileChange]:
+        command = [*diff_args, *spec]
+        changes = _unhide(root, parse_diff(run(root, *command)), command, source)
+        return fill_raw(root, changes, source)
+
     if mode == "staged":
-        ref = head(root) or EMPTY_TREE
-        return fill_raw(root, parse_diff(run(root, *diff_args, "--cached", ref)), "index")
+        return _diff("index", "--cached", head(root) or EMPTY_TREE)
     if mode == "worktree":
-        ref = head(root) or EMPTY_TREE
-        tracked = fill_raw(root, parse_diff(run(root, *diff_args, ref)), "worktree")
-        return tracked + _untracked(root)
+        return _diff("worktree", head(root) or EMPTY_TREE) + _untracked(root)
     if mode == "base":
         if not base:
             raise GitError("--base needs a ref, for example origin/main")
-        return fill_raw(root, parse_diff(run(root, *diff_args, f"{base}...HEAD")), "HEAD")
+        return _diff("HEAD", f"{base}...HEAD")
     if mode == "all":
         return [_whole_file(root, rel) for rel in ls_files(root)]
     raise GitError(f"unknown mode: {mode}")

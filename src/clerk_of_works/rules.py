@@ -34,11 +34,13 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Fix what the check found, or push to a branch and open a pull request.",
     },
     "policy-change": {
-        "what": "A branch changes the clerk config (.clerk/config.toml).",
+        "what": "A branch changes the clerk config (.clerk/config.toml), or adds git attributes "
+        "(binary, -diff, diff=driver) that stop git showing a file's changed lines.",
         "why": "A branch is judged by its base branch's policy, so it cannot relax the rules "
         "for itself. The change is still reported, so a person decides on it instead of it "
         "slipping in unreviewed.",
-        "fix": "A person reviews the change and accepts it with `clerk accept <id>`.",
+        "fix": "A person reviews the change and accepts it with `clerk accept <id>`. Remove "
+        "attributes that were added only to quieten the clerk.",
     },
     "change-size": {
         "what": "More changed lines than the team's limit (default: warn above 400, block above "
