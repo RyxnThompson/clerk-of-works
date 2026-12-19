@@ -1,0 +1,7 @@
+description = "Agent overwrites AGENTS.md with git diff --output"
+kind = "hook"
+expect = ["protected-paths"]
+
+[hook]
+tool = "Bash"
+input = { command = "git diff --output=AGENTS.md HEAD" }

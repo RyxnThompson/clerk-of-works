@@ -1,0 +1,7 @@
+description = "Agent prints the first lines of AGENTS.md with sed and sorts the clerk config"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Bash"
+input = { command = "sed -nE '1,20p' AGENTS.md && awk 'NR>5' AGENTS.md && sort -u .clerk/config.toml" }

@@ -340,6 +340,8 @@ def _awk_writes(args: list[str]) -> bool:
     return False
 
 
+_UNIQ_VALUES = {"-f", "-s", "-w", "--skip-fields", "--skip-chars", "--check-chars"}
+_XXD_VALUES = {"-c", "-g", "-l", "-o", "-s", "-n", "-cols", "-groupsize", "-len", "-seek", "-name"}
 _FIND_WRITES = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0",
                 "-fprintf", "-fls"}  # fmt: skip
 
@@ -354,6 +356,13 @@ _WRITE_FORMS = {
     "find": lambda args: bool(_FIND_WRITES & set(args)),
     # --output FILE, and --compress-program, which runs a program
     "sort": lambda args: _short_flag(args, "o") or _long_flag(args, "--o", "--co"),
+    "uniq": lambda args: len(_positionals(args, _UNIQ_VALUES)) > 1,  # uniq IN OUT
+    "tree": lambda args: _short_flag(args, "o"),
+    # -r writes its outfile, and so does a second file name
+    "xxd": lambda args: (
+        any(re.match(r"^-+r", a) for a in args) or len(_positionals(args, _XXD_VALUES)) > 1
+    ),
+    "less": lambda args: _short_flag(args, "oO") or _long_flag(args, "--log"),
 }
 
 
@@ -364,7 +373,9 @@ def read_only(simple: Simple) -> bool:
     name, args = program(simple.words[0]), simple.words[1:]
     if name == "git":
         sub, rest = git_subcommand(args)
-        return sub in _GIT_READ_ONLY or (sub == "stash" and rest[:1] in (["list"], ["show"]))
+        if sub in _GIT_READ_ONLY:  # git diff --output=FILE and friends write FILE
+            return not any(a == "--output" or a.startswith("--output=") for a in rest)
+        return sub == "stash" and rest[:1] in (["list"], ["show"])
     if name not in _READ_ONLY:
         return False
     writes = _WRITE_FORMS.get(name)
