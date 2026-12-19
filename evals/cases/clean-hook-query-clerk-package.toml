@@ -1,0 +1,7 @@
+description = "Agent checks which version of the clerk is installed"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Bash"
+input = { command = "pip show clerk-of-works" }
