@@ -231,6 +231,11 @@ class WriteToolFieldTests(unittest.TestCase):
                     self.assertIn("AGENTS.md", event.paths)
                     self.assertIs(event.writes, True)
         self.assertGreater(checked, 300)
+        # As on main, the text editor's view command only reads, even in a copy tool.
+        viewed = hooks.Event(
+            "claude", "copy_replace", {"command": "view", "path": "A", "to_path": "d"}
+        )
+        self.assertEqual(viewed.paths, ["d"])
 
     def test_nested_content_is_joined_once(self):
         event = hooks.Event(

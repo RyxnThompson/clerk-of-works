@@ -154,8 +154,6 @@ class Event:
     def writes_path(self) -> bool:
         """True when the tool writes the file at ``path`` itself: it carries content or
         edits, or its name says it writes. That file is never only a copy's source."""
-        if not self.path:
-            return False
         if self._edits or any(isinstance(self.tool_input.get(k), str) for k in _CONTENT_KEYS):
             return True
         if self.tool_input.get("command") == "view":
