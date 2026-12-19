@@ -63,6 +63,7 @@ ALLOWED = [
     ("create_report", {"profile": "default", "output": "json", "content": "x"}),
     # From review: tools that write no files, whatever their fields are called.
     ("mcp__slack__send", {"text": "hello", "source": "AGENTS.md"}),
+    ("mcp__slack__send", {"text": "hello", "attachment_path": "AGENTS.md"}),
     ("mcp__docs__summarise", {"text": "hi", "files": ["AGENTS.md"]}),
     ("mcp__github__create_issue", {"title": "t", "body": "...", "target": "AGENTS.md"}),
     # Copying from a protected file is reading it.
@@ -121,6 +122,11 @@ class WriteToolFieldTests(unittest.TestCase):
             hooks.Event("claude", "write_file", {"uri": "https://e.org/a"}).paths,
             ["https://e.org/a"],
         )
+
+    def test_only_a_tool_that_moves_or_deletes_acts_on_a_whole_folder(self):
+        self.assertIs(hooks.Event("claude", "delete_directory", {"path": "x"}).tree, True)
+        self.assertIs(hooks.Event("claude", "write_file", {"path": "x"}).tree, False)
+        self.assertIs(hooks.Event("claude", "find_deleted_files", {"path": "x"}).tree, False)
 
     def test_nested_content_is_joined_once(self):
         event = hooks.Event(
