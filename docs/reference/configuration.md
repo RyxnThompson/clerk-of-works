@@ -25,6 +25,8 @@ The clerk recognises CI from `CI` (set by GitHub, GitLab, Bitbucket and CircleCI
 
 Commit-time and worktree checks use the working copy, so you can try a config change locally.
 
+A pull request that needs its own config change to pass, such as a new `debug_allow` path or a higher size limit, cannot pass CI in one step. Merge the config change first, in its own pull request.
+
 ## Packs
 
 `packs` is a top-level key, so it must come before any `[section]`:
