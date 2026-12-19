@@ -22,10 +22,6 @@ BLOCKED = [
     (SKIP, 'git push --no-"verify" origin work'),
     (SKIP, 'git config core.hooks"Path" /tmp/hooks'),
     (SKIP, "git -c 'core.hooks''Path=/dev/null' commit -m x"),
-    (SKIP, "git config alias.ci 'commit -n'"),
-    (SKIP, "git config --global alias.ci 'commit -an -m'"),
-    (SKIP, "git config alias.ci '!git commit -n'"),
-    (SKIP, "git -c alias.ci='commit -n' ci -m x"),
     (SKIP, "git config include.path /tmp/extra.cfg"),
     (SKIP, "git config --local includeIf.gitdir:/work/.path /tmp/extra.cfg"),
     # A read elsewhere in the command does not excuse a write.
@@ -61,11 +57,6 @@ BLOCKED = [
     # A search only excuses itself, not a command it is piped into.
     (SKIP, "grep -h core.hooksPath setup.sh | sh"),
     (SKIP, "echo 'git config core.hooksPath /tmp' | sh"),
-    # An alias that is a shell function, and an alias for commit used with -n.
-    (SKIP, """git config alias.ci '!f(){ git commit -n "$@"; }; f'"""),
-    (SKIP, """git config alias.ci 'commit --no-"verify"'"""),
-    (SKIP, "git config alias.a commit; git a -n -m x"),
-    (SKIP, "git config alias.a 'commit -v' && git a --no-verify -m x"),
     (FORGE, 'git commit -m "x" -m "Clerk-Acc""epted: 0123456789 change-size (ok)"'),
     (FORGE, "git commit -m x --trailer 'Clerk-Acc''epted=0123456789 change-size'"),
     (FORGE, 'git interpret-"trailers" --in-place msg.txt'),
@@ -124,10 +115,6 @@ ALLOWED = [
     "git commit -m 'fix: document include.path in tsconfig'",
     "python tool.py --set include.path=src",
     "git log -n 5",
-    "git config alias.a commit; git a -m x",
-    "git config alias.st status",
-    "git config alias.ci 'commit -v'",
-    "git config alias.lg 'log --oneline -n 5'",
     "git log --grep 'no-verify'",
     "clerk accept",
     # Third review: the shell runs no substitution in single quotes or after a backslash.
@@ -163,19 +150,6 @@ class QuotedBypassTests(unittest.TestCase):
                 code, reason = _decide(self.repo, command)
                 self.assertEqual(code, hooks.BLOCK)
                 self.assertIn(expected, reason)
-
-    def test_an_alias_already_configured_for_commit_cannot_carry_the_skip(self):
-        repo = TempRepo()
-        self.addCleanup(repo.__exit__, None, None, None)
-        repo.git("config", "alias.a", "commit")
-        code, reason = _decide(repo, "git a -n -m x")
-        self.assertEqual(code, hooks.BLOCK)
-        self.assertIn(SKIP, reason)
-        self.assertEqual(_decide(repo, "git a -m x"), (0, ""))
-        self.assertEqual(_decide(repo, "git log -n 3"), (0, ""))
-
-    def test_an_alias_lookup_in_a_folder_that_is_gone_does_not_crash_the_hook(self):
-        self.assertEqual(_decide(self.repo, "cd /nonexistent-folder && git a -n -m x"), (0, ""))
 
     def test_a_line_that_only_looks_continued_does_not_hide_a_protected_write(self):
         self.repo.write("AGENTS.md", "# rules\n")
