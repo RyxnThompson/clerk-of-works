@@ -56,7 +56,11 @@ _LOOSE_PATH_KEYS = frozenset(
      "source", "sources", "src", "dst", "dir", "directory", "folder", "output", "outputfile",
      "outfile", "from", "to", "name", "oldname", "newname", "location"}
 )  # fmt: skip
-_COPY_SOURCE_KEYS = frozenset({"source", "sources", "src", "from", "sourcepath", "srcpath"})
+# In a copy tool, a field named like these is where the copy comes from: it is only read.
+# A plain `path` or `file` is the source too when another field names the destination.
+_COPY_SOURCE_STARTS = ("source", "src", "from", "orig")
+_PLAIN_PATH_KEYS = frozenset({"path", "file", "filepath", "filename", "uri"})
+_DESTINATION_STARTS = ("dest", "dst", "target", "to", "new", "output", "out")
 _PATH_KEY_ENDINGS = ("path", "paths", "file", "filename", "uri")
 # git accepts any unambiguous prefix of a long option: --no-veri, --no-verif ...
 _NO_VERIFY = re.compile(r"--no-veri")
@@ -162,22 +166,42 @@ class Event:
 
     @property
     def paths(self) -> list[str]:
-        """Every file the tool names: ``path`` first, then, for a tool whose name says it
+        """Every file the tool writes: ``path`` first, then, for a tool whose name says it
         writes, fields such as destination, a list of paths, a path inside a list of
         files or the keys of a map of files. A copy tool's source is only read."""
-        found = [self.path] if self.path else []
+        return [path for path, role in self.named if not (self.copies and role == "source")]
+
+    @property
+    def copies(self) -> bool:
+        return bool(_COPY_TOOLS.search(self.tool)) and not _READ_ONLY_TOOLS.match(self.tool)
+
+    @property
+    def named(self) -> list[tuple[str, str]]:
+        """Each file the tool names, with its part: "source", "dest" or "" when the field
+        does not say. A plain `path` beside a destination is the source, unless another
+        field already is. With no source at all, nothing is only a destination."""
         tool = self.tool
         if _READ_ONLY_TOOLS.match(tool) or not _WRITE_TOOLS.search(tool):
-            return found
-        loose, copying = bool(_FILE_TOOLS.search(tool)), bool(_COPY_TOOLS.search(tool))
-        for key, value in _keyed_strings(self.tool_input):
-            name = re.sub(r"[^a-z]", "", key.lower())
-            named = name.endswith(_PATH_KEY_ENDINGS) or (loose and name in _LOOSE_PATH_KEYS)
-            if not named or (copying and name in _COPY_SOURCE_KEYS):
-                continue
-            if value and "\n" not in value and _from_uri(value) not in found:
-                found.append(_from_uri(value))
-        return found
+            return [(self.path, "")] if self.path else []
+        loose = bool(_FILE_TOOLS.search(tool))
+        keyed = [
+            (name, _from_uri(value))
+            for name, value in ((_letters(k), v) for k, v in _keyed_strings(self.tool_input))
+            if value and "\n" not in value
+            if name.endswith(_PATH_KEY_ENDINGS) or (loose and name in _LOOSE_PATH_KEYS)
+        ]
+        to_named = any(name.startswith(_DESTINATION_STARTS) for name, _ in keyed)
+        from_named = any(name.startswith(_COPY_SOURCE_STARTS) for name, _ in keyed)
+        found: dict[str, str] = {}
+        for name, value in keyed:
+            plain_source = name in _PLAIN_PATH_KEYS and to_named and not from_named
+            role = "dest" if name.startswith(_DESTINATION_STARTS) else ""
+            role = "source" if plain_source or name.startswith(_COPY_SOURCE_STARTS) else role
+            found.setdefault(value, role)
+        if all(role == "dest" for role in found.values()):
+            found = dict.fromkeys(found, "")
+        first = [(self.path, found.pop(self.path, ""))] if self.path else []
+        return first + list(found.items())
 
     @property
     def tree(self) -> bool:
@@ -212,8 +236,13 @@ def _from_uri(value: str) -> str:
     return urllib.request.url2pathname(urllib.parse.urlsplit(value).path)
 
 
+def _letters(key: str) -> str:
+    """A field name with case and punctuation removed, so newPath and new_path agree."""
+    return re.sub(r"[^a-z]", "", key.lower())
+
+
 def _map_of_files(key: str) -> bool:
-    name = re.sub(r"[^a-z]", "", key.lower())
+    name = _letters(key)
     return name.endswith(_PATH_KEY_ENDINGS) or name in _LOOSE_PATH_KEYS
 
 
@@ -307,16 +336,39 @@ def _guard_file(rel: str, config: Config, tree: bool = False) -> list[Finding]:
     return files.guard_team_files(rel, config)
 
 
+def _write_targets(event: Event, base: Path) -> list[tuple[str, bool]]:
+    """(path, whole) for each place the tool writes. ``whole`` means everything under the
+    path goes too: what a move or delete is given, and a destination a folder lands on.
+
+    One file moved or copied into a folder leaves the rest of the folder alone, so the
+    folder is not checked as a whole, but the place the file lands in it is checked.
+    """
+    named = event.named
+    carried = [path for path, role in named if role != "dest"]
+    folder_moves = event.tree and any(os.path.isdir(_absolute(path, base)) for path in carried)
+    targets: list[tuple[str, bool]] = []
+    for path, role in named:
+        if event.copies and role == "source":
+            continue
+        targets.append((path, event.tree and (role != "dest" or folder_moves)))
+        if role == "dest" and os.path.isdir(_absolute(path, base)):
+            targets += [
+                (os.path.join(path, os.path.basename(c.rstrip("/"))), False) for c in carried
+            ]
+    return targets
+
+
 def guard_write(event: Event, config: Config) -> list[Finding]:
-    rels = [_relative(path, config.root, event.base(config)) for path in event.paths]
-    rels = [rel for rel in rels if rel]
-    if not rels:
+    base = event.base(config)
+    targets = [(_relative(p, config.root, base), whole) for p, whole in _write_targets(event, base)]
+    targets = [target for target in targets if target[0]]
+    if not targets:
         return []
-    for rel in rels:  # every file named, not only the first
-        found = _guard_file(rel, config, event.tree)
+    for rel, whole in targets:  # every file named, not only the first
+        found = _guard_file(rel, config, whole)
         if found:
             return found
-    rel = rels[0]
+    rel = targets[0][0]
     if _ACCEPT_TRAILER.search(event.content):
         return [_forged_acceptance()]
     lines = list(enumerate(event.content.splitlines(), start=1))

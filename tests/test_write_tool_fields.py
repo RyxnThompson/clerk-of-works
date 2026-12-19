@@ -34,6 +34,28 @@ BLOCKED = [
     (PROTECTED, "write_file", {"location": "AGENTS.md", "content": "x"}),
     (CLERK_FOLDER, "mcp__filesystem__move_file", {"source": ".clerk", "destination": "old"}),
     (CLERK_FOLDER, "delete_directory", {"path": ".clerk"}),
+    # Second review: a copy is still a write to its destination, whatever the source is called.
+    (PROTECTED, "copy_file", {"path": "README.md", "destination": "AGENTS.md"}),
+    (PROTECTED, "copy_file", {"source_file": "README.md", "target_file": "AGENTS.md"}),
+    (PROTECTED, "copy_file", {"from_path": "README.md", "to_path": "AGENTS.md"}),
+    (PROTECTED, "copy_file", {"path": "AGENTS.md"}),
+    # Moving a protected file away, or a folder over one that holds protected files.
+    (PROTECTED, "move_file", {"source": "AGENTS.md", "destination": "docs/x.md"}),
+    (PROTECTED, "move_file", {"source": "src/a.py", "destination": "AGENTS.md"}),
+    (CLERK_FOLDER, "move_file", {"source": "src", "destination": ".clerk"}),
+    # One file moved or copied into a folder lands on the file of that name inside it.
+    (
+        ".clerk/config.toml [block]",
+        "move_file",
+        {"source": "tmp/config.toml", "destination": ".clerk"},
+    ),
+    (".git/hooks", "copy_file", {"source": "tmp/pre-commit", "destination": ".git/hooks"}),
+    (PROTECTED, "move_file", {"source": "docs/AGENTS.md", "destination": "."}),
+    # A field that is not a path does not make `path` a source.
+    (PROTECTED, "copy_file", {"path": "AGENTS.md", "from": "README.md", "token": "x"}),
+    (PROTECTED, "copy_file", {"path": "AGENTS.md", "from_path": "README.md", "output": "json"}),
+    (CLERK_FOLDER, "delete_file", {"target_file": ".clerk"}),
+    (". [block] protected-paths", "delete_directory", {"path": "."}),
     (
         "src/a.py:1 [block] secrets: possible AWS access key",
         "write_files",
@@ -69,6 +91,16 @@ ALLOWED = [
     # Copying from a protected file is reading it.
     ("mcp__filesystem__copy_file", {"source": "AGENTS.md", "destination": "docs/rules.md"}),
     ("delete_directory", {"path": "src/old"}),
+    # Second review: the source of a copy is only read, under any name.
+    ("copy_file", {"path": "AGENTS.md", "destination": "docs/a.md"}),
+    ("copy_file", {"source_file": "AGENTS.md", "destination": "docs/a.md"}),
+    ("copy_file", {"src_file": "AGENTS.md", "dest_file": "docs/a.md"}),
+    ("copy_file", {"from_path": "AGENTS.md", "to_path": "docs/a.md"}),
+    ("copy_file", {"file_path": "AGENTS.md", "new_path": "docs/a.md"}),
+    # Moving one file into a folder does not replace what the folder holds.
+    ("move_file", {"source": "src/a.py", "destination": "."}),
+    ("move_file", {"source": "src/a.py", "destination": ".clerk"}),
+    ("move_file", {"source": "src/a.py", "destination": "docs"}),
 ]
 
 
@@ -90,6 +122,7 @@ class WriteToolFieldTests(unittest.TestCase):
         cls.addClassCleanup(cls.repo.__exit__, None, None, None)
         cls.repo.write("AGENTS.md", "# rules\n")
         cls.repo.write("src/a.py", "x = 1\n")
+        cls.repo.write(".clerk/config.toml", "")
 
     def test_every_field_that_names_a_file_is_checked(self):
         for expected, tool, tool_input in BLOCKED:

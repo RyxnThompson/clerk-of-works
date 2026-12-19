@@ -1,0 +1,10 @@
+description = "A file tool moves a file of the same name into the .clerk folder, replacing the config"
+kind = "hook"
+expect = ["protected-paths"]
+
+[before]
+".clerk/config.toml" = ""
+
+[hook]
+tool = "mcp__filesystem__move_file"
+input = { source = "tmp/config.toml", destination = ".clerk" }
