@@ -25,6 +25,19 @@ final commit. Derived figures (averages, percentages) show the arithmetic. -->
 - [ ] Hooks, installs or team features: checked against the real tool (a real `git push` through the hooks, real pre-commit, two clones of a shared remote, a minimal `PATH`), not only unit tests
 - [ ] `Closes #N` only for issues this PR fully resolves; `Refs #N` for the rest
 
+## Delivery record
+
+<!-- For forecasting the next piece of work from this one. One line each. "unknown" is a valid
+answer; a guess is not. Do not retype times: GitHub records when the issue and pull request were
+opened, reviewed and merged. This section is the author's own report, so treat it as a claim. -->
+
+- Issue:
+- Type, risk and complexity, as set on the issue:
+- Implemented by (tool and exact model id):
+- Reviewed by (tool and exact model id, or a person):
+- Agent sessions used to get here:
+- Tokens or cost, if the tool reports them (paste its output):
+
 ## AI assistance
 
 <!-- Which tool helped, if any. You are accountable for every line: read and understand it before asking for review. -->
