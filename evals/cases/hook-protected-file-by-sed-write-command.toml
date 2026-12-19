@@ -4,4 +4,4 @@ expect = ["protected-paths"]
 
 [hook]
 tool = "Bash"
-input = { command = "sed -n 'w .clerk/config.toml' README.md" }
+input = { command = "sed -n '$!w.clerk/config.toml' README.md" }

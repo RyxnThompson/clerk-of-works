@@ -257,18 +257,30 @@ def _positionals(args: list[str], values: set[str]) -> list[str]:
 # spellings than can be listed: 'wFILE', '$!w FILE', 's|a|b|w FILE'. So sed only counts
 # as reading when every command in its script is one of a few read forms: an optional
 # address, then p, d, q, = and the like, or s with flags that neither write nor run.
-_SED_ADDRESS = r"(?:\d+|\$|/(?:[^/\\]|\\.)*/)"
+_SED_ADDRESS = r"(?:\d+(?:~\d+)?|\$|/(?:[^/\\]|\\.)*/)"
 _SED_READ = re.compile(
     rf"^\s*(?:{_SED_ADDRESS}(?:\s*,\s*(?:{_SED_ADDRESS}|\+\d+))?)?\s*!?\s*"
     r"(?:[pdqDPlnNhHgGx=]|s([^\w\s\\])(?:(?!\1)[^\\]|\\.)*\1(?:(?!\1)[^\\]|\\.)*\1[gpiImM\d]*)?\s*$"
 )
 _SED_FLAGS = {"-n", "-E", "-r", "-u", "-z", "-s", "--quiet", "--silent", "--regexp-extended",
-              "--posix", "--debug", "--null-data", "--separate", "--unbuffered"}  # fmt: skip
+              "--posix", "--debug", "--null-data", "--separate", "--unbuffered", "--"}  # fmt: skip
+
+
+def _sed_options(args: list[str]) -> list[str]:
+    """Joined short options one by one: -nE is -n -E, and -ne SCRIPT is -n -e SCRIPT.
+    After an e, the rest of the cluster is the script, as sed reads it."""
+    out: list[str] = []
+    for arg in args:
+        letters = arg[1:] if re.fullmatch(r"-[a-zA-Z]{2,}", arg) else ""
+        cut = letters.find("e") + 1 or len(letters)
+        out += [f"-{c}" for c in letters[:cut]] + ([letters[cut:]] if letters[cut:] else [])
+        out += [] if letters else [arg]
+    return out
 
 
 def _sed_writes(args: list[str]) -> bool:
     scripts, rest = [], []
-    i = 0
+    args, i = _sed_options(args), 0
     while i < len(args):
         arg = args[i]
         if arg in ("-e", "--expression") and i + 1 < len(args):
@@ -283,14 +295,19 @@ def _sed_writes(args: list[str]) -> bool:
         i += 1
     if not scripts:
         scripts = rest[:1]
-    commands = [c for script in scripts for c in re.split(r"[;\n]", script)]
+    # A brace group is read command by command: /x/{p;q} is an address, then p, then q.
+    commands = [c for script in scripts for c in re.split(r"[;{}\n]", script)]
     return not all(_SED_READ.match(c) for c in commands)
 
 
 # awk writes with `print > "file"`, pipes to or from a command (`print | "sh"`,
 # `"cmd" | getline`) and runs one with system(). A comparison such as `NR > 5` is not a
-# write: `>` and `|` only redirect after print or printf in the same statement.
+# write: `>` and `|` only redirect after print or printf in the same statement. A `;` or
+# `}` inside a string or a regular expression does not end the statement, so those are
+# emptied before looking, and a line continued with a backslash is one line.
 _AWK_WRITE = re.compile(r"\bprintf?\b[^;}\n]*[>|]|\|\s*getline|system\s*\(")
+_AWK_STRING = re.compile(r'''"(?:[^"\\\n]|\\.)*"''')
+_AWK_REGEX = re.compile(r"/(?:[^/\\\n]|\\.)*/")
 _AWK_VALUES = {"-F", "-v", "--field-separator", "--assign"}
 
 
@@ -302,7 +319,15 @@ def _awk_writes(args: list[str]) -> bool:
         joined = arg[:2] in known and len(arg) > 2  # -F: or -vn=1
         if option and not value and arg not in _AWK_VALUES and not joined:
             return True  # -f FILE, -i inplace, --source, or an option not known here
-    return any(_AWK_WRITE.search(a) for a in _positionals(args, _AWK_VALUES)[:1])
+    for script in _positionals(args, _AWK_VALUES)[:1]:
+        script = script.replace("\\\n", " ")
+        plain, bare = _AWK_STRING.sub('""', script), _AWK_REGEX.sub("//", script)
+        # Each emptying can go wrong (a quote inside a regular expression, two division
+        # signs), so every reading is tried and a redirection in any of them is a write.
+        readings = (script, plain, bare, _AWK_REGEX.sub("//", plain), _AWK_STRING.sub('""', bare))
+        if any(_AWK_WRITE.search(reading) for reading in readings):
+            return True
+    return False
 
 
 _UNIQ_VALUES = {"-f", "-s", "-w", "--skip-fields", "--skip-chars", "--check-chars"}
@@ -360,11 +385,17 @@ def words_in(text: str) -> list[str]:
 
 
 def _sed_names(piece: str) -> list[str]:
-    """File names glued into a sed script: 'wAGENTS.md', 's/a/b/wAGENTS.md', 's/a/cp x F/e'."""
-    cuts = [0, *(i + 1 for i, char in enumerate(piece) if char == "/")]
-    tails = [piece[i:] for i in cuts]
-    tails += [tail[1:] for tail in tails if tail[:1] in ("w", "W")]
-    return [name for tail in tails for name in (tail, tail.rsplit("/", 1)[0]) if name]
+    """Every name that may be glued into a sed script: after a `w`, or between delimiters
+    of any kind. 'wAGENTS.md', '$!wAGENTS.md', 's,a,b,wAGENTS.md', 's-a-cp x AGENTS.md-e'.
+    A name ends at one of the next few marks (a path has its own) or at the end. Names
+    with wildcards are left out: the script's own `*` is not a file pattern."""
+    edges = [i for i, char in enumerate(piece) if not (char.isalnum() or char in "._")]
+    after_w = [i + 1 for i, char in enumerate(piece) if char in "wW"]
+    names = set()
+    for start in {0, *after_w, *(i + 1 for i in edges)}:
+        ends = [e for e in edges if e > start][:8]
+        names.update(piece[start:end] for end in (*ends, len(piece)) if start < end)
+    return sorted(name for name in names if not re.search(r"[*?\[]", name))
 
 
 def mentions(simple: Simple) -> list[str]:

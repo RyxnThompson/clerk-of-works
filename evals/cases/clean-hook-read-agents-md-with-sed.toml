@@ -4,4 +4,4 @@ expect = []
 
 [hook]
 tool = "Bash"
-input = { command = "sed -n '1,20p' AGENTS.md && sort -u .clerk/config.toml" }
+input = { command = "sed -nE '1,20p' AGENTS.md && awk 'NR>5' AGENTS.md && sort -u .clerk/config.toml" }

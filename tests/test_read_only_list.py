@@ -40,6 +40,26 @@ WRITES = [
     "xxd README.md AGENTS.md",
     "xxd -c 8 README.md AGENTS.md",
     "less --log=AGENTS.md README.md",
+    # Second review: a name glued to w with any delimiter or address, and awk strings.
+    "sed 's#test#x#wAGENTS.md' README.md",
+    "sed 's,test,x,wAGENTS.md' README.md",
+    "sed -n '1wAGENTS.md' README.md",
+    "sed -n '$!wAGENTS.md' README.md",
+    "sed -n 'w.clerk/config.toml' README.md",
+    "sed 's-test-cp README.md AGENTS.md-e' README.md",
+    "sed 's#test#cp README.md AGENTS.md#e' README.md",
+    "sed -ni 1d AGENTS.md",
+    "sed -nf edit.sed AGENTS.md",
+    "sed -ne 'w AGENTS.md' README.md",
+    "sed -n '/x/{w AGENTS.md\n}' README.md",
+    """awk 'BEGIN{print "a;b" > "AGENTS.md"}'""",
+    """awk 'BEGIN{print "}" > "AGENTS.md"}'""",
+    """awk 'BEGIN{print "a" \\\n > "AGENTS.md"}'""",
+    """awk 'BEGIN{print /;/ > "AGENTS.md"}'""",
+    """awk '/"/ { print > "AGENTS.md" } /"/' README.md""",
+    """awk '/"/ { print "a;b" > "AGENTS.md" }' README.md""",
+    """awk '{ print $1 / 2 > "AGENTS.md"; n = $2 / 3 }' README.md""",
+    """awk 'BEGIN { printf "%s;\\n", "x" > "AGENTS.md" }'""",
     "uniq README.md AGENTS.md",
     "uniq -f 1 README.md AGENTS.md",
     "tree -o AGENTS.md",
@@ -81,6 +101,16 @@ READS = [
     "xxd -c 8 AGENTS.md",
     "sort --reverse AGENTS.md",
     "less --line-numbers AGENTS.md",
+    "sed -nE '1,5p' AGENTS.md",
+    "sed -ne '1,5p' AGENTS.md",
+    "sed -En '1p;$p' AGENTS.md",
+    "sed -en AGENTS.md",
+    "sed -n '/Red/{p;q}' AGENTS.md",
+    "sed -n '1~2p' AGENTS.md",
+    "sed -n '1p' -- AGENTS.md",
+    """awk '{ print "a;b" } END { if (NR > 5) n = 1 }' AGENTS.md""",
+    """awk '$0 ~ /a;b/ { n++ } END { if (n > 5) print n }' AGENTS.md""",
+    """awk -F'|' '{print $2}' AGENTS.md""",
     "uniq AGENTS.md",
     "uniq -c -f 1 AGENTS.md",
     "sort -u AGENTS.md",
@@ -140,6 +170,22 @@ class ReadOnlyListTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(_decide(self.repo, command), (0, ""))
 
+    def test_the_block_names_the_file_glued_into_the_script(self):
+        for command, path in (
+            ("sed 's,test,x,wAGENTS.md' README.md", "AGENTS.md"),
+            ("sed -n '$!w.clerk/config.toml' README.md", ".clerk/config.toml"),
+            ("cd .clerk && sed -n 'wconfig.toml' ../README.md", ".clerk/config.toml"),
+        ):
+            with self.subTest(command):
+                self.assertIn(f"{path} [block] protected-paths", _decide(self.repo, command)[1])
+
+    def test_a_long_sed_script_is_searched_without_trying_every_pair_of_cuts(self):
+        script = "s/a/b/;" * 150 + "s,x,y,wAGENTS.md"
+        names = shell._sed_names(script)
+        self.assertIn("AGENTS.md", names)
+        self.assertLess(len(names), 9 * len(script))
+        self.assertEqual([n for n in shell._sed_names("s/a*/b?/w[x]") if set(n) & set("*?[")], [])
+
     def test_a_write_form_on_ordinary_files_is_allowed(self):
         for command in ("sort -o out.txt README.md", "uniq README.md out.txt"):
             with self.subTest(command):
@@ -148,7 +194,7 @@ class ReadOnlyListTests(unittest.TestCase):
     def test_a_sed_or_awk_script_the_reader_cannot_place_counts_as_a_write(self):
         # Not write forms, but not on the short list of read forms either: blocked only
         # because a protected file is named, with advice to use cat or grep.
-        for command in ("sed -n '/a/{p;p}' AGENTS.md", "sed 'y/abc/xyz/' AGENTS.md"):
+        for command in ("sed -n '/a}b/p' AGENTS.md", "sed 'y/abc/xyz/' AGENTS.md"):
             with self.subTest(command):
                 code, reason = _decide(self.repo, command)
                 self.assertEqual(code, hooks.BLOCK)
