@@ -112,11 +112,10 @@ _READ_ONLY_TOOLS = re.compile(
     r"|^web(fetch|search)$|^mcp__.*__(get|list|read|search|fetch|query)\w*$",
     re.I,
 )
-_WRITE_TOOLS = re.compile(
-    r"(write|edit|create|patch|replace|insert|append|delete|remove|move|rename|notebook"
-    r"|copy|save)",
-    re.I,
-)
+# A tool named with one of these writes the file at its own `path`, even if it copies.
+_WRITE_WORDS = r"write|edit|create|patch|replace|insert|append|delete|remove|move|rename|notebook"
+_PATH_WRITE_TOOLS = re.compile(_WRITE_WORDS, re.I)
+_WRITE_TOOLS = re.compile(rf"({_WRITE_WORDS}|copy|save)", re.I)
 _FILE_TOOLS = re.compile(r"file|dir|folder|notebook|^(multi)?(write|edit)", re.I)
 _COPY_TOOLS = re.compile(r"copy", re.I)
 # Tools that act on everything under a path, so a folder above a protected file counts.
@@ -152,6 +151,18 @@ class Event:
         return bool(_WRITE_TOOLS.search(self.tool)) and not _READ_ONLY_TOOLS.match(self.tool)
 
     @property
+    def writes_path(self) -> bool:
+        """True when the tool writes the file at ``path`` itself: it carries content or
+        edits, or its name says it writes. That file is never only a copy's source."""
+        if not self.path:
+            return False
+        if self._edits or any(isinstance(self.tool_input.get(k), str) for k in _CONTENT_KEYS):
+            return True
+        if self.tool_input.get("command") == "view":
+            return False
+        return bool(_PATH_WRITE_TOOLS.search(self.tool)) and not _READ_ONLY_TOOLS.match(self.tool)
+
+    @property
     def _edits(self) -> list[dict]:
         edits = self.tool_input.get("edits")
         return [e for e in edits if isinstance(e, dict)] if isinstance(edits, list) else []
@@ -173,13 +184,16 @@ class Event:
 
     @property
     def copies(self) -> bool:
-        return bool(_COPY_TOOLS.search(self.tool)) and not _READ_ONLY_TOOLS.match(self.tool)
+        """True for a copy tool, judged by its own name and not its server's (mcp__s__t)."""
+        own = re.split(r"__|/", self.tool)[-1]
+        return bool(_COPY_TOOLS.search(own)) and not _READ_ONLY_TOOLS.match(self.tool)
 
     @property
     def named(self) -> list[tuple[str, str]]:
         """Each file the tool names, with its part: "source", "dest" or "" when the field
         does not say. A plain `path` beside a destination is the source, unless another
-        field already is. With no source at all, nothing is only a destination."""
+        field already is or the tool writes it (``writes_path``). With no source at all,
+        nothing is only a destination."""
         tool = self.tool
         if _READ_ONLY_TOOLS.match(tool) or not _WRITE_TOOLS.search(tool):
             return [(self.path, "")] if self.path else []
@@ -200,7 +214,8 @@ class Event:
             found.setdefault(value, role)
         if all(role == "dest" for role in found.values()):
             found = dict.fromkeys(found, "")
-        first = [(self.path, found.pop(self.path, ""))] if self.path else []
+        role = found.pop(self.path, "")
+        first = [(self.path, "" if self.writes_path else role)] if self.path else []
         return first + list(found.items())
 
     @property

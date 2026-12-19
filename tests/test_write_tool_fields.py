@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import json
+import re
 import unittest
 from pathlib import Path
 from urllib.request import url2pathname
@@ -71,6 +73,29 @@ BLOCKED = [
         "write_files",
         {"files": [{"path": "src/a.py", "content": f'KEY = "{FAKE_AWS_KEY}"'}]},
     ),
+    # Third review: a tool that carries content, or is named as a write, writes its `path`,
+    # so that path is never only a copy's source, whatever else names a destination.
+    (PROTECTED, "copy_file", {"file_path": "AGENTS.md", "content": "x", "to": "docs/a.md"}),
+    (
+        PROTECTED,
+        "mcp__copybox__write_file",
+        {"path": "AGENTS.md", "content": "x", "output_file": "l"},
+    ),
+    (".env [block]", "copy_file", {"file_path": ".env", "content": "A=1", "destination": "d"}),
+    (PROTECTED, "copy_file", {"path": "AGENTS.md", "content": "x", "target_file": "AGENTS.md"}),
+    (PROTECTED, "mcp__copybox__create_file", {"path": "AGENTS.md", "to": "utf-8"}),
+    (PROTECTED, "copy_file", {"source": "AGENTS.md", "path": "AGENTS.md", "content": "x"}),
+    (PROTECTED, "copy_file", {"path": "AGENTS.md", "edits": [{"new_string": "x"}], "dest": "d"}),
+    (PROTECTED, "copy_file", {"filePath": "AGENTS.md", "new_str": "x", "destination_path": "d"}),
+    (PROTECTED, "copy_file", {"notebook_path": "AGENTS.md", "file_text": "x", "out": "d"}),
+    (PROTECTED, "create_copy", {"path": "AGENTS.md", "destination": "docs/a.md"}),
+    (".env [block]", "copy_and_replace", {"file": ".env", "target": "docs/a.md"}),
+    # "copy" in a server's name does not make every tool on that server a copy.
+    (PROTECTED, "mcp__copybox__move_file", {"source": "AGENTS.md", "destination": "docs/a.md"}),
+    (PROTECTED, "mcp__copybox__move_file", {"src": "AGENTS.md", "dst": "docs/a.md"}),
+    (PROTECTED, "mcp__copybox__rename_file", {"from": "AGENTS.md", "to": "docs/a.md"}),
+    (PROTECTED, "mcp__copy__delete_file", {"source_path": "AGENTS.md"}),
+    (PROTECTED, "copybox/move_file", {"source": "AGENTS.md", "destination": "docs/a.md"}),
 ]
 ALLOWED = [
     ("Write", {"file_path": "src/a.py", "content": "x = 1\n"}),
@@ -103,6 +128,9 @@ ALLOWED = [
     ("move_file", {"source": "src/a.py", "destination": "docs"}),
     # An empty path field names nothing: it must not be read as the project folder.
     ("delete_file", {"path": "src/old.py", "backup_path": ""}),
+    # Third review: a copy tool on any server still only reads its source.
+    ("mcp__copybox__copy_file", {"source": "AGENTS.md", "destination": "docs/a.md"}),
+    ("copy_file", {"file_path": "src/a.py", "content": "x = 2\n", "to": "docs/a.md"}),
 ]
 
 
@@ -162,6 +190,47 @@ class WriteToolFieldTests(unittest.TestCase):
         self.assertIs(hooks.Event("claude", "delete_directory", {"path": "x"}).tree, True)
         self.assertIs(hooks.Event("claude", "write_file", {"path": "x"}).tree, False)
         self.assertIs(hooks.Event("claude", "find_deleted_files", {"path": "x"}).tree, False)
+
+    def test_copy_is_read_from_the_tools_own_name_not_its_server(self):
+        copies = {
+            "copy_file": True,
+            "mcp__filesystem__copy_file": True,
+            "mcp__copybox__write_file": False,
+            "mcp__copybox__move_file": False,
+            "copybox/move_file": False,
+            "mcp__copybox__copy_file": True,
+        }
+        for tool, expected in copies.items():
+            with self.subTest(tool=tool):
+                self.assertIs(hooks.Event("claude", tool, {"path": "x"}).copies, expected)
+
+    def test_the_path_main_checks_is_always_checked(self):
+        # main checks `path` whenever the tool carries content or edits, or its name holds a
+        # write word. Rebuilt here from main's rule, not from the code under test.
+        main_words = re.compile(
+            r"write|edit|create|patch|replace|insert|append|delete|remove|move|rename|notebook",
+            re.I,
+        )
+        tools = ["copy_file", "mcp__copybox__write_file", "create_copy", "mcp__x__copy_dir"]
+        plain = ["path", "file_path", "filePath", "target_file", "file", "filename"]
+        extras = [
+            {}, {"content": "x"}, {"text": "x"}, {"edits": [{"new_string": "x"}]},
+            {"to": "d"}, {"destination": "d"}, {"output_file": "d"}, {"new_path": "d"},
+            {"source": "AGENTS.md"}, {"from": "AGENTS.md", "to": "d"},
+        ]  # fmt: skip
+        checked = 0
+        for tool, key in itertools.product(tools, plain):
+            for one, two in itertools.product(extras, repeat=2):
+                tool_input = {**one, key: "AGENTS.md", **two}
+                event = hooks.Event("claude", tool, tool_input)
+                carries = "edits" in tool_input or {"content", "text"} & set(tool_input)
+                if not (carries or main_words.search(tool)):
+                    continue
+                checked += 1
+                with self.subTest(tool=tool, input=tool_input):
+                    self.assertIn("AGENTS.md", event.paths)
+                    self.assertIs(event.writes, True)
+        self.assertGreater(checked, 300)
 
     def test_nested_content_is_joined_once(self):
         event = hooks.Event(
