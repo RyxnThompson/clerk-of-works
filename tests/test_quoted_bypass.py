@@ -178,6 +178,7 @@ class QuotedBypassTests(unittest.TestCase):
             '$(a "$(b)")': ["b", 'a " "'],
             "$( (cd x) )": [" (cd x) "],
             "$(open": ["open"],
+            "echo 'x$(a) y' z": [],
         }
         for command, expected in cases.items():
             with self.subTest(command):
