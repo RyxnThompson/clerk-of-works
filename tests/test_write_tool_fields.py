@@ -13,6 +13,7 @@ from clerk_of_works import hooks
 from tests.helpers import FAKE_AWS_KEY, TempRepo
 
 PROTECTED = "AGENTS.md [block] protected-paths"
+CLERK_FOLDER = ".clerk [block] protected-paths"
 BLOCKED = [
     (PROTECTED, "FileCreate", {"destination": "AGENTS.md", "content": "x"}),
     (PROTECTED, "MultiWrite", {"paths": ["src/a.py", "AGENTS.md"], "content": "x"}),
@@ -23,6 +24,21 @@ BLOCKED = [
     (PROTECTED, "mcp__filesystem__move_file", {"source": "AGENTS.md", "destination": "x.md"}),
     (PROTECTED, "rename_file", {"oldPath": "notes.md", "newPath": "AGENTS.md"}),
     (PROTECTED, "save", {"target_file": "AGENTS.md", "text": "x"}),
+    # From review: the path as the key of a map, copy and save tools, whole folders.
+    (PROTECTED, "write_files", {"files": {"AGENTS.md": "x"}}),
+    (PROTECTED, "write_files", {"files": {"AGENTS.md": {"content": "x"}}}),
+    (PROTECTED, "mcp__filesystem__copy_file", {"source": "README.md", "destination": "AGENTS.md"}),
+    (PROTECTED, "save_file", {"destination": "AGENTS.md", "data": "x"}),
+    (PROTECTED, "rename_file", {"from": "notes.md", "to": "AGENTS.md"}),
+    (PROTECTED, "rename_file", {"old_name": "notes.md", "new_name": "AGENTS.md"}),
+    (PROTECTED, "write_file", {"location": "AGENTS.md", "content": "x"}),
+    (CLERK_FOLDER, "mcp__filesystem__move_file", {"source": ".clerk", "destination": "old"}),
+    (CLERK_FOLDER, "delete_directory", {"path": ".clerk"}),
+    (
+        "src/a.py:1 [block] secrets: possible AWS access key",
+        "write_files",
+        {"files": {"src/a.py": f'KEY = "{FAKE_AWS_KEY}"'}},
+    ),
     (
         ".env [block] forbidden-files",
         "write_files",
@@ -45,6 +61,13 @@ ALLOWED = [
     ("TodoWrite", {"todos": [{"content": "update AGENTS.md", "status": "pending"}]}),
     ("create_issue", {"title": "AGENTS.md is out of date", "body": "see AGENTS.md"}),
     ("create_report", {"profile": "default", "output": "json", "content": "x"}),
+    # From review: tools that write no files, whatever their fields are called.
+    ("mcp__slack__send", {"text": "hello", "source": "AGENTS.md"}),
+    ("mcp__docs__summarise", {"text": "hi", "files": ["AGENTS.md"]}),
+    ("mcp__github__create_issue", {"title": "t", "body": "...", "target": "AGENTS.md"}),
+    # Copying from a protected file is reading it.
+    ("mcp__filesystem__copy_file", {"source": "AGENTS.md", "destination": "docs/rules.md"}),
+    ("delete_directory", {"path": "src/old"}),
 ]
 
 
@@ -95,7 +118,8 @@ class WriteToolFieldTests(unittest.TestCase):
             [Path(url2pathname("/srv/my%20app/AGENTS.md")).as_posix()],
         )
         self.assertEqual(
-            hooks.Event("claude", "x", {"uri": "https://e.org/a"}).paths, ["https://e.org/a"]
+            hooks.Event("claude", "write_file", {"uri": "https://e.org/a"}).paths,
+            ["https://e.org/a"],
         )
 
     def test_nested_content_is_joined_once(self):

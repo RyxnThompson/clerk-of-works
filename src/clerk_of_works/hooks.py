@@ -46,13 +46,17 @@ _CONTENT_KEYS = (
     "content", "new_string", "new_str", "file_text", "text", "contents", "newContent", "new_source"
 )  # fmt: skip
 _COMMAND_KEYS = ("command", "cmd", "script")
-# Other fields a write tool may name a file in: a destination, a list of paths, a URI.
-# Matched on the key with case and punctuation removed, so newPath and new_path agree.
-_OTHER_PATH_KEYS = frozenset(
-    {"paths", "files", "filenames", "uri", "uris", "target", "targets", "dest", "destination",
-     "destinations", "source", "sources", "src", "dst", "dir", "directory", "folder", "output",
-     "outputfile", "outfile"}
+# Other fields a write tool may name a file in, matched on the key with case and
+# punctuation removed, so newPath and new_path agree. Keys ending in path, file, filename
+# or uri are taken at their word in any write tool. The looser names below could hold
+# anything (an issue's target, a message's source), so they count only in a tool whose
+# name says it works on files.
+_LOOSE_PATH_KEYS = frozenset(
+    {"files", "filenames", "target", "targets", "dest", "destination", "destinations",
+     "source", "sources", "src", "dst", "dir", "directory", "folder", "output", "outputfile",
+     "outfile", "from", "to", "name", "oldname", "newname", "location"}
 )  # fmt: skip
+_COPY_SOURCE_KEYS = frozenset({"source", "sources", "src", "from", "sourcepath", "srcpath"})
 _PATH_KEY_ENDINGS = ("path", "paths", "file", "filename", "uri")
 # git accepts any unambiguous prefix of a long option: --no-veri, --no-verif ...
 _NO_VERIFY = re.compile(r"--no-veri")
@@ -105,8 +109,14 @@ _READ_ONLY_TOOLS = re.compile(
     re.I,
 )
 _WRITE_TOOLS = re.compile(
-    r"(write|edit|create|patch|replace|insert|append|delete|remove|move|rename|notebook)", re.I
+    r"(write|edit|create|patch|replace|insert|append|delete|remove|move|rename|notebook"
+    r"|copy|save)",
+    re.I,
 )
+_FILE_TOOLS = re.compile(r"file|dir|folder|notebook|^(multi)?(write|edit)", re.I)
+_COPY_TOOLS = re.compile(r"copy", re.I)
+# Tools that act on everything under a path, so a folder above a protected file counts.
+_TREE_TOOLS = re.compile(r"move|rename|delete|remove", re.I)
 
 
 @dataclass
@@ -152,15 +162,27 @@ class Event:
 
     @property
     def paths(self) -> list[str]:
-        """Every file the tool names, wherever it sits in the input: ``path`` first, then
-        fields such as destination, a list of paths, or a path inside a list of files."""
+        """Every file the tool names: ``path`` first, then, for a tool whose name says it
+        writes, fields such as destination, a list of paths, a path inside a list of
+        files or the keys of a map of files. A copy tool's source is only read."""
         found = [self.path] if self.path else []
+        tool = self.tool
+        if _READ_ONLY_TOOLS.match(tool) or not _WRITE_TOOLS.search(tool):
+            return found
+        loose, copying = bool(_FILE_TOOLS.search(tool)), bool(_COPY_TOOLS.search(tool))
         for key, value in _keyed_strings(self.tool_input):
-            if _is_path_key(key) and value and "\n" not in value:
-                name = _from_uri(value)
-                if name not in found:
-                    found.append(name)
+            name = re.sub(r"[^a-z]", "", key.lower())
+            named = name.endswith(_PATH_KEY_ENDINGS) or (loose and name in _LOOSE_PATH_KEYS)
+            if not named or (copying and name in _COPY_SOURCE_KEYS):
+                continue
+            if value and "\n" not in value and _from_uri(value) not in found:
+                found.append(_from_uri(value))
         return found
+
+    @property
+    def tree(self) -> bool:
+        """True when the tool moves or deletes whatever is under its paths."""
+        return bool(_TREE_TOOLS.search(self.tool)) and not _READ_ONLY_TOOLS.match(self.tool)
 
     @property
     def content(self) -> str:
@@ -169,9 +191,8 @@ class Event:
         ]
         for edit in self._edits:
             parts.extend(str(edit.get(k, "")) for k in ("new_string", "new_str", "content"))
-        nested = (v for v in self.tool_input.values() if isinstance(v, list | dict))
-        for key, value in _keyed_strings(list(nested)):
-            if key in _CONTENT_KEYS and value not in parts:  # edits are already in
+        for key, value in _keyed_strings(self.tool_input):
+            if key in _CONTENT_KEYS and value not in parts:  # the top level is already in
                 parts.append(value)
         return "\n".join(parts)
 
@@ -191,21 +212,30 @@ def _from_uri(value: str) -> str:
     return urllib.request.url2pathname(urllib.parse.urlsplit(value).path)
 
 
-def _is_path_key(key: str) -> bool:
+def _map_of_files(key: str) -> bool:
     name = re.sub(r"[^a-z]", "", key.lower())
-    return name in _OTHER_PATH_KEYS or name.endswith(_PATH_KEY_ENDINGS)
+    return name.endswith(_PATH_KEY_ENDINGS) or name in _LOOSE_PATH_KEYS
 
 
-def _keyed_strings(value: object, key: str = ""):
-    """(key, string) for every string in a tool input. A string in a list has the list's key."""
+def _keyed_strings(value: object, key: str = "", listed: bool = False):
+    """(key, string) for every string in a tool input. A string in a list has the list's
+    key. A map under a path-like key, {"files": {"a.py": "text"}}, gives each of its keys
+    as a path and each string value as content. A map inside a list is a record with
+    fields of its own, [{"path": "a.py", "content": "text"}], not a map of files."""
     if isinstance(value, str):
         yield key, value
     elif isinstance(value, dict):
+        named = _map_of_files(key) and not listed
         for name, item in value.items():
-            yield from _keyed_strings(item, str(name))
+            if named:
+                yield key, str(name)
+            if named and isinstance(item, str):
+                yield "content", item
+            else:
+                yield from _keyed_strings(item, str(name))
     elif isinstance(value, list):
         for item in value:
-            yield from _keyed_strings(item, key)
+            yield from _keyed_strings(item, key, listed=True)
 
 
 def _first(data: dict[str, Any], *keys: str, default: Any = None) -> Any:
@@ -267,9 +297,10 @@ def _relative(path: str, root: Path, base: Path | None = None) -> str:
 # --- guardrails -------------------------------------------------------------
 
 
-def _guard_file(rel: str, config: Config) -> list[Finding]:
-    """Red lines and team rules for one file a tool is about to write."""
-    if files.is_protected(rel, config):
+def _guard_file(rel: str, config: Config, tree: bool = False) -> list[Finding]:
+    """Red lines and team rules for one file a tool is about to write. ``tree`` is for a
+    tool that moves or deletes: a folder holding a protected file counts as that file."""
+    if files.is_protected(rel, config) or (tree and files.covers_protected(rel, config)):
         return [files.protected_finding(rel)]
     if files.is_forbidden(rel, config):
         return [files.forbidden_finding(rel)]
@@ -282,7 +313,7 @@ def guard_write(event: Event, config: Config) -> list[Finding]:
     if not rels:
         return []
     for rel in rels:  # every file named, not only the first
-        found = _guard_file(rel, config)
+        found = _guard_file(rel, config, event.tree)
         if found:
             return found
     rel = rels[0]
