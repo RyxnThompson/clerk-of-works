@@ -192,6 +192,19 @@ def scan_raw(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
     Content that reads as text gets the same scan as any source file. In real binary
     data only the known key formats count: guessing from key names there is noise.
     """
+    readings: list[list[tuple[int, str]]] = []
+    for line in lines:  # a file read two ways starts its line numbers again
+        if not readings or line[0] <= readings[-1][-1][0]:
+            readings.append([])
+        readings[-1].append(line)
+    found: list[Finding] = []
+    for reading in readings:
+        lines_seen = {f.line for f in found}  # a line both readings flag is reported once
+        found += [f for f in _scan_reading(path, reading) if f.line not in lines_seen]
+    return found
+
+
+def _scan_reading(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
     if _mostly_text(lines):
         return scan_text(path, lines)
     findings = []

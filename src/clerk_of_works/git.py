@@ -247,14 +247,17 @@ _SNIFF = 8000
 def raw_lines(data: bytes) -> list[tuple[int, str]]:
     """Lines of a file that is not plain UTF-8 text, decoded as far as possible.
 
-    UTF-16 with a byte-order mark is decoded as such. Otherwise NUL bytes are dropped,
-    which turns unmarked UTF-16 and a source file with a stray NUL back into text.
+    NUL bytes are dropped, which turns unmarked UTF-16 and a source file with a stray
+    NUL back into text. A file with a UTF-16 byte-order mark is read that way as well,
+    before the other reading: the mark is only a claim, and plain ASCII behind one
+    would be noise if it were believed. A line number can therefore appear twice.
     """
+    readings = [data.replace(b"\0", b"").decode("utf-8", errors="replace")]
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        text = data.decode("utf-16", errors="replace")
-    else:
-        text = data.replace(b"\0", b"").decode("utf-8", errors="replace")
-    return [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line]
+        readings.insert(0, data.decode("utf-16", errors="replace"))
+    return [
+        (i, line) for text in readings for i, line in enumerate(text.split("\n"), start=1) if line
+    ]
 
 
 def _blob(root: Path, spec: str) -> bytes:

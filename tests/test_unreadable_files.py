@@ -162,6 +162,26 @@ class UnreadableFileTests(unittest.TestCase):
         # Line 6, because the noise itself holds four line feeds.
         self.assertEqual(_rules(self.repo, "staged"), [("secrets", "data/blob.bin", 6)])
 
+    def test_a_utf16_marker_on_plain_text_does_not_hide_a_key(self):
+        # Second review: the marker made every byte be read as UTF-16, so ASCII became noise.
+        for marker in (b"\xff\xfe", b"\xfe\xff", b"\xff\xfe\x00\x00"):
+            with self.subTest(marker):
+                self._write("data/marked.bin", marker + b"\x00\x0a" + b"key=" + KEY_LINE[7:])
+                self.assertEqual(_rules(self.repo, "worktree"), [("secrets", "data/marked.bin", 2)])
+                self.repo.git("add", "-A")
+                self.assertEqual(_rules(self.repo, "staged"), [("secrets", "data/marked.bin", 2)])
+                self.repo.git("commit", "-q", "-m", "add")
+                self.assertEqual(_rules(self.repo, "all"), [("secrets", "data/marked.bin", 2)])
+
+    def test_real_utf16_text_is_reported_once_though_it_is_read_twice(self):
+        text = "# naïve café\n" + KEY_LINE.decode() + PASSWORD_LINE.decode()
+        self._write("deploy.ps1", text.encode("utf-16"))
+        self.repo.git("add", "-A")
+        self.assertEqual(
+            _rules(self.repo, "staged"),
+            [("secrets", "deploy.ps1", 2), ("secrets", "deploy.ps1", 3)],
+        )
+
     def test_only_the_secret_scan_sees_a_binary_file(self):
         self._write("data/blob.dat", BINARY)
         self.repo.git("add", "-A")
