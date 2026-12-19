@@ -48,7 +48,8 @@ def fingerprint(finding: Finding, changes: list[FileChange]) -> str:
 
 
 def label(findings: list[Finding], changes: list[FileChange]) -> list[Finding]:
-    return [replace(f, fingerprint=fingerprint(f, changes)) for f in findings]
+    # A check may set its own id, when one line cannot say what was accepted.
+    return [replace(f, fingerprint=f.fingerprint or fingerprint(f, changes)) for f in findings]
 
 
 def pending(root: Path) -> list[dict[str, str]]:

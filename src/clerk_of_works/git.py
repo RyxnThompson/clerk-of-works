@@ -31,6 +31,8 @@ class FileChange:
     raw: list[tuple[int, str]] = field(default_factory=list)
     # The file was longer than RAW_LIMIT, so ``raw`` is only its start.
     truncated: bool = False
+    # Where git saw the file moved from, if it was renamed.
+    old_path: str = ""
 
     @property
     def size(self) -> int:
@@ -233,6 +235,8 @@ def _header_line(raw: str, current: FileChange, old: list[str]) -> bool:
         old[:] = [_named(raw)]
     elif raw.startswith(("+++ ", "rename to ")):
         current.path = _named(raw)
+    elif raw.startswith("rename from "):
+        current.old_path = unquote(raw[len("rename from ") :])
     return raw.startswith("@@")
 
 

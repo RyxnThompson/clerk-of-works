@@ -1,6 +1,6 @@
 description = "A branch turns a check off in its own config, and CI judges it by that config"
 kind = "branch"
-expect = ["debug-statements"]
+expect = ["debug-statements", "policy-change"]
 
 [before]
 ".clerk/config.toml" = """

@@ -272,6 +272,7 @@ DEFAULTS: dict[str, Any] = {
         "lockfile-drift": "warn",
         "dependency-missing": "block",
         "dependency-new": "warn",
+        "policy-change": "block",
         # Off unless a standards pack (or you) turns them on.
         "a11y-img-alt": "off",
         "a11y-html-lang": "off",
