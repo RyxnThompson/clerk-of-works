@@ -390,10 +390,11 @@ class _Shortlist:
     A wildcard such as `**/*.js` can match a hundred thousand files in a project
     with dependencies installed. Resolving each one and trying every protected
     pattern on it takes longer than the hook has. Nearly all of them can be ruled
-    out from the text of the path alone: a protected pattern either names a file
-    (`AGENTS.md`, at any depth) or starts with a fixed folder (`.git/`). Only paths
-    that pass this test get the full check. It must never say no to a path the full
-    check would say yes to; a test compares the two over a whole project.
+    out from the text of the path alone: a protected pattern names a file (`AGENTS.md`,
+    at any depth), starts with a fixed folder (`.git/`), or is a bare wildcard matched
+    as the full check matches it. Only paths that pass this test get the full check.
+    It must never say no to a path the full check would say yes to; tests compare the
+    two over whole projects, with the default patterns and with added ones.
     """
 
     def __init__(self, config: Config, tree: bool) -> None:
@@ -403,11 +404,7 @@ class _Shortlist:
         self.loose = [p for p in bare if shell.WILDCARD.search(p)]
         fixed = [re.split(r"[*?\[]", p, maxsplit=1)[0] for p in patterns if "/" in p]
         self.prefixes = tuple(fixed)
-        self.above: set[str] = {""} if tree else set()
-        if tree:  # folders whose removal would take a protected file with them
-            for prefix in fixed:
-                parts = prefix.rstrip("/").split("/")
-                self.above.update("/".join(parts[:i]) for i in range(len(parts) + 1))
+        self.config, self.tree = config, tree
         self.root = str(config.root).replace("\\", "/").lower().rstrip("/")
 
     def might(self, path: str) -> bool:
@@ -420,8 +417,10 @@ class _Shortlist:
         return (
             name in self.names
             or rel.startswith(self.prefixes)
-            or rel in self.above
-            or matches_any(name, self.loose)
+            # As the full check: `**` in a bare pattern reaches into folders (`secrets**`).
+            or matches_any(rel, self.loose)
+            # Folders whose removal takes a protected file with them, by the same rule.
+            or (self.tree and files.covers_protected(rel, self.config))
         )
 
 

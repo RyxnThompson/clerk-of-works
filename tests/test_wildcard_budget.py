@@ -214,16 +214,67 @@ class WideProjectTests(unittest.TestCase):
                 self.assertIn(f"{path} [block] protected-paths", reason)
 
     def test_the_shortlist_agrees_with_the_full_check_on_every_file(self):
-        config = hooks.config_mod.load(self.repo.root)
-        for tree in (False, True):
-            shortlist = hooks._Shortlist(config, tree)
-            for path in [self.repo.root, *self.repo.root.rglob("*")]:
-                rel = hooks._relative(str(path), config.root)
-                protected = hooks.files.is_protected(rel, config) or (
-                    tree and hooks.files.covers_protected(rel, config)
-                )
-                if protected:
-                    self.assertTrue(shortlist.might(str(path)), f"{rel} (tree={tree})")
+        _assert_shortlist_agrees(self, self.repo.root)
+
+
+def _assert_shortlist_agrees(test: unittest.TestCase, root: Path) -> int:
+    """The shortlist says "might" for every path the full check protects, in both modes.
+    Returns how many paths the full check protects, so a caller can see it found some."""
+    config, protected_paths = hooks.config_mod.load(root), 0
+    for tree in (False, True):
+        shortlist = hooks._Shortlist(config, tree)
+        for path in [root, *root.rglob("*")]:
+            rel = hooks._relative(str(path), config.root)
+            protected = hooks.files.is_protected(rel, config) or (
+                tree and hooks.files.covers_protected(rel, config)
+            )
+            if protected:
+                protected_paths += 1
+                test.assertTrue(shortlist.might(str(path)), f"{rel} (tree={tree})")
+    return protected_paths
+
+
+class CustomPatternTests(unittest.TestCase):
+    """Protected patterns a project adds, of shapes the default list does not have."""
+
+    # Each with a path it protects: bare with `**`, which crosses folders, then bare with
+    # a wildcard after a fixed part.
+    PATTERNS = (
+        ("secrets**", "secrets/a/b.txt"), ("**secret", "src/secret"), ("se**ts", "se/x/ts"),
+        ("*.key**", "id.key/x"), ("x**/y?z", "x1/x2/yzz"),
+        ("ab?cd", "abxcd"), ("ab*", "abq.txt"), ("abc[x]d", "abc[x]d"), ("a?/b*c", "a1/bxc"),
+    )  # fmt: skip
+
+    def setUp(self):
+        self.repo = TempRepo()
+        self.addCleanup(self.repo.__exit__, None, None, None)
+        for rel in ("AGENTS.md", "secrets/a/b.txt", "ab/notes.txt", "apple.txt"):
+            self.repo.write(rel, "x\n")
+
+    def _protect(self, *patterns: str) -> None:
+        self.repo.write(".clerk/config.toml", f"[paths]\nprotected = {json.dumps(patterns)}\n")
+
+    def test_a_wildcard_match_a_custom_pattern_protects_is_blocked(self):
+        # From review: `secrets**` reaches into folders, and in tree mode `ab?cd` counts `ab`.
+        self._protect("secrets**", "ab?cd")
+        for command, path in (("rm -f secrets/a/*", "secrets/a/b.txt"), ("rm -rf a*", "ab")):
+            with self.subTest(command):
+                code, reason = _decide(self.repo, command)
+                self.assertEqual(code, hooks.BLOCK)
+                self.assertIn(f"{path} [block] protected-paths", reason)
+        self.assertEqual(_decide(self.repo, "rm -rf ap*"), (0, ""))
+
+    def test_the_shortlist_agrees_with_the_full_check_on_custom_patterns(self):
+        for _, rel in self.PATTERNS:
+            self.repo.write(rel, "x\n")
+        for rel in ("secret", "sets", "deep/se/ts", "a/b", "x/yaz", "abc/z.txt", "other/file.txt"):
+            self.repo.write(rel, "x\n")  # near misses
+        for pattern, example in self.PATTERNS:
+            with self.subTest(pattern):
+                self._protect(pattern)
+                config = hooks.config_mod.load(self.repo.root)
+                self.assertTrue(hooks.files.is_protected(example, config))
+                self.assertGreater(_assert_shortlist_agrees(self, self.repo.root), 0)
 
 
 class HookBudgetTests(unittest.TestCase):
