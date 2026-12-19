@@ -359,6 +359,14 @@ def words_in(text: str) -> list[str]:
     return [w for w in re.split(r"[\s;&|<>()`'\"]+", text) if w]
 
 
+def _sed_names(piece: str) -> list[str]:
+    """File names glued into a sed script: 'wAGENTS.md', 's/a/b/wAGENTS.md', 's/a/cp x F/e'."""
+    cuts = [0, *(i + 1 for i, char in enumerate(piece) if char == "/")]
+    tails = [piece[i:] for i in cuts]
+    tails += [tail[1:] for tail in tails if tail[:1] in ("w", "W")]
+    return [name for tail in tails for name in (tail, tail.rsplit("/", 1)[0]) if name]
+
+
 def mentions(simple: Simple) -> list[str]:
     """Every word, and every piece of a quoted word, that could name a file."""
     pieces = []
@@ -375,14 +383,6 @@ def mentions(simple: Simple) -> list[str]:
             if sed:
                 pieces.extend(_sed_names(piece))
     return pieces
-
-
-def _sed_names(piece: str) -> list[str]:
-    """File names glued into a sed script: 'wAGENTS.md', 's/a/b/wAGENTS.md', 's/a/cp x F/e'."""
-    cuts = [0, *(i + 1 for i, char in enumerate(piece) if char == "/")]
-    tails = [piece[i:] for i in cuts]
-    tails += [tail[1:] for tail in tails if tail[:1] in ("w", "W")]
-    return [name for tail in tails for name in (tail, tail.rsplit("/", 1)[0]) if name]
 
 
 def expand(base: Path | None, target: str, limit: int = 2000) -> list[Path]:
