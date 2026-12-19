@@ -165,18 +165,14 @@ def first_failing(root: Path, task_id: str) -> str:
 
 def _commit_stats(root: Path, base: str) -> dict[str, int]:
     """Commit and diff stats for the branch vs base."""
-    from clerk_of_works import git
+    from clerk_of_works import git, trailers
 
     log = git.run(root, "log", "--format=%H", f"{base}..HEAD", check=False)
     total = sum(1 for line in log.strip().splitlines() if line)
-    ai_log = git.run(
-        root,
-        "log",
-        "--format=%(trailers:key=AI-Assisted-By,valueonly)",
-        f"{base}..HEAD",
-        check=False,
-    )
-    ai_count = sum(1 for line in ai_log.splitlines() if line.strip())
+    # Whole messages, NUL-separated: a squash merge leaves the labels where
+    # `%(trailers)` does not see them (see trailers.provenance).
+    messages = git.run(root, "log", "-z", "--format=%B", f"{base}..HEAD", check=False)
+    ai_count = sum(1 for message in messages.split("\0") if trailers.provenance(message)[0])
     numstat = git.run(root, "diff", "--numstat", f"{base}...HEAD", check=False)
     files_changed = insertions = deletions = 0
     for line in numstat.strip().splitlines():

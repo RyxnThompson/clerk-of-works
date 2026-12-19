@@ -132,7 +132,7 @@ The `conflict` and `shared-core-change` rules default to `"warn"`. They are advi
 
 ### Other team features
 
-Agent hooks record which agent was last active in the worktree; a commit within `ai_window_minutes` gets `AI-Assisted-By` and `Accountable-Human` trailers through `git interpret-trailers`, never duplicated on amend and skipped for merges. Labelling never fails a commit. Team decisions go in `.clerk/decisions.md` through `clerk decide`; `.gitattributes` gives it git's union merge so parallel additions never conflict, and the `decision-log` check blocks any change that edits or removes lines. Approvals for shared-core files are per worktree, kept in `.clerk/local/approvals.json`, and that file is protected from agents.
+Agent hooks record which agent was last active in the worktree; a commit within `ai_window_minutes` gets `AI-Assisted-By` and `Accountable-Human` trailers through `git interpret-trailers`, never duplicated on amend and skipped for merges. Labelling never fails a commit. Reports read the two lines anywhere in a commit message (`trailers.provenance`), because a squash merge leaves them outside the last paragraph, where git's own trailer parsing does not look; accepted findings are still read as strict trailers. Team decisions go in `.clerk/decisions.md` through `clerk decide`; `.gitattributes` gives it git's union merge so parallel additions never conflict, and the `decision-log` check blocks any change that edits or removes lines. Approvals for shared-core files are per worktree, kept in `.clerk/local/approvals.json`, and that file is protected from agents.
 
 ### Trade-offs
 

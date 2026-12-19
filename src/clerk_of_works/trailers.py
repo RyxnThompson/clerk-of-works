@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -26,6 +27,23 @@ ACTIVITY = Path(".clerk") / "local" / "agent-activity.json"
 TOOL_TRAILER = "AI-Assisted-By"
 HUMAN_TRAILER = "Accountable-Human"
 SKIP_SOURCES = {"merge", "squash"}
+# Any case, and space before the colon, as git itself reads a trailer key.
+_LINE = r"^{}[ \t]*:[ \t]*(\S.*?)[ \t]*$"
+_TOOL_LINE = re.compile(_LINE.format(TOOL_TRAILER), re.MULTILINE | re.IGNORECASE)
+_HUMAN_LINE = re.compile(_LINE.format(HUMAN_TRAILER), re.MULTILINE | re.IGNORECASE)
+
+
+def provenance(message: str) -> tuple[str, str]:
+    """(tool, accountable person) named in a commit message, "" for each one missing.
+
+    Reads the lines wherever they sit, not only as git trailers. Git treats just the
+    last paragraph as trailers, and a squash merge puts `Co-authored-by` lines after
+    ours or joins several messages into a list, so `%(trailers)` misses them.
+    For reporting only: accepted findings are still read as strict trailers.
+    """
+    tool = _TOOL_LINE.search(message)
+    human = _HUMAN_LINE.search(message)
+    return (tool.group(1).strip() if tool else "", human.group(1).strip() if human else "")
 
 
 def record_activity(root: Path, agent: str) -> None:
