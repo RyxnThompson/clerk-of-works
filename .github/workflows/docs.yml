@@ -1,0 +1,60 @@
+# Builds the documentation site with Zensical and publishes it to GitHub Pages.
+# The repository's Pages source must be set to "GitHub Actions".
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - zensical.toml
+      - pyproject.toml
+      - uv.lock
+      - .mise/**
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions: {}
+
+# One deployment at a time. A running deployment always finishes, so the site is
+# never left half-published.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs the tools .mise/mise.lock records. No cache: a deployment must
+      # not restore tools that another workflow saved.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
+        with:
+          version: 2026.12.10
+          cache: false
+      # Installs only the docs group from uv.lock, then builds into site/.
+      - name: Build
+        run: mise run docs:build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write  # publish the site
+      id-token: write  # lets Pages confirm the artifact comes from this workflow
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

@@ -19,15 +19,16 @@ This repository builds the clerk itself. Only non-obvious rules live here.
 
 ## Commands
 
-- Install for development: `pip install -e .`
-- Test: `python -m unittest discover -s tests -t .`
-- Lint and format: `ruff check src tests && ruff format --check src tests`
-- Self-check while working: `clerk check --worktree` (uncommitted changes only)
-- Before opening a PR, after committing: `clerk check --base origin/main` and `python -m evals`. Fix any warning in code you changed. CI fails on warnings in lines a PR adds.
+- Set up for development: `mise install && mise run setup`. `mise tasks` lists every task.
+- Test: `mise run test`
+- Lint and format: `mise run lint` (`mise run fmt` fixes)
+- Self-check while working: `mise run check` (uncommitted changes only)
+- Before opening a PR, after committing: `mise run check:branch` and `mise run evals`. Fix any warning in code you changed. CI fails on warnings in lines a PR adds.
 - Then follow the self-review skill (`.agents/skills/self-review/SKILL.md`) and put the commands you ran, with their output, in the PR's Evidence section.
 - One issue per PR. Start a fresh session for each issue.
-- Changed lines tested: `coverage run -m unittest discover -s tests -t . && coverage xml && clerk coverage --worktree`
-- Tests catch bugs (after committing): `clerk mutate`
+- Changed lines tested: `mise run coverage`
+- Tests catch bugs (after committing): `mise run mutate`
+- New files and directories must be added to `.gitignore`, which ignores every path it doesn't name.
 
 ## Detail on demand
 

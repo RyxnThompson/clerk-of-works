@@ -1,7 +1,3 @@
-[build-system]
-requires = ["hatchling>=1.25"]
-build-backend = "hatchling.build"
-
 [project]
 name = "clerk-of-works"
 version = "0.7.2"
@@ -10,8 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENCE"]
-dependencies = []
-keywords = ["ai", "coding-agents", "guardrails", "code-quality", "public-sector"]
+keywords = ["ai", "code-quality", "coding-agents", "guardrails", "public-sector"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
@@ -21,20 +16,32 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Software Development :: Quality Assurance",
 ]
+dependencies = []
 
 [project.urls]
-Source = "https://github.com/RyxnThompson/clerk-of-works"
 Changelog = "https://github.com/RyxnThompson/clerk-of-works/blob/main/CHANGELOG.md"
-Documentation = "https://github.com/RyxnThompson/clerk-of-works/blob/main/docs/getting-started.md"
+Documentation = "https://ryxnthompson.github.io/clerk-of-works/"
 Issues = "https://github.com/RyxnThompson/clerk-of-works/issues"
+Source = "https://github.com/RyxnThompson/clerk-of-works"
 
 [project.scripts]
 clerk = "clerk_of_works.cli:main"
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/clerk_of_works"]
+[dependency-groups]
+dev = ["coverage==7.18.0", "ruff==0.17.7", "semgrep==1.189.0"]
+# Builds, formats and lints the documentation. Installed only by the `docs:*`
+# mise tasks and the jobs that build or check the docs.
+docs = ["rumdl==0.4.2", "zensical==0.1.6"]
+# Installed only by the CI job that audits GitHub Actions workflows.
+workflow-audit = ["zizmor==1.33.1"]
+
+[build-system]
+requires = ["uv_build==0.13.14"]
+build-backend = "uv_build"
 
 [tool.ruff]
 line-length = 100
@@ -46,3 +53,16 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "C90", "RUF"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
+
+[tool.uv]
+# Older uv versions lack the settings below and the uv_build version above.
+required-version = ">=0.13.14"
+# Resolve only files uploaded at least a week ago, so a compromised release has
+# time to be noticed. Matches minimum_release_age in .mise/config.toml.
+exclude-newer = "7 days"
+# Dev tools pinned to exact versions above skip the cutoff, so a new release can
+# be adopted on review. Their own dependencies still wait.
+exclude-newer-package = {}
+# Install dependencies from wheels only. Building a source distribution runs its
+# own code at install time. The project itself is still built.
+no-build = true

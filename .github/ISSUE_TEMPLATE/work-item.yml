@@ -58,7 +58,7 @@ body:
     id: model
     attributes:
       label: Recommended model tier to implement
-      description: The table in docs/workflow.md ("Record what the work took") gives the tier for each complexity and risk. Override it only with a reason, stated under Context.
+      description: The table in docs/how-to/record-what-the-work-took.md ("Choose a model tier") gives the tier for each complexity and risk. Override it only with a reason, stated under Context.
       options:
         - Follow the table
         - fast

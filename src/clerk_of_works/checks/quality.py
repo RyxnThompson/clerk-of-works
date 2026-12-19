@@ -1,6 +1,6 @@
 """Anti-slop quality checks on a set of changes.
 
-Thresholds and their evidence are documented in docs/evidence.md.
+Thresholds and their evidence are documented in docs/explanation/evidence.md.
 """
 
 from __future__ import annotations

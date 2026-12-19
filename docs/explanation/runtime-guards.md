@@ -1,0 +1,66 @@
+---
+title: "Runtime guards"
+description: "What the agent hooks guard, how they read shell commands, and their limits."
+icon: lucide/shield-alert
+---
+
+Runtime guards run in the agent hooks, while the agent works, not at commit time. The [runtime guardrails table](../reference/checks.md#runtime-guardrails) lists each one.
+
+## Early feedback, not the security boundary
+
+The boundary is the commit hook and CI, which read what actually changed, so red lines hold there whatever happened while the agent worked. The runtime guards stop most mistakes and prompt-injected actions before they happen and tell the agent why, which saves a wasted commit.
+
+A shell has endless spellings, and the guards read commands, not running programs, so they are best effort. A gap is fixed when it is common or cheap to close, not chased spelling by spelling.
+
+There is also a gap between check and write. A hook judges a tool call before it runs, so anything that changes in between, such as a symlink swapped or a file written by another process, is not seen until commit.
+
+## What is guarded
+
+Only tools that change files are guarded: reading is never blocked, wherever the file is. Every hook takes the project root to be the top of the git repository holding the agent's current folder, so a `cd` into a subfolder, into `.git`, or into a folder with its own `.clerk/config.toml` changes nothing.
+
+## Reading shell commands
+
+Shell commands go through a small reader (`shell.py`), not a full shell. It splits a command line into simple commands, sees past `sudo`, `env`, `VAR=value` and `sh -c "..."`, follows `cd`, and finds what each command writes: redirects, `tee`, `cp`, `mv`, `rm`, `sed -i`, `git rm`, `find -delete` and others. The scope fence applies to those targets as it does to edit tools.
+
+Protected files are stricter, because a reader can never know every program. Any command that is not on a short read-only list (`cat`, `grep`, `git diff` and the like) and names a protected file is blocked, whether the name is a word, part of a quoted word or matched by a wildcard. Removing, moving or copying over a folder counts as touching every protected file inside it.
+
+Text fed to a shell, through `| sh`, `eval`, `<<<` or a heredoc, is treated as code, so every word in it is checked. Patches passed to `apply_patch` or `git apply` are read for the files they change.
+
+## The guards
+
+- **Install check.** Before `pip`, `uv`, `poetry`, `pdm`, `pipenv`, `npm`, `yarn`, `pnpm`, `bun` or `cargo` installs a package, or `npx`, `uvx`, `pipx run`, `pnpm dlx` and similar download one to run it, the clerk asks the public registry whether it exists and how old it is, using the same rules as `clerk deps`. An invented or days-old package name is blocked before anything runs (Spracklen et al. 2025 found 5.2% of packages suggested by commercial models, and 21.7% by open models, did not exist). Offline, it allows the install after a short wait. A tool already in `node_modules/.bin` is not looked up.
+- **Untrusted content notice.** The first time a session fetches a web page, searches or calls an MCP tool, the agent is reminded that the content is data, not instructions (OWASP LLM01, prompt injection).
+- **Secrets in the environment.** Once per session, the agent is told which environment variables look like credentials, by name only, and asked not to print or send them.
+- **Retry budget.** Each failed run of the same test command counts. At `[loops] retry_budget` (5) the agent is told to stop and summarise; at twice the budget, re-running it is blocked (`retry-budget`). A pass resets the count.
+- **Loop detection.** The same tool call repeated 3 times in the last 20 is blocked once, with advice to change approach, then the count resets.
+- **Context budget.** At 50%, 70% and 85% of the context window, the agent gets one message per level.
+- **Scope fence.** See [below](#scope-fence).
+- **People-only commands.** Agents cannot run `clerk accept` (with an id), `clerk approve` (with a path), `clerk uninstall` or `clerk task scope`, however they are spelled, including `python -m clerk_of_works`. They cannot write a `Clerk-Accepted` trailer through any tool, ask git to write one (`-c trailer.*.key`, `interpret-trailers`), skip hooks with any abbreviation of `--no-verify` or `-n`, force-push a protected branch, or point git at another hooks folder with `core.hooksPath`.
+- **Stop guard.** When the agent tries to stop while blocking checks fail on its uncommitted work or this session's commits, it is refused, up to 3 times, then told to report what is outstanding.
+
+## Scope fence
+
+The scope fence has two rules. It always blocks agent writes outside the repository (the system temp folders are allowed). When a task has a declared scope (`clerk task start --scope "src/pay/**"`), it also blocks writes inside the repository but outside that scope.
+
+**Allowed:**
+
+- Files matching the task's scope globs
+- `.clerk/state/**` and `.clerk/local/**` (task state files)
+- The system temp directory and `/tmp` / `/var/tmp`
+- Git-ignored files within the repository, such as `dist/`, because they are not changes
+- When no task scope is set, any file inside the repository
+
+**Blocked:**
+
+- Files outside the repository (unless in the system temp folder), always
+- Files inside the repository but outside the declared scope, when a scope is set
+
+The scope fence is enforced at the agent hook layer, not at the git level. The commit hook and CI do not check it, because they judge the change itself, not where it was written from.
+
+Only people can change the fence. A person runs `clerk task scope <id> <paths...>` with the **full** new list, for example `clerk task scope PAY-12 "src/pay/**" "tests/pay/**"`. With no paths, the task may change anything in the project. Agents are blocked from `clerk task scope`, from setting `--scope` or starting another task while one is fenced, and from the file that stores the scope. `.clerk/config.toml` is itself protected, so an agent cannot widen the fence by editing the config.
+
+## What the runtime guards cannot see
+
+A program's own file writes, such as a script, a patch read from a file or a build step, do not appear in the command line. Naming a protected file is enough to block, so `python -c "open('AGENTS.md', 'w')"` is caught, but a path built at run time is not. Shell variables the hook cannot see, `cd -` and unusual quoting are treated as unknown and allowed.
+
+Those changes still show up in `git diff`, so the commit hook and CI check them like any other change. Protected files changed this way are visible in review.

@@ -10,7 +10,7 @@ Replays each commit's diff through today's check suite and config against
 the current working tree. This measures what the checks would find now, not
 what the agent saw at the time (rules and thresholds may have changed since
 each commit was written). Output is a Markdown table sorted by firing rate,
-suitable for pasting into docs/evidence.md.
+suitable for pasting into docs/explanation/evidence.md.
 """
 
 from __future__ import annotations

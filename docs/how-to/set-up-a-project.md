@@ -1,0 +1,77 @@
+---
+title: "Set up a project"
+description: "Add the clerk to a new or existing project, audit it, and remove it."
+icon: lucide/folder-plus
+---
+
+`clerk init` detects which agents you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod` or a Makefile, and never overwrites your files.
+
+## Start a new project
+
+```sh
+mkdir my-service && cd my-service
+clerk init --init-git
+```
+
+`--init-git` creates a git repository first, so every change an agent makes can be undone. Then:
+
+1. Open `AGENTS.md` and fill in how to run tests and lint, if the clerk could not work it out.
+2. Commit: `git add -A && git commit -m "Add Clerk of Works"`.
+3. Start your agent and ask it to build something. The clerk steps in only when something is wrong.
+
+## Add it to an existing project
+
+```sh
+cd existing-project
+clerk init --dry-run      # see exactly what would change
+clerk init
+```
+
+What happens to things you already have:
+
+| You already have                    | What the clerk does                                                                                                                                                                    |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENTS.md` or `CLAUDE.md`          | Keeps your content and adds a short, clearly marked section at the end                                                                                                                 |
+| `.claude/settings.json`             | Keeps your settings and adds its hooks alongside yours                                                                                                                                 |
+| A git pre-commit hook               | Adds one line to it. If the hook uses `exec`, it tells you where to add the line instead                                                                                               |
+| Husky                               | Adds one line to `.husky/pre-commit`                                                                                                                                                   |
+| The pre-commit framework            | Leaves your config alone and tells you the one entry to add                                                                                                                            |
+| CI (GitHub, GitLab, Azure, Jenkins) | Leaves it alone. Use `--ci github`, `--ci gitlab` or `--ci azure` for a ready-made pipeline. If you already have one, the clerk writes a separate file and tells you how to include it |
+
+Your existing code will not block you. Checks look only at what you change, so years of history do not suddenly fail.
+
+## Audit the whole codebase once
+
+```sh
+clerk check --all
+```
+
+Large audits are summarised by rule. Add `--full` to see every finding.
+
+## Add the pipeline
+
+```sh
+clerk init --ci github   # or gitlab, or azure
+```
+
+See [Show findings in CI](show-findings-in-ci.md) for what each platform displays.
+
+## Apply UK public sector standards
+
+```sh
+clerk init --pack uk-public-sector
+```
+
+On an existing project, also add `packs = ["uk-public-sector"]` at the top of `.clerk/config.toml`, before any `[section]`.
+
+## Make warnings fail
+
+When your team is used to the clerk, run `clerk check --strict` for one run, or set `fail_on = "warn"` under `[checks]` in `.clerk/config.toml` to make warnings block everywhere. See [What fails a check](../reference/configuration.md#what-fails-a-check).
+
+## Remove it
+
+```sh
+clerk uninstall
+```
+
+This removes the hooks and generated files. It keeps `AGENTS.md`, `.clerk/config.toml` and task notes, because those may hold your own content. Delete them yourself if you want.

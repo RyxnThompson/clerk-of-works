@@ -1,23 +1,128 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-build/
-dist/
+# Default deny: git ignores every path unless this file allows it by name.
+# Add each new file or directory below before committing it. Secrets, .env
+# files, virtualenvs, caches and build output stay ignored because nothing
+# allows them.
+*
 
-# clerk-of-works
-.clerk/local/
-.clerk/state/
-.env
-.env.*
-!.env.example
-*.pem
-*.key
+# region Root files
 
-# Test and tool output
-.coverage
-coverage.xml
-htmlcov/
-.ruff_cache/
-.pytest_cache/
+!/.gitattributes
+!/.gitignore
+!/AGENTS.md
+!/CHANGELOG.md
+!/CLAUDE.md
+!/CODE_OF_CONDUCT.md
+!/CONTRIBUTING.md
+!/LICENCE
+!/README.md
+!/SECURITY.md
+!/pyproject.toml
+!/uv.lock
+
+# endregion
+
+# region Agent and tool config
+
+!/.agents/
+!/.agents/skills/
+!/.agents/skills/engineering-workflow/
+!/.agents/skills/engineering-workflow/*.md
+!/.agents/skills/self-review/
+!/.agents/skills/self-review/*.md
+
+!/.claude/
+!/.claude/settings.json
+!/.claude/skills/
+!/.claude/skills/engineering-workflow/
+!/.claude/skills/engineering-workflow/*.md
+!/.claude/skills/self-review/
+!/.claude/skills/self-review/*.md
+
+!/.clerk/
+!/.clerk/config.toml
+!/.clerk/bin/
+!/.clerk/bin/hook
+
+!/.kiro/
+!/.kiro/hooks/
+!/.kiro/hooks/*.json
+!/.kiro/steering/
+!/.kiro/steering/*.md
+
+!/.mise/
+!/.mise/config.toml
+!/.mise/mise.lock
+
+# endregion
+
+# region GitHub
+
+!/.github/
+!/.github/dependabot.yml
+!/.github/pull_request_template.md
+!/.github/hooks/
+!/.github/hooks/*.json
+!/.github/ISSUE_TEMPLATE/
+!/.github/ISSUE_TEMPLATE/*.yml
+!/.github/workflows/
+!/.github/workflows/*.yml
+
+# endregion
+
+# region Source and tests
+
+!/src/
+!/src/clerk_of_works/
+!/src/clerk_of_works/*.py
+!/src/clerk_of_works/checks/
+!/src/clerk_of_works/checks/*.py
+!/src/clerk_of_works/packs/
+!/src/clerk_of_works/packs/uk-public-sector/
+!/src/clerk_of_works/packs/uk-public-sector/*.md
+!/src/clerk_of_works/packs/uk-public-sector/*.toml
+!/src/clerk_of_works/templates/
+!/src/clerk_of_works/templates/*.md
+!/src/clerk_of_works/templates/*.toml
+!/src/clerk_of_works/templates/*.yml
+!/src/clerk_of_works/templates/skills/
+!/src/clerk_of_works/templates/skills/engineering-workflow/
+!/src/clerk_of_works/templates/skills/engineering-workflow/*.md
+
+!/tests/
+!/tests/*.py
+
+!/evals/
+!/evals/*.py
+!/evals/cases/
+!/evals/cases/*.toml
+
+!/scripts/
+!/scripts/*.py
+
+# endregion
+
+# region Docs and changelog
+
+!/.rumdl.toml
+!/docs/
+!/docs/assets/
+!/docs/assets/**
+!/docs/*.md
+!/docs/tutorials/
+!/docs/tutorials/*.md
+!/docs/how-to/
+!/docs/how-to/*.md
+!/docs/reference/
+!/docs/reference/*.md
+!/docs/explanation/
+!/docs/explanation/*.md
+!/overrides/
+!/overrides/**
+!/zensical.toml
+!/lychee.toml
+
+!/changelog.d/
+!/changelog.d/.gitkeep
+!/changelog.d/*.md
+
+# endregion
