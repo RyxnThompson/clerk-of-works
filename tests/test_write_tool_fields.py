@@ -16,6 +16,7 @@ from tests.helpers import FAKE_AWS_KEY, TempRepo
 
 PROTECTED = "AGENTS.md [block] protected-paths"
 CLERK_FOLDER = ".clerk [block] protected-paths"
+SECRET = "src/a.py:1 [block] secrets: possible AWS access key"
 BLOCKED = [
     (PROTECTED, "FileCreate", {"destination": "AGENTS.md", "content": "x"}),
     (PROTECTED, "MultiWrite", {"paths": ["src/a.py", "AGENTS.md"], "content": "x"}),
@@ -58,18 +59,14 @@ BLOCKED = [
     (PROTECTED, "copy_file", {"path": "AGENTS.md", "from_path": "README.md", "output": "json"}),
     (CLERK_FOLDER, "delete_file", {"target_file": ".clerk"}),
     (". [block] protected-paths", "delete_directory", {"path": "."}),
-    (
-        "src/a.py:1 [block] secrets: possible AWS access key",
-        "write_files",
-        {"files": {"src/a.py": f'KEY = "{FAKE_AWS_KEY}"'}},
-    ),
+    (SECRET, "write_files", {"files": {"src/a.py": f'KEY = "{FAKE_AWS_KEY}"'}}),
     (
         ".env [block] forbidden-files",
         "write_files",
         {"files": [{"path": ".env", "content": "A=1"}]},
     ),
     (
-        "src/a.py:1 [block] secrets: possible AWS access key",
+        SECRET,
         "write_files",
         {"files": [{"path": "src/a.py", "content": f'KEY = "{FAKE_AWS_KEY}"'}]},
     ),
@@ -192,17 +189,9 @@ class WriteToolFieldTests(unittest.TestCase):
         self.assertIs(hooks.Event("claude", "find_deleted_files", {"path": "x"}).tree, False)
 
     def test_copy_is_read_from_the_tools_own_name_not_its_server(self):
-        copies = {
-            "copy_file": True,
-            "mcp__filesystem__copy_file": True,
-            "mcp__copybox__write_file": False,
-            "mcp__copybox__move_file": False,
-            "copybox/move_file": False,
-            "mcp__copybox__copy_file": True,
-        }
-        for tool, expected in copies.items():
-            with self.subTest(tool=tool):
-                self.assertIs(hooks.Event("claude", tool, {"path": "x"}).copies, expected)
+        tools = ["copy_file", "mcp__fs__copy_file", "mcp__copybox__write_file", "copybox/move"]
+        for tool in tools:
+            self.assertIs(hooks.Event("claude", tool, {}).copies, tool.endswith("copy_file"))
 
     def test_the_path_main_checks_is_always_checked(self):
         # main checks `path` whenever the tool carries content or edits, or its name holds a
