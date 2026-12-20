@@ -170,6 +170,34 @@ class ProjectLintTests(unittest.TestCase):
             self.assertEqual(len(hook_lines), 1)
             self.assertTrue(hook_lines[0].startswith("fix"))
 
+    def test_doctor_reports_the_launcher_by_whether_init_would_rewrite_it(self):
+        from clerk_of_works import adapters
+
+        probe = '  probe) run --version; echo "clerk-not-found"; exit 0 ;;\n'
+        self.assertIn(probe, adapters.LAUNCHER)
+        stale = adapters.LAUNCHER.replace(probe, "")  # as written before the probe was added
+        cases = {
+            "missing": (None, "fix  hook launcher: run `clerk init`"),
+            "stale": (
+                stale,
+                "fix  hook launcher: not the one this clerk writes"
+                " (from an older clerk, or edited); run `clerk init`",
+            ),
+            "current": (adapters.LAUNCHER, "ok   hook launcher"),
+            "current, Windows line endings": (
+                adapters.LAUNCHER.replace("\n", "\r\n"),
+                "ok   hook launcher",
+            ),
+        }
+        for name, (text, expected) in cases.items():
+            with self.subTest(name), TempRepo() as repo:
+                if text is not None:
+                    (repo.root / ".clerk/bin").mkdir(parents=True)
+                    (repo.root / adapters.LAUNCHER_PATH).write_bytes(text.encode())
+                lines = setup.doctor(repo.root)
+                [line] = [ln for ln in lines if ln[5:].startswith("hook launcher")]
+                self.assertEqual(line, expected)
+
     def test_doctor_skips_hook_find_check_without_launcher(self):
         with TempRepo() as repo:
             lines = setup.doctor(repo.root)

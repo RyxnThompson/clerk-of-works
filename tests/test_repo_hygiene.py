@@ -4,9 +4,12 @@ Claude Code reads skills from `.claude/skills/`, other agents from `.agents/skil
 A stale copy meant agents here followed old instructions without anyone noticing.
 """
 
+import os
 import re
 import unittest
 from pathlib import Path
+
+from clerk_of_works import git, setup
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_SKILLS = ROOT / "src" / "clerk_of_works" / "templates" / "skills"
@@ -29,6 +32,26 @@ class RepoSkillCopiesTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertEqual(repo, shipped)
+
+
+class RepoInitDriftTests(unittest.TestCase):
+    """`mise run hooks` runs `clerk init` in every fresh clone to install the git hooks.
+
+    It must leave the working tree as committed. When it rewrote the protected hook
+    launcher, careful sessions stopped to ask and the rest committed without hooks (#137).
+    """
+
+    def test_init_changes_nothing_but_the_git_hooks(self):
+        if not git.is_repo(ROOT):
+            self.skipTest("not a git checkout")
+        hooks = set()
+        for name in setup.GIT_HOOKS:
+            path = Path(git.run(ROOT, "rev-parse", "--git-path", f"hooks/{name}").strip())
+            hooks.add(os.path.relpath(path if path.is_absolute() else ROOT / path, ROOT))
+        # The agents `mise run hooks` passes to `clerk init`.
+        actions = setup.plan(ROOT, ["claude", "kiro", "copilot"], ci=None, init_git=False)
+        changed = [a.describe() for a in actions if a.kind != "skip" and a.path not in hooks]
+        self.assertEqual(changed, [])
 
 
 class HumanMergeGateTests(unittest.TestCase):

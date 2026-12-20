@@ -135,6 +135,22 @@ class ExistingProjectTests(unittest.TestCase):
             self.assertTrue(claude_md.startswith("Be concise."))
             self.assertIn("@AGENTS.md", claude_md)
 
+    def test_gitignore_is_left_alone_only_when_git_already_ignores_the_secrets(self):
+        cases = {
+            "default deny": ("*\n!/README.md\n", "leave"),
+            "covers each path": (".clerk/\n.env*\n*.pem\n*.key\n", "leave"),
+            "misses keys": (".clerk/\n.env*\n*.pem\n", "add to"),
+            "none": (None, "create"),
+        }
+        for name, (text, expected) in cases.items():
+            with self.subTest(name), TempRepo() as repo:
+                if text is not None:
+                    repo.write(".gitignore", text)
+                actions = setup.plan(repo.root, [], None, False)
+                [action] = [a for a in actions if a.path == ".gitignore"]
+                verb = {"skip": "leave", "append": "add to", "create": "create"}[action.kind]
+                self.assertEqual(verb, expected)
+
     def test_existing_claude_settings_are_kept_and_old_clerk_hooks_replaced(self):
         with TempRepo() as repo:
             old = {"type": "command", "command": "clerk hook pre-tool --agent claude"}

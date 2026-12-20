@@ -43,6 +43,9 @@ GITIGNORE_BLOCK = f"""
 *.pem
 *.key
 """
+# One path for each pattern the block ignores: if git ignores them all already (a
+# default-deny .gitignore does), the block would change the file and nothing else.
+GITIGNORE_PROBES = (".clerk/local/probe", ".env", ".env.probe", "probe.pem", "probe.key")
 PRE_COMMIT_LINE = f"sh {adapters.LAUNCHER_PATH} pre-commit"
 PRE_COMMIT_INSTALL_HINT = (
     "add `default_install_hook_types:"
@@ -163,6 +166,13 @@ def _owned(root: Path, rel: str, content: str, executable: bool = False) -> Acti
     if current == content:
         return Action(rel, "skip", "already up to date")
     return Action(rel, "update", "clerk file refreshed", content, executable)
+
+
+def _secrets_ignored(root: Path) -> bool:
+    if not git.is_repo(root):
+        return False
+    _, out = git.run_with_code(root, "check-ignore", *GITIGNORE_PROBES)
+    return set(out.splitlines()) == set(GITIGNORE_PROBES)
 
 
 def _agents_md(root: Path) -> Action:
@@ -384,7 +394,9 @@ def plan(
             )
         )
     gitignore = _read(root, ".gitignore") or ""
-    if GITIGNORE_MARKER not in gitignore:
+    if GITIGNORE_MARKER not in gitignore and _secrets_ignored(root):
+        actions.append(Action(".gitignore", "skip", "already keeps secrets and local state out"))
+    elif GITIGNORE_MARKER not in gitignore:
         actions.append(
             Action(
                 ".gitignore",
@@ -737,6 +749,14 @@ def _environment_status(root: Path) -> list[str]:
     return lines
 
 
+def _launcher_status(root: Path, setup_hint: str) -> str:
+    """Ok only when `clerk init` would leave the launcher as it is."""
+    kind = _owned(root, adapters.LAUNCHER_PATH, adapters.LAUNCHER).kind
+    if kind == "update":
+        setup_hint = f"not the one this clerk writes (from an older clerk, or edited); {setup_hint}"
+    return _status(kind == "skip", "hook launcher", "fix", setup_hint)
+
+
 def doctor(root: Path) -> list[str]:
     config = load(root)
     profile, reason = detect_profile(root)
@@ -751,7 +771,7 @@ def doctor(root: Path) -> list[str]:
             "install it, then open a new terminal",
         ),
         _status((root / CONFIG_PATH).exists(), str(CONFIG_PATH), "fix", setup_hint),
-        _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
+        _launcher_status(root, setup_hint),
     ]
     lines.extend(_setup_status(root, config, setup_hint))
     lines.extend(_environment_status(root))
