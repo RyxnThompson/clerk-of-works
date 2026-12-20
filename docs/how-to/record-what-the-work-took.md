@@ -20,7 +20,7 @@ The commit label names the model as well as the tool: `AI-Assisted-By: Claude Co
 2. A model the commit message names, such as Claude Code's `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>` line.
 3. `CLERK_MODEL`, only when neither of the above is there.
 
-With none of these, the label names the tool alone rather than guess. When `CLERK_MODEL` names a different model from the commit message, the commit hook says so in one line and records the message's.
+A model from the commit message is recorded as the message spells it, such as `Claude Code (Claude Fable 5.2)`, unless `CLERK_MODEL` names the same model, when its exact id is used. With none of these, the label names the tool alone rather than guess. When `CLERK_MODEL` names a different model from the commit message, the commit hook says so in one line and records the message's.
 
 Set `CLERK_MODEL` in the session itself, never once for a shared environment. A cloud environment or CI runner that sets it for everyone labels every session with that model, whatever model each one ran on.
 

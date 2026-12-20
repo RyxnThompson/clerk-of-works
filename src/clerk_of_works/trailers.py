@@ -43,7 +43,7 @@ _TOOL_LINE = re.compile(_LINE.format(TOOL_TRAILER), re.MULTILINE | re.IGNORECASE
 _HUMAN_LINE = re.compile(_LINE.format(HUMAN_TRAILER), re.MULTILINE | re.IGNORECASE)
 CHECKED_LINE = re.compile(_LINE.format(CHECKED_TRAILER), re.MULTILINE | re.IGNORECASE)
 # One line of plain characters, so a model name can never add a trailer of its own.
-_SAFE_MODEL = re.compile(r"[A-Za-z0-9][\w .:/@+-]{0,99}", re.ASCII)
+_SAFE_MODEL = re.compile(r"[A-Za-z0-9][\w .:/@+()\[\]-]{0,99}", re.ASCII)
 # Claude Code's own line. The address keeps a person called Claude from counting.
 _COAUTHOR_MODEL = re.compile(
     r"^co-authored-by[ \t]*:[ \t]*(claude[ \t]+[^<\s][^<\n]*?)[ \t]*"
@@ -97,12 +97,21 @@ def reported_model(payload: dict) -> str:
 def message_models(text: str) -> list[str]:
     """Models the commit message names in Claude Code's Co-Authored-By line, in order."""
     found = _COAUTHOR_MODEL.findall(text.replace("\0", "").replace("\r", ""))
-    return list(dict.fromkeys(m for m in map(safe_model, found) if m))
+    unique: dict[tuple[str, ...], str] = {}
+    for model in filter(None, map(safe_model, found)):
+        unique.setdefault(_model_key(model), model)
+    return list(unique.values())
+
+
+def _model_key(model: str) -> tuple[str, ...]:
+    """The model's name in words, without a context window ("(1M context)", "[1m]") or date."""
+    words = re.findall(r"[a-z0-9]+", re.sub(r"[(\[].*", "", model.lower()))
+    return tuple(words[:-1] if words and re.fullmatch(r"\d{8}", words[-1]) else words)
 
 
 def _same_model(a: str, b: str) -> bool:
     """True when two spellings name one model, as `claude-fable-5-2` and `Claude Fable 5.2`."""
-    return re.findall(r"[a-z0-9]+", a.lower()) == re.findall(r"[a-z0-9]+", b.lower())
+    return _model_key(a) == _model_key(b)
 
 
 def choose_model(session: str, named: list[str], env: str) -> tuple[str, str]:

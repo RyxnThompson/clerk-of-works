@@ -76,10 +76,12 @@ class TrailerTests(unittest.TestCase):
             with contextlib.redirect_stderr(err):
                 cli.main(["-C", str(repo.root), "trailers", path])
             self.assertIn("AI-Assisted-By: Claude Code (Claude Fable 5.2)\n", _body(path))
-            note = err.getvalue()
-            self.assertEqual(note.count("\n"), 1)
-            self.assertIn("CLERK_MODEL", note)
-            self.assertIn("claude-opus-5-5", note)
+            self.assertEqual(
+                err.getvalue(),
+                "clerk: CLERK_MODEL says claude-opus-5-5 but the commit message names "
+                "Claude Fable 5.2, so AI-Assisted-By records the message's; CLERK_MODEL is set "
+                "per environment, not session.\n",
+            )
 
     def test_model_named_in_message_is_used_without_clerk_model(self):
         with TempRepo() as repo:
@@ -113,6 +115,47 @@ class TrailerTests(unittest.TestCase):
                 cli.main(["-C", str(repo.root), "trailers", path])
             self.assertIn("AI-Assisted-By: Claude Code (claude-fable-5-2)\n", _body(path))
             self.assertEqual(err.getvalue(), "")
+
+    def test_message_model_with_context_window_is_read(self):
+        line = f"Co-Authored-By: Claude Opus 5.5 (1M context) <{ANTHROPIC}>"
+        with TempRepo() as repo, mock.patch.dict(os.environ, {"CLERK_MODEL": "claude-fable-5-2"}):
+            trailers.record_activity(repo.root, "claude")
+            path = _message(repo, f"Add thing\n\n{line}\n")
+            trailers.add(repo.root, load(repo.root), path)
+            expected = "AI-Assisted-By: Claude Code (Claude Opus 5.5 (1M context))\n"
+            self.assertIn(expected, _body(path))
+
+    def test_spellings_of_one_model_agree(self):
+        cases = [
+            ("claude-opus-5-5-20261101", "Claude Opus 5.5"),
+            ("claude-opus-5-5[1m]", "Claude Opus 5.5 (1M context)"),
+        ]
+        for env, named in cases:
+            with self.subTest(env=env):
+                self.assertEqual(trailers.choose_model("", [named], env), (env, ""))
+        model, note = trailers.choose_model("", ["Claude Opus 5"], "claude-opus-5-5")
+        self.assertEqual(model, "Claude Opus 5")
+        self.assertNotEqual(note, "")
+
+    def test_several_models_in_message_are_all_named_once(self):
+        text = (
+            f"Add thing\n\nCo-Authored-By: Claude Fable 5.2 <{ANTHROPIC}>\n"
+            f"Co-Authored-By: claude fable 5.2 <{ANTHROPIC}>\n"
+            f"Co-Authored-By: Claude Opus 5.5 <{ANTHROPIC}>\n"
+        )
+        self.assertEqual(trailers.message_models(text), ["Claude Fable 5.2", "Claude Opus 5.5"])
+
+    def test_activity_from_an_older_clerk_without_session_still_labels(self):
+        # Passes before the fix too: an activity file written before sessions were recorded.
+        with TempRepo() as repo, mock.patch.dict(os.environ, {"CLERK_MODEL": "m-1"}):
+            repo.write(str(trailers.ACTIVITY), json.dumps({"agent": "claude", "time": time.time()}))
+            path = _message(repo)
+            trailers.add(repo.root, load(repo.root), path)
+            self.assertEqual(
+                _body(path),
+                "Add thing\n\nAI-Assisted-By: Claude Code (m-1)\n"
+                "Accountable-Human: Test <test@example.com>\n",
+            )
 
     def test_only_a_claude_line_with_anthropic_address_names_a_model(self):
         # Passes before the fix too: guards against reading people and comments as models.
