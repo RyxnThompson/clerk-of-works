@@ -43,6 +43,12 @@ GITIGNORE_BLOCK = f"""
 *.pem
 *.key
 """
+# Paths each pattern in the block ignores, at the root and in a folder: if git ignores
+# them all already (a default-deny .gitignore does), the block would change only the file.
+GITIGNORE_PROBES = (
+    ".clerk/local/probe", ".env", ".env.probe", "probe.pem", "probe.key",
+    "clerk-probe/.env", "clerk-probe/.env.probe", "clerk-probe/probe.pem", "clerk-probe/probe.key",
+)  # fmt: skip
 PRE_COMMIT_LINE = f"sh {adapters.LAUNCHER_PATH} pre-commit"
 PRE_COMMIT_INSTALL_HINT = (
     "add `default_install_hook_types:"
@@ -163,6 +169,29 @@ def _owned(root: Path, rel: str, content: str, executable: bool = False) -> Acti
     if current == content:
         return Action(rel, "skip", "already up to date")
     return Action(rel, "update", "clerk file refreshed", content, executable)
+
+
+_IGNORE_MATCH = re.compile(r"^(.*):\d+:(.*)\t(.*)$")
+
+
+def _secrets_ignored(root: Path) -> bool:
+    """Whether committed .gitignore rules already ignore every probe.
+
+    A global excludes file or .git/info/exclude would not reach a teammate's clone.
+    """
+    if not git.is_repo(root):
+        return False
+    _, out = git.run_with_code(root, "check-ignore", "-v", "--no-index", "--", *GITIGNORE_PROBES)
+    ignored = set()
+    for line in out.splitlines():
+        match = _IGNORE_MATCH.match(line)
+        if not match:
+            continue
+        source, pattern, path = match.groups()
+        committed = Path(source).name == ".gitignore" and not Path(source).is_absolute()
+        if committed and not pattern.startswith("!"):
+            ignored.add(path)
+    return ignored == set(GITIGNORE_PROBES)
 
 
 def _agents_md(root: Path) -> Action:
@@ -384,7 +413,10 @@ def plan(
             )
         )
     gitignore = _read(root, ".gitignore") or ""
-    if GITIGNORE_MARKER not in gitignore:
+    if GITIGNORE_MARKER not in gitignore and _secrets_ignored(root):
+        note = "its own rules already ignore the paths clerk adds"
+        actions.append(Action(".gitignore", "skip", note))
+    elif GITIGNORE_MARKER not in gitignore:
         actions.append(
             Action(
                 ".gitignore",
@@ -651,14 +683,16 @@ def _hook_can_find_clerk(root: Path) -> bool:
             timeout=10,
             env=env,
         )
-        return "clerk-not-found" not in result.stdout
+        # The probe prints `clerk <version>`; a launcher sh cannot run prints neither.
+        return result.stdout.startswith("clerk ")
     except (OSError, subprocess.TimeoutExpired):
         return False
 
 
 def _setup_status(root: Path, config: Config, setup_hint: str) -> list[str]:
     lines: list[str] = []
-    if (root / adapters.LAUNCHER_PATH).exists():
+    # Only the current launcher has the probe; the launcher line covers the rest.
+    if _owned(root, adapters.LAUNCHER_PATH, adapters.LAUNCHER).kind == "skip":
         lines.append(
             _status(
                 _hook_can_find_clerk(root),
@@ -737,6 +771,14 @@ def _environment_status(root: Path) -> list[str]:
     return lines
 
 
+def _launcher_status(root: Path, setup_hint: str) -> str:
+    """Ok only when `clerk init` would leave the launcher as it is."""
+    kind = _owned(root, adapters.LAUNCHER_PATH, adapters.LAUNCHER).kind
+    if kind == "update":
+        setup_hint = f"not the one this clerk writes (from an older clerk, or edited); {setup_hint}"
+    return _status(kind == "skip", "hook launcher", "fix", setup_hint)
+
+
 def doctor(root: Path) -> list[str]:
     config = load(root)
     profile, reason = detect_profile(root)
@@ -751,7 +793,7 @@ def doctor(root: Path) -> list[str]:
             "install it, then open a new terminal",
         ),
         _status((root / CONFIG_PATH).exists(), str(CONFIG_PATH), "fix", setup_hint),
-        _status((root / adapters.LAUNCHER_PATH).exists(), "hook launcher", "fix", setup_hint),
+        _launcher_status(root, setup_hint),
     ]
     lines.extend(_setup_status(root, config, setup_hint))
     lines.extend(_environment_status(root))
