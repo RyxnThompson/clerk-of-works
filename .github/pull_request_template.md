@@ -36,6 +36,7 @@ opened, reviewed and merged. This section is the author's own report, so treat i
 - Reviewed by (tool and exact model id, or a person):
 - Agent sessions used to get here:
 - Tokens or cost, if the tool reports them (paste its output):
+- `Clerk-Caught` lines on this branch, or none:
 
 ## AI assistance
 

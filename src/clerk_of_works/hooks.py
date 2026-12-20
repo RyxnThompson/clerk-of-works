@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from clerk_of_works import accept, checks, git, guards, shell, tasks, team, trailers
+from clerk_of_works import accept, caught, checks, git, guards, shell, tasks, team, trailers
 from clerk_of_works import config as config_mod
 from clerk_of_works.checks import files, secrets
 from clerk_of_works.config import Config
@@ -510,7 +510,9 @@ def _strings(value: object):
 def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
     _record_session_head(config, state)
     if any("\0" in text for text in _strings(event.tool_input)):
-        return Result(block_reason=_bypass("tool input contains a NUL character").render())
+        nul = _bypass("tool input contains a NUL character")
+        caught.record(config.root, [nul], "agent")
+        return Result(block_reason=nul.render())
     findings: list[Finding] = []
     if not event.command:  # apply_patch-style tools carry the patch in another field
         for value in event.tool_input.values():
@@ -526,6 +528,7 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
             findings += guards.install_check(event.command, config, cwd=event.base(config))
     findings += guard_loop(event, config, state)
     if has_blocking(findings):
+        caught.record(config.root, findings, "agent")
         return Result(block_reason="\n".join(f.render() for f in findings))
     return Result()
 
@@ -709,6 +712,7 @@ def on_stop(event: Event, config: Config, state: SessionState) -> Result:
     findings, _ = accept.apply(findings, accept.accepted_for(config.root, "worktree", None))
     fail_on = config.section("checks")["fail_on"]
     blocking = [f for f in findings if fails(f, fail_on)]
+    caught.record(config.root, blocking or findings, "agent")  # what the agent is shown
     if not blocking:
         parts = []
         if findings:

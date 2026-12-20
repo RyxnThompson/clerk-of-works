@@ -94,6 +94,7 @@ DEFAULTS: dict[str, Any] = {
             ".clerk/local/approvals.json",
             ".clerk/local/active-task.json",
             ".clerk/local/accepted.json",
+            ".clerk/local/caught.jsonl*",
         ],
         # Test files in every common language and build layout.
         "tests": [
