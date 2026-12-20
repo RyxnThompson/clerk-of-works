@@ -193,6 +193,47 @@ class CiStepTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("debug-statements", out.getvalue())
 
+    def test_no_refs_on_stdin_judges_the_checked_out_branch_and_says_so(self):
+        # Empty input: a script, or an earlier step's command read git's lines first.
+        # The push must not pass unjudged.
+        with TempRepo() as repo:
+            _setup(repo)
+            _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+            code, out, err = _run(repo, "pre-push", stdin="")
+            self.assertEqual(code, 1)
+            self.assertIn("app/pay.py:2 [warn] debug-statements:", out)
+            note = (
+                "clerk: ci: no refs on stdin, so judging the checked-out branch refs/heads/feature"
+            )
+            self.assertIn(note, err)
+
+    def test_a_clean_copy_that_cannot_be_made_refuses_and_names_what_was_not_checked(self):
+        with TempRepo() as repo:
+            _setup(repo)
+            _branch(repo, {"app/pay.py": CLEAN, "tests/test_pay.py": TEST})
+            sha = repo.git("rev-parse", "HEAD").strip()
+            fails = cli.git.GitError("could not lock worktree (fake)")
+            with mock.patch.object(cli.ci_step.git, "temp_worktree", side_effect=fails):
+                code, out, _ = _push(repo)
+            self.assertEqual(code, 1)
+            self.assertIn(
+                f"[warn] ci-step: refs/heads/feature ({sha[:10]}) was not checked: could not "
+                "make a clean copy of it (could not lock worktree (fake)) | fix: retry; if it "
+                "keeps failing, run `git worktree prune`",
+                out,
+            )
+
+    def test_trailers_are_read_from_the_pushed_commit_not_head(self):
+        with TempRepo() as repo:
+            _setup(repo)
+            _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+            sha = repo.git("rev-parse", "feature").strip()
+            repo.git("checkout", "-q", "main")
+            spy = mock.patch.object(cli.accept, "_trailers", wraps=cli.accept._trailers)
+            with spy as trailers:
+                _push(repo, _line(repo, "feature"))
+            self.assertEqual([c.args[2] for c in trailers.call_args_list], [sha])
+
     def test_on_by_default_for_new_projects(self):
         with TempRepo() as repo:
             _run(repo, "init", "--agents", "claude")

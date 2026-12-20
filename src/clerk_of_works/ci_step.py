@@ -10,6 +10,7 @@ branch is judged on its own, from the refs git passes the hook, not from HEAD.
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 from pathlib import Path
 
@@ -65,20 +66,41 @@ def run(
             notes.append(f"{ref} is the base branch; CI judges branches against it")
             continue
         try:
-            results.append((ref, *judge(root, config, sha)))
-        except git.GitError as exc:
+            base = team.resolve_base(root, None, config)
+            level = fail_level(load(root, ref=base))
+        except git.GitError as exc:  # no base to judge against: CI cannot judge it either
             notes.append(f"{ref} skipped: {exc}")
+            continue
+        try:
+            results.append((ref, *judge(root, base, sha)))
+        except git.GitError as exc:  # never pass a branch unjudged
+            results.append((ref, [_not_checked(ref, sha, exc, level)], level))
     return results, notes
 
 
-def judge(root: Path, config: Config, sha: str) -> tuple[list[Finding], str]:
+class NotCopied(git.GitError):
+    """The clean copy of a pushed commit could not be made."""
+
+
+def _not_checked(ref: str, sha: str, exc: git.GitError, level: str) -> Finding:
+    reason = str(exc) if isinstance(exc, NotCopied) else f"could not judge it ({exc})"
+    message = f"{ref} ({sha[:10]}) was not checked: {reason}"
+    return Finding(
+        "ci-step", level, message, fix="retry; if it keeps failing, run `git worktree prune`"
+    )
+
+
+def judge(root: Path, base: str, sha: str) -> tuple[list[Finding], str]:
     """Findings CI would report for the branch at ``sha``, and the level that fails it.
 
     Judged in a clean copy of ``sha``, as CI checks out the branch: checks read whole
     files, and the working tree may hold another branch or uncommitted work.
     """
-    base = team.resolve_base(root, None, config)
-    with git.temp_worktree(root, sha, "clerk-ci-") as work:
+    with contextlib.ExitStack() as stack:
+        try:
+            work = stack.enter_context(git.temp_worktree(root, sha, "clerk-ci-"))
+        except git.GitError as exc:
+            raise NotCopied(f"could not make a clean copy of it ({exc})") from exc
         judged = load(work, ref=base)  # the base's rules: a branch cannot relax its own
         changes = git.collect(work, "base", base)
         findings, _ = checks.run_all(changes, judged, branch=True)

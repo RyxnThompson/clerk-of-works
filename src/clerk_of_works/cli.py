@@ -664,6 +664,8 @@ def _scan(args: argparse.Namespace, root: Path) -> int:
 
 def _pre_push(root: Path) -> int:
     config = load(root)
+    # Git's ref lines, read before any step runs a command that could consume them.
+    hook_input = "" if sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()
     _view: team.TeamView | None = None
 
     def _get_view() -> team.TeamView:
@@ -687,7 +689,11 @@ def _pre_push(root: Path) -> int:
             print(f"clerk: unknown pre_push step '{name}'", file=sys.stderr)
             continue
         try:
-            results = _ci_results(root, config) if name == "ci" else [("", steps[name](), "block")]
+            results = (
+                _ci_results(root, config, hook_input)
+                if name == "ci"
+                else [("", steps[name](), "block")]
+            )
         except git.GitError as exc:
             print(f"clerk: {name} skipped: {exc}", file=sys.stderr)
             continue
@@ -705,12 +711,18 @@ def _pre_push(root: Path) -> int:
     return 1 if refused else 0
 
 
-def _ci_results(root: Path, config) -> list[tuple[str, list, str]]:
-    """The `ci` step for each branch git is pushing, read from the hook's stdin, at
-    CI's level, so warnings refuse the push when CI fails on them. Run by hand, from
-    a terminal, it judges the checked-out branch."""
-    by_hand = sys.stdin is None or sys.stdin.isatty()
-    pushes = ci_step.checked_out(root) if by_hand else ci_step.pushed_branches(sys.stdin.read())
+def _ci_results(root: Path, config, hook_input: str) -> list[tuple[str, list, str]]:
+    """The `ci` step for each branch git is pushing, at CI's level, so warnings refuse
+    the push when CI fails on them. With no ref lines at all (run by hand, or by a
+    script), it judges the checked-out branch, and says so."""
+    pushes = ci_step.pushed_branches(hook_input)
+    if not hook_input.strip():
+        pushes = ci_step.checked_out(root)
+        where = pushes[0][0] if pushes else "(none: no commits)"
+        print(
+            f"clerk: ci: no refs on stdin, so judging the checked-out branch {where}",
+            file=sys.stderr,
+        )
     results, notes = ci_step.run(root, config, pushes)
     for note in notes:
         print(f"clerk: ci: {note}", file=sys.stderr)

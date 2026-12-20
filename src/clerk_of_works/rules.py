@@ -322,6 +322,13 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Keep to the task's scope. A person can widen it with `clerk task scope <id> "
         "<paths>`. The system temp folder is always allowed.",
     },
+    "ci-step": {
+        "what": "The pre-push ci step could not judge a pushed branch, for example because "
+        "it could not make a clean copy of the commit.",
+        "why": "A push the step did not judge must not pass as if it had: CI may still fail it.",
+        "fix": "Retry the push. If it keeps failing, run `git worktree prune` and check disk "
+        "space.",
+    },
     "merge-gate": {
         "what": "Your branch does not merge cleanly onto the latest main, or the tests or lint "
         "fail once it is merged.",
