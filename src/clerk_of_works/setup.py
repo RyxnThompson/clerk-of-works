@@ -780,10 +780,16 @@ def _task_state_status(root: Path) -> list[str]:
     """Warn when git ignores .clerk/state/: a deny-by-default .gitignore loses handoffs (#226)."""
     if not git.is_repo(root):
         return []
-    # Probe a file in a task folder, as state lives in .clerk/state/<id>/.
-    # Exit 0 means ignored; 1 means not; anything else is an error and stays quiet.
+    # Probe both kinds of file in a task folder, as state lives in .clerk/state/<id>/.
+    # Exit 0 means at least one is ignored; 1 means neither; anything else is an error
+    # and stays quiet. `-q` would refuse two paths, so the listing is discarded instead.
     code, _ = git.run_with_code(
-        root, "check-ignore", "-q", "--no-index", "--", ".clerk/state/probe/progress.md"
+        root,
+        "check-ignore",
+        "--no-index",
+        "--",
+        ".clerk/state/probe/progress.md",
+        ".clerk/state/probe/scope.json",
     )
     if code not in (0, 1):
         return []

@@ -40,7 +40,7 @@ Where things live in `src/clerk_of_works/`, and the state the clerk keeps in a p
 | --------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `.clerk/config.toml`  | The team's settings                                                                                             | Committed                                                   |
 | `.clerk/decisions.md` | Team decisions, append-only, merged with git's union strategy                                                   | Committed                                                   |
-| `.clerk/state/`       | Task progress notes and committed scope (`scope.json`) for the next session and for teammates on other machines | Committed in user projects. This repository ignores its own |
+| `.clerk/state/`       | Task progress notes and committed scope (`scope.json`) for the next session and for teammates on other machines | Committed, in user projects and in this repository (#226) |
 | `.clerk/local/`       | Approvals, acceptances, the local copy of the active task's scope, agent activity and session state             | Never committed, protected from agents                      |
 | Git common directory  | The slot registry for team worktrees                                                                            | Every worktree of one clone                                 |
 | User cache folder     | When updates were last checked                                                                                  | One person's machine                                        |

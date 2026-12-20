@@ -271,6 +271,16 @@ class ProjectLintTests(unittest.TestCase):
             [state] = [ln for ln in lines if ".clerk/state/" in ln]
             self.assertEqual(state.split()[0], "warn")
 
+    def test_doctor_warns_when_json_task_state_is_git_ignored(self):
+        # Allowing only the notes still loses the json files teammates' overlap checks read.
+        md_only = "*\n!/.clerk/\n!/.clerk/state/\n!/.clerk/state/*/\n!/.clerk/state/*/*.md\n"
+        for gitignore in (md_only, "*.json\n"):
+            with self.subTest(gitignore=gitignore), TempRepo() as repo:
+                repo.write(".gitignore", gitignore)
+                lines = setup.doctor(repo.root)
+                [state] = [ln for ln in lines if ".clerk/state/" in ln]
+                self.assertEqual(state.split()[0], "warn")
+
     def test_task_state_check_stays_quiet_when_git_fails(self):
         with TempRepo() as repo:
             for failure in ((None, ""), (128, "")):

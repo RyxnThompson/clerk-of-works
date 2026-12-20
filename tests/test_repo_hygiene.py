@@ -34,6 +34,30 @@ class RepoSkillCopiesTests(unittest.TestCase):
         self.assertEqual(repo, shipped)
 
 
+class RepoGitignoreTests(unittest.TestCase):
+    """Task state travels with the branch, but the default-deny rules still hold under it (#226)."""
+
+    def _ignored(self, path: str) -> bool:
+        code, _ = git.run_with_code(ROOT, "check-ignore", "-q", "--no-index", "--", path)
+        return code == 0
+
+    def test_task_state_files_are_tracked(self):
+        for path in (".clerk/state/1/progress.md", ".clerk/state/1/scope.json"):
+            with self.subTest(path=path):
+                self.assertFalse(self._ignored(path))
+
+    def test_local_files_and_secrets_under_task_state_stay_ignored(self):
+        for path in (
+            ".clerk/local/x",
+            ".clerk/state/1/.env",
+            ".clerk/state/1/x.key",
+            ".clerk/state/1/.venv/bin/python",
+            ".clerk/state/1/notes.txt",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(self._ignored(path))
+
+
 class RepoInitDriftTests(unittest.TestCase):
     """`mise run hooks` runs `clerk init` in every fresh clone to install the git hooks.
 
