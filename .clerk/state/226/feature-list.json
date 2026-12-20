@@ -1,0 +1,5 @@
+{
+  "task": "226",
+  "title": "Task state is lost between sessions: .gitignore ignores .clerk/state/",
+  "features": []
+}
