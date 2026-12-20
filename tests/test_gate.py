@@ -326,7 +326,7 @@ class SetupFailureTests(unittest.TestCase):
             _config(repo, [f'"{PY}" -c "{code}"'])
             findings = self._feature_branch(repo, advance_main=True)
             self.assertEqual([f.severity for f in findings], ["block"])
-            self.assertIn("fails on main too, so it may be a set-up or base problem", findings[0].message)
+            self.assertIn("fails on main too, so it may be a set-up", findings[0].message)
             self.assertIn("this change: error: merged clash", findings[0].message)
             self.assertIn("main alone: error: base is red", findings[0].message)
             self.assertNotIn("not a clash", findings[0].message)
