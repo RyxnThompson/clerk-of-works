@@ -10,9 +10,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from clerk_of_works import gate, hooks, rules, team
+from clerk_of_works import gate, git, hooks, rules, team
 from clerk_of_works.config import load
-from tests.helpers import TempRepo
+from tests.helpers import TeamRepos, TempRepo
 
 PY = sys.executable
 
@@ -347,3 +347,100 @@ class StaleContextTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SCRATCH_GIT = """
+import os, subprocess, sys, tempfile
+if not os.path.exists("app.py"):
+    sys.exit("app.py is missing: the gate did not run on the merged copy")
+with tempfile.TemporaryDirectory() as scratch:
+    subprocess.run(["git", "init", "-q"], cwd=scratch, check=True)
+    subprocess.run(["git", "config", "user.name", "scratch"], cwd=scratch, check=True)
+    subprocess.run(["git", "config", "core.bare", "true"], cwd=scratch, check=True)
+"""
+
+
+class HookVariablesTests(unittest.TestCase):
+    """Git gives a hook GIT_DIR and friends; a gate command must not inherit them (#256)."""
+
+    def _push_from_linked_worktree(self, repos: TeamRepos) -> tuple[Path, Path]:
+        """Push a branch from a linked worktree through a real pre-push hook.
+
+        Returns the real repository's config file and the linked worktree.
+        """
+        alice = repos.alice
+        _config(alice, [f'"{PY}" scratch_git.py'])
+        with (alice.root / ".clerk/config.toml").open("a", encoding="utf-8") as config_file:
+            config_file.write('pre_push = ["merge-check"]\n')
+        alice.write("scratch_git.py", SCRATCH_GIT)
+        alice.git("add", "-f", ".clerk/config.toml", "scratch_git.py")
+        alice.git("commit", "-q", "-m", "gate that runs git in a scratch folder")
+        alice.git("push", "-q", "origin", "main")
+        hook = alice.root / ".git" / "hooks" / "pre-push"
+        hook.write_text(f'#!/bin/sh\nexec "{Path(PY).as_posix()}" -m clerk_of_works pre-push\n')
+        hook.chmod(0o755)
+        linked = alice.root.parent / "linked"
+        alice.git("worktree", "add", "-q", "-b", "feature", str(linked))
+        (linked / "app.py").write_text("x = 1\n", encoding="utf-8")
+        source = str(Path(gate.__file__).resolve().parents[1])
+        env = {**os.environ, "PYTHONPATH": source}
+        for args in (("add", "app.py"), ("commit", "-q", "-m", "feature")):
+            subprocess.run(["git", *args], cwd=linked, check=True, capture_output=True)
+        config = alice.root / ".git" / "config"
+        before = config.read_text(encoding="utf-8")
+        push = subprocess.run(
+            ["git", "push", "-q", "origin", "feature"],
+            cwd=linked, env=env, capture_output=True, text=True,
+        )  # fmt: skip
+        self.assertEqual(config.read_text(encoding="utf-8"), before)
+        self.assertEqual((push.returncode, _unix(push.stderr)), (0, ""))
+        return config, linked
+
+    def test_gate_command_running_git_in_a_scratch_folder_leaves_the_real_config_alone(self):
+        with TeamRepos() as repos:
+            config, linked = self._push_from_linked_worktree(repos)
+            text = config.read_text(encoding="utf-8")
+            self.assertNotIn("scratch", text)
+            self.assertNotIn("bare = true", text)
+            # The real repository still works, and the branch reached the remote.
+            status = subprocess.run(
+                ["git", "status", "--porcelain"], cwd=linked, capture_output=True, text=True
+            )
+            self.assertEqual((status.returncode, status.stdout, status.stderr), (0, "", ""))
+            pushed = repos.alice.git("ls-remote", "--heads", "origin", "feature").split()
+            self.assertEqual(pushed[1:], ["refs/heads/feature"])
+
+    def test_environment_drops_the_variables_git_sets_for_hooks(self):
+        hook = {name: "/real/repository" for name in git.HOOK_VARIABLES}
+        kept = {"GIT_AUTHOR_NAME": "Ada", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"}
+        with TempRepo() as repo, patch.dict(os.environ, {**hook, **kept}):
+            env = gate.environment(repo.root, repo.root)
+        self.assertEqual([name for name in hook if name in env], [])
+        self.assertEqual({name: env[name] for name in kept}, kept)
+
+    def test_environment_keeps_settings_given_with_git_c(self):
+        given = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "a.b", "GIT_CONFIG_VALUE_0": "c"}
+        with TempRepo() as repo, patch.dict(os.environ, given):
+            env = gate.environment(repo.root, repo.root)
+        self.assertEqual({name: env[name] for name in given}, given)
+
+    def test_temp_worktree_hides_hook_variables_and_puts_them_back(self):
+        with TempRepo() as repo:
+            hook = {"GIT_DIR": str(repo.root / ".git"), "GIT_PREFIX": ""}
+            with patch.dict(os.environ, hook):
+                with git.temp_worktree(repo.root, "HEAD", "clerk-test-") as work:
+                    inside = {name: os.environ.get(name) for name in hook}
+                    top = Path(git.run(work, "rev-parse", "--show-toplevel").strip())
+                after = {name: os.environ.get(name) for name in hook}
+        self.assertEqual(inside, {"GIT_DIR": None, "GIT_PREFIX": None})
+        self.assertEqual(top.resolve(), work.resolve())
+        self.assertEqual(after, hook)
+
+    def test_temp_worktree_puts_hook_variables_back_after_an_error(self):
+        with TempRepo() as repo, patch.dict(os.environ, {"GIT_DIR": str(repo.root / ".git")}):
+            with (
+                self.assertRaises(RuntimeError),
+                git.temp_worktree(repo.root, "HEAD", "clerk-test-"),
+            ):
+                raise RuntimeError("stop")
+            self.assertEqual(os.environ.get("GIT_DIR"), str(repo.root / ".git"))

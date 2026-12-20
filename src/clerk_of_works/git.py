@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -43,6 +43,44 @@ class FileChange:
 
 
 _TIMEOUT = 30
+
+# What git exports to a hook so that git commands in it find the repository being
+# committed or pushed (`git rev-parse --local-env-vars`, plus the quarantine folder
+# of a receiving hook). In a linked worktree GIT_DIR is an absolute path, so any git
+# command that inherits it acts on that repository, whatever folder it runs in.
+# Settings passed with `git -c` (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT) say nothing
+# about where the repository is, so they stay.
+HOOK_VARIABLES = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_CONFIG",
+    "GIT_GRAFT_FILE",
+    "GIT_SHALLOW_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_QUARANTINE_PATH",
+)
+
+
+def without_hook_variables(environ: Mapping[str, str]) -> dict[str, str]:
+    """A copy of ``environ`` in which git finds its repository from the folder it runs in."""
+    return {name: value for name, value in environ.items() if name not in HOOK_VARIABLES}
+
+
+@contextlib.contextmanager
+def _hook_variables_removed() -> Iterator[None]:
+    """Take git's hook variables out of this process, and put them back afterwards."""
+    saved = {name: os.environ.pop(name) for name in HOOK_VARIABLES if name in os.environ}
+    try:
+        yield
+    finally:
+        os.environ.update(saved)
 
 
 def succeeds(root: Path, *args: str) -> bool:
@@ -459,11 +497,17 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
 
 @contextlib.contextmanager
 def temp_worktree(root: Path, ref: str, prefix: str) -> Iterator[Path]:
-    """A throwaway detached worktree at ``ref``, always removed afterwards."""
+    """A throwaway detached worktree at ``ref``, always removed afterwards.
+
+    Inside a git hook, the variables git sets name the repository being pushed. While
+    the copy is in use they are removed, so that the clerk's own git commands and the
+    project's commands act on the copy they run in, not on that repository.
+    """
     work = Path(tempfile.mkdtemp(prefix=prefix))
     try:
         run(root, "worktree", "add", "-q", "--detach", str(work), ref)
-        yield work
+        with _hook_variables_removed():
+            yield work
     finally:
         run(root, "worktree", "remove", "--force", str(work), check=False)
         shutil.rmtree(work, ignore_errors=True)

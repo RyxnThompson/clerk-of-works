@@ -23,6 +23,8 @@ Case format::
     known_gap = ""             # optional: why it is not caught yet
     message = "after"          # optional: the branch commit's message (branch cases)
     hide_tools = ["semgrep"]   # optional, scan cases: folders holding these leave PATH
+    linked_worktree = true     # optional, push cases: push from a linked worktree, with
+                               # the variables git gives its hook there
 
     [before]                   # files committed first (commit cases)
     "tests/test_pay.py" = "..."
@@ -120,6 +122,7 @@ class Case:
     cannot_check: str = ""
     hide_tools: list[str] = field(default_factory=list)
     merge_gate: bool = False
+    linked_worktree: bool = False
 
 
 Found = tuple[str, str, str]  # (rule, severity, message) of one finding
@@ -214,6 +217,7 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 cannot_check=data.get("cannot_check", ""),
                 hide_tools=list(data.get("hide_tools", [])),
                 merge_gate=data.get("merge_gate", False),
+                linked_worktree=data.get("linked_worktree", False),
                 before={k: _fill(v) for k, v in data.get("before", {}).items()},
                 after={k: _fill(v) for k, v in data.get("after", {}).items()},
                 hook=data.get("hook", {}),
@@ -264,7 +268,9 @@ def run_case(case: Case) -> Outcome:
         if case.gate_commands:
             cmds = [c.replace("{python}", sys.executable) for c in case.gate_commands]
             listed = ", ".join(json.dumps(c) for c in cmds)
-            config_parts.append(f"[team]\ngate_commands = [{listed}]")
+            # A push case with gate commands is about the merge gate, so the push runs it.
+            steps = 'pre_push = ["merge-check"]\n' if case.kind == "push" else ""
+            config_parts.append(f"[team]\n{steps}gate_commands = [{listed}]")
         if case.checks:
             pairs = "\n".join(f'{k} = "{v}"' for k, v in case.checks.items())
             config_parts.append(f"[checks]\n{pairs}")
@@ -310,7 +316,12 @@ def _run_change(root: Path, case: Case, config: Config) -> list[Found]:
     if case.kind in ("branch", "push"):
         _git(root, "checkout", "-q", "-b", "feature")
         _git(root, "commit", "-q", "-m", case.message)
-        found = _run_ci_check(root) if case.kind == "branch" else _run_pre_push(root)
+        if case.kind == "branch":
+            found = _run_ci_check(root)
+        elif case.linked_worktree:
+            found = _run_pre_push_from_linked_worktree(root)
+        else:
+            found = _run_pre_push(root)
     elif case.kind == "scan":
         found = _run_scan(root, case)
     else:
@@ -369,21 +380,37 @@ def _run_ci_check(root: Path) -> list[Found]:
     return [(f["rule"], f["severity"], f["message"]) for f in doc["findings"]]
 
 
-def _run_pre_push(root: Path) -> list[Found]:
+def _run_pre_push_from_linked_worktree(root: Path) -> list[Found]:
+    """Push ``feature`` from a linked worktree, where git gives its hook an absolute
+    GIT_DIR. The main checkout goes back to main, as when a task has its own folder."""
+    _git(root, "checkout", "-q", "main")
+    with tempfile.TemporaryDirectory() as tmp:
+        linked = Path(tmp).resolve() / "linked"
+        _git(root, "worktree", "add", "-q", str(linked), "feature")
+        hook_env = {"GIT_DIR": str(root / ".git" / "worktrees" / "linked"), "GIT_PREFIX": ""}
+        try:
+            return _run_pre_push(root, cwd=linked, hook_env=hook_env)
+        finally:
+            _git(root, "worktree", "remove", "--force", str(linked))
+
+
+def _run_pre_push(
+    root: Path, cwd: Path | None = None, hook_env: dict[str, str] | None = None
+) -> list[Found]:
     """Push the branch the way the git hook does, outside CI. The rules count only if
     the push is refused, so a case passes only when the push would be stopped."""
-    env = {k: v for k, v in _clerk_env().items() if k != "CI"}
-    sha = git.head(root)
+    env = {k: v for k, v in _clerk_env().items() if k != "CI"} | (hook_env or {})
+    sha = git.head(cwd or root)
     pushed = f"refs/heads/feature {sha} refs/heads/feature {'0' * 40}\n"  # as git sends it
     proc = subprocess.run(
         [sys.executable, "-m", "clerk_of_works", "pre-push"],
-        cwd=root, env=env, input=pushed, capture_output=True, text=True, check=False,
+        cwd=cwd or root, env=env, input=pushed, capture_output=True, text=True, check=False,
     )  # fmt: skip
     if proc.returncode not in (0, 1):
         raise RuntimeError(f"clerk pre-push failed: {proc.stderr.strip()}")
     if proc.returncode == 0:
         return []
-    entries = caught.entries(root)
+    entries = caught.entries(cwd or root)  # the record is kept in the folder pushed from
     return [(e["rule"], e["severity"], "") for e in entries if e.get("layer") == "push"]
 
 

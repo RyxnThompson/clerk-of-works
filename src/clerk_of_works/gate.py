@@ -100,8 +100,12 @@ def _finding(message: str, fix: str, severity: str = "block", path: str = "") ->
 
 
 def environment(work: Path, root: Path) -> dict[str, str]:
-    """Make the merged copy use its own code, while reusing installed dependencies."""
-    env = dict(os.environ)
+    """Make the merged copy use its own code, while reusing installed dependencies.
+
+    Git's hook variables are left out: with them, a git command the project's tests
+    run in a scratch folder would act on the repository being pushed instead.
+    """
+    env = git.without_hook_variables(os.environ)
     extra = [str(p) for p in (work / "src", work) if p.is_dir()]
     if env.get("PYTHONPATH"):
         extra.append(env["PYTHONPATH"])
