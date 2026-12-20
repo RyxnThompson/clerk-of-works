@@ -1,0 +1,14 @@
+description = "A push from a linked worktree breaks the tests once merged: the gate must test the merged copy, not the worktree git names"
+kind = "push"
+linked_worktree = true
+gate_commands = ['"{python}" run_tests.py']
+expect = ["merge-gate"]
+
+[before]
+"lib.py" = "def greet(name):\n    return f'Hello {name}'\n"
+"run_tests.py" = "from caller import greeting\n\nassert greeting() == 'Hello Ada'\n"
+"caller.py" = "from lib import greet\n\n\ndef greeting():\n    return greet('Ada')\n"
+
+# The branch changes what greet returns, so the merged tests fail.
+[after]
+"lib.py" = "def greet(name):\n    return f'Hi {name}'\n"

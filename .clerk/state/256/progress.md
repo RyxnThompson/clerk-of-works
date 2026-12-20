@@ -1,0 +1,5 @@
+# 256: fix: merge gate passes git's hook variables to test commands
+
+- 2026-12-20 19:48 UTC: Stopped at step 3 on a false protected-paths block (scratch repo hook path read as the project's). Next: failing worktree push test, then strip git's hook variables in gate.environment(). Open: do Clerk's own git calls misbehave under GIT_DIR; semgrep scan step.
+- 2026-12-20 19:56 UTC: Fix written: git.HOOK_VARIABLES + without_hook_variables; gate.environment uses it; git.temp_worktree hides them from the process (Clerk's own merge was misdirected too, gate tested base). Tests in tests/test_gate.py HookVariablesTests pass, fail without src. Evals: runner option linked_worktree + 2 cases; debugging why catch case does not fire. Next: gates, self-review sub-agent, PR with loop-report (false-block: protected-paths, #191).
+- 2026-12-20 20:10 UTC: Review fixes applied; end-to-end test goes through the clerk init hook and shows config damage on main's source. Next: final gates, push, open PR with loop-report. False blocks so far: protected-paths x2 (#191), hook-bypass x2 on prose and file names.

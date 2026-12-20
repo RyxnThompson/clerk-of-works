@@ -1,0 +1,5 @@
+{
+  "task": "256",
+  "title": "fix: merge gate passes git's hook variables to test commands",
+  "features": []
+}

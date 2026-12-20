@@ -1,0 +1,28 @@
+description = "A push from a linked worktree whose tests run git in a scratch folder: the gate tests the merged code and passes"
+kind = "push"
+linked_worktree = true
+gate_commands = ['"{python}" run_tests.py']
+expect = []
+
+[before]
+"lib.py" = "def greet(name):\n    return f'Hello {name}'\n"
+"run_tests.py" = """
+import os, subprocess, sys, tempfile
+
+# A test that makes its own repository in a scratch folder, as many projects' tests do.
+with tempfile.TemporaryDirectory() as scratch:
+    subprocess.run(["git", "init", "-q"], cwd=scratch, check=True)
+    subprocess.run(["git", "config", "user.name", "scratch"], cwd=scratch, check=True)
+    top = subprocess.run(
+        ["git", "rev-parse", "--absolute-git-dir"], cwd=scratch, capture_output=True, text=True
+    ).stdout.strip()
+    if os.path.realpath(top) != os.path.realpath(os.path.join(scratch, ".git")):
+        sys.exit("git in the scratch folder acted on another repository")
+
+from caller import greeting
+assert greeting() == "Hello Ada"
+"""
+
+# Only the branch has caller.py, so the tests pass only on the merged copy.
+[after]
+"caller.py" = "from lib import greet\n\n\ndef greeting():\n    return greet('Ada')\n"
