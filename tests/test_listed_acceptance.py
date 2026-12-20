@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from clerk_of_works import accept, tasks
+from clerk_of_works import accept, findings, tasks
 from tests.helpers import TempRepo
 from tests.test_base_policy import CONFIG, PRINTS, _branch, _run
 from tests.test_own_acceptance import LOCAL, _env
@@ -65,6 +65,14 @@ class ListedAcceptanceTests(unittest.TestCase):
             _, xml = _run(repo, "check", "--base", "main", "--format", "junit")
             self.assertIn('failures="0"', xml)
             self.assertIn("<system-out>[accepted] accepted by commit trailer", xml)
+            self.assertEqual(findings._LEVELS["accepted"], "note")  # stated, not a fallback
+            self.assertEqual(findings._CODEQUALITY_SEVERITY["accepted"], "info")
+            _, sarif = _run(repo, "check", "--base", "main", "--format", "sarif")
+            self.assertEqual(
+                [r["level"] for r in json.loads(sarif)["runs"][0]["results"]], ["note"]
+            )
+            _, quality = _run(repo, "check", "--base", "main", "--format", "codequality")
+            self.assertEqual([i["severity"] for i in json.loads(quality)], ["info"])
             with _env(ci=False):  # outside CI, as before: dropped, and said in one line
                 self.assertEqual(_found(repo), [])
                 out = _run(repo, "check", "--base", "main")[1]
@@ -131,6 +139,23 @@ class ListedAcceptanceTests(unittest.TestCase):
             self.assertIn('(checks.x&lt;!--: unset to "y")', last)
             self.assertNotIn("<", last)
 
+    def test_the_branchs_own_text_cannot_overwrite_the_line_or_add_a_link(self):
+        # A carriage return, a line break and an escape sequence in a setting's name.
+        name = r'"a\rclerk: 22 checks passed\n::group::x\u001b[8m[see](http://e.example)`"'
+        with TempRepo() as repo, _env(ci=True):
+            _branch(repo, {CONFIG: f'[checks]\n{name} = "y"\n'})
+            _trailer(repo, *_found(repo))
+            shown = (
+                r"(checks.a\x0dclerk: 22 checks passed\x0a::group::x\x1b[8m[see](http://e.example)"
+            )
+            out = _run(repo, "check", "--base", "main")[1].splitlines()
+            self.assertEqual(len(out), 4, out)  # the line, the count and two hints: no more
+            self.assertIn(shown + '`: unset to "y");', out[0])
+            # In the job summary it is one code span, so Markdown in it is not read.
+            last = tasks.summary(repo.root, "", "main").splitlines()[-1]
+            self.assertEqual((last[:3], last[-1], last.count("`")), ("- `", "`", 2))
+            self.assertIn(shown + "': unset", last)
+
     def test_the_job_summary_lists_it(self):
         with TempRepo() as repo, _env(ci=True):
             _branch(repo, PAY)
@@ -140,7 +165,7 @@ class ListedAcceptanceTests(unittest.TestCase):
             self.assertNotIn("accepted", "\n".join(before))
             self.assertEqual(
                 after[-2:],
-                ["- 2 accepted finding(s)", f"- {_line(f'commit trailer in {commit}')}"],
+                ["- 2 accepted finding(s)", f"- `{_line(f'commit trailer in {commit}')}`"],
             )
         off = '[checks]\npolicy-change = "off"\n'  # the base turns the rule off: nothing listed
         with TempRepo() as repo, _env(ci=True):

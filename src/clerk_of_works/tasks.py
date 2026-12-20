@@ -218,10 +218,11 @@ def _accepted_policy(root: Path, base: str) -> list[str]:
     by = accept.accepted_by(root, "base", base)
     found = policy.check(git.collect(root, "base", base), config)
     kept, _ = accept.apply(found, {ident: rule for ident, (rule, _) in by.items()}, by)
-    # The path and settings are the branch's own text, and this goes into Markdown: an
-    # unclosed HTML comment or a line break must not hide the notice.
-    lines = [" ".join(f.render().split()) for f in kept if f.severity == ACCEPTED]
-    return [f"- {html.escape(line, quote=False)}" for line in lines]
+    # The path and settings are the branch's own text, and this goes into Markdown. Each
+    # line is escaped and put in one code span, so an unclosed HTML comment cannot hide
+    # the notice and a link or emphasis in that text is not read.
+    lines = [f.render().replace("`", "'") for f in kept if f.severity == ACCEPTED]
+    return [f"- `{html.escape(line, quote=False)}`" for line in lines]
 
 
 def _summary_extras(root: Path, base: str) -> list[str]:

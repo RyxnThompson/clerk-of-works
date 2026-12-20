@@ -29,7 +29,10 @@ class Finding:
         prefix = f"{where} " if where else ""
         fix = f" | fix: {self.fix}" if self.fix else ""
         ident = f" | id: {self.fingerprint}" if show_id and self.fingerprint else ""
-        return f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
+        line = f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
+        # Paths and messages can hold a change's own text. A carriage return, line break
+        # or escape sequence in it must not overwrite or conceal the line where it is read.
+        return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in line)
 
 
 def _counts(findings: list[Finding]) -> str:
@@ -97,7 +100,7 @@ def render_json(
 
 
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
-_LEVELS = {"block": "error", "warn": "warning"}
+_LEVELS = {"block": "error", "warn": "warning", ACCEPTED: "note"}
 
 
 def _sarif_result(finding: Finding) -> dict:
@@ -139,7 +142,7 @@ def render_sarif(findings: list[Finding], rules: dict[str, dict[str, str]], vers
     return json.dumps({"$schema": SARIF_SCHEMA, "version": "2.1.0", "runs": [run]}, indent=2)
 
 
-_CODEQUALITY_SEVERITY = {"block": "critical", "warn": "minor"}
+_CODEQUALITY_SEVERITY = {"block": "critical", "warn": "minor", ACCEPTED: "info"}
 
 
 def render_codequality(findings: list[Finding]) -> str:
