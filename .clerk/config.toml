@@ -17,13 +17,44 @@ stop = 0.85
 debug_allow = ["**/cli.py", "src/clerk_of_works/hooks.py"]  # hooks speak to agents via stdout
 high_risk = ["src/clerk_of_works/checks/secrets.py", "src/clerk_of_works/checks/files.py", "src/clerk_of_works/hooks.py"]
 
+[team]
+# Before each push: the fast team checks, then the dependency lookup, the security
+# scan, and the tests on the branch merged onto main. The last one takes as long as
+# a test run. It is here so problems stop at push rather than in CI (until #229
+# adds a step that runs exactly what CI runs).
+pre_push = ["conflicts", "shared-core", "deps", "scan", "merge-check"]
+# What merge-check runs, in the temporary merged copy. Through uv, so the tests
+# import the merged code, not the package installed from this checkout.
+gate_commands = [
+  "uv run --locked python -m unittest discover -s tests -t .",
+  "uv run --locked ruff check src tests",
+]
+
 [checks]
 # "block", "warn" or "off"
-# In CI on a branch, warnings fail too, for the lines the branch adds (the default
-# `clerk init` gives new projects). Locally, commits stay gentle.
+# CI fails on warnings too, for the lines a branch adds. These quality checks
+# block locally as well, at commit and at the end of an agent's turn, so the agent
+# hears about them before CI does. CI's verdict does not change: it already
+# fails on them.
 ci_fail_on = "warn"
+test-weakening = "block"
+debug-statements = "block"
+swallowed-error = "block"
+commented-out-code = "block"
+todo-without-ticket = "block"
+invented-import = "block"
+complexity = "block"
+long-function = "block"
+deep-nesting = "block"
+many-parameters = "block"
+# Left as warnings locally, because one commit is not the whole change: a test can
+# land in the next commit, duplication can be across commits, and the branch-level
+# size limit is the one that matters. CI still fails on them.
 change-size = "warn"
-test-weakening = "warn"
-todo-without-ticket = "warn"
-debug-statements = "warn"
+untested-change = "warn"
+duplication = "warn"
 agents-md-size = "warn"
+
+# Not yet: [provenance] require_checked (#214). Turn it on once the review
+# follow-ups on #223 are done, because with ci_fail_on = "warn" it would fail CI
+# on commits made in GitHub's web editor.
