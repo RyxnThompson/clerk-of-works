@@ -141,6 +141,25 @@ ERROR tests/test_x.py
 =============================== 1 error in 0.05s ===============================
 """
 
+PYTEST_BASE_RED = """\
+============================= test session starts ==============================
+collected 1 item
+
+tests/test_old.py F                                                      [100%]
+
+=================================== FAILURES ===================================
+___________________________________ test_old ___________________________________
+
+    def test_old():
+>       1 / 0
+E       ZeroDivisionError: division by zero
+
+tests/test_old.py:5: ZeroDivisionError
+=========================== short test summary info ============================
+FAILED tests/test_old.py::test_old - ZeroDivisionError: division by zero
+============================== 1 failed in 0.02s ===============================
+"""
+
 PYTEST_NO_ERROR_WORD = """\
 ============================= test session starts ==============================
 collected 1 item
@@ -151,6 +170,16 @@ tests/test_x.py F                                                        [100%]
 FAILED tests/test_x.py::test_a - assert 1 == 2
 ============================== 1 failed in 0.03s ===============================
 """
+
+
+def _print_file(name: str) -> str:
+    """A command that prints a tracked file and fails; the same on POSIX and Windows."""
+    code = f"import sys; sys.stdout.write(open('{name}').read()); sys.exit(1)"
+    return f'"{PY}" -c "{code}"'
+
+
+def _unix(text: str) -> str:
+    return text.replace("\r\n", "\n")
 
 
 def _run(stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]:
@@ -183,8 +212,10 @@ class ErrorLineTests(unittest.TestCase):
         self.assertEqual(gate.error_line(_run(stderr=out)), want)
 
     def test_normalises_the_worktree_path_and_limits_the_length(self):
-        line = gate.error_line(_run(stderr="error: /w/x/app.py " + "z" * 500), Path("/w/x"))
-        self.assertTrue(line.startswith("error: <work>/app.py "))
+        work = Path("/w/x")
+        text = f"error: {work / 'app.py'} " + "z" * 500
+        line = gate.error_line(_run(stderr=text), work)
+        self.assertTrue(line.startswith(f"error: <work>{os.sep}app.py "))
         self.assertEqual(len(line), gate.FIRST_LINE_CHARS)
 
     def test_no_output(self):
@@ -210,7 +241,7 @@ class SetupFailureTests(unittest.TestCase):
         listed = json.dumps(command)
         repo.write(".clerk/config.toml", f"[team]\ngate_commands = [{listed}]\ngate_timeout = 1\n")
 
-    def test_command_failing_on_base_too_blocks_and_says_it_is_probably_set_up(self):
+    def test_command_failing_on_base_too_blocks_and_says_it_may_be_set_up(self):
         with TempRepo() as repo:
             command = self._failing("import sys; sys.stderr.write('error: Required uv\\n')")
             _config(repo, [command])
@@ -218,8 +249,9 @@ class SetupFailureTests(unittest.TestCase):
             self.assertEqual([(f.rule, f.severity) for f in findings], [("merge-gate", "block")])
             self.assertEqual(
                 findings[0].message,
-                f"`{command}` fails on main too, so this is probably a set-up or base problem, "
-                "not a clash (exit 2)\n    error: Required uv",
+                f"`{command}` fails on main too, so it may be a set-up or base problem (exit 2)"
+                "\n    this change: error: Required uv"
+                "\n    main alone: error: Required uv",
             )
 
     def test_blocks_when_base_has_no_commits_beyond_merge_base(self):
@@ -249,10 +281,31 @@ class SetupFailureTests(unittest.TestCase):
     def test_pytest_output_is_summarised_by_its_error_line(self):
         with TempRepo() as repo:
             _commit(repo, "out.txt", PYTEST_ASSERT, "recorded pytest output")
-            _config(repo, ["cat out.txt; exit 1"])
+            _config(repo, [_print_file("out.txt")])
             findings = self._feature_branch(repo, advance_main=True)
             self.assertEqual([f.severity for f in findings], ["block"])
-            self.assertTrue(findings[0].message.endswith("\n    tests/test_x.py:2: AssertionError"))
+            message = _unix(findings[0].message)
+            self.assertTrue(message.endswith("\n    main alone: tests/test_x.py:2: AssertionError"))
+            self.assertIn("\n    this change: tests/test_x.py:2: AssertionError\n", message)
+
+    def test_red_main_and_a_different_failure_from_the_change_shows_both_lines(self):
+        with TempRepo() as repo:
+            command = _print_file("out.txt")
+            _commit(repo, "out.txt", PYTEST_BASE_RED, "main is red")
+            _config(repo, [command])
+            repo.git("checkout", "-q", "-b", "feature")
+            _commit(repo, "out.txt", PYTEST_ASSERT, "the change adds its own failure")
+            repo.git("checkout", "-q", "main")
+            _commit(repo, "other.py", "y = 1\n", "main moves on")
+            repo.git("checkout", "-q", "feature")
+            findings = gate.run(repo.root, load(repo.root))
+            self.assertEqual([(f.rule, f.severity) for f in findings], [("merge-gate", "block")])
+            self.assertEqual(
+                _unix(findings[0].message),
+                f"`{command}` fails on main too, so it may be a set-up or base problem (exit 1)"
+                "\n    this change: tests/test_x.py:2: AssertionError"
+                "\n    main alone: E       ZeroDivisionError: division by zero",
+            )
 
     def test_guard_timeout_is_still_reported_as_a_timeout(self):
         # Guard: passes on main too. A timeout is not rerun and not called a clash.
@@ -262,8 +315,8 @@ class SetupFailureTests(unittest.TestCase):
             self.assertEqual([f.severity for f in findings], ["block"])
             self.assertIn("took over", findings[0].message)
 
-    def test_guard_clash_on_a_red_base_still_blocks_as_a_clash(self):
-        # Guard: the base is red for another reason, but the merge fails differently.
+    def test_guard_a_clash_on_a_red_base_still_blocks_and_shows_its_own_line(self):
+        # Guard: the base is red for another reason; the block stays and names the change's failure.
         with TempRepo() as repo:
             code = (
                 "import os, sys; "
@@ -273,9 +326,10 @@ class SetupFailureTests(unittest.TestCase):
             _config(repo, [f'"{PY}" -c "{code}"'])
             findings = self._feature_branch(repo, advance_main=True)
             self.assertEqual([f.severity for f in findings], ["block"])
-            self.assertIn("fails once merged with main", findings[0].message)
-            self.assertIn("error: merged clash", findings[0].message)
-            self.assertNotIn("too, so this is probably", findings[0].message)
+            self.assertIn("fails on main too, so it may be a set-up or base problem", findings[0].message)
+            self.assertIn("this change: error: merged clash", findings[0].message)
+            self.assertIn("main alone: error: base is red", findings[0].message)
+            self.assertNotIn("not a clash", findings[0].message)
 
     def test_base_that_times_out_is_not_the_same_failure(self):
         with TempRepo() as repo:
@@ -286,7 +340,7 @@ class SetupFailureTests(unittest.TestCase):
             findings = self._feature_branch(repo, advance_main=True)
             self.assertEqual([f.severity for f in findings], ["block"])
             self.assertIn("fails once merged with main (exit 1)", findings[0].message)
-            self.assertNotIn("too, so this is probably", findings[0].message)
+            self.assertNotIn("fails on main too", findings[0].message)
             self.assertTrue(
                 findings[0].message.endswith("could not check main alone: took over 1s")
             )

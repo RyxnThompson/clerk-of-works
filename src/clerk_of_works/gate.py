@@ -166,14 +166,11 @@ def _on_base(
     root: Path,
     base: str,
     timeout: int,
-    merged_signature: tuple[int, str],
 ) -> tuple[str, str]:
     """Rerun ``command`` on the base alone and say what that shows.
 
-    Returns ``("same", line)`` when it fails the same way (same exit code and error
-    line), ``("unchecked", why)`` when the rerun timed out or could not start, and
-    ``("differs", "")`` when it passes or fails differently. A command can fail on the
-    base for another reason, for example because it tests a file the branch adds.
+    Returns ``("red", error line)`` when it fails there too, ``("unchecked", why)``
+    when the rerun timed out or could not start, and ``("green", "")`` when it passes.
     """
     with git.temp_worktree(root, base, "clerk-base-") as work:
         try:
@@ -183,9 +180,9 @@ def _on_base(
         except OSError as exc:
             return "unchecked", f"cannot start: {exc}"
         line = error_line(proc, work)
-    if proc.returncode != 0 and (proc.returncode, line) == merged_signature:
-        return "same", line
-    return "differs", ""
+    if proc.returncode == 0:
+        return "green", ""
+    return "red", line
 
 
 def run_command(
@@ -198,7 +195,8 @@ def run_command(
     """Run one gate command on the merged tree.
 
     A failure is always a block. It is rerun on the base alone only to explain it:
-    the same failure there means a set-up or base problem is the likelier cause.
+    if the base fails too, a set-up or base problem may be the cause, and the message
+    shows both error lines so the change's own failure is not lost.
     """
     try:
         proc = run_in_group(command, work, environment(work, root), timeout)
@@ -208,15 +206,15 @@ def run_command(
         proc = subprocess.CompletedProcess(command, -1, "", f"cannot start: {exc}")
     if proc.returncode == 0:
         return []
-    line = error_line(proc, work)
-    kind, detail = _on_base(command, root, base, timeout, (proc.returncode, line))
-    if kind == "same":
+    kind, detail = _on_base(command, root, base, timeout)
+    if kind == "red":
         return [
             _finding(
-                f"`{command}` fails on {base} too, so this is probably a set-up or base "
-                f"problem, not a clash (exit {proc.returncode})\n    {line}",
+                f"`{command}` fails on {base} too, so it may be a set-up or base problem "
+                f"(exit {proc.returncode})\n    this change: {error_line(proc, work)}"
+                f"\n    {base} alone: {detail}",
                 f"check tool versions and PATH, or fix {base}, then rerun; "
-                f"if {base} is green, rebase onto it and fix the clash",
+                "if the lines differ, the change may add its own failure",
             )
         ]
     tail = (proc.stdout + proc.stderr).strip().splitlines()[-OUTPUT_LINES:]
