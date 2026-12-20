@@ -383,17 +383,17 @@ class HookVariablesEndToEndTests(unittest.TestCase):
             env={**env, "PYTHONPATH": source}, capture_output=True, text=True,
         )  # fmt: skip
         self.assertEqual(init.returncode, 0, init.stdout + init.stderr)
+        alice.write("scratch_git.py", SCRATCH_GIT)  # on main, so it runs wherever the gate does
         alice.git("add", "-A", "-f")
         alice.git("commit", "-q", "-m", "clerk init")
         alice.git("push", "-q", "origin", "main")
         linked = alice.root.parent / "linked"
         alice.git("worktree", "add", "-q", "-b", "feature", str(linked))
-        # The branch brings the gate and app.py, which only the merged copy holds.
+        # The branch turns the gate on and brings app.py, which only the merged copy holds.
         listed = json.dumps(f'"{PY}" scratch_git.py')
         (linked / ".clerk/config.toml").write_text(
             f'[team]\npre_push = ["merge-check"]\ngate_commands = [{listed}]\n', encoding="utf-8"
         )
-        (linked / "scratch_git.py").write_text(SCRATCH_GIT, encoding="utf-8")
         (linked / "app.py").write_text("x = 1\n", encoding="utf-8")
         for args in (("add", "-A", "-f"), ("commit", "-q", "-m", "feature")):
             subprocess.run(["git", *args], cwd=linked, check=True, capture_output=True)
