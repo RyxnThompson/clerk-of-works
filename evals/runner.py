@@ -18,6 +18,7 @@ Case format::
     expect = ["test-weakening"]   # [] for a clean change
     packs = []                 # optional, e.g. ["uk-public-sector"]
     known_gap = ""             # optional: why it is not caught yet
+    message = "after"          # optional: the branch commit's message (branch cases)
 
     [before]                   # files committed first (commit cases)
     "tests/test_pay.py" = "..."
@@ -94,6 +95,7 @@ class Case:
     packs: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
     known_gap: str = ""
+    message: str = "after"
     for_push: bool = False
     stale: list[str] = field(default_factory=list)
     orphan: list[str] = field(default_factory=list)
@@ -153,6 +155,7 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 packs=list(data.get("packs", [])),
                 deleted=list(data.get("deleted", [])),
                 known_gap=data.get("known_gap", ""),
+                message=_fill(data.get("message", "after")),
                 for_push=data.get("for_push", False),
                 stale=list(data.get("stale", [])),
                 orphan=list(data.get("orphan", [])),
@@ -222,7 +225,7 @@ def run_case(case: Case) -> Outcome:
             _git(root, "add", "-A", "-f")
             if case.kind == "branch":
                 _git(root, "checkout", "-q", "-b", "feature")
-                _git(root, "commit", "-q", "-m", "after")
+                _git(root, "commit", "-q", "-m", case.message)
                 fired = _run_ci_check(root)
             else:
                 changes = git.collect(root, "staged")

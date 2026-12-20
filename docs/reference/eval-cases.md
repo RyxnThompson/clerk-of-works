@@ -29,6 +29,7 @@ Known gaps are reported, not failed. If one starts being caught, the run says so
 | `deleted`     | Files the change removes                                                                                                                     |
 | `[hook]`      | For `kind = "hook"`: the `tool` and its `input`, used instead of `[before]` and `[after]`                                                    |
 | `known_gap`   | For `gap-` cases: why the clerk cannot catch it yet                                                                                          |
+| `message`     | For `branch` cases: the branch commit's message (default `"after"`)                                                                          |
 
 ## Example
 

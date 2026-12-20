@@ -213,6 +213,9 @@ DEFAULTS: dict[str, Any] = {
         "semgrep_configs": ["p/owasp-top-ten"],
         "timeout": 600,
     },
+    # "warn" or "block" lists commits in a branch with no Clerk-Checked line: made
+    # where the clerk's commit hook did not run (#214). Off until a person turns it on.
+    "provenance": {"require_checked": "off"},
     "team": {
         "base": "main",
         "worktree_root": "../{repo}-worktrees",
@@ -365,6 +368,8 @@ class Config:
         if rule in RED_LINES or rule in self.data.get("pack_red_lines", []):
             return "block"
         value = self.section("checks").get(rule, "warn")
+        if rule == "unchecked-commit":
+            value = self.section("provenance")["require_checked"]
         return value if value in SEVERITIES else "warn"
 
     def finding(self, rule: str, message: str, fix: str, path: str = "", line: int = 0) -> Finding:

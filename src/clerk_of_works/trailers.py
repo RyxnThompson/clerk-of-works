@@ -26,11 +26,27 @@ from clerk_of_works.config import Config
 ACTIVITY = Path(".clerk") / "local" / "agent-activity.json"
 TOOL_TRAILER = "AI-Assisted-By"
 HUMAN_TRAILER = "Accountable-Human"
+# Added by the commit-msg hook to every commit it sees, so CI can list the ones made
+# without it. A sign the local checks were probably skipped, not proof they ran.
+CHECKED_TRAILER = "Clerk-Checked"
 SKIP_SOURCES = {"merge", "squash"}
 # Any case, and space before the colon, as git itself reads a trailer key.
 _LINE = r"^{}[ \t]*:[ \t]*(\S.*?)[ \t]*$"
 _TOOL_LINE = re.compile(_LINE.format(TOOL_TRAILER), re.MULTILINE | re.IGNORECASE)
 _HUMAN_LINE = re.compile(_LINE.format(HUMAN_TRAILER), re.MULTILINE | re.IGNORECASE)
+CHECKED_LINE = re.compile(_LINE.format(CHECKED_TRAILER), re.MULTILINE | re.IGNORECASE)
+
+
+def checked(message: str) -> str:
+    """The clerk version the Clerk-Checked trailer names, or "".
+
+    Only the last paragraph is read, as git reads trailers, so a body line that
+    quotes the label does not count. The check reads a branch's own commits, never a
+    squashed message, so the line is where the hook put it.
+    """
+    block = message.replace("\r\n", "\n").strip().rsplit("\n\n", 1)[-1]
+    found = CHECKED_LINE.search(block)
+    return found.group(1).strip() if found else ""
 
 
 def provenance(message: str) -> tuple[str, str]:

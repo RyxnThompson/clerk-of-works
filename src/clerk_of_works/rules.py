@@ -42,6 +42,15 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "A person reviews the change and accepts it with `clerk accept <id>`. Remove "
         "attributes that were added only to quieten the clerk.",
     },
+    "unchecked-commit": {
+        "what": "A commit in the branch has no Clerk-Checked line, which the clerk's commit "
+        "hook adds to every commit it sees.",
+        "why": "Agent hosts and fresh clones often run without the clerk's git hooks, and "
+        "nothing else says so. Then the local checks were probably skipped for that commit.",
+        "fix": "Install the clerk's git hooks (`clerk init` or `mise run hooks`). Keep commit "
+        "messages when squash merging, or the mark is lost. Turn on with [provenance] "
+        "require_checked.",
+    },
     "change-size": {
         "what": "More changed lines than the team's limit (default: warn above 400, block above "
         "800).",

@@ -22,7 +22,7 @@ import re
 import time
 from pathlib import Path
 
-from clerk_of_works import git, guards
+from clerk_of_works import __version__, git, guards, trailers
 from clerk_of_works.checks import secrets
 from clerk_of_works.findings import Finding
 
@@ -191,7 +191,8 @@ def _content(root: Path, text: str, editor: bool) -> list[str]:
     for line in text.splitlines():
         if editor and line.startswith(f"{char} ------------------------ >8"):
             break
-        if line.strip() and not (editor and line.startswith(char)) and not _LABEL_KEY.match(line):
+        label = _LABEL_KEY.match(line) or trailers.CHECKED_LINE.match(line)
+        if line.strip() and not (editor and line.startswith(char)) and not label:
             lines.append(line.rstrip())
     return lines
 
@@ -256,3 +257,19 @@ def label(root: Path, message_file: str, accepted: list[dict]) -> None:
     entry = {"time": time.time(), "previous": start, "line": line, "head": head, "top": top}
     entry.update(base=existing.group(0) if existing else "", add=add)
     (root / COUNTED).write_text(json.dumps(entry), encoding="utf-8")
+
+
+def mark_checked(root: Path, message_file: str) -> None:
+    """Add `Clerk-Checked: <version>` to a final commit message, whoever writes it.
+
+    Git edits the file, so a message not in UTF-8 is kept byte for byte, and only the
+    trailer block is touched: the line from an amend or a retried commit is replaced
+    there, and a body line that quotes the label is left alone. A message with nothing
+    of its own but labels is left alone too, so git still aborts the commit.
+    """
+    text = Path(message_file).read_text(encoding="utf-8", errors="replace")
+    if not _content(root, text, os.environ.get("GIT_EDITOR") != ":"):
+        return
+    line = f"{trailers.CHECKED_TRAILER}: {__version__}"
+    replace = ["--if-exists", "replace", "--trailer", line]
+    git.run(root, "interpret-trailers", "--in-place", *replace, message_file)

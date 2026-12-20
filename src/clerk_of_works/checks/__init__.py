@@ -11,6 +11,7 @@ from clerk_of_works.checks import (
     files,
     imports,
     policy,
+    provenance,
     quality,
     secrets,
     shape,
@@ -49,6 +50,7 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "tracking-consent": web.tracking_consent,
     "insecure-http": web.insecure_http,
     "policy-change": policy.check,
+    "unchecked-commit": provenance.check,
 }
 
 
@@ -61,7 +63,7 @@ DIFF_ONLY = frozenset(
 # Checks that need the whole branch: a function added in one commit is often used
 # in the next, so judging each commit alone would fight "small and often".
 # A branch changing its own policy matters where it is judged by its base's policy.
-BRANCH_ONLY = frozenset({"unused-code", "policy-change"})
+BRANCH_ONLY = frozenset({"unused-code", "policy-change", "unchecked-commit"})
 
 
 def check_plan(
