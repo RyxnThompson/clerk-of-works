@@ -28,7 +28,7 @@ The clerk works alongside the agent through a whole piece of work, not just at t
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | The agent commits a secret or a `.env` file               | Blocked. Red line: no setting can override it                                                                                |
 | The agent edits protected files (clerk config, CI, hooks) | Blocked. Only a person can change these through review                                                                       |
-| The agent tries to skip hooks or weaken safety checks     | Blocked. The clerk detects `--no-verify`, `core.hooksPath` redirects, `git commit -n` and force-pushes to protected branches |
+| The agent tries to skip hooks or weaken safety checks     | Force-pushes to protected branches are blocked. Commits made with hooks skipped are reported, if `require_checked` is on     |
 | The agent edits files outside the task scope              | Blocked, with instructions to ask a person to widen it                                                                       |
 | A finding is wrong                                        | A person can accept it once, on record. Agents cannot                                                                        |
 | The change gets too big to review                         | Warned, then blocked, with a suggestion to split                                                                             |

@@ -44,15 +44,7 @@ _CONTENT_KEYS = (
     "content", "new_string", "new_str", "file_text", "text", "contents", "newContent", "new_source"
 )  # fmt: skip
 _COMMAND_KEYS = ("command", "cmd", "script")
-# git accepts any unambiguous prefix of a long option: --no-veri, --no-verif ...
-_NO_VERIFY = re.compile(r"--no-veri")
-_HOOKS_PATH = re.compile(r"(?i)core\.hookspath")
-_HOOKS_PATH_READ = re.compile(r"\bconfig\b[^;&|\n]*(--get\b|--get-all\b|--list\b|\s-l\b)")
 _PROTECTED_BRANCHES = {"main", "master", "trunk"}
-_COMMIT_VALUE_OPTIONS = {
-    "-m", "--message", "-F", "--file", "-c", "-C", "--reuse-message", "--reedit-message",
-    "--author", "--date", "-t", "--template", "--trailer", "--fixup", "--squash", "--cleanup",
-}  # fmt: skip
 # A Clerk-Accepted trailer at the start of a line, as in a commit message.
 _ACCEPT_TRAILER = re.compile(r"(?im)^clerk-accepted\s*[:=]")
 _TRAILER_FORGE = re.compile(r"(?i)clerk-accepted\s*[:=]|trailer\.[^\s=]*\.key|interpret-trailers")
@@ -256,41 +248,13 @@ def _bypass(message: str, fix: str = "fix the failing check instead of bypassing
 
 def _hook_bypass(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
     findings = []
-    searching = _only_searches(simples)
-    skips = _NO_VERIFY.search(command) and not searching
-    redirects = _HOOKS_PATH.search(command) and not _HOOKS_PATH_READ.search(command)
-    if skips or redirects or any(_commit_skips_hooks(s) for s in simples):
-        findings.append(_bypass("skipping or redirecting git hooks is not allowed"))
     if any(_force_pushes_protected(s, config) for s in simples):
         findings.append(
             _bypass("force push to a protected branch", "push to a branch and open a pull request")
         )
-    if _TRAILER_FORGE.search(command) and not searching:
+    if _TRAILER_FORGE.search(command) and not _only_searches(simples):
         findings.append(_forged_acceptance())
     return findings
-
-
-def _commit_skips_hooks(simple: shell.Simple) -> bool:
-    """git commit -n, also inside a cluster such as -an, but not inside a message."""
-    if not simple.words or shell.program(simple.words[0]) != "git":
-        return False
-    sub, args = shell.git_subcommand(simple.words[1:])
-    if sub != "commit":
-        return False
-    skip = False
-    for arg in args:
-        if skip:
-            skip = False
-        elif arg in _COMMIT_VALUE_OPTIONS:
-            skip = True
-        elif re.fullmatch(r"-[a-zA-Z]+", arg):
-            for i, char in enumerate(arg[1:]):
-                if char == "n":
-                    return True
-                if char in "mFcCt":  # takes a value: the rest of the cluster, or the next word
-                    skip = i == len(arg) - 2
-                    break
-    return False
 
 
 def _force_pushes_protected(simple: shell.Simple, config: Config) -> bool:

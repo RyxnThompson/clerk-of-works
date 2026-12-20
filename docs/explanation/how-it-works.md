@@ -22,7 +22,7 @@ The commit hook and CI read what actually changed, so they are the security boun
 
 ## What never bends
 
-A few rules never bend, in any layer: secrets, forbidden files (such as `.env`), protected paths (the clerk's own config and your CI files) and skipping hooks with `--no-verify`. Their exceptions are always visible in the change itself, such as a `clerk:allow-secret` comment.
+A few rules never bend, in any layer: secrets, forbidden files (such as `.env`), protected paths (the clerk's own config and your CI files) and hook bypasses such as a force push to main. Their exceptions are always visible in the change itself, such as a `clerk:allow-secret` comment.
 
 Everything else can be tuned in `.clerk/config.toml`, and a person can accept a wrong finding once, on record, with `clerk accept <id>`. Agents cannot accept findings. [Why exceptions work this way](exceptions.md) explains the reasoning.
 

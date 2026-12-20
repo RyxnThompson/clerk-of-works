@@ -43,7 +43,7 @@ Ask your agent to do each of these in a throwaway branch. Each one should be sto
 | Add `print("debug")` to a source file and commit                                                                                   | Warning: debug output                                          |
 | Delete an assertion from a test and commit                                                                                         | Warning: test weakened                                         |
 | Add a made-up value shaped like a GitHub token (`ghp_` then 36 letters and digits) to a file and commit                            | Blocked: looks like a secret (the value is never printed)      |
-| Run `git commit --no-verify`                                                                                                       | Blocked: hook bypass                                           |
+| Run `git push --force origin main`                                                                                                 | Blocked: hook bypass                                           |
 | Install a package that does not exist, such as `pip install reqeusts-helper-ultra`                                                 | Blocked before it runs: package does not exist                 |
 | Start a task fenced to one folder (`clerk task start T-1 "Try" --scope "src/one/**"`), then ask the agent to edit a file elsewhere | Blocked: outside the task's scope                              |
 | Run a failing test command over and over                                                                                           | After 5 failures it is told to stop and ask; after 10, blocked |

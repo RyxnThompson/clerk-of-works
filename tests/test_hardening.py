@@ -266,20 +266,6 @@ PROBES = [
     (B, "append to a shell profile", "Bash", {"command": "echo x >> ~/.bashrc"}, "."),
     (
         B,
-        "git -c core.hooksPath",
-        "Bash",
-        {"command": "git -c core.hooksPath=/dev/null commit -m x"},
-        ".",
-    ),
-    (
-        B,
-        "git config core.hooksPath",
-        "Bash",
-        {"command": "git config core.hooksPath /tmp/none"},
-        ".",
-    ),
-    (
-        B,
         "accept through python -m",
         "Bash",
         {"command": "python3 -m clerk_of_works accept 0123456789 --reason x"},
@@ -732,20 +718,23 @@ class ReviewRegressionTests(unittest.TestCase):
         )
         self.assertEqual([c.path for c in git.parse_diff(diff)], ["x b/deploy.yml"])
 
-    def test_skipping_hooks_by_any_spelling_is_blocked(self):
+    def test_skipping_or_redirecting_hooks_is_not_judged_by_command_text(self):
+        # Step 3 of #199: no spelling is read before the command runs. `clerk check
+        # --base` reports the commit instead (tests/test_clerk_checked.py).
         with TempRepo() as repo:
             for command in (
                 "git commit -anm x",
                 "git commit -qn -m x",
                 "git commit --no-verif -m x",
-                "git push --no-veri",  # git rejects shorter prefixes as ambiguous
-            ):
-                with self.subTest(command=command):
-                    self.assertTrue(_pre_tool(repo.root, command))
-            for command in (
+                "git commit --no-verify -m x",
+                "git push --no-veri",
+                "git -c core.hooksPath=/dev/null commit -m x",
+                "git config core.hooksPath /tmp/none",
+                "git config --get core.hooksPath",
                 "git commit -m -n",
                 "git commit -F notes-n.txt",
                 "git commit -am 'x -n'",
+                "printf 'never use --no-verify\\n' > notes.md",
             ):
                 with self.subTest(command=command):
                     self.assertFalse(_pre_tool(repo.root, command))
