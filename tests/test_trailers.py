@@ -137,6 +137,18 @@ class TrailerTests(unittest.TestCase):
         self.assertEqual(model, "Claude Opus 5")
         self.assertNotEqual(note, "")
 
+    def test_no_note_without_clerk_model_or_when_it_names_one_of_several(self):
+        named = ["Claude Fable 5.2", "Claude Opus 5.5"]
+        self.assertEqual(trailers.choose_model("", named[:1], ""), ("Claude Fable 5.2", ""))
+        both = "Claude Fable 5.2, Claude Opus 5.5"
+        self.assertEqual(trailers.choose_model("", named, "claude-opus-5-5"), (both, ""))
+
+    def test_activity_a_few_minutes_old_still_counts(self):
+        with TempRepo() as repo:
+            recent = {"agent": "claude", "time": time.time() - 5 * 60, "session": "s-1"}
+            repo.write(str(trailers.ACTIVITY), json.dumps(recent))
+            self.assertEqual(trailers.active_tool(repo.root, load(repo.root)), "Claude Code")
+
     def test_several_models_in_message_are_all_named_once(self):
         text = (
             f"Add thing\n\nCo-Authored-By: Claude Fable 5.2 <{ANTHROPIC}>\n"
