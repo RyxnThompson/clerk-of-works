@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from clerk_of_works import checks, config, git
 from clerk_of_works.checks import quality, secrets
@@ -132,6 +133,28 @@ class QualityTests(unittest.TestCase):
         ]
         [finding] = quality.test_weakening(changes, _cfg())
         self.assertEqual(finding.rule, "test-weakening")
+
+    def test_weakening_points_at_the_file_that_lost_most(self):
+        changes = [
+            FileChange(
+                "tests/test_a.py",
+                added=[(1, "    assert a == 1"), (2, "    assert b == 2")],
+                removed=["    assert a", "    assert b"],
+            ),
+            FileChange("tests/test_b.py", removed=["    assert c"]),
+        ]
+        cfg = _cfg()
+        cfg.ref = "main"  # judged against a base: no branch lookup
+        [finding] = quality.test_weakening(changes, cfg)
+        self.assertEqual(finding.path, "tests/test_b.py")
+
+    def test_judged_against_a_base_the_branch_is_not_looked_up(self):
+        changes = [FileChange("tests/test_a.py", removed=["    assert a"])]
+        cfg = _cfg()
+        cfg.ref = "main"
+        with mock.patch.object(quality.team, "resolve_base") as resolve:
+            quality.test_weakening(changes, cfg)
+        resolve.assert_not_called()
 
     def test_skipping_a_test_is_flagged(self):
         changes = [FileChange("tests/test_app.py", added=[(5, "@pytest.mark." + "skip")])]
