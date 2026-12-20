@@ -63,6 +63,8 @@ The red-line lists, `paths.protected` and `paths.forbidden`, can only grow: a `!
 | `[provenance]` | `require_checked` (`"off"`; `"warn"` or `"block"` reports commits in a branch with no `Clerk-Checked` line, see [`unchecked-commit`](checks.md))                                                                                                                                                                                                                                                                                                                  |
 | `[team]`       | See [Team settings](#team-settings)                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
+`min_lines` does not apply to a changed file missing from the coverage report: [`diff-coverage`](checks.md) judges that whatever its size.
+
 ## Team settings
 
 | Key                      | Default                                                    | Effect                                                                                                                                              |

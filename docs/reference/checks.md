@@ -69,6 +69,8 @@ Two more rules have no severity setting: `loop-detected` (tuned under `[loops]`)
 | `diff-coverage` | block   | `clerk coverage`: under `[coverage] block_below` (60%) of changed lines are tested; warns under `warn_below` (75%) |
 | `mutation`      | warn    | `clerk mutate`: a deliberate bug in a changed line did not fail any test                                           |
 
+`diff-coverage` also blocks a changed code file the report leaves out when the report measures files of that type in that exact folder (type-only TypeScript, `.d.ts` files and Go files without a function only warn). It warns on an `omit` or `exclude` entry added in coverage settings (`.coveragerc`, a coverage section of `setup.cfg`, `tox.ini` or `pyproject.toml`, `.nycrc`, `.c8rc`, jest's `coveragePathIgnorePatterns`), and on a coverage exclusion marker added on a changed line.
+
 ## Accessibility and public sector
 
 These are off by default and switched on by packs.
