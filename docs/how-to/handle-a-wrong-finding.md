@@ -6,7 +6,7 @@ icon: lucide/badge-alert
 
 Run `clerk explain <rule>` first: most findings that look wrong are a rule doing its job. If it really is wrong, pick the narrowest fix below. Each one stays visible in review.
 
-Never use `git commit --no-verify` to get past one finding. It skips every check, including the secret scan, and agents are blocked from using it.
+Never use `git commit --no-verify` to get past one finding. It skips every check, including the secret scan. The commit then has no `Clerk-Checked` line, and with `[provenance] require_checked` on, `clerk check --base` and CI report it (`unchecked-commit`).
 
 ## A value that looks like a secret but is not
 
@@ -32,7 +32,7 @@ clerk accept 3f9a2c1b7e --reason "generated lookup table"
 
 Your next commit skips that one finding, and records it as a `Clerk-Accepted` trailer so reviewers can see it and CI accepts it too. If the commit is abandoned, run the command again.
 
-This works for every rule except the red lines (secrets, forbidden files, protected paths and skipped hooks). Only people can do it: agents are blocked from the command, the file it writes and the trailer. [Why exceptions work this way](../explanation/exceptions.md) explains the limits.
+This works for every rule except the red lines (secrets, forbidden files, protected paths and hook bypasses). Only people can do it: agents are blocked from the command, the file it writes and the trailer. [Why exceptions work this way](../explanation/exceptions.md) explains the limits.
 
 ## A CLI or script that is meant to print
 

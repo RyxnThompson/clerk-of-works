@@ -60,14 +60,22 @@ class PreToolTests(unittest.TestCase):
             code, _, _ = _run(repo, "claude", "pre-tool", _write(path, "x"))
             self.assertEqual(code, 2)
 
-    def test_bypassing_git_hooks_is_blocked(self):
+    def test_force_pushing_a_protected_branch_is_blocked(self):
         with TempRepo() as repo:
-            for command in ('git commit --no-verify -m "x"', "git push --force origin main"):
-                with self.subTest(command=command):
-                    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
-                    code, _, err = _run(repo, "claude", "pre-tool", payload)
-                    self.assertEqual(code, 2)
-                    self.assertIn("hook-bypass", err)
+            command = "git push --force origin main"
+            payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+            code, _, err = _run(repo, "claude", "pre-tool", payload)
+            self.assertEqual(code, 2)
+            self.assertIn("hook-bypass", err)
+
+    def test_a_command_that_skips_git_hooks_is_not_judged_by_its_text(self):
+        # Step 3 of #199: `clerk check --base` reports the commit it makes instead.
+        with TempRepo() as repo:
+            command = 'git commit --no-verify -m "x"'
+            payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+            code, _, err = _run(repo, "claude", "pre-tool", payload)
+            self.assertEqual(code, 0)
+            self.assertNotIn("hook-bypass", err)
 
     def test_shell_writes_to_protected_files_are_blocked(self):
         with TempRepo() as repo:

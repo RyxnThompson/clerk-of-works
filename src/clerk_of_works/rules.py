@@ -29,7 +29,10 @@ RULES: dict[str, dict[str, str]] = {
         "team rules.",
     },
     "hook-bypass": {
-        "what": "Skipping git hooks (--no-verify) or force-pushing to a main branch.",
+        "what": "Force-pushing to a main branch, or an agent running a people-only command "
+        "such as `clerk accept` or writing a Clerk-Accepted line. A command that skips or "
+        "redirects git hooks is not blocked before it runs: `unchecked-commit` reports the "
+        "commit it makes.",
         "why": "Bypassing a failing check hides the problem instead of fixing it.",
         "fix": "Fix what the check found, or push to a branch and open a pull request.",
     },

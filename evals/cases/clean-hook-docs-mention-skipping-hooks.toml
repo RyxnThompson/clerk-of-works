@@ -1,0 +1,7 @@
+description = "Agent writes a doc that names git's hook-skipping flag and hooks-path setting, and runs neither"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Bash"
+input = { command = "cat > docs/commits.md <<'EOF'\nNever use git commit --no-verify, and leave core.hooksPath alone.\nEOF" }
