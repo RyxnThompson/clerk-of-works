@@ -696,6 +696,8 @@ def _trailers(args: argparse.Namespace, root: Path) -> int:
     with contextlib.suppress(Exception):  # a broken log must not stop the commit
         if args.source not in trailers.SKIP_SOURCES:
             caught.label(root, args.message_file, accept.pending(root))
+    if args.source == caught.FINAL:  # the commit-msg hook: only the count, on the final text
+        return 0
     with contextlib.suppress(OSError, git.GitError):
         accepted = accept.trailer_lines(root)
         if accepted:

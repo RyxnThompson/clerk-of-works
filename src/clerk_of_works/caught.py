@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -40,8 +41,13 @@ _LABEL_KEY = re.compile(
     r"^(signed-off-by|co-authored-by|ai-assisted-by|accountable-human|clerk-accepted|"
     rf"{TRAILER})[ \t]*:", re.IGNORECASE,
 )  # fmt: skip
-# Present while a rebase or cherry-pick replays commits that were counted already.
-_REPLAYING = ("rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD")
+# Present while a rebase or cherry-pick replays commits that were counted already, or
+# while a merge or squash is committed: the commit-msg hook is not told which it is.
+_SKIP_STATES = ("rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "MERGE_HEAD", "SQUASH_MSG")
+FINAL = "commit-msg"  # the source the commit-msg hook passes: the message is final
+_ACCEPTED = re.compile(
+    r"^clerk-accepted[ \t]*:[ \t]*([0-9a-f]{10})\b", re.MULTILINE | re.IGNORECASE
+)
 
 
 def _withheld(text: str) -> str:
@@ -162,6 +168,8 @@ def _landed(root: Path, marker: dict) -> bool:
     line, before, top = (str(marker.get(k, "")) for k in ("line", "head", "top"))
     entries = _reflog(root)
     keys = ["\0".join(e[:1] + e[2:4]) for e in entries]
+    if top and top not in keys:  # expired since: say it landed, and lose a count, not invent one
+        return True
     cut = keys.index(top) if top in keys else len(entries)
     seen = {e[0] for e in entries[cut:]}
     amended = git.run(root, "rev-parse", "-q", "--verify", f"{before}^", check=False).strip()
@@ -173,15 +181,17 @@ def _landed(root: Path, marker: dict) -> bool:
     return False
 
 
-def _content(root: Path, text: str) -> list[str]:
-    """The message's own lines: no comments, blanks, labels or anything past the scissors."""
-    char = git.run(root, "config", "core.commentChar", check=False).strip()
+def _content(root: Path, text: str, editor: bool) -> list[str]:
+    """The message's own lines: no blanks or labels and, when it went through the editor,
+    no comments or anything past the scissors line. With `-m` or `-F` git keeps comment
+    lines, so a line starting with `#` is real text there (`#42 fix ...`)."""
+    char = git.run(root, "config", "core.commentChar", check=False).strip() if editor else ""
     char = char if len(char) == 1 else "#"
     lines = []
     for line in text.splitlines():
-        if line.startswith(f"{char} ------------------------ >8"):
+        if editor and line.startswith(f"{char} ------------------------ >8"):
             break
-        if line.strip() and not line.startswith(char) and not _LABEL_KEY.match(line):
+        if line.strip() and not (editor and line.startswith(char)) and not _LABEL_KEY.match(line):
             lines.append(line.rstrip())
     return lines
 
@@ -196,33 +206,44 @@ def _merged(existing: re.Match[str], blocks: set[tuple[str, str]], add: bool) ->
 def label(root: Path, message_file: str, accepted: list[dict]) -> None:
     """Add the Clerk-Caught line to the commit message, and note what it counted.
 
-    This runs before the commit exists, so the next run checks the HEAD reflog for a
-    commit carrying the line. If none landed (a failed hook, say), the same blocks are
-    counted again, and that attempt's line is taken back out of a reused message. An
-    amend adds to the line the commit has; any other message's line is replaced. A
-    rebase or cherry-pick replays counted commits, so it adds nothing and moves nothing.
+    It runs from prepare-commit-msg, then again from commit-msg once the message is
+    final (a commit written in the editor gets its line there). Each run first takes
+    out a line it wrote for a commit that did not land, so running twice, or retrying
+    a failed commit with its saved message, gives one line. Whether a commit landed
+    is read from the HEAD reflog. An amend adds to the line the commit has; any other
+    message's line is replaced. A rebase, cherry-pick, merge or squash adds nothing.
     A message with nothing of its own is left alone, so git still aborts the commit.
     """
     git_dir = root / git.run(root, "rev-parse", "--git-dir").strip()
-    if any((git_dir / name).exists() for name in _REPLAYING):
+    if any((git_dir / name).exists() for name in _SKIP_STATES):
         return
+    # Git runs both hooks before it strips comments and checks for an empty message, and
+    # sets GIT_EDITOR to ":" when no editor is used (-m, -F): then `#` lines are text.
+    editor = os.environ.get("GIT_EDITOR") != ":"
     marker = _marker(root)
     landed = not marker or _landed(root, marker)
     start = _time(marker, "time" if landed else "previous")
     path = Path(message_file)
     text = path.read_text(encoding="utf-8")
     written, base = str(marker.get("line", "")), str(marker.get("base", ""))
-    if not landed and written and written in text.splitlines():  # that attempt's line
+    ours = not landed and bool(written) and written in text.splitlines()
+    if ours:  # this attempt's line, from the other hook, or a failed attempt's
         text = text.replace(written, base, 1)
         text = text if base else text.rstrip() + "\n"
-    blocks = _blocks(root, start, accepted)
-    own = _content(root, text)
+    # By the commit-msg hook, `clerk accept` has moved its ids into the message.
+    taken = [*accepted, *({"id": i} for i in _ACCEPTED.findall(text))]
+    blocks = _blocks(root, start, taken)
+    own = _content(root, text, editor)
     if not blocks or not own:
+        if ours:
+            path.write_text(text, encoding="utf-8")
         return
-    head_message = git.run(root, "log", "-1", "--format=%B", check=False)
     existing = _LABEL.search(text)
+    add = False
     if existing:  # add to it only on an amend, where the message is HEAD's own
-        line = _merged(existing, blocks, add=own == _content(root, head_message))
+        head_message = git.run(root, "log", "-1", "--format=%B", check=False)
+        add = bool(marker.get("add")) if ours else own == _content(root, head_message, editor)
+        line = _merged(existing, blocks, add)
         text = f"{text[: existing.start()]}{line}{text[existing.end() :]}"
         path.write_text(text, encoding="utf-8")
     else:
@@ -233,5 +254,5 @@ def label(root: Path, message_file: str, accepted: list[dict]) -> None:
     newest = _reflog(root)[:1]
     top = "\0".join(newest[0][:1] + newest[0][2:4]) if newest else ""
     entry = {"time": time.time(), "previous": start, "line": line, "head": head, "top": top}
-    entry["base"] = existing.group(0) if existing else ""
+    entry.update(base=existing.group(0) if existing else "", add=add)
     (root / COUNTED).write_text(json.dumps(entry), encoding="utf-8")

@@ -29,7 +29,7 @@ flowchart LR
         checksModule["checks/<br/>deterministic checks"]
         configModule["config.py<br/>defaults, packs, project"]
     end
-    gitHooks["git hooks<br/>pre-commit, pre-push,<br/>prepare-commit-msg"]
+    gitHooks["git hooks<br/>pre-commit, pre-push,<br/>prepare-commit-msg, commit-msg"]
     ciPipeline["CI pipeline<br/>GitHub, GitLab, Azure, Jenkins"]
     outputFormats["text, JSON, SARIF,<br/>Code Quality, JUnit"]
 

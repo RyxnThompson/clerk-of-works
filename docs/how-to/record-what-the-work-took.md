@@ -26,7 +26,7 @@ CI keeps its own record, but blocks and warnings raised earlier, while the agent
 
 The log never holds the message or the text of the line, so a secret the clerk blocked is not copied into it. A file name or task id that looks like a secret is written as `(withheld: <kind>)`. Each file is capped at about 256 KB: past that, the log moves to `caught.jsonl.1`, replacing the older copy, so the two together hold up to about 512 KB. Agents' edit tools, and shell commands that name the file, are blocked from changing it, but a path built while a command runs can get past that check. The end-of-turn check is not logged, because it runs every turn and would log the same finding again and again.
 
-The commit hook adds a line for the blocks raised since the last commit, so the count survives in history:
+The git hooks add a line for the blocks raised since the last commit, so the count survives in history. The `prepare-commit-msg` hook adds it, and the `commit-msg` hook checks it once the message is final, so a commit written in the editor gets its line too. Projects set up before this change get the `commit-msg` hook when they run `clerk init` again:
 
 ```text
 Clerk-Caught: 2 (hook-bypass, secrets)
@@ -36,13 +36,14 @@ Clerk-Caught: 2 (hook-bypass, secrets)
 - **What doesn't:** warnings and pre-push findings are logged but not counted, because the clerk cannot tell whether they were fixed without checking again. The one finding a person accepted with `clerk accept` is left out too; other blocks of the same rule in the same file still count.
 - **The number counts places, not mistakes:** one per rule and file, so a mistake that moves down a line counts once. A finding with no file counts once per command.
 - **No line, no failure:** a commit with nothing caught gets no line, and a missing or broken log never stops a commit.
-- **Empty messages still abort:** a message with nothing of its own (only comments, blank lines and labels such as `Signed-off-by`) gets no line, so git still aborts the commit. Since the line is added before the editor opens, a commit written in the editor gets no line; its blocks count toward the next commit made with `-m` or `-F`.
+- **Empty messages still abort:** a message with nothing of its own (only comments, blank lines and labels such as `Signed-off-by`) gets no line, so git still aborts the commit. With `-m` or `-F`, git keeps lines starting with `#`, so a subject like `#42 fix the parser` counts as text.
 
 The clerk notes the line it wrote, and when, in `.clerk/local/caught.counted`. Before counting again, it checks the HEAD reflog for a new commit since then that carries that line, built on the commit the count was taken at:
 
 - If there is none, for example because a `commit-msg` hook failed, the same blocks are counted again, even after a pull or a branch switch. A retry that reuses the saved message (`git commit -F .git/COMMIT_EDITMSG`) has the old line taken out first, so nothing counts twice.
-- `git commit --amend` adds new blocks to the line the commit already has. Any other message that arrives with a line, such as `git commit -C <older commit>` or a template, has it replaced.
-- A rebase or cherry-pick adds nothing and leaves the count for the next commit.
+- `git commit --amend` adds new blocks to the line the commit already has. Any other message that arrives with a line, such as `git commit -C <older commit>` or a template, has it replaced. Git does not tell its hooks which is which, so the clerk takes a message identical to `HEAD`'s for an amend: `git commit -C HEAD` adds `HEAD`'s count to the new commit.
+- A rebase, cherry-pick, merge or squash adds nothing and leaves the count for the next commit.
+- If the reflog entry the clerk noted has expired (after 90 days by default, or `git reflog expire`), it takes the commit as landed. That can lose a count, but never adds one.
 - Removing the line in the editor makes the clerk count those blocks again next time.
 
 Anyone writing a commit message by hand can still type a `Clerk-Caught` line, so treat the line as a report.

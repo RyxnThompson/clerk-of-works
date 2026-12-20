@@ -38,7 +38,7 @@ In the pre-push hook, warnings are gated: they show only when the current branch
 
 ## Pre-push and the session brief
 
-`clerk init` installs three git hooks: pre-commit (checks), pre-push (`[team] pre_push`: conflicts and shared-core by default, which warn but never block) and prepare-commit-msg. `overlap` is still available as a pre-push option.
+`clerk init` installs four git hooks: pre-commit (checks), pre-push (`[team] pre_push`: conflicts and shared-core by default, which warn but never block), prepare-commit-msg and commit-msg (commit labels). `overlap` is still available as a pre-push option.
 
 The session brief runs on the first post-tool hook, not on session start. This works for every adapter without changes, but it means the brief arrives after the first action rather than before it. It uses cached refs only and checks only the current branch's pairs. When the brief shows an active task, it reports the first failing feature from the structured feature data.
 

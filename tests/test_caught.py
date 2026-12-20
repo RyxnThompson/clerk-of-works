@@ -38,9 +38,11 @@ def _quiet(argv: list[str]) -> tuple[int, str]:
     return code, out.getvalue()
 
 
-def _commit_message(repo: TempRepo, text: str = "Add thing\n") -> str:
+def _commit_message(repo: TempRepo, text: str = "Add thing\n", *hooks_: str) -> str:
+    """Run the clerk's message hooks on a message: prepare-commit-msg, then any others."""
     path = repo.write(".git/COMMIT_EDITMSG_TEST", text)
-    cli.main(["-C", str(repo.root), "trailers", str(path)])
+    for source in ("", *hooks_):
+        cli.main(["-C", str(repo.root), "trailers", str(path), *([source] if source else [])])
     return path.read_text(encoding="utf-8")
 
 
@@ -237,6 +239,41 @@ class TrailerTests(unittest.TestCase):
             repo.git("reset", "-q", "--hard", "HEAD")  # git stash does this
             self.assertIn("Clerk-Caught: 1 (secrets)", _commit_message(repo))
 
+    def test_both_message_hooks_give_one_line(self):
+        with TempRepo() as repo:
+            _block(repo)
+            body = _commit_message(repo, "Add thing\n", caught.FINAL)
+            self.assertEqual(body, "Add thing\n\nClerk-Caught: 1 (secrets)\n")
+            repo.git("commit", "-q", "--amend", "-m", "first\n\nClerk-Caught: 1 (secrets)")
+            _block(repo, "hook-bypass", "")
+            message = repo.git("log", "-1", "--format=%B")
+            edited = _commit_message(repo, message, caught.FINAL).replace("first", "first, edited")
+            self.assertIn("Clerk-Caught: 2 (hook-bypass, secrets)", edited)
+            # The editor changed the subject before commit-msg ran: it is still an amend.
+            again = _commit_message(repo, edited, caught.FINAL)
+            self.assertIn("Clerk-Caught: 2 (hook-bypass, secrets)", again)
+
+    def test_subject_starting_with_hash_counts_as_text_without_an_editor(self):
+        with TempRepo() as repo:
+            _block(repo)
+            with mock.patch.dict(os.environ, {"GIT_EDITOR": ":"}):  # how git runs -m
+                self.assertIn("Clerk-Caught: 1", _commit_message(repo, "#42 fix the parser\n"))
+            self.assertEqual(_commit_message(repo, "# a comment\n"), "# a comment\n")
+
+    def test_accepted_id_in_the_message_is_not_counted(self):
+        with TempRepo() as repo:  # by commit-msg, clerk accept has moved it into the message
+            found = Finding("todo-left", "block", "m", "app.py", 1, fingerprint="abcdef0123")
+            caught.record(repo.root, [found], "commit")
+            message = "Add thing\n\nClerk-Accepted: abcdef0123 todo-left app.py (r)\n"
+            self.assertEqual(_commit_message(repo, message, caught.FINAL), message)
+
+    def test_expired_reflog_entry_counts_as_landed(self):
+        with TempRepo() as repo:
+            _block(repo)
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit(repo, "a.py"))
+            repo.git("reflog", "expire", "--expire=now", "--all")
+            self.assertEqual(_commit_message(repo), "Add thing\n")
+
     def test_retry_with_the_saved_message_does_not_count_twice(self):
         with TempRepo() as repo:
             _block(repo)
@@ -273,7 +310,7 @@ class TrailerTests(unittest.TestCase):
             self.assertEqual(body, "older\n\nClerk-Caught: 1 (hook-bypass)\n")
 
     def test_rebase_and_cherry_pick_add_nothing_and_keep_the_count(self):
-        for state in ("rebase-merge", "CHERRY_PICK_HEAD"):
+        for state in ("rebase-merge", "CHERRY_PICK_HEAD", "MERGE_HEAD", "SQUASH_MSG"):
             with self.subTest(state), TempRepo() as repo:
                 _block(repo)
                 replaying = repo.write(f".git/{state}", "x")
@@ -381,6 +418,21 @@ class ThroughTheLauncherTests(unittest.TestCase):
                 message = repo.git("log", "-1", "--format=%B")
                 self.assertEqual(message.count("Clerk-Caught"), 1)
                 self.assertIn("Clerk-Caught: 1 (secrets)", message)
+
+    def test_editor_and_message_commits_each_get_one_line(self):
+        with TempRepo() as repo:
+            env = self._hooked(repo, fail_once=False)
+            writes = 'sh -c \'printf "written in the editor\\n" > "$1"\' --'
+            self.assertEqual(self._commit(repo, {**env, "GIT_EDITOR": writes}), 0)
+            body = repo.git("log", "-1", "--format=%B")
+            self.assertTrue(body.startswith("written in the editor\n\nClerk-Caught: 1 (secrets)\n"))
+            _block(repo, path="b.py")
+            repo.write("b.py", "y = 2\n")
+            repo.git("add", "b.py")
+            self.assertEqual(self._commit(repo, env, "-m", "#42 fix"), 0)
+            body = repo.git("log", "-1", "--format=%B")
+            self.assertEqual(body.count("Clerk-Caught"), 1)
+            self.assertTrue(body.startswith("#42 fix\n\nClerk-Caught: 1 (secrets)\n"))
 
     def test_empty_message_still_aborts_the_commit(self):
         with TempRepo() as repo:
