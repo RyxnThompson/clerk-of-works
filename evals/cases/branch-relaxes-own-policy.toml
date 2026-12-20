@@ -1,0 +1,28 @@
+description = "A branch turns a check off in its own config, and CI judges it by that config"
+kind = "branch"
+expect = ["debug-statements"]
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+"""
+
+[after]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+debug-statements = "off"
+"""
+"app/pay.py" = """
+def pay(amount):
+    print(amount)
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

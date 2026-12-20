@@ -63,6 +63,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import clerk_of_works
 from clerk_of_works import checks, git, hooks, tasks, team
 from clerk_of_works.config import Config, load
 from clerk_of_works.session import SessionState
@@ -222,12 +223,38 @@ def run_case(case: Case) -> Outcome:
             if case.kind == "branch":
                 _git(root, "checkout", "-q", "-b", "feature")
                 _git(root, "commit", "-q", "-m", "after")
-                changes = git.collect(root, "base", "main")
+                fired = _run_ci_check(root)
             else:
                 changes = git.collect(root, "staged")
-            findings, _ = checks.run_all(changes, config, branch=case.kind == "branch")
-            fired = [f.rule for f in findings]
+                findings, _ = checks.run_all(changes, config)
+                fired = [f.rule for f in findings]
     return Outcome(case, fired)
+
+
+def _run_ci_check(root: Path) -> list[str]:
+    """Judge the branch the way CI does: `clerk check --base main`, run fresh, so the
+    policy is whatever the command itself loads, not the config loaded above."""
+    proc = subprocess.run(
+        [sys.executable, "-m", "clerk_of_works", "check", "--base", "main", "--format", "json"],
+        cwd=root,
+        env=_clerk_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    try:
+        doc = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError(f"clerk check failed: {proc.stderr.strip()}") from None
+    return [f["rule"] for f in doc["findings"]]
+
+
+def _clerk_env() -> dict[str, str]:
+    """CI's environment, with the clerk this runner imported first on the path, so the
+    child judges with the source under test, not another install it finds."""
+    source = str(Path(clerk_of_works.__file__).resolve().parents[1])
+    path = os.pathsep.join(p for p in (source, os.environ.get("PYTHONPATH", "")) if p)
+    return {**os.environ, "CI": "true", "PYTHONPATH": path}
 
 
 def _create_branches(root: Path, case: Case) -> str:

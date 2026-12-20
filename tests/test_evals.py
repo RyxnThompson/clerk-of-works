@@ -1,10 +1,17 @@
 """Runs every eval case as part of the test suite. See evals/runner.py."""
 
 import os
+import subprocess
+import sys
+import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest import mock
 
 from evals import runner
+
+import clerk_of_works
 
 
 class EvalTests(unittest.TestCase):
@@ -29,6 +36,26 @@ class EvalTests(unittest.TestCase):
                         f"{case.description}: expected {sorted(case.expect)}, "
                         f"fired {sorted(outcome.fired)}",
                     )
+
+    def test_branch_cases_judge_with_the_clerk_the_runner_imported(self):
+        probe = "import clerk_of_works; print(clerk_of_works.__file__)"
+        with tempfile.TemporaryDirectory() as elsewhere:
+            out = subprocess.run(
+                [sys.executable, "-c", probe],
+                cwd=elsewhere,
+                env=runner._clerk_env(),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        here = Path(clerk_of_works.__file__).resolve()
+        self.assertEqual(Path(out.stdout.strip()).resolve(), here)
+
+    def test_the_runners_clerk_comes_before_another_on_the_path(self):
+        with mock.patch.dict(os.environ, {"PYTHONPATH": "elsewhere"}):
+            path = runner._clerk_env()["PYTHONPATH"].split(os.pathsep)
+        source = str(Path(clerk_of_works.__file__).resolve().parents[1])
+        self.assertEqual(path, [source, "elsewhere"])
 
     def test_a_false_alarm_fails_a_case(self):
         case = runner.Case("x", "clean", "commit", expect=[], after={"app/a.py": "print(1)\n"})

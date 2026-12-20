@@ -427,10 +427,10 @@ def _typed(default: Any, value: Any) -> bool:
     return True
 
 
-def _apply_project(data: dict[str, Any], path: Path, warnings: list[str]) -> dict[str, Any]:
+def _apply_project(data: dict[str, Any], text: str, warnings: list[str]) -> dict[str, Any]:
     """Merge the packs the project names, then the project's own settings."""
     try:
-        user = tomllib.loads(path.read_text(encoding="utf-8"))
+        user = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         user = {}
         warnings.append(f"{CONFIG_PATH}: invalid TOML ({exc}); using defaults")
@@ -454,8 +454,39 @@ def _apply_project(data: dict[str, Any], path: Path, warnings: list[str]) -> dic
     return data
 
 
-def load(root: Path | str = ".") -> Config:
-    """Defaults, then standards packs, then the project's own config (which wins)."""
+def _committed_config(root: Path, ref: str) -> str | None:
+    """The project config as committed at ``ref``, or None if it has none there."""
+    try:
+        proc = subprocess.run(
+            ["git", "show", f"{ref}:{CONFIG_PATH.as_posix()}"],
+            cwd=root,
+            capture_output=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout.decode("utf-8", errors="replace") if proc.returncode == 0 else None
+
+
+def _resolves(root: Path, ref: str) -> bool:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--verify", "-q", f"{ref}^{{commit}}"],
+            cwd=root,
+            capture_output=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
+def load(root: Path | str = ".", ref: str | None = None) -> Config:
+    """Defaults, then standards packs, then the project's own config (which wins).
+
+    With ``ref``, the config is read as committed there (a branch's base) instead of
+    from the working tree, so a branch cannot change the policy it is judged by.
+    """
     root = find_root(root)
     path = root / CONFIG_PATH
     data = copy.deepcopy(DEFAULTS)
@@ -466,8 +497,14 @@ def load(root: Path | str = ".") -> Config:
             "`git mv .harness .clerk`, then `clerk init` (see "
             "https://ryxnthompson.github.io/clerk-of-works/how-to/upgrade-from-engineering-harness/)"
         )
-    if path.exists():
-        data = _apply_project(data, path, warnings)
+    if ref is not None:
+        text = _committed_config(root, ref)
+        if text is None and not _resolves(root, ref):
+            warnings.append(f"cannot read base {ref}; using the default rules")
+    else:
+        text = path.read_text(encoding="utf-8") if path.exists() else None
+    if text is not None:
+        data = _apply_project(data, text, warnings)
     for rule in [*RED_LINES, *data.get("pack_red_lines", [])]:
         if data["checks"].get(rule, "block") != "block":
             warnings.append(f"{rule} is a red line and cannot be changed; it stays 'block'")

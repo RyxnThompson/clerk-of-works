@@ -19,6 +19,14 @@ Settings apply in order: built-in defaults, then [standards packs](#packs), then
 
 The clerk recognises CI from `CI` (set by GitHub, GitLab, Bitbucket and CircleCI), `TF_BUILD` (Azure Pipelines), `JENKINS_URL` and `TEAMCITY_VERSION`.
 
+## Which config a branch is judged by
+
+`clerk check --base <ref>`, `clerk scan --base <ref>` and `clerk coverage --base <ref>` read `.clerk/config.toml` as committed at `<ref>`, not the copy on the branch, so a pull request cannot relax the rules CI judges it by. The config comes from the tip of `<ref>` (the rules in force now), while the diff starts where the branch left it. If `<ref>` cannot be read, the clerk says so and uses the default rules.
+
+Commit-time and worktree checks use the working copy, so you can try a config change locally.
+
+A pull request that needs its own config change to pass, such as a new `debug_allow` path or a higher size limit, cannot pass CI in one step. Merge the config change first, in its own pull request.
+
 ## Packs
 
 `packs` is a top-level key, so it must come before any `[section]`:
