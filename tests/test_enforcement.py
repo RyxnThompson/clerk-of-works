@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -201,6 +202,22 @@ class ProjectLintTests(unittest.TestCase):
             lines = setup.doctor(repo.root)
             hook_lines = [ln for ln in lines if "hooks can find clerk" in ln]
             self.assertEqual(hook_lines, [])
+
+    def test_doctor_reports_a_probe_that_crashes_as_hooks_cannot_find_clerk(self):
+        # A launcher sh cannot parse prints no "clerk-not-found", only an error.
+        from clerk_of_works import adapters
+
+        crashed = subprocess.CompletedProcess([], 2, stdout="", stderr="Syntax error")
+        with TempRepo() as repo:
+            repo.write(adapters.LAUNCHER_PATH, adapters.LAUNCHER)
+            with mock.patch.object(setup.subprocess, "run", return_value=crashed):
+                lines = setup.doctor(repo.root)
+            [line] = [ln for ln in lines if "hooks can find clerk" in ln]
+            self.assertEqual(
+                line,
+                "fix  hooks can find clerk: hooks started without your shell's PATH can't find"
+                " clerk: install with pipx, uv tool or mise, or into .venv",
+            )
 
     def test_doctor_skips_hook_find_check_without_launcher(self):
         with TempRepo() as repo:

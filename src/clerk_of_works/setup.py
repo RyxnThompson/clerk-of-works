@@ -43,9 +43,12 @@ GITIGNORE_BLOCK = f"""
 *.pem
 *.key
 """
-# One path for each pattern the block ignores: if git ignores them all already (a
-# default-deny .gitignore does), the block would change the file and nothing else.
-GITIGNORE_PROBES = (".clerk/local/probe", ".env", ".env.probe", "probe.pem", "probe.key")
+# Paths each pattern in the block ignores, at the root and in a folder: if git ignores
+# them all already (a default-deny .gitignore does), the block would change only the file.
+GITIGNORE_PROBES = (
+    ".clerk/local/probe", ".env", ".env.probe", "probe.pem", "probe.key",
+    "clerk-probe/.env", "clerk-probe/.env.probe", "clerk-probe/probe.pem", "clerk-probe/probe.key",
+)  # fmt: skip
 PRE_COMMIT_LINE = f"sh {adapters.LAUNCHER_PATH} pre-commit"
 PRE_COMMIT_INSTALL_HINT = (
     "add `default_install_hook_types:"
@@ -411,7 +414,8 @@ def plan(
         )
     gitignore = _read(root, ".gitignore") or ""
     if GITIGNORE_MARKER not in gitignore and _secrets_ignored(root):
-        actions.append(Action(".gitignore", "skip", "already keeps secrets and local state out"))
+        note = "its own rules already ignore the paths clerk adds"
+        actions.append(Action(".gitignore", "skip", note))
     elif GITIGNORE_MARKER not in gitignore:
         actions.append(
             Action(
@@ -679,7 +683,8 @@ def _hook_can_find_clerk(root: Path) -> bool:
             timeout=10,
             env=env,
         )
-        return "clerk-not-found" not in result.stdout
+        # The probe prints `clerk <version>`; a launcher sh cannot run prints neither.
+        return result.stdout.startswith("clerk ")
     except (OSError, subprocess.TimeoutExpired):
         return False
 

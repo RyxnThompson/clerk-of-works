@@ -137,13 +137,15 @@ class ExistingProjectTests(unittest.TestCase):
 
     def test_gitignore_is_left_alone_only_when_its_own_rules_ignore_the_secrets(self):
         covered = ".clerk/\n.env*\n*.pem\n*.key\n"
-        leave = "leave   .gitignore (already keeps secrets and local state out)"
+        leave = "leave   .gitignore (its own rules already ignore the paths clerk adds)"
         add = "add to  .gitignore (keeps secrets and local state out of git)"
         create = "create  .gitignore (keeps secrets and local state out of git)"
         cases = {  # name: (.gitignore, .git/info/exclude, expected)
             "default deny": ("*\n!/README.md\n", None, leave),
             "covers each path": (covered, None, leave),
             "misses keys": (".clerk/\n.env*\n*.pem\n", None, add),
+            "root folder only": ("/.clerk/local/\n/.env\n/.env.*\n/*.pem\n/*.key\n", None, add),
+            "re-allows one": (covered + "!.env.probe\n", None, add),
             "none": (None, None, create),
             # Rules outside .gitignore never reach a teammate's clone.
             "only in info/exclude": (None, covered, create),
@@ -157,6 +159,16 @@ class ExistingProjectTests(unittest.TestCase):
                 actions = setup.plan(repo.root, [], None, False)
                 [action] = [a for a in actions if a.path == ".gitignore"]
                 self.assertEqual(action.describe(), expected)
+
+    def test_gitignore_rules_from_a_global_excludes_file_do_not_count(self):
+        # Even when that file is itself named .gitignore: it never reaches a teammate.
+        with TempRepo() as repo, TempRepo(init_git=False) as home:
+            excludes = home.write(".gitignore", ".clerk/\n.env*\n*.pem\n*.key\n")
+            repo.git("config", "core.excludesFile", str(excludes))
+            [action] = [a for a in setup.plan(repo.root, [], None, False) if a.path == ".gitignore"]
+            self.assertEqual(
+                action.describe(), "create  .gitignore (keeps secrets and local state out of git)"
+            )
 
     def test_existing_claude_settings_are_kept_and_old_clerk_hooks_replaced(self):
         with TempRepo() as repo:
