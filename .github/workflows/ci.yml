@@ -76,10 +76,19 @@ jobs:
           version: 2026.12.10
       - name: Install
         run: mise run setup
+      # Judge a pull request with the base branch's clerk, not the copy under review.
+      # --no-config keeps the project's [tool.uv] settings (no-build) from blocking it.
+      - name: Install the base branch's clerk
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE_REF"
+          mise exec -- uv venv --no-config "$RUNNER_TEMP/judge"
+          mise exec -- uv pip install --no-config --python "$RUNNER_TEMP/judge" "$RUNNER_TEMP/base"
+          echo "CLERK=$RUNNER_TEMP/judge/bin/clerk" >> "$GITHUB_ENV"
       - name: Clerk self-check
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            mise exec -- clerk check --base "origin/$BASE_REF"
+            mise exec -- "${CLERK:-clerk}" check --base "origin/$BASE_REF"
           else
             mise exec -- clerk check --all
           fi
@@ -92,7 +101,7 @@ jobs:
       - name: Security scan
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            mise exec -- clerk scan --base "origin/$BASE_REF"
+            mise exec -- "${CLERK:-clerk}" scan --base "origin/$BASE_REF"
           else
             mise exec -- clerk scan --base HEAD~1
           fi
@@ -101,7 +110,7 @@ jobs:
         run: |
           mise exec -- coverage run -m unittest discover -s tests -t .
           mise exec -- coverage xml
-          mise exec -- clerk coverage --base "origin/$BASE_REF"
+          mise exec -- "${CLERK:-clerk}" coverage --base "origin/$BASE_REF"
 
   workflows:
     # zizmor checks GitHub Actions workflows for security problems: injection,
