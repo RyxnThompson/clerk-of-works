@@ -1,0 +1,164 @@
+"""What retiring command-text matching rests on (issue #199, step 5): no acceptance,
+by any route the code offers, clears a red line at commit, at pre-push or in CI, and
+an accepted finding of another rule stays listed in every output, with what accepted it."""
+
+import json
+import unittest
+
+from clerk_of_works import accept, tasks, trailers
+from tests.helpers import FAKE_AWS_KEY, TempRepo
+from tests.test_ci_step import _push
+from tests.test_cli_commands import _run
+from tests.test_own_acceptance import LOCAL, _env
+
+CONFIG = ".clerk/config.toml"
+POLICY = '[checks]\nci_fail_on = "warn"\n[team]\npre_push = ["ci"]\n'
+CHECKED = '[provenance]\nrequire_checked = "block"\n'
+SECRET = {"app/settings.py": f'AWS_KEY = "{FAKE_AWS_KEY}"\n'}
+ENV_FILE = {".env": "MODE=live\n"}
+PRINTS = {
+    "app/pay.py": "def pay(amount):\n    print(amount)\n    return amount\n",
+    "tests/test_pay.py": "from app.pay import pay\n\n\ndef test_pay():\n    assert pay(3) == 3\n",
+}
+ROUTES = ("local list", "trailer", "file on the branch")
+STAGES = ("commit", "pre-push", "ci")
+FORMATS = ("text", "json", "sarif", "junit", "codequality")
+
+
+def _check(repo: TempRepo, stage: str, fmt: str = "json") -> tuple[int, str]:
+    """The check each stage runs. Pre-push prints text only, so its code is what counts."""
+    if stage == "pre-push":
+        code, out, err = _push(repo)
+        return code, out + err
+    args = ("--staged",) if stage == "commit" else ("--base", "main")
+    with _env(ci=stage == "ci"):
+        code, out, err = _run(repo, "check", *args, "--format", fmt)
+    return code, out + err
+
+
+def _found(repo: TempRepo, stage: str) -> list[dict]:
+    return json.loads(_check(repo, "ci" if stage == "pre-push" else stage)[1])["findings"]
+
+
+def _start(repo: TempRepo, files: dict[str, str], stage: str, policy: str = POLICY) -> None:
+    """``policy`` on main, then ``files`` on a branch: staged at commit, else committed."""
+    repo.write(CONFIG, policy)
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "policy")
+    repo.git("checkout", "-q", "-b", "feature")
+    for rel, text in files.items():
+        repo.stage(rel, text)
+    if stage != "commit":
+        _commit(repo, "change")
+
+
+def _commit(repo: TempRepo, message: str, *trailer_lines: str) -> None:
+    lines = [f"{trailers.CHECKED_TRAILER}: 0.8.0", *trailer_lines]
+    repo.git("commit", "-q", "--allow-empty", "-m", message + "\n\n" + "\n".join(lines))
+
+
+def _entries(found: list[dict]) -> str:
+    keys = ("fingerprint", "rule", "path")
+    return json.dumps([{"id": f[keys[0]], "rule": f[keys[1]], "path": f[keys[2]]} for f in found])
+
+
+def _accept_all(repo: TempRepo, route: str, stage: str, files: dict[str, str]) -> None:
+    """Record an acceptance of every finding the stage reports, by ``route``. At commit
+    the record goes in an earlier commit of the branch and ``files`` are staged again."""
+    found = _found(repo, stage)
+    if stage == "commit" and route != "local list":
+        repo.git("reset", "-q")
+    if route == "file on the branch":  # committed first: it changes the files of the change
+        repo.stage(LOCAL, "[]")
+        _commit(repo, "list")
+        repo.write(LOCAL, _entries(found if stage == "commit" else _found(repo, stage)))
+        repo.git("commit", "-q", "--amend", "--no-edit", LOCAL)
+    elif route == "trailer":
+        lines = [f"{f['fingerprint']} {f['rule']} (self)" for f in found]
+        _commit(repo, "accept", *(f"{accept.TRAILER}: {line}" for line in lines))
+    else:
+        repo.write(LOCAL, _entries(found))
+    if stage == "commit":
+        repo.git("add", "-f", *files)
+
+
+class RedLinesStayTests(unittest.TestCase):
+    def _still_blocks(self, files: dict[str, str], rule: str, policy: str = POLICY) -> None:
+        for stage in STAGES:
+            for route in ROUTES:
+                with self.subTest(rule=rule, stage=stage, route=route), TempRepo() as repo:
+                    _start(repo, files, stage, policy)
+                    before = [f["rule"] for f in _found(repo, stage)]
+                    self.assertIn(rule, before, "the finding to accept is not reported")
+                    _accept_all(repo, route, stage, files)
+                    code, out = _check(repo, stage)
+                    self.assertNotEqual(code, 0, out)
+                    if stage != "pre-push":
+                        left = [(f["rule"], f["severity"]) for f in json.loads(out)["findings"]]
+                        self.assertIn((rule, "block"), left)
+                    self.assertIn(rule, out)
+
+    def test_a_secret_stays_blocking_whatever_accepts_it(self):
+        self._still_blocks(SECRET, "secrets")
+
+    def test_a_forbidden_file_stays_blocking_whatever_accepts_it(self):
+        self._still_blocks(ENV_FILE, "forbidden-files")
+
+    def test_a_protected_path_change_stays_blocking_whatever_accepts_it(self):
+        self._still_blocks({CONFIG: POLICY + "[limits]\ncomplexity = 99\n"}, "policy-change")
+
+    def test_a_commit_made_without_the_hooks_stays_blocking_whatever_accepts_it(self):
+        for route in ROUTES:
+            for stage in ("pre-push", "ci"):  # at commit there is no earlier commit to judge
+                with self.subTest(stage=stage, route=route), TempRepo() as repo:
+                    _start(repo, {}, stage, POLICY + CHECKED)
+                    repo.stage("notes.md", "made without the hooks\n")
+                    repo.git("commit", "-q", "-m", "no Clerk-Checked line")
+                    self.assertIn("unchecked-commit", [f["rule"] for f in _found(repo, stage)])
+                    _accept_all(repo, route, stage, {})
+                    code, out = _check(repo, stage)
+                    self.assertNotEqual(code, 0, out)
+                    self.assertIn("unchecked-commit", out)
+
+    def test_no_acceptance_names_a_red_line_and_counts(self):
+        for rule in ("secrets", "forbidden-files", "protected-paths", "hook-bypass"):
+            self.assertFalse(accept.acceptable(rule), rule)
+
+
+class AcceptedStaysListedTests(unittest.TestCase):
+    def test_an_accepted_finding_is_listed_in_every_format_with_what_accepted_it(self):
+        sources = {
+            "trailer": "accepted by commit trailer in ",
+            "local list": "accepted by the local",
+        }
+        for route, by in sources.items():
+            with self.subTest(route=route), TempRepo() as repo:
+                _start(repo, PRINTS, "ci")
+                rules = {f["rule"] for f in _found(repo, "ci")}
+                self.assertIn("debug-statements", rules)
+                _accept_all(repo, route, "ci", {})
+                for fmt in FORMATS:
+                    code, out = _check(repo, "ci", fmt)
+                    self.assertEqual(code, 0, out)
+                    for rule in rules:
+                        self.assertIn(rule, out, fmt)
+                    self.assertGreaterEqual(out.count(by), len(rules), (fmt, out))
+                    self.assertNotIn("a person", out)
+                with _env(ci=True):
+                    summary = tasks.summary(repo.root, "", "main")
+                self.assertGreaterEqual(summary.count(by), len(rules), summary)
+
+    def test_a_list_the_branch_commits_accepts_nothing_and_is_reported(self):
+        with TempRepo() as repo:
+            _start(repo, PRINTS, "ci")
+            _accept_all(repo, "file on the branch", "ci", {})
+            code, out = _check(repo, "ci")
+            found = [(f["rule"], f["severity"]) for f in json.loads(out)["findings"]]
+            self.assertEqual(code, 1, out)
+            self.assertIn(("debug-statements", "warn"), found)
+            self.assertIn(("policy-change", "block"), found)
+            self.assertNotIn("accepted", [severity for _, severity in found])
+
+
+if __name__ == "__main__":
+    unittest.main()
