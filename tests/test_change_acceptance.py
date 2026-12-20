@@ -96,7 +96,8 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             self.assertEqual(
                 out.splitlines()[0],
                 f"[accepted] change-size: accepted by commit trailer in {commit} (reason given: "
-                '"Ryan: reviewed in full"), and' " the clerk cannot tell who wrote it; 901 changed "
+                '"Ryan: reviewed in full"), and'
+                " the clerk cannot tell who wrote it; 901 changed "
                 "lines across 2 files (warn above 400, block above 800) | fix: a reviewer checks "
                 "this change before merging",
             )

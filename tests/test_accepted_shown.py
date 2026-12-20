@@ -29,7 +29,7 @@ class AcceptedShownTests(unittest.TestCase):
             self.assertEqual((debug["rule"], debug["severity"]), ("debug-statements", "warn"))
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
             commit = _trailer(repo, debug)
-            shown = _accepted(debug, f"commit trailer in {commit} (reason given: \"self\")")
+            shown = _accepted(debug, f'commit trailer in {commit} (reason given: "self")')
             self.assertEqual(_found(repo), [shown])
             code, out = _run(repo, "check", "--base", "main")
             self.assertEqual(code, 0, out)
@@ -56,7 +56,7 @@ class AcceptedShownTests(unittest.TestCase):
             (debug,) = _found(repo)
             before = tasks.summary(repo.root, "", "main")
             commit = _trailer(repo, debug)
-            shown = _accepted(debug, f"commit trailer in {commit} (reason given: \"self\")")
+            shown = _accepted(debug, f'commit trailer in {commit} (reason given: "self")')
             line = f"app/pay.py:2 [accepted] debug-statements: {shown['message']} | fix: {REVIEW}"
             after = tasks.summary(repo.root, "", "main")
             self.assertNotIn("accepted", before)
@@ -81,7 +81,7 @@ class AcceptedShownTests(unittest.TestCase):
             log = repo.root / caught.LOG
             recorded = log.read_text(encoding="utf-8")
             code, out = _run(repo, "check", "--staged", "--format", "json")
-            shown = _accepted(size, f"the local list {LOCAL} (reason given: \"generated table\")")
+            shown = _accepted(size, f'the local list {LOCAL} (reason given: "generated table")')
             self.assertEqual((code, json.loads(out)["findings"]), (0, [shown, *others]))
             code, out = _run(repo, "check", "--staged")
             self.assertEqual(code, 0, out)
@@ -102,7 +102,8 @@ class AcceptedShownTests(unittest.TestCase):
             where = f"the local list {LOCAL}"
             reason = "two lines " + "x" * 110
             self.assertEqual(len(reason), 120)
-            self.assertEqual(by["a" * 10], ("todo-comments", f"{where} (reason given: \"{reason}\")"))
+            shown = f'{where} (reason given: "{reason}")'
+            self.assertEqual(by["a" * 10], ("todo-comments", shown))
             self.assertEqual(by["b" * 10], ("todo-comments", where))
 
     def test_the_reason_cannot_end_its_quotes_hide_text_or_make_a_link(self):
