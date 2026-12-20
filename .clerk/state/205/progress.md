@@ -1,0 +1,3 @@
+# 205: fix: one change-size acceptance clears every later change-size finding
+
+- 2026-12-20 16:49 UTC: Plan: quality.change_size sets its own fingerprint = sha256(rule, severity, size step (ceil total/warn limit), sorted counted paths)[:10]; fingerprint() in the acceptance module gives any other finding with no path the sorted paths of the change. File-level findings (path, no line) left alone: follow-up. Tests in tests/test_change_acceptance.py, two evals (same change accepted; grown change reported), docs/explanation/exceptions.md, changelog.d/205.fixed.md. Then throwaway-repo demo of the web-editor trailer route, rebase/amend, older branch, red lines; PR with Closes #205.

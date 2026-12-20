@@ -5,6 +5,7 @@ Thresholds and their evidence are documented in docs/explanation/evidence.md.
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 from clerk_of_works import git, team
@@ -78,7 +79,13 @@ def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
         f"(warn above {limits['change_warn_lines']}, block above {limits['change_block_lines']})"
     )
     fix = "split into smaller changes; review effectiveness drops beyond 200 to 400 lines"
-    return [Finding(rule, severity, message, fix=fix)]
+    # The finding has no file or line to name it, so its id names this change: the files
+    # counted, and the size in steps of the warn limit. An acceptance then stays through
+    # a small edit, a rebase or an amend, and ends when the change grows or differs.
+    steps = -(-total // max(1, limits["change_warn_lines"]))
+    key = "\0".join((rule, severity, str(steps), *sorted(c.path for c in counted)))
+    ident = hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
+    return [Finding(rule, severity, message, fix=fix, fingerprint=ident)]
 
 
 def _assertion_counts(
