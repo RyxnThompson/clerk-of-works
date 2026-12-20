@@ -49,6 +49,9 @@ class NewProjectTests(unittest.TestCase):
             _init(repo, ["claude"], init_git=True)
             self.assertTrue((repo.root / ".git").is_dir())
             self.assertTrue((repo.root / ".git/hooks/pre-commit").exists())
+            # Planned before `git init` runs, so no repository yet must not skip it.
+            gitignore = (repo.root / ".gitignore").read_text()
+            self.assertEqual(gitignore, "\n" + setup.GITIGNORE_BLOCK)
 
     def test_cli_without_git_explains_what_to_do(self):
         with TempRepo(init_git=False) as repo:
@@ -134,6 +137,41 @@ class ExistingProjectTests(unittest.TestCase):
             claude_md = (repo.root / "CLAUDE.md").read_text()
             self.assertTrue(claude_md.startswith("Be concise."))
             self.assertIn("@AGENTS.md", claude_md)
+
+    def test_gitignore_is_left_alone_only_when_its_own_rules_ignore_the_secrets(self):
+        covered = ".clerk/\n.env*\n*.pem\n*.key\n"
+        leave = "leave   .gitignore (its own rules already ignore the paths clerk adds)"
+        add = "add to  .gitignore (keeps secrets and local state out of git)"
+        create = "create  .gitignore (keeps secrets and local state out of git)"
+        cases = {  # name: (.gitignore, .git/info/exclude, expected)
+            "default deny": ("*\n!/README.md\n", None, leave),
+            "covers each path": (covered, None, leave),
+            "misses keys": (".clerk/\n.env*\n*.pem\n", None, add),
+            "root folder only": ("/.clerk/local/\n/.env\n/.env.*\n/*.pem\n/*.key\n", None, add),
+            "re-allows one": (covered + "!.env.probe\n", None, add),
+            "none": (None, None, create),
+            # Rules outside .gitignore never reach a teammate's clone.
+            "only in info/exclude": (None, covered, create),
+        }
+        for name, (text, exclude, expected) in cases.items():
+            with self.subTest(name), TempRepo() as repo:
+                if text is not None:
+                    repo.write(".gitignore", text)
+                if exclude is not None:
+                    repo.write(".git/info/exclude", exclude)
+                actions = setup.plan(repo.root, [], None, False)
+                [action] = [a for a in actions if a.path == ".gitignore"]
+                self.assertEqual(action.describe(), expected)
+
+    def test_gitignore_rules_from_a_global_excludes_file_do_not_count(self):
+        # Even when that file is itself named .gitignore: it never reaches a teammate.
+        with TempRepo() as repo, TempRepo(init_git=False) as home:
+            excludes = home.write(".gitignore", ".clerk/\n.env*\n*.pem\n*.key\n")
+            repo.git("config", "core.excludesFile", str(excludes))
+            [action] = [a for a in setup.plan(repo.root, [], None, False) if a.path == ".gitignore"]
+            self.assertEqual(
+                action.describe(), "create  .gitignore (keeps secrets and local state out of git)"
+            )
 
     def test_existing_claude_settings_are_kept_and_old_clerk_hooks_replaced(self):
         with TempRepo() as repo:

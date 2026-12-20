@@ -1,9 +1,9 @@
 """Tell people when a newer release is out, the way pip does.
 
-The clerk is installed from a git repository, not PyPI, so the latest
-release is the highest `vX.Y.Z` tag on the repository it was installed from
-(pip records that in `direct_url.json`). That works for GitHub, GitLab or an
-internal mirror, over SSH or HTTPS, with whatever access the person already has.
+The latest release is the highest `vX.Y.Z` tag on the repository the clerk was
+installed from (pip records that in `direct_url.json`), or on the clerk's own
+repository when it came from PyPI. That works for GitHub, GitLab or an internal
+mirror, over SSH or HTTPS, with whatever access the person already has.
 
 It never slows a command down: commands only read a small cache, and a stale
 cache is refreshed by a detached background process, at most once a day. It
