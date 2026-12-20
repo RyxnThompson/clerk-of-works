@@ -33,15 +33,17 @@ Clerk-Caught: 2 (hook-bypass, secrets)
 ```
 
 - **What counts:** only blocks raised by an agent's tool calls and by the commit hook. Each one stopped the change it was raised on. The clerk does not check that it was fixed, so a block followed by an unrelated commit still counts.
-- **What doesn't:** warnings and pre-push findings are logged but not counted, because the clerk cannot tell whether they were fixed without checking again. A finding a person accepted with `clerk accept` is left out too.
+- **What doesn't:** warnings and pre-push findings are logged but not counted, because the clerk cannot tell whether they were fixed without checking again. The one finding a person accepted with `clerk accept` is left out too; other blocks of the same rule in the same file still count.
 - **The number counts places, not mistakes:** one per rule and file, so a mistake that moves down a line counts once. A finding with no file counts once per command.
 - **No line, no failure:** a commit with nothing caught gets no line, and a missing or broken log never stops a commit.
+- **Empty messages still abort:** a message with nothing of its own (only comments, blank lines and labels such as `Signed-off-by`) gets no line, so git still aborts the commit. Since the line is added before the editor opens, a commit written in the editor gets no line; its blocks count toward the next commit made with `-m` or `-F`.
 
-The clerk notes what it counted, and from which commit, in `.clerk/local/caught.counted`, so each block counts once:
+The clerk notes the line it wrote, and when, in `.clerk/local/caught.counted`. Before counting again, it checks the HEAD reflog for a new commit since then that carries that line, built on the commit the count was taken at:
 
-- If the commit then fails, for example because a `commit-msg` hook fails or the message is empty, the next attempt counts the same blocks again.
-- `git commit --amend` adds new blocks to the line the commit already has.
+- If there is none, for example because a `commit-msg` hook failed, the same blocks are counted again, even after a pull or a branch switch. A retry that reuses the saved message (`git commit -F .git/COMMIT_EDITMSG`) has the old line taken out first, so nothing counts twice.
+- `git commit --amend` adds new blocks to the line the commit already has. Any other message that arrives with a line, such as `git commit -C <older commit>` or a template, has it replaced.
 - A rebase or cherry-pick adds nothing and leaves the count for the next commit.
+- Removing the line in the editor makes the clerk count those blocks again next time.
 
 Anyone writing a commit message by hand can still type a `Clerk-Caught` line, so treat the line as a report.
 

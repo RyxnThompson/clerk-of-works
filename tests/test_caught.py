@@ -48,10 +48,13 @@ def _block(repo: TempRepo, rule: str = "secrets", path: str = "app.py", line: in
     caught.record(repo.root, [Finding(rule, "block", "m", path, line)], "agent")
 
 
-def _commit(repo: TempRepo, name: str) -> None:
+def _commit(repo: TempRepo, name: str) -> str:
+    """Commit a new file the way git does: label the message, then commit with it."""
     repo.write(name, "x = 1\n")
     repo.git("add", name)
-    repo.git("commit", "-q", "-m", name)
+    message = _commit_message(repo, f"Add {name}\n")
+    repo.git("commit", "-q", "-F", ".git/COMMIT_EDITMSG_TEST")
+    return message
 
 
 @mock.patch.dict(os.environ, CLEAN_ENV, clear=True)
@@ -129,6 +132,8 @@ class LogTests(unittest.TestCase):
             text = (repo.root / caught.LOG).read_text(encoding="utf-8")
             self.assertNotIn(FAKE_AWS_KEY, text)
             self.assertEqual(_log(repo)[0]["path"], "(withheld: AWS access key)")
+            _block(repo, path=f"cfg/{FAKE_AWS_KEY} clerk:allow-secret.py")  # a source-line marker
+            self.assertNotIn(FAKE_AWS_KEY, (repo.root / caught.LOG).read_text(encoding="utf-8"))
 
     def test_log_is_capped_and_rotates(self):
         with TempRepo() as repo:
@@ -176,8 +181,7 @@ class TrailerTests(unittest.TestCase):
         with TempRepo() as repo:
             for name in ("one", "two", "three"):  # no pauses between commits
                 _block(repo, path=f"{name}.py")
-                self.assertIn("Clerk-Caught: 1 (secrets)", _commit_message(repo))
-                _commit(repo, f"{name}.py")
+                self.assertIn("Clerk-Caught: 1 (secrets)", _commit(repo, f"{name}.py"))
 
     def test_block_still_counts_after_pulling_a_newer_commit(self):
         with TempRepo() as repo:
@@ -191,9 +195,61 @@ class TrailerTests(unittest.TestCase):
     def test_counted_blocks_are_not_counted_by_the_next_commit(self):
         with TempRepo() as repo:
             _block(repo)
-            self.assertIn("Clerk-Caught: 1 (secrets)", _commit_message(repo))
-            _commit(repo, "app.py")
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit(repo, "app.py"))
             self.assertEqual(_commit_message(repo), "Add thing\n")
+
+    def test_commit_dated_before_its_hooks_ran_still_counts_as_landed(self):
+        with TempRepo() as repo:  # git takes the date when `git commit` starts
+            _block(repo)
+            repo.write("a.py", "x = 1\n")
+            repo.git("add", "a.py")
+            _commit_message(repo)
+            early = {**os.environ, "GIT_COMMITTER_DATE": f"{int(time.time()) - 60} +0000"}
+            commit = ["git", "commit", "-q", "-F", ".git/COMMIT_EDITMSG_TEST"]
+            subprocess.run(commit, cwd=repo.root, env=early, check=True)
+            self.assertEqual(_commit_message(repo), "Add thing\n")
+
+    def test_blocks_counted_on_another_branch_are_not_counted_again(self):
+        with TempRepo() as repo:
+            repo.git("switch", "-q", "-c", "a")
+            _block(repo)
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit(repo, "a.py"))
+            repo.git("switch", "-q", "-c", "b", "main")  # the same HEAD the count was taken at
+            _block(repo, path="b.py")
+            self.assertIn("\nClerk-Caught: 1 (secrets)\n", _commit(repo, "b.py"))
+
+    def test_failed_commit_keeps_its_count_when_head_moves_before_the_retry(self):
+        with TempRepo() as repo:
+            repo.git("switch", "-q", "-c", "other")
+            repo.git("commit", "-q", "--allow-empty", "-m", "pulled")
+            repo.git("switch", "-q", "main")
+            _block(repo)
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit_message(repo))  # then it fails
+            repo.git("merge", "-q", "--ff-only", "other")
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit_message(repo))
+
+    def test_moving_to_an_older_commit_with_the_same_line_is_not_a_landing(self):
+        with TempRepo() as repo:
+            _block(repo)
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit(repo, "a.py"))
+            _block(repo, path="b.py")
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit_message(repo))  # then it fails
+            repo.git("reset", "-q", "--hard", "HEAD")  # git stash does this
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit_message(repo))
+
+    def test_retry_with_the_saved_message_does_not_count_twice(self):
+        with TempRepo() as repo:
+            _block(repo)
+            saved = _commit_message(repo)  # this attempt fails; git keeps the message
+            self.assertEqual(_commit_message(repo, saved), saved)
+
+    def test_message_with_nothing_of_its_own_gets_no_line(self):
+        with TempRepo() as repo:
+            _block(repo)
+            empty = "\n# Please enter the commit message.\nSigned-off-by: A <a@example.com>\n"
+            self.assertEqual(_commit_message(repo, empty), empty)
+            self.assertFalse((repo.root / caught.COUNTED).exists())
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit_message(repo))
 
     def test_a_commit_that_never_happened_does_not_use_up_the_count(self):
         with TempRepo() as repo:
@@ -204,12 +260,17 @@ class TrailerTests(unittest.TestCase):
 
     def test_amend_adds_to_the_line_it_has(self):
         with TempRepo() as repo:
-            _block(repo)
-            _commit_message(repo)
-            _commit(repo, "app.py")
+            labelled = "first\n\nclerk-caught : 1 (secrets)\nOther: x"
+            repo.git("commit", "-q", "--amend", "-m", labelled)
             _block(repo, "hook-bypass", "")
-            body = _commit_message(repo, "first\n\nclerk-caught : 1 (secrets)\nOther: x\n")
-            self.assertEqual(body, "first\n\nClerk-Caught: 2 (hook-bypass, secrets)\nOther: x\n")
+            body = _commit_message(repo, repo.git("log", "-1", "--format=%B"))
+            self.assertEqual(body, "first\n\nClerk-Caught: 2 (hook-bypass, secrets)\nOther: x\n\n")
+
+    def test_reused_message_of_an_older_commit_has_its_line_replaced(self):
+        with TempRepo() as repo:  # git commit -C <older commit>, or a template with a line
+            _block(repo, "hook-bypass", "")
+            body = _commit_message(repo, "older\n\nClerk-Caught: 5 (secrets)\n")
+            self.assertEqual(body, "older\n\nClerk-Caught: 1 (hook-bypass)\n")
 
     def test_rebase_and_cherry_pick_add_nothing_and_keep_the_count(self):
         for state in ("rebase-merge", "CHERRY_PICK_HEAD"):
@@ -232,11 +293,14 @@ class TrailerTests(unittest.TestCase):
 
     def test_accepted_finding_is_not_counted_as_caught(self):
         with TempRepo() as repo:
-            caught.record(repo.root, [Finding("todo-left", "block", "m", "app.py", 1)], "commit")
+            for line, ident in ((1, "0123456789"), (2, "abcdef0123")):  # one fixed, one accepted
+                found = Finding("todo-left", "block", "m", "app.py", line, fingerprint=ident)
+                caught.record(repo.root, [found], "commit")
             caught.record(repo.root, [Finding("todo-left", "block", "m", "b.py", 1)], "commit")
-            accepted = [{"id": "0123456789", "rule": "todo-left", "path": "app.py", "reason": "r"}]
+            accepted = [{"id": "abcdef0123", "rule": "todo-left", "path": "app.py", "reason": "r"}]
             repo.write(".clerk/local/accepted.json", json.dumps(accepted))
-            self.assertIn("\nClerk-Caught: 1 (todo-left)\n", _commit_message(repo))
+            self.assertIn("\nClerk-Caught: 2 (todo-left)\n", _commit_message(repo))
+            self.assertEqual([e.get("id") for e in _log(repo)], ["0123456789", "abcdef0123", None])
 
     def test_merge_commit_gets_no_line(self):
         with TempRepo() as repo:
@@ -292,22 +356,37 @@ class ThroughTheLauncherTests(unittest.TestCase):
             self.assertNotIn(FAKE_AWS_KEY, message)
             self.assertNotIn(FAKE_AWS_KEY, (repo.root / caught.LOG).read_text(encoding="utf-8"))
 
-    def test_commit_msg_hook_failure_keeps_the_count_for_the_retry(self):
-        with TempRepo() as repo:
-            setup.apply(repo.root, setup.plan(repo.root, [], None, False))
+    def _hooked(self, repo: TempRepo, fail_once: bool = True) -> dict:
+        setup.apply(repo.root, setup.plan(repo.root, [], None, False))
+        if fail_once:
             hook = repo.write(".git/hooks/commit-msg", "#!/bin/sh\n[ -f .git/once ] && exit 0\n")
             hook.write_text(hook.read_text() + "touch .git/once\nexit 1\n", encoding="utf-8")
             hook.chmod(0o755)
-            path = os.pathsep.join((os.path.dirname(sys.executable), "/usr/bin", "/bin"))
-            env = {**os.environ, "PATH": path}
-            _block(repo)
-            repo.write("app.py", "x = 1\n")
-            repo.git("add", "app.py")
-            commit = ["git", "commit", "-q", "-m", "Add app"]
-            first = subprocess.run(commit, cwd=repo.root, env=env, capture_output=True)
-            self.assertEqual(first.returncode, 1)
-            subprocess.run(commit, cwd=repo.root, env=env, check=True, capture_output=True)
-            self.assertIn("Clerk-Caught: 1 (secrets)", repo.git("log", "-1", "--format=%B"))
+        _block(repo)
+        repo.write("app.py", "x = 1\n")
+        repo.git("add", "app.py")
+        path = os.pathsep.join((os.path.dirname(sys.executable), "/usr/bin", "/bin"))
+        return {**os.environ, "PATH": path}
+
+    def _commit(self, repo: TempRepo, env: dict, *args: str) -> int:
+        command = ["git", "commit", "-q", *args]
+        return subprocess.run(command, cwd=repo.root, env=env, capture_output=True).returncode
+
+    def test_commit_msg_hook_failure_keeps_the_count_for_the_retry(self):
+        for retry in (["-m", "Add app"], ["-F", ".git/COMMIT_EDITMSG"]):
+            with self.subTest(retry[0]), TempRepo() as repo:
+                env = self._hooked(repo)
+                self.assertEqual(self._commit(repo, env, "-m", "Add app"), 1)
+                self.assertEqual(self._commit(repo, env, *retry), 0)
+                message = repo.git("log", "-1", "--format=%B")
+                self.assertEqual(message.count("Clerk-Caught"), 1)
+                self.assertIn("Clerk-Caught: 1 (secrets)", message)
+
+    def test_empty_message_still_aborts_the_commit(self):
+        with TempRepo() as repo:
+            env = {**self._hooked(repo, fail_once=False), "GIT_EDITOR": "true"}
+            self.assertEqual(self._commit(repo, env), 1)  # the editor saved nothing
+            self.assertEqual(repo.git("log", "-1", "--format=%s"), "init\n")
 
 
 if __name__ == "__main__":
