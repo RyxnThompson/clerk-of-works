@@ -828,7 +828,7 @@ def brief(root: Path, config: Config) -> str:
     return " ".join(parts)
 
 
-def _is_base_branch(current: str, root: Path, config: Config | None) -> bool:
+def is_base_branch(current: str, root: Path, config: Config | None) -> bool:
     try:
         remote = upstream_remote(root)
         base = (
@@ -846,7 +846,7 @@ def unpushed_warning(root: Path, config: Config | None = None) -> str:
     current = git.run(root, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
     if not current or current == "HEAD":
         return ""
-    if _is_base_branch(current, root, config):
+    if is_base_branch(current, root, config):
         return ""
     upstream = git.run(root, "rev-parse", "--verify", "@{upstream}", check=False).strip()
     if not upstream:

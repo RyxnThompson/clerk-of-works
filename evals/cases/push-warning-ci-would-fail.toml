@@ -1,0 +1,26 @@
+description = "A branch commits through a warning that CI fails on, and the ci step refuses the push"
+kind = "push"
+expect = ["debug-statements"]
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+
+[team]
+pre_push = ["ci"]
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    print(amount)
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

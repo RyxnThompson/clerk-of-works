@@ -29,18 +29,23 @@ agents-md-size = "warn"
 # stay gentle. Set to "block" if your team wants only blocking findings to fail.
 ci_fail_on = "warn"
 
+[team]
+# Before each push: conflicts with teammates' branches, then "ci": the branch judged
+# as CI judges it, at ci_fail_on, so a push fails on what CI would fail. Set the
+# coverage command to add the coverage gate (one test run per push). Add
+# "merge-check" to also run the tests on the branch merged onto main.
+pre_push = ["conflicts", "shared-core", "ci"]
+# base = "main"
+
 # --- Optional settings: uncomment what you need. ---
 # Standards packs must be listed at the very top of this file, before any [section]:
 #   packs = ["uk-public-sector"]
 
 # [coverage]
+# command = "coverage run -m pytest && coverage xml"   # how to produce the report
 # warn_below = 75           # % of changed lines the tests run (Google: 75 commendable)
 # block_below = 60          # (Google: 60 acceptable)
 
 # [deps]
 # pypi_url = "https://artifactory.example.gov.uk/api/pypi/pypi"   # your package mirror
 # npm_url = "https://artifactory.example.gov.uk/api/npm/npm"
-
-# [team]
-# base = "main"
-# pre_push = ["conflicts", "shared-core", "merge-check"]   # "merge-check" runs your tests before each push

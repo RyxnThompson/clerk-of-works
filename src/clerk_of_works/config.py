@@ -189,6 +189,7 @@ DEFAULTS: dict[str, Any] = {
     # Diff coverage: share of changed lines the tests run (Google: 60 acceptable, 75 commendable).
     "coverage": {
         "report": "",
+        "command": "",  # writes a fresh report; the pre-push `ci` step runs it
         "warn_below": 75,
         "block_below": 60,
         "min_lines": 5,

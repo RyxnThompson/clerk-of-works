@@ -12,7 +12,7 @@ These always block, in every layer, and ignore config: `secrets`, `forbidden-fil
 
 A pack can add red lines of its own in `red_lines`, which projects using it cannot switch off or turn down. The `uk-public-sector` pack makes `a11y-img-alt` and `a11y-html-lang` red lines, because the accessibility regulations are a legal duty.
 
-Two more rules have no severity setting: `loop-detected` (tuned under `[loops]`) and `merge-gate` (it only runs when you ask, with `clerk merge-check`).
+Three more rules have no severity setting: `loop-detected` (tuned under `[loops]`), `merge-gate` (it only runs when you ask, with `clerk merge-check`) and `ci-step` (the pre-push `ci` step could not judge a pushed branch, for example because it could not make a clean copy; it fails the push at the step's level).
 
 ## Code quality
 

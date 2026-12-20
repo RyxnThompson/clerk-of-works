@@ -1,0 +1,5 @@
+{
+  "task": "229",
+  "title": "feat: a pre-push step that runs what CI will run, including the coverage gate",
+  "features": []
+}
