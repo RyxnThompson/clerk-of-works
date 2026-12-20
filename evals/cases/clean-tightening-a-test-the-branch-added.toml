@@ -9,9 +9,6 @@ def report():
 
 [branch_before]
 "tests/test_report.py" = """
-from app.report import report
-
-
 def test_report():
     out = report()
     assert out.startswith("total")
@@ -21,9 +18,6 @@ def test_report():
 
 [after]
 "tests/test_report.py" = """
-from app.report import report
-
-
 def test_report():
     out = report()
     assert out == "total: 3"

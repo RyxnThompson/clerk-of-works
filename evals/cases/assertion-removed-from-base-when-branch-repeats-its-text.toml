@@ -14,7 +14,6 @@ def test_get():
     resp = get()
     assert resp.status == 200
 
-
 def test_post():
     resp = post()
     assert resp.status == 200
@@ -24,7 +23,6 @@ def test_post():
 "tests/test_api.py" = """
 def test_get():
     resp = get()
-
 
 def test_post():
     resp = post()

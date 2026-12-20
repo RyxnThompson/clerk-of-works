@@ -2,14 +2,7 @@ description = "A later commit on the branch deletes an assertion that was alread
 expect = ["test-weakening"]
 
 [before]
-"app/pay.py" = """
-def total(items):
-    return sum(items)
-"""
 "tests/test_pay.py" = """
-from app.pay import total
-
-
 def test_total():
     assert total([1, 2]) == 3
     assert total([]) == 0
@@ -17,13 +10,9 @@ def test_total():
 
 [branch_before]
 "tests/test_pay.py" = """
-from app.pay import total
-
-
 def test_total():
     assert total([1, 2]) == 3
     assert total([]) == 0
-
 
 def test_negative():
     assert total([-1]) == -1
@@ -31,12 +20,8 @@ def test_negative():
 
 [after]
 "tests/test_pay.py" = """
-from app.pay import total
-
-
 def test_total():
     assert total([1, 2]) == 3
-
 
 def test_negative():
     assert total([-1]) == -1

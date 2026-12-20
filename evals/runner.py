@@ -23,8 +23,7 @@ Case format::
     [before]                   # files committed first (commit cases)
     "tests/test_pay.py" = "..."
 
-    [branch_before]            # optional (commit cases): files committed on a feature
-    "tests/test_pay.py" = "..." # branch after [before], so the change is a later commit
+    [branch_before]            # optional, commit cases: committed on a branch after [before]
 
     [after]                    # files staged as the change
     "tests/test_pay.py" = "..."

@@ -84,11 +84,9 @@ def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
 def _assertion_counts(
     change: FileChange, ours: frozenset[int] = frozenset()
 ) -> tuple[int, int, int]:
-    """Assertions removed, added, and removed but discounted. A removed line is
-    discounted when its line number before the change is in ``ours``, the lines the
-    branch itself added: changing it again weakens nothing on the base. Matching by
-    position, not text, so a branch line reading the same as one on the base does not
-    hide that line's removal."""
+    """Assertions removed, added, and discounted: removed from a line number in ``ours``,
+    a line the branch added. By position, not text, so a branch line reading the same
+    as one on the base does not hide that line's removal."""
     removed = discounted = 0
     for i, line in enumerate(change.removed):
         if not _ASSERTION.search(line):
@@ -107,16 +105,10 @@ def _unreplaced(counts: tuple[int, int, int]) -> int:
 
 
 def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, frozenset[int]]:
-    """Per test file, the line numbers in HEAD of the lines this branch added since it
-    left its base.
-
-    Empty when the change is already judged against a base (the diff starts there),
-    when nothing removes an assertion, or when no base branch is found: the change is
-    then compared with the last commit, as before. Also empty once the branch has
-    removed or rewritten an assertion that was on the base, in any test file: a line
-    it added may then stand in for that one (reformatted, moved or renamed), so
-    removing it would weaken the base.
-    """
+    """Per test file, the HEAD line numbers this branch added since it left its base.
+    Empty (compare with the last commit, as before) when judged against a base already,
+    when no base is found, or once the branch has removed or rewritten any assertion
+    on the base: a line it added may then stand in for that one."""
     if config.ref is not None or not any(_assertion_counts(c)[0] for c in tests):
         return {}
     try:
@@ -160,8 +152,7 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
     Counts across every test file in the change, so moving assertions from one
     test file to another is not flagged, but deleting them is, whether or not
     source code changed in the same commit (an agent often deletes the failing
-    assertion on its own). At commit, assertions the branch itself added are not
-    counted as removed, so tightening a new test is not reported as weakening it.
+    assertion on its own). At commit, assertions the branch added do not count.
     """
     tests = [c for c in changes if is_test(c.path, config)]
     ours = _branch_lines(tests, config)
