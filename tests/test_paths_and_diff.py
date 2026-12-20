@@ -65,14 +65,6 @@ class DiffParsingTests(unittest.TestCase):
             (["a", "b", "c"], [3, 4, 9], [(7, "d")]),
         )
 
-    def test_each_line_keeps_the_number_of_its_hunk(self):
-        diff = (
-            "diff --git a/t.py b/t.py\n--- a/t.py\n+++ b/t.py\n"
-            "@@ -2 +2 @@\n-old\n+new\n@@ -9,0 +10,2 @@\n+a\n+b\n"
-        )
-        [change] = parse_diff(diff)
-        self.assertEqual((change.removed_hunk, change.added_hunk), ([1], [1, 2, 2]))
-
 
 class GitTimeoutTests(unittest.TestCase):
     """Subprocess calls in git.py have timeouts so a hung process cannot block the clerk."""

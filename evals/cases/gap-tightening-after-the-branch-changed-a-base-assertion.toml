@@ -1,4 +1,5 @@
 description = "A branch rewrites one assertion that is on main, then tightens a test it added itself"
+known_gap = "#251: once the branch changes any assertion on the base, test-weakening falls back to the last commit and the #238 false finding returns"
 expect = []
 
 [before]
