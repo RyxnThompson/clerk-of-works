@@ -44,7 +44,7 @@ RULES: dict[str, dict[str, str]] = {
         "for itself. The change is still reported, so a person decides on it instead of it "
         "slipping in unreviewed.",
         "fix": "A person reviews the change and accepts it with `clerk accept <id>`. Remove "
-        "attributes that were added only to quieten the clerk. In CI an accepted one passes "
+        "attributes that were added only to quieten the clerk. An accepted one passes "
         "but stays listed as [accepted], with what accepted it, for the reviewer to check.",
     },
     "unchecked-commit": {

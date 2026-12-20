@@ -30,7 +30,7 @@ Each blocking finding shows an `id`. A person runs:
 clerk accept 3f9a2c1b7e --reason "generated lookup table"
 ```
 
-Your next commit skips that one finding, and records it as a `Clerk-Accepted` trailer so reviewers can see it and CI accepts it too. If the commit is abandoned, run the command again.
+Your next commit skips that one finding, and records it as a `Clerk-Accepted` trailer so CI passes it too. The finding stays in every report, marked `[accepted]` with the commit and your reason, so reviewers can see it. If the commit is abandoned, run the command again.
 
 This works for every rule except the red lines (secrets, forbidden files, protected paths and hook bypasses). Only people can do it: agents are blocked from the command, the file it writes and the trailer. [Why exceptions work this way](../explanation/exceptions.md) explains the limits.
 

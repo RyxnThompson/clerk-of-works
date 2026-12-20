@@ -6,6 +6,7 @@ people working in parallel do not collide on one shared progress file.
 
 from __future__ import annotations
 
+import contextlib
 import html
 import json
 import re
@@ -204,38 +205,32 @@ def _task_title(root: Path, task_id: str) -> str:
     return ""
 
 
-def _accepted_policy(root: Path, base: str) -> list[str]:
-    """Each accepted policy-change on the branch, as `clerk check --base` lists it in CI:
-    a reviewer is told that the branch changed its own policy, and what accepted that."""
-    from clerk_of_works import accept, git
-    from clerk_of_works.checks import policy
+def _accepted(root: Path, base: str) -> list[str]:
+    """Each accepted finding on the branch, as `clerk check --base` lists it: a reviewer
+    is told what was accepted, and by what."""
+    from clerk_of_works import accept, checks, git
     from clerk_of_works.config import load
     from clerk_of_works.findings import ACCEPTED
 
-    config = load(root, ref=base)
-    if config.severity("policy-change") == "off":
-        return []
     by = accept.accepted_by(root, "base", base)
-    found = policy.check(git.collect(root, "base", base), config)
+    if not by:
+        return []
+    config = load(root, ref=base)  # the base's rules, as the check judges the branch
+    found, _ = checks.run_all(git.collect(root, "base", base), config, branch=True)
     kept, _ = accept.apply(found, {ident: rule for ident, (rule, _) in by.items()}, by)
-    # The path and settings are the branch's own text, and this goes into Markdown. Each
-    # line is escaped and put in one code span, so an unclosed HTML comment cannot hide
-    # the notice and a link or emphasis in that text is not read.
+    # The path, settings and reason are the branch's own text, and this goes into Markdown.
+    # Each line is escaped and put in one code span, so an unclosed HTML comment cannot
+    # hide the notice and a link or emphasis in that text is not read.
     lines = [f.render().replace("`", "'") for f in kept if f.severity == ACCEPTED]
     return [f"- `{html.escape(line, quote=False)}`" for line in lines]
 
 
 def _summary_extras(root: Path, base: str) -> list[str]:
-    from clerk_of_works import accept, git, team
+    from clerk_of_works import git, team
 
     extras: list[str] = []
-    try:
-        accepted = accept.from_history(root, base)
-        if accepted:
-            extras.append(f"- {len(accepted)} accepted finding(s)")
-        extras.extend(_accepted_policy(root, base))
-    except git.GitError:
-        pass
+    with contextlib.suppress(git.GitError):
+        extras.extend(_accepted(root, base))
     # Only the decisions this branch adds, not the whole log.
     code, diff_out = git.run_with_code(root, "diff", f"{base}...HEAD", "--", team.DECISIONS)
     added = sum(1 for ln in diff_out.splitlines() if ln.startswith("+- ")) if code == 0 else 0

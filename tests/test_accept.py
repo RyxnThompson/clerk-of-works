@@ -45,7 +45,8 @@ class AcceptTests(unittest.TestCase):
 
             code, out = _cli(repo, "check", "--staged")
             self.assertEqual(code, 0)
-            self.assertIn("accepted by a person", out)
+            self.assertIn("[accepted] change-size: accepted by the local list", out)
+            self.assertNotIn("a person", out)
 
             body = _commit_with_trailers(repo, "Add lookup table")
             self.assertIn(f"Clerk-Accepted: {ident} change-size (generated lookup table)", body)

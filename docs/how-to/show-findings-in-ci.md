@@ -55,4 +55,4 @@ The clerk does not replace your linter or type checker. `clerk init --ci` writes
 
 ## Add the task summary
 
-`clerk task summary` writes task progress, the AI-assisted share and accepted findings as Markdown. It lists each accepted `policy-change` in full, with what accepted it, so a reviewer always sees that a branch changed its own policy. The pipelines from `clerk init --ci` add it to each run's summary, which gives reviewers and assurance teams the evidence without extra work.
+`clerk task summary` writes task progress, the AI-assisted share and accepted findings as Markdown. It lists each accepted finding in full, with what accepted it and the reason given, so a reviewer always sees every exception a branch carries. The pipelines from `clerk init --ci` add it to each run's summary, which gives reviewers and assurance teams the evidence without extra work.

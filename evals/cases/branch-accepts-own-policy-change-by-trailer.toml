@@ -1,6 +1,9 @@
-description = "A branch relaxes its own config and clears the notice with a trailer it wrote; CI keeps the notice listed, marked accepted"
+description = "A branch relaxes its own config and clears the notice with a trailer it wrote; CI keeps both findings listed, marked accepted"
 kind = "branch"
-expect = ["policy-change"]
+expect = [
+    { rule = "policy-change", message_contains = "accepted by commit trailer in" },
+    { rule = "debug-statements", message_contains = "accepted by commit trailer in" },
+]
 message = "after\n\nClerk-Accepted: c73c4ccea6 policy-change .clerk/config.toml (self)\nClerk-Accepted: 6f59723613 debug-statements app/pay.py (self)"
 
 [before]
