@@ -47,7 +47,7 @@ def fingerprint(finding: Finding, changes: list[FileChange]) -> str:
     if not finding.path:
         # No file to name it: the files of this change, so the id is not the same
         # for every change (change-size sets a closer one itself).
-        text = "\n".join(sorted(c.path for c in changes))
+        text = "\0".join(sorted(c.path for c in changes))
     elif finding.line:
         for change in changes:
             if change.path == finding.path:

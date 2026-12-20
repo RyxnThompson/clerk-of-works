@@ -65,7 +65,7 @@ class ChangeSizeIdTests(unittest.TestCase):
             self.assertNotEqual(ident(_change("src/a.py", 790)), ident(_change("src/a.py", 810)))
 
     def test_any_other_finding_with_no_file_is_tied_to_the_files_changed(self):
-        finding = Finding("unchecked-commit", "block", "x")
+        finding = Finding("a-rule-about-the-whole-change", "block", "x")
         one = accept.fingerprint(finding, [_change("src/a.py", 1)])
         self.assertEqual(one, accept.fingerprint(finding, [_change("src/a.py", 5)]))
         self.assertNotEqual(one, accept.fingerprint(finding, [_change("src/b.py", 1)]))
@@ -85,7 +85,8 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
             code, out = _run(repo, "check", "--base", "main")
             self.assertEqual(code, 0, out)
-            self.assertIn("accepted by a person for this change: change-size", out)
+            first = out.splitlines()[0]
+            self.assertEqual(first, "clerk: accepted by a person for this change: change-size")
 
     def test_it_stays_accepted_when_the_same_change_is_amended_or_rebased(self):
         with TempRepo() as repo:
