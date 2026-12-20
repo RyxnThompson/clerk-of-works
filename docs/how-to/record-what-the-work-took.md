@@ -22,15 +22,28 @@ Put in the pull request how many agent sessions it took, and the tokens or cost 
 
 ## Record what the clerk caught before CI
 
-CI keeps its own record, but blocks and warnings raised earlier, while the agent works, at commit and at push, would otherwise be lost. The clerk appends one line for each to `.clerk/local/caught.jsonl`: the rule, severity, file and line, layer (`agent`, `commit` or `push`), time and active task. It never records the message or the text of the line, so a secret it blocked is not copied into the log. The log stays under 256 KB: when it grows past that it moves to `caught.jsonl.1`, replacing the older copy. Agents' edit tools, and shell commands that name the file, are blocked from changing it. The end-of-turn check is not logged, because it runs every turn and would log the same finding again and again.
+CI keeps its own record, but blocks and warnings raised earlier, while the agent works, at commit and at push, would otherwise be lost. The clerk appends one line for each to `.clerk/local/caught.jsonl`: the rule, severity, file and line, layer (`agent`, `commit` or `push`), time and active task. The agent layer includes warnings from a tool call that is allowed to run, which the agent is not shown. A finding with no file, such as a blocked command, also gets a short hash of the command, so different commands can be told apart without storing them.
 
-The commit hook adds a line for the blocks caught since the last commit, so the count survives in history:
+The log never holds the message or the text of the line, so a secret the clerk blocked is not copied into it. A file name or task id that looks like a secret is written as `(withheld: <kind>)`. Each file is capped at about 256 KB: past that, the log moves to `caught.jsonl.1`, replacing the older copy, so the two together hold up to about 512 KB. Agents' edit tools, and shell commands that name the file, are blocked from changing it, but a path built while a command runs can get past that check. The end-of-turn check is not logged, because it runs every turn and would log the same finding again and again.
+
+The commit hook adds a line for the blocks raised since the last commit, so the count survives in history:
 
 ```text
 Clerk-Caught: 2 (hook-bypass, secrets)
 ```
 
-Only blocks from an agent's tool calls and from the commit hook are counted: each one stopped the change it was raised on. Warnings and pre-push findings are logged but not counted, because the clerk cannot tell whether they were fixed without checking again. A finding a person accepted with `clerk accept` is left out. The same rule, file and line counts once. A commit with nothing caught gets no line, and a missing or broken log never stops a commit. The clerk notes when it last counted (`.clerk/local/caught.counted`), so a rebase does not count the same blocks again.
+- **What counts:** only blocks raised by an agent's tool calls and by the commit hook. Each one stopped the change it was raised on. The clerk does not check that it was fixed, so a block followed by an unrelated commit still counts.
+- **What doesn't:** warnings and pre-push findings are logged but not counted, because the clerk cannot tell whether they were fixed without checking again. A finding a person accepted with `clerk accept` is left out too.
+- **The number counts places, not mistakes:** one per rule and file, so a mistake that moves down a line counts once. A finding with no file counts once per command.
+- **No line, no failure:** a commit with nothing caught gets no line, and a missing or broken log never stops a commit.
+
+The clerk notes what it counted, and from which commit, in `.clerk/local/caught.counted`, so each block counts once:
+
+- If the commit then fails, for example because a `commit-msg` hook fails or the message is empty, the next attempt counts the same blocks again.
+- `git commit --amend` adds new blocks to the line the commit already has.
+- A rebase or cherry-pick adds nothing and leaves the count for the next commit.
+
+Anyone writing a commit message by hand can still type a `Clerk-Caught` line, so treat the line as a report.
 
 To see the lines on a branch, run `git log origin/main..HEAD --format=%B | grep -i '^clerk-caught'`, and put them in the pull request's delivery record. Each line of the log is a JSON object, so any JSON tool can count it by rule or layer.
 

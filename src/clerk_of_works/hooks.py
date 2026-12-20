@@ -511,7 +511,7 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
     _record_session_head(config, state)
     if any("\0" in text for text in _strings(event.tool_input)):
         nul = _bypass("tool input contains a NUL character")
-        caught.record(config.root, [nul], "agent")
+        caught.record(config.root, [nul], "agent", event.command)
         return Result(block_reason=nul.render())
     findings: list[Finding] = []
     if not event.command:  # apply_patch-style tools carry the patch in another field
@@ -527,8 +527,8 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
         if not has_blocking(findings):  # only go online when nothing else blocks
             findings += guards.install_check(event.command, config, cwd=event.base(config))
     findings += guard_loop(event, config, state)
+    caught.record(config.root, findings, "agent", event.command)
     if has_blocking(findings):
-        caught.record(config.root, findings, "agent")
         return Result(block_reason="\n".join(f.render() for f in findings))
     return Result()
 

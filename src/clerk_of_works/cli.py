@@ -694,11 +694,8 @@ def _pre_push(root: Path) -> int:
 def _trailers(args: argparse.Namespace, root: Path) -> int:
     # Never fail a commit over labelling.
     with contextlib.suppress(Exception):  # a broken log must not stop the commit
-        value = caught.trailer_value(root, accept.pending(root))
-        if value and args.source not in trailers.SKIP_SOURCES:
-            pair = ("--trailer", f"{caught.TRAILER}: {value}")
-            git.run(root, "interpret-trailers", "--in-place", *pair, args.message_file)
-            caught.mark_counted(root)
+        if args.source not in trailers.SKIP_SOURCES:
+            caught.label(root, args.message_file, accept.pending(root))
     with contextlib.suppress(OSError, git.GitError):
         accepted = accept.trailer_lines(root)
         if accepted:
