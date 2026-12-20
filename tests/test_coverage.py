@@ -125,6 +125,30 @@ class DiffCoverageTests(unittest.TestCase):
         [finding] = coverage.diff_coverage(changes, report, self.config)
         self.assertEqual((finding.severity, finding.path), ("warn", "web/util.ts"))
 
+    def test_missing_file_matches_report_folders_relative_to_source_root(self):
+        report = {"app/core.py": {1: True}}
+        [finding] = coverage.diff_coverage(
+            [_change("src/app/new.py", range(1, 3))], report, self.config
+        )
+        self.assertEqual((finding.severity, finding.path), ("block", "src/app/new.py"))
+
+    def test_missing_file_in_a_folder_the_report_lacks_only_warns(self):
+        # A report scoped to src/ says nothing about a helper script beside it.
+        report = {"src/app/core.py": {1: True}}
+        [finding] = coverage.diff_coverage(
+            [_change("scripts/release.py", range(1, 9))], report, self.config
+        )
+        self.assertEqual((finding.severity, finding.path), ("warn", "scripts/release.py"))
+
+    def test_off_reports_nothing(self):
+        config = load(self.config.root)
+        config.data["checks"]["diff-coverage"] = "off"
+        changes = [
+            FileChange("app/new.py", added=[(1, "x = 1  # pragma" + ": no cover")]),
+        ]
+        report = {"app/core.py": {1: True}}
+        self.assertEqual(coverage.diff_coverage(changes, report, config), [])
+
     def test_reports_coverage_exclusion_added_on_changed_lines(self):
         report = {"app/core.py": {n: True for n in range(1, 11)}, "web/util.ts": {1: True}}
         pragma = "# pragma" + ": no cover"
@@ -160,10 +184,12 @@ class DiffCoverageTests(unittest.TestCase):
             "// v8 ignore start",
             "// LCOV_EXCL" + "_LINE",
             "#[coverage" + "(off)]",
+            "x = 1  # PRAGMA" + " NO COVER",
+            "// GCOVR_EXCL" + "_START",
         ]
         changes = [FileChange("app/core.py", added=[(n, m) for n, m in enumerate(markers, 1)])]
         findings = coverage.diff_coverage(changes, {"app/core.py": {}}, self.config)
-        self.assertEqual([f.line for f in findings], [1, 2, 3, 4, 5])
+        self.assertEqual([f.line for f in findings], [1, 2, 3, 4, 5, 6, 7])
 
     def test_zero_executable_lines_does_not_divide_by_zero(self):
         report = {"app/core.py": {}}

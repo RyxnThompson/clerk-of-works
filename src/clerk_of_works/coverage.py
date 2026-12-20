@@ -37,12 +37,13 @@ DEFAULT_REPORTS = (
     "build/reports/jacoco/test/jacocoTestReport.xml",
 )
 
-# Markers that tell a coverage tool to skip code: coverage.py, istanbul, c8 and v8, LCOV
-# (gcov, Rust tools), and Rust's coverage attribute. Written as patterns so this file does
-# not trip its own check.
+# Markers that tell a coverage tool to skip code: coverage.py, istanbul, c8 and v8, LCOV and
+# gcovr, and Rust's coverage attribute. Written as patterns so this file does not trip its
+# own check. A marker inside a string is reported too: it is rare, and only warns.
 EXCLUSION = re.compile(
-    r"pragma:\s*no\s*cover|\b(?:istanbul|c8|v8)\s+ignore\b"
-    r"|LCOV_EXCL_(?:LINE|START|BR_LINE|BR_START)|coverage\(off\)"
+    r"pragma:?\s*no\s*cover|\b(?:istanbul|c8|v8)\s+ignore\b"
+    r"|(?:LCOV|GCOVR)_EXCL_(?:LINE|START|BR_LINE|BR_START)|coverage\(off\)",
+    re.IGNORECASE,
 )
 
 
@@ -146,16 +147,24 @@ def _exclusions(change: FileChange) -> list[Finding]:
     ]
 
 
+def _measured(path: str, key: str) -> bool:
+    """Does the report entry ``key`` show that files like ``path`` are measured?"""
+    mine, theirs = Path(path), Path(key.lstrip("./"))
+    if mine.suffix != theirs.suffix:
+        return False
+    here, there = mine.parent.as_posix(), theirs.parent.as_posix()
+    return here == there or here.endswith("/" + there) or there.endswith("/" + here)
+
+
 def _missing(path: str, report: Report, severity: str) -> Finding:
-    """A file the report omits blocks if the report measures files of its kind."""
-    suffix = Path(path).suffix
-    measured = severity != "off" and any(Path(key).suffix == suffix for key in report)
+    """A file the report omits blocks if the report measures its kind in its folder."""
+    measured = any(_measured(path, key) for key in report)
     return Finding(
         "diff-coverage",
         severity if measured else "warn",
         "not in the coverage report, so no test loads this file",
         path=path,
-        fix="add tests that import it, or check the report covers this folder",
+        fix="add tests that import it, or regenerate the report and check it covers this file",
     )
 
 
@@ -169,11 +178,12 @@ def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> 
     for change in changes:
         if change.deleted or not change.added or matches_any(change.path, paths["tests"]):
             continue
-        if change.path.endswith(CODE_SUFFIXES):
+        code = severity != "off" and change.path.endswith(CODE_SUFFIXES)
+        if code:
             findings += _exclusions(change)
         lines = lookup(report, change.path)
         if lines is None:
-            if change.path.endswith(CODE_SUFFIXES):
+            if code:
                 findings.append(_missing(change.path, report, severity))
             continue
         executable = [n for n, _ in change.added if n in lines]
