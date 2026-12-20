@@ -103,7 +103,10 @@ def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, Counter[
 
     Empty when the change is already judged against a base (the diff starts there),
     when nothing removes an assertion, or when no base branch is found: the change is
-    then compared with the last commit, as before.
+    then compared with the last commit, as before. Also empty once the branch has
+    removed or rewritten an assertion that was on the base, in any test file: a line
+    it added may then stand in for that one (reformatted, moved or renamed), so
+    removing it would weaken the base.
     """
     if config.ref is not None or not any(_assertion_counts(c)[0] for c in tests):
         return {}
@@ -114,11 +117,17 @@ def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, Counter[
     code, start = git.run_with_code(config.root, "merge-base", base, "HEAD")
     if code != 0:
         return {}
-    paths = [c.old_path or c.path for c in tests]
+    # The whole tree, so git can follow a test file renamed on the branch.
     diff = git.run(config.root, "-c", "core.quotePath=false", "diff", "--no-color",
-                   "--no-ext-diff", "--no-textconv", "-U0", start.strip(), "HEAD", "--",
-                   *paths, check=False)  # fmt: skip
-    return {c.path: Counter(line for _, line in c.added) for c in git.parse_diff(diff)}
+                   "--no-ext-diff", "--no-textconv", "-U0", "-M", start.strip(), "HEAD",
+                   check=False)  # fmt: skip
+    branch = [
+        c for c in git.parse_diff(diff)
+        if is_test(c.path, config) or (c.old_path and is_test(c.old_path, config))
+    ]  # fmt: skip
+    if any(_assertion_counts(c)[0] for c in branch):
+        return {}
+    return {c.path: Counter(line for _, line in c.added) for c in branch}
 
 
 def _skips(change: FileChange, config: Config) -> list[Finding]:

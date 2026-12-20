@@ -143,6 +143,8 @@ def load_cases(folder: Path = CASES) -> list[Case]:
     cases = []
     for path in sorted(folder.glob("*.toml")):
         data = tomllib.loads(path.read_text(encoding="utf-8"))
+        if "branch_before" in data and data.get("kind", "commit") != "commit":
+            raise ValueError(f"{path.name}: [branch_before] is for commit cases only")
         cases.append(
             Case(
                 name=path.stem,

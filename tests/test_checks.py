@@ -269,6 +269,49 @@ class EndToEndCheckTests(unittest.TestCase):
             [finding] = self._weakening(repo)
             self.assertEqual(finding.message, "1 assertion removed and not replaced")
 
+    _BASE_TEST = "def test_total():\n    assert total([1]) == 1\n    assert total([]) == 0\n"
+
+    def _base_then_branch(self, repo, *branch_commands):
+        repo.stage("tests/test_x.py", self._BASE_TEST)
+        repo.git("commit", "-q", "-m", "base")
+        repo.git("checkout", "-q", "-b", "feature")
+        for command in branch_commands:
+            command()
+        repo.git("commit", "-q", "-m", "earlier on the branch")
+
+    def test_deleting_a_base_assertion_after_renaming_the_file_is_weakening(self):
+        with TempRepo() as repo:
+            rename = lambda: repo.git("mv", "tests/test_x.py", "tests/test_y.py")  # noqa: E731
+            self._base_then_branch(repo, rename)
+            repo.stage("tests/test_y.py", "def test_total():\n    assert total([1]) == 1\n")
+            [finding] = self._weakening(repo)
+            self.assertEqual(
+                (finding.message, finding.path),
+                ("1 assertion removed and not replaced", "tests/test_y.py"),
+            )
+
+    def test_deleting_a_base_assertion_after_reformatting_it_is_weakening(self):
+        reformatted = self._BASE_TEST.replace("== 0\n", "== 0  # empty\n")
+        with TempRepo() as repo:
+            self._base_then_branch(repo, lambda: repo.stage("tests/test_x.py", reformatted))
+            repo.stage("tests/test_x.py", "def test_total():\n    assert total([1]) == 1\n")
+            [finding] = self._weakening(repo)
+            self.assertEqual(finding.message, "1 assertion removed and not replaced")
+
+    def test_deleting_a_base_assertion_after_moving_it_is_weakening(self):
+        def move():
+            repo.stage("tests/test_x.py", "def test_total():\n    assert total([1]) == 1\n")
+            repo.stage("tests/test_z.py", "def test_empty():\n    assert total([]) == 0\n")
+
+        with TempRepo() as repo:
+            self._base_then_branch(repo, move)
+            repo.stage("tests/test_z.py", "def test_empty():\n    pass\n")
+            [finding] = self._weakening(repo)
+            self.assertEqual(
+                (finding.message, finding.path),
+                ("1 assertion removed and not replaced", "tests/test_z.py"),
+            )
+
     def test_audit_of_a_large_codebase_is_not_a_change_size_failure(self):
         with TempRepo() as repo:
             repo.stage("big.py", "x = 1\n" * 2000)

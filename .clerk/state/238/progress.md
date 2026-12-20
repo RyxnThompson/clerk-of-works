@@ -1,3 +1,4 @@
 # 238: test-weakening at commit compares with branch base
 
 - 2026-12-20 15:03 UTC: test-weakening at commit discounts removed assertion lines the branch added since its merge base with team.base (main). Tests in tests/test_checks.py, evals clean-tightening-a-test-the-branch-added and assertion-removed-from-base-test-in-later-commit; eval runner gained [branch_before]. Next: PR.
+- 2026-12-20 15:21 UTC: Review found renames/reformat/move in earlier commits let base deletions through. Added failing tests; fix: discount only while branch has removed no base assertion, using a full -M diff filtered to test files. Then: eval runner guard for branch_before+kind=branch, rerun evidence, PR (Evidence needs env checks: uv 0.13.14 at /usr/local/bin, PATH prefix for git).
