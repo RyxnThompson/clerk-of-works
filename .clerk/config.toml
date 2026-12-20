@@ -20,9 +20,8 @@ high_risk = ["src/clerk_of_works/checks/secrets.py", "src/clerk_of_works/checks/
 [team]
 # Before each push: the fast team checks, then the dependency lookup, the security
 # scan, and the tests on the branch merged onto main. The last one takes as long as
-# a test run. It is here so problems stop at push rather than in CI (until #229
-# adds a step that runs exactly what CI runs).
-pre_push = ["conflicts", "shared-core", "deps", "scan", "merge-check"]
+# a test run. "ci" then runs exactly what CI will run, at CI's fail level (#229).
+pre_push = ["conflicts", "shared-core", "deps", "scan", "merge-check", "ci"]
 # What merge-check runs, in the temporary merged copy. Through uv, so the tests
 # import the merged code, not the package installed from this checkout.
 gate_commands = [
