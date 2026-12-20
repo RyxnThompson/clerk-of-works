@@ -198,6 +198,14 @@ class ProjectLintTests(unittest.TestCase):
                 [line] = [ln for ln in lines if ln[5:].startswith("hook launcher")]
                 self.assertEqual(line, expected)
 
+    def test_doctor_skips_hook_find_check_with_a_launcher_init_would_rewrite(self):
+        # An older launcher has no probe, so its answer says nothing about PATH.
+        with TempRepo() as repo:
+            repo.write(".clerk/bin/hook", "#!/bin/sh\necho clerk-of-works is not installed\n")
+            lines = setup.doctor(repo.root)
+            hook_lines = [ln for ln in lines if "hooks can find clerk" in ln]
+            self.assertEqual(hook_lines, [])
+
     def test_doctor_skips_hook_find_check_without_launcher(self):
         with TempRepo() as repo:
             lines = setup.doctor(repo.root)

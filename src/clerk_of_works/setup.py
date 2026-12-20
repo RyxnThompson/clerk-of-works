@@ -670,7 +670,8 @@ def _hook_can_find_clerk(root: Path) -> bool:
 
 def _setup_status(root: Path, config: Config, setup_hint: str) -> list[str]:
     lines: list[str] = []
-    if (root / adapters.LAUNCHER_PATH).exists():
+    # Only the current launcher has the probe; the launcher line covers the rest.
+    if _owned(root, adapters.LAUNCHER_PATH, adapters.LAUNCHER).kind == "skip":
         lines.append(
             _status(
                 _hook_can_find_clerk(root),
