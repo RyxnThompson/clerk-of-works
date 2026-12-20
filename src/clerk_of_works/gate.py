@@ -138,6 +138,29 @@ def merge_onto(work: Path, head: str, base: str) -> list[Finding]:
     ]
 
 
+FIRST_LINE_CHARS = 200
+FIX = (
+    "If this is a set-up problem (for example a wrong tool version), fix the environment; "
+    "otherwise another change probably clashes: rebase and run it locally."
+)
+
+
+def error_line(proc: subprocess.CompletedProcess[str]) -> str:
+    """The most useful line of a failed command's output.
+
+    The first line that mentions "error" (ignoring ``=== ERRORS ===`` style banners),
+    else the last non-empty line. Output is read from stderr, then stdout.
+    """
+    for text in (proc.stderr, proc.stdout):
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if not lines:
+            continue
+        banners = ("=", "_", "!")
+        named = [x for x in lines if "error" in x.lower() and not x.startswith(banners)]
+        return (named[0] if named else lines[-1])[:FIRST_LINE_CHARS]
+    return "no output"
+
+
 def run_command(
     command: str,
     work: Path,
@@ -151,12 +174,11 @@ def run_command(
         return [_finding(f"`{command}` took over {timeout}s", "raise [team] gate_timeout")]
     if proc.returncode == 0:
         return []
-    tail = (proc.stdout + proc.stderr).strip().splitlines()[-OUTPUT_LINES:]
-    detail = "\n    ".join(tail)
     return [
         _finding(
-            f"`{command}` fails once merged with {base} (exit {proc.returncode})\n    {detail}",
-            f"rebase onto {base}, run it locally and fix; another change probably clashes",
+            f"`{command}` fails once merged with {base} (exit {proc.returncode}): "
+            f"{error_line(proc)}",
+            FIX,
         )
     ]
 
