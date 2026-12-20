@@ -52,6 +52,7 @@ SETTINGS = (".coveragerc", ".nycrc", ".c8rc")
 SHARED_SETTINGS = ("setup.cfg", "tox.ini", "pyproject.toml")
 EXCLUDE_KEYS = {"omit", "exclude", "exclude_lines", "exclude_also", "coveragePathIgnorePatterns"}
 KEY = re.compile(r"""\s*(?:"([\w.-]+)"|'([\w.-]+)'|([\w.-]+))\s*[=:]""")
+ENTRY = re.compile(r"""[^\s,;"'`\[\]{}()]+""")
 SECTION = re.compile(r"\s*\[+([^\]]+)\]+\s*$")
 # Top-level TypeScript lines that compile away, and so are never in a report.
 TYPE_ONLY = re.compile(
@@ -175,7 +176,15 @@ def _context(lines: list[str], number: int, text: str) -> tuple[str, str]:
     return key, ""
 
 
-def _settings_exclusions(change: FileChange, root: Path, severity: str) -> list[Finding]:
+def _entries(text: str) -> set[str]:
+    """The values on a settings line, without its key, comments and brackets."""
+    if text.lstrip().startswith(("#", ";", "//", "/*", "*")):
+        return set()
+    match = KEY.match(text)
+    return set(ENTRY.findall(text[match.end() if match else 0 :]))
+
+
+def _settings_exclusions(change: FileChange, root: Path) -> list[Finding]:
     """An omit added in coverage settings hides whole files from the gate."""
     name = PurePosixPath(change.path).name
     jest = name.startswith("jest.config.")
@@ -187,15 +196,17 @@ def _settings_exclusions(change: FileChange, root: Path, severity: str) -> list[
     except OSError:
         lines = []
     found = []
+    old = {entry for text in change.removed for entry in _entries(text)}
     for number, text in change.added:
         key, section = _context(lines, number, text)
         wanted = key == "coveragePathIgnorePatterns" if jest else key in EXCLUDE_KEYS
-        if wanted and (name not in SHARED_SETTINGS or "coverage" in section):
+        new = _entries(text) - old
+        if new and wanted and (name not in SHARED_SETTINGS or "coverage" in section):
             found.append(number)
     return [
         Finding(
             "diff-coverage",
-            severity,
+            "warn",
             "coverage exclusion added in coverage settings, so this code is never measured",
             path=change.path,
             line=number,
@@ -277,7 +288,7 @@ def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> 
             continue
         code = severity != "off" and change.path.endswith(CODE_SUFFIXES)
         if severity != "off":
-            findings += _settings_exclusions(change, config.root, severity)
+            findings += _settings_exclusions(change, config.root)
         if code:
             findings += _exclusions(change)
         lines = lookup(report, change.path)

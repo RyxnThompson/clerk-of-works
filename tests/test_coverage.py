@@ -199,37 +199,40 @@ class DiffCoverageTests(unittest.TestCase):
             [("src/real.ts", "block", 1), ("pkg/real.go", "block", 1)],
         )
 
-    def _config_findings(self, path: str, text: str, added: list[int]) -> list[tuple[str, int]]:
+    def _config_findings(
+        self, path: str, text: str, added: list[int], removed: tuple[str, ...] = ()
+    ) -> list[tuple[str, int]]:
         self.config.root.joinpath(path).write_text(text)
         lines = text.splitlines()
-        change = FileChange(path, added=[(n, lines[n - 1]) for n in added])
+        change = FileChange(path, added=[(n, lines[n - 1]) for n in added], removed=[*removed])
         found = coverage.diff_coverage([change], {}, self.config)
         return [(f.severity, f.line) for f in found]
 
-    def test_blocks_an_omit_added_in_coverage_settings(self):
+    def test_warns_on_an_omit_added_in_coverage_settings(self):
         rc = "[run]\nsource = app\nomit =\n    app/old/*\n    app/feature/*\n"
-        self.assertEqual(self._config_findings(".coveragerc", rc, [5]), [("block", 5)])
+        self.assertEqual(self._config_findings(".coveragerc", rc, [5]), [("warn", 5)])
         self.assertEqual(self._config_findings(".coveragerc", rc, [2]), [])
         toml = '[tool.ruff]\nexclude = ["build"]\n[tool.coverage.report]\n'
         toml += 'exclude_also = [\n  "def debug",\n]\n'
-        self.assertEqual(self._config_findings("pyproject.toml", toml, [2, 5]), [("block", 5)])
+        self.assertEqual(self._config_findings("pyproject.toml", toml, [2, 5]), [("warn", 5)])
         jest = "module.exports = {\n  coveragePathIgnorePatterns: ['/x/'],\n"
         jest += "  testEnvironment: 'node',\n};\n"
         self.assertEqual(
-            self._config_findings("jest.config.js", jest, [2, 3]), [("block", 2), ("warn", 2)]
+            self._config_findings("jest.config.js", jest, [2, 3]), [("warn", 2), ("warn", 2)]
         )
         nyc = '{\n  "exclude": [\n    "src/feature/**"\n  ]\n}\n'
-        self.assertEqual(self._config_findings(".nycrc.json", nyc, [3]), [("block", 3)])
+        self.assertEqual(self._config_findings(".nycrc.json", nyc, [3]), [("warn", 3)])
         found = coverage.diff_coverage(
             [FileChange(".coveragerc", added=[(1, "[run]"), (2, "omit = app/x.py")])],
             {},
             self.config,
         )
         self.assertEqual(
-            [(f.rule, f.path, f.line, f.message, f.fix) for f in found],
+            [(f.rule, f.severity, f.path, f.line, f.message, f.fix) for f in found],
             [
                 (
                     "diff-coverage",
+                    "warn",
                     ".coveragerc",
                     2,
                     "coverage exclusion added in coverage settings, so this code is never measured",
@@ -237,6 +240,28 @@ class DiffCoverageTests(unittest.TestCase):
                 )
             ],
         )
+
+    def test_blank_line_in_coverage_settings_is_not_an_exclusion(self):
+        rc = "[run]\nomit = tests/*\n\n[report]\n"
+        self.assertEqual(self._config_findings(".coveragerc", rc, [3]), [])
+
+    def test_comment_in_coverage_settings_is_not_an_exclusion(self):
+        rc = "[run]\nomit = tests/*\n# keep tests out of the numbers\n"
+        self.assertEqual(self._config_findings(".coveragerc", rc, [3]), [])
+
+    def test_closing_brackets_in_coverage_settings_are_not_an_exclusion(self):
+        nyc = '{\n  "exclude": [\n    "src/old/**"\n  ]\n}\n'
+        self.assertEqual(self._config_findings(".nycrc.json", nyc, [4, 5]), [])
+
+    def test_narrowing_an_omit_is_not_an_exclusion(self):
+        rc = "[run]\nomit = tests/*\n"
+        removed = ("omit = tests/*, app/*",)
+        self.assertEqual(self._config_findings(".coveragerc", rc, [2], removed), [])
+
+    def test_entry_added_beside_existing_ones_is_still_reported(self):
+        rc = "[run]\nomit = tests/*, app/*\n"
+        removed = ("omit = tests/*",)
+        self.assertEqual(self._config_findings(".coveragerc", rc, [2], removed), [("warn", 2)])
 
     def test_missing_file_in_a_folder_the_report_lacks_only_warns(self):
         # A report scoped to src/ says nothing about a helper script beside it.
