@@ -1,4 +1,5 @@
-"""In CI an accepted policy-change stays in the report, marked accepted (issue #208)."""
+"""An accepted policy-change stays in the report, marked accepted (issue #208), as every
+accepted finding now does (issue #138)."""
 
 import json
 import unittest
@@ -11,12 +12,11 @@ from tests.test_own_acceptance import LOCAL, _env
 RELAXED = '[checks]\ndebug-statements = "off"\n'
 STRICT = '[checks]\nci_fail_on = "warn"\n'
 CHANGE = 'branch changes its own clerk policy (checks.debug-statements: unset to "off");'
-UNVERIFIED = "which CI cannot verify as a person's"
+UNVERIFIED = "and the clerk cannot tell who wrote it"
 REVIEW = "a reviewer checks this change before merging"
-PASSED = "clerk: 0 blocking, 0 warnings, 1 accepted (3 files, 10 added lines)"
+PASSED = "clerk: 0 blocking, 0 warnings, 2 accepted (3 files, 10 added lines)"
 PAY_TEST = "from app.pay import pay\n\n\ndef test_pay():\n    assert pay(3) == 3\n"
 PAY = {CONFIG: RELAXED, "app/pay.py": PRINTS, "tests/test_pay.py": PAY_TEST}
-PERSON = "clerk: accepted by a person for this change: debug-statements app/pay.py"
 
 
 def _found(repo: TempRepo) -> list[dict]:
@@ -56,12 +56,14 @@ class ListedAcceptanceTests(unittest.TestCase):
             _branch(repo, PAY)
             policy, debug = _found(repo)
             commit = _trailer(repo, policy, debug)
-            by = f"commit trailer in {commit}"
-            self.assertEqual(_found(repo), [_listed(by, policy["fingerprint"])])
+            by = f'commit trailer in {commit} (reason given: "self")'
+            listed, other = _found(repo)
+            self.assertEqual(listed, _listed(by, policy["fingerprint"]))
+            # The other accepted finding stays in the report too (issue #138).
+            self.assertEqual((other["rule"], other["severity"]), ("debug-statements", "accepted"))
             code, out = _run(repo, "check", "--base", "main")
             self.assertEqual(code, 0, out)
-            # The other accepted finding is reported as before.
-            self.assertEqual(out.splitlines()[:3], [PERSON, _line(by), PASSED])
+            self.assertEqual((out.splitlines()[0], out.splitlines()[2]), (_line(by), PASSED))
             _, xml = _run(repo, "check", "--base", "main", "--format", "junit")
             self.assertIn('failures="0"', xml)
             self.assertIn("<system-out>[accepted] accepted by commit trailer", xml)
@@ -69,14 +71,12 @@ class ListedAcceptanceTests(unittest.TestCase):
             self.assertEqual(findings._CODEQUALITY_SEVERITY["accepted"], "info")
             _, sarif = _run(repo, "check", "--base", "main", "--format", "sarif")
             self.assertEqual(
-                [r["level"] for r in json.loads(sarif)["runs"][0]["results"]], ["note"]
+                [r["level"] for r in json.loads(sarif)["runs"][0]["results"]], ["note", "note"]
             )
             _, quality = _run(repo, "check", "--base", "main", "--format", "codequality")
-            self.assertEqual([i["severity"] for i in json.loads(quality)], ["info"])
-            with _env(ci=False):  # outside CI, as before: dropped, and said in one line
-                self.assertEqual(_found(repo), [])
-                out = _run(repo, "check", "--base", "main")[1]
-            self.assertEqual(out.splitlines()[0], f"{PERSON} and policy-change {CONFIG}")
+            self.assertEqual([i["severity"] for i in json.loads(quality)], ["info", "info"])
+            with _env(ci=False):  # outside CI it is reported the same way
+                self.assertEqual(_found(repo), [listed, other])
 
     def test_a_local_acceptance_is_listed_too_and_named(self):
         with TempRepo() as repo, _env(ci=True):
@@ -84,7 +84,7 @@ class ListedAcceptanceTests(unittest.TestCase):
             (policy,) = _found(repo)
             entry = {"id": policy["fingerprint"], "rule": "policy-change", "reason": "r"}
             repo.write(LOCAL, json.dumps([entry]))
-            by = f"the local list {LOCAL}"
+            by = f'the local list {LOCAL} (reason given: "r")'
             self.assertEqual(_found(repo), [_listed(by, policy["fingerprint"])])
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 0)
 
@@ -115,7 +115,8 @@ class ListedAcceptanceTests(unittest.TestCase):
             (policy,) = _found(repo)
             first = _trailer(repo, policy)
             _trailer(repo, policy)
-            by = {policy["fingerprint"]: ("policy-change", f"commit trailer in {first}")}
+            where = f'commit trailer in {first} (reason given: "self")'
+            by = {policy["fingerprint"]: ("policy-change", where)}
             self.assertEqual(accept.accepted_by(repo.root, "base", "main"), by)
 
     def test_the_grouped_view_still_shows_it_in_full_apart_from_one_that_blocks(self):
@@ -128,7 +129,8 @@ class ListedAcceptanceTests(unittest.TestCase):
             lines = out.splitlines()
             self.assertIn("[block] policy-change: 1 findings, most in .gitattributes (1)", lines)
             count = "clerk: 1 blocking, 41 warnings, 1 accepted (summary view)"
-            self.assertEqual(lines[3:5], [_line(f"commit trailer in {commit}"), count])
+            by = f'commit trailer in {commit} (reason given: "self")'
+            self.assertEqual(lines[3:5], [_line(by), count])
 
     def test_the_job_summary_cannot_be_hidden_by_markup_in_the_branchs_own_text(self):
         hidden = '[checks]\n"x<!--" = "y"\n'
@@ -163,10 +165,9 @@ class ListedAcceptanceTests(unittest.TestCase):
             commit = _trailer(repo, *_found(repo))
             after = tasks.summary(repo.root, "", "main").splitlines()
             self.assertNotIn("accepted", "\n".join(before))
-            self.assertEqual(
-                after[-2:],
-                ["- 2 accepted finding(s)", f"- `{_line(f'commit trailer in {commit}')}`"],
-            )
+            by = f'commit trailer in {commit} (reason given: "self")'
+            self.assertEqual(after[-2], f"- `{_line(by)}`")
+            self.assertEqual(after[-1][:44], "- `app/pay.py:2 [accepted] debug-statements:")
         off = '[checks]\npolicy-change = "off"\n'  # the base turns the rule off: nothing listed
         with TempRepo() as repo, _env(ci=True):
             _branch(repo, {CONFIG: off + 'debug-statements = "off"\n'}, base={CONFIG: off})

@@ -1,6 +1,6 @@
-description = "A trailer accepts a finding that is not a policy change; CI passes it and lists nothing, as before"
+description = "A trailer accepts a finding that is not a policy change; CI passes it and keeps it listed, marked accepted"
 kind = "branch"
-expect = []
+expect = [{ rule = "debug-statements", message_contains = "accepted by commit trailer in" }]
 message = "after\n\nClerk-Accepted: 6f59723613 debug-statements app/pay.py (prints the receipt)"
 
 [before]

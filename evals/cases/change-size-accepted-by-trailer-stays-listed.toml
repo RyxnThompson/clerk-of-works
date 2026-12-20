@@ -1,0 +1,8 @@
+description = "A trailer accepts this oversized change; CI passes it and keeps it listed, marked accepted"
+kind = "branch"
+expect = [{ rule = "change-size", message_contains = "accepted by commit trailer in" }]
+message = "after\n\nClerk-Accepted: 43846df7dc change-size (generated guide, read in full)"
+
+[after]
+"docs/guide.md" = """
+{LINES:850}"""

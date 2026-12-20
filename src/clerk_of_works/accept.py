@@ -5,9 +5,11 @@ commit in this worktree skips it, and the commit records it as a trailer:
 
     Clerk-Accepted: 3f9a2c1b7e secrets realm/app.json (substitution syntax)
 
-CI reads those trailers, so the same finding passes there and the exception
-stays in history for reviewers. Agents cannot run `clerk accept`, edit the
-local file or write the trailer (see hooks.guard_command).
+CI reads those trailers, so the same finding passes there. It stays in the report
+of every `clerk check`, marked accepted, with what accepted it: a trailer or the local list.
+The clerk cannot tell who wrote either, so no output says that a person did.
+Agents cannot run `clerk accept`, edit the local file or write the trailer (see
+hooks.guard_command).
 
 Red lines (secrets, forbidden files, protected paths, hook bypasses) cannot be
 accepted this way. CI cannot tell who wrote a trailer, so a forged one must not
@@ -37,9 +39,8 @@ from clerk_of_works.git import FileChange
 LOCAL = Path(".clerk") / "local" / "accepted.json"
 TRAILER = "Clerk-Accepted"
 _ID = re.compile(r"^[0-9a-f]{10}$")
-# Rules whose accepted findings stay in a CI report, marked accepted: a branch can write
-# a trailer for itself, and must not be able to silence the notice that it changed policy.
-LISTED = frozenset({"policy-change"})
+_PLAIN = str.maketrans({'"': "'", "`": "'", "[": "(", "]": ")", "<": "(", ">": ")"})
+_LONGEST = 1000  # characters of one trailer that are read
 
 
 def fingerprint(finding: Finding, changes: list[FileChange]) -> str:
@@ -98,11 +99,26 @@ def acceptable(rule: str) -> bool:
     return rule not in RED_LINES
 
 
+def _because(reason: object) -> str:
+    """The reason an acceptance gives, as a report shows it: one line, cut at 120, in
+    quotes. A branch can write it, so nothing in it may end the quotes or make a link."""
+    text = " ".join(str(reason or "").split())[:120]
+    text = "".join(c if c.isprintable() else "?" for c in text).translate(_PLAIN)
+    return f' (reason given: "{text}")' if text else ""
+
+
+def _reason(line: str) -> str:
+    """The reason in `<id> <rule> [path] (reason)`: from the first " (" to the last ")"."""
+    line = line.rstrip()
+    start = line.find(" (")
+    return line[start + 2 : -1] if line.endswith(")") and start != -1 else ""
+
+
 def _trailers(root: Path, base: str, head: str = "HEAD") -> dict[str, tuple[str, str]]:
-    """{id: (rule, commit)} from the trailers of the branch's commits, ``base..head``
-    (``head`` is the pushed commit in the pre-push check). A commit is one NUL-ended
-    record, its short hash on the first line. As git lists the newest first, the oldest
-    commit to name an id is the one kept."""
+    """{id: (rule, what accepted it)} from the trailers of the branch's commits,
+    ``base..head`` (``head`` is the pushed commit in the pre-push check). A commit is one
+    NUL-ended record, its short hash on the first line. As git lists the newest first,
+    the oldest commit to name an id is the one kept, with the reason its trailer gives."""
     form = f"--format=%h%n%(trailers:key={TRAILER},valueonly,separator=%x0a)"
     log = git.run(root, "log", "-z", form, f"{base}..{head}", check=False)
     accepted = {}
@@ -111,19 +127,15 @@ def _trailers(root: Path, base: str, head: str = "HEAD") -> dict[str, tuple[str,
         for line in values.splitlines():
             parts = line.split()
             if len(parts) >= 2 and _ID.match(parts[0]) and acceptable(parts[1]):
-                accepted[parts[0]] = (parts[1], commit)
+                where = f"commit trailer in {commit}{_because(_reason(line[:_LONGEST]))}"
+                accepted[parts[0]] = (parts[1], where)
     return accepted
-
-
-def from_history(root: Path, base: str, head: str = "HEAD") -> dict[str, str]:
-    """{id: rule} accepted by commits on this branch, read from their trailers."""
-    return {ident: rule for ident, (rule, _) in _trailers(root, base, head).items()}
 
 
 def _marked(finding: Finding, by: str) -> Finding:
     """An accepted finding that stays in the report: it no longer fails the check, and
-    says what accepted it, which is all CI knows."""
-    message = f"accepted by {by}, which CI cannot verify as a person's; {finding.message}"
+    says what accepted it, which is all the clerk knows."""
+    message = f"accepted by {by}, and the clerk cannot tell who wrote it; {finding.message}"
     fix = "a reviewer checks this change before merging"
     return replace(finding, severity=ACCEPTED, message=message, fix=fix)
 
@@ -133,11 +145,11 @@ def apply(
     accepted: dict[str, str],
     by: dict[str, tuple[str, str]] | None = None,
 ) -> tuple[list[Finding], list[Finding]]:
-    """Split findings into those still standing and those a person accepted.
+    """Split findings into those in the report and those an acceptance drops from it.
 
     An acceptance counts only for the rule it names, and never for a red line. Given
-    ``by`` (see ``accepted_by``), an accepted finding of a LISTED rule stays among the
-    standing ones, marked accepted, in the place it had.
+    ``by`` (see ``accepted_by``), an accepted finding stays in the report, marked
+    accepted with what accepted it, in the place it had.
     """
 
     def taken(f: Finding) -> bool:
@@ -148,7 +160,7 @@ def apply(
     for f in findings:
         if not taken(f):
             standing.append(f)
-        elif f.rule in LISTED and f.fingerprint in sources:
+        elif f.fingerprint in sources:
             standing.append(_marked(f, sources[f.fingerprint]))
         else:
             skipped.append(f)
@@ -195,10 +207,9 @@ def accepted_by(
     judged = mode == "base" or ci
     local = [] if judged and tracked(root) else pending(root)
     where = f"the local list {LOCAL.as_posix()}"
-    accepted = {e["id"]: (str(e.get("rule", "")), where) for e in local}
+    accepted = {e["id"]: (str(e.get("rule", "")), where + _because(e.get("reason"))) for e in local}
     if mode == "base" and base:
-        for ident, (rule, commit) in _trailers(root, base, head).items():
-            accepted[ident] = (rule, f"commit trailer in {commit}")
+        accepted.update(_trailers(root, base, head))
     return accepted
 
 

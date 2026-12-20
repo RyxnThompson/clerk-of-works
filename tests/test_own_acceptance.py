@@ -25,6 +25,16 @@ def _findings(repo: TempRepo, *args: str) -> list[dict]:
     return [{k: v for k, v in f.items() if k != "fingerprint"} for f in json.loads(out)["findings"]]
 
 
+LISTED = [
+    ("debug-statements", "accepted", f'accepted by the local list {LOCAL} (reason given: "self")')
+]
+
+
+def _accepted(repo: TempRepo, *args: str) -> list[tuple[str, str, str]]:
+    found = _findings(repo, *args)
+    return [(f["rule"], f["severity"], f["message"].split(",")[0]) for f in found]
+
+
 def _reported(path: str, line: int = 1) -> dict:
     return {
         "rule": "policy-change",
@@ -57,9 +67,9 @@ class CommittedAcceptanceTests(unittest.TestCase):
             self.assertEqual(accept.tracked(repo.root), "")
             self.assertEqual(accept.accepted_for(repo.root, "base", "main"), ACCEPTED)
             self.assertEqual(accept.accepted_for(repo.root, "staged", None, ci=True), ACCEPTED)
-            self.assertEqual(_findings(repo, "--base", "main"), [])
+            self.assertEqual(_accepted(repo, "--base", "main"), LISTED)
             repo.git("reset", "-q", "--soft", "main")  # pay.py is staged, not committed
-            self.assertEqual(_findings(repo, "--staged"), [])
+            self.assertEqual(_accepted(repo, "--staged"), LISTED)
 
     def test_a_committed_list_counts_in_the_worktree_but_not_in_ci(self):
         with TempRepo() as repo:
@@ -67,7 +77,7 @@ class CommittedAcceptanceTests(unittest.TestCase):
             repo.write("app/pay.py", PRINTS)
             with _env(ci=False):
                 self.assertEqual(accept.accepted_for(repo.root, "worktree", None), ACCEPTED)
-                self.assertEqual(_findings(repo, "--worktree"), [])
+                self.assertEqual(_accepted(repo, "--worktree"), LISTED)
             with _env(ci=True):
                 rules = [f["rule"] for f in _findings(repo, "--worktree")]
             self.assertEqual(rules, ["debug-statements"])

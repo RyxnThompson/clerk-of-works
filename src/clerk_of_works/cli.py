@@ -35,6 +35,7 @@ from clerk_of_works import (
 from clerk_of_works.checks import files
 from clerk_of_works.config import Config, available_packs, find_root, load
 from clerk_of_works.findings import (
+    ACCEPTED,
     fails,
     has_blocking,
     render_codequality,
@@ -327,13 +328,10 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     findings, ran = checks.run_all(changes, config, audit=is_audit, branch=is_branch)
     by = accept.accepted_by(root, mode, args.base, ci=_in_ci())
     accepted = {ident: rule for ident, (rule, _) in by.items()}
-    # In CI a branch's accepted policy-change stays in the report, marked accepted.
-    findings, skipped = accept.apply(findings, accepted, by if is_branch and _in_ci() else None)
-    if mode == "staged":  # what the commit hook runs
-        caught.record(config.root, findings, "commit")
-    if skipped and args.format == "text":
-        names = _join(sorted({f"{f.rule} {f.path}".strip() for f in skipped}))
-        print(f"clerk: accepted by a person for this change: {names}")
+    # An accepted finding stays in the report, in every format, with what accepted it.
+    findings, _ = accept.apply(findings, accepted, by)
+    if mode == "staged":  # what the commit hook runs; an accepted finding was not caught
+        caught.record(config.root, [f for f in findings if f.severity != ACCEPTED], "commit")
     verbose_plan: tuple[list[str], dict[str, str]] | None = None
     if args.verbose:
         verbose_plan = checks.check_plan(config, audit=is_audit, branch=is_branch)

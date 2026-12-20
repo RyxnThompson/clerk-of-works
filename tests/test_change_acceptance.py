@@ -29,6 +29,10 @@ def _size(repo: TempRepo) -> list[dict]:
     return [f for f in json.loads(out)["findings"] if f["rule"] == "change-size"]
 
 
+def _severities(repo: TempRepo) -> list[str]:
+    return [f["severity"] for f in _size(repo)]
+
+
 def _commit(repo: TempRepo, files: dict[str, str], message: str = "change") -> None:
     for rel, text in files.items():
         repo.write(rel, text)
@@ -87,20 +91,24 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
             code, out = _run(repo, "check", "--base", "main")
             self.assertEqual(code, 0, out)
-            first = out.splitlines()[0]
-            self.assertEqual(first, "clerk: accepted by a person for this change: change-size")
+            commit = repo.git("rev-parse", "--short", "HEAD").strip()
+            said = f"[accepted] change-size: accepted by commit trailer in {commit} (reason given: "
+            said += '"Ryan: reviewed in full"), and the clerk cannot tell who wrote it; 901 '
+            said += "changed lines across 2 files (warn above 400, block above 800) | fix: "
+            said += "a reviewer checks this change before merging"
+            self.assertEqual(out.splitlines()[0], said)
 
     def test_it_stays_accepted_when_the_same_change_is_amended_or_rebased(self):
         with TempRepo() as repo:
             ident = _oversized(repo)
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
             repo.git("commit", "-q", "--amend", "-m", _accepts(ident, "Ryan: reworded"))
-            self.assertEqual(_size(repo), [])
+            self.assertEqual(_severities(repo), ["accepted"])
             repo.git("checkout", "-q", "main")
             _commit(repo, {"README.md": "# moved on\n"}, "main moves on")
             repo.git("checkout", "-q", "feature")
             repo.git("rebase", "-q", "main")
-            self.assertEqual(_size(repo), [])
+            self.assertEqual(_severities(repo), ["accepted"])
 
     def test_a_grown_change_is_reported_again(self):
         for name, more in (
@@ -133,13 +141,13 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
             # A person accepts again, with the id now printed.
             repo.git("commit", "-q", "--amend", "-m", _accepts(over["fingerprint"]))
-            self.assertEqual(_size(repo), [])
+            self.assertEqual(_severities(repo), ["accepted"])
 
     def test_an_acceptance_from_an_older_branch_does_not_clear_another_change(self):
         with TempRepo() as repo:
             ident = _oversized(repo, "older")
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
-            self.assertEqual(_size(repo), [])
+            self.assertEqual(_severities(repo), ["accepted"])
             # Squash-merged: main has the older branch's files, not its commits.
             repo.git("checkout", "-q", "main")
             repo.git("merge", "-q", "--squash", "older")
@@ -166,7 +174,7 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             repo.stage("docs/notes.md", "One line, corrected.\n")
             body = _commit_with_trailers(repo, "Fix a typo")
             self.assertIn(f"{found['fingerprint']} change-size (generated table)", body)
-            self.assertEqual(_size(repo), [])
+            self.assertEqual(_severities(repo), ["accepted"])
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 0)
             # An id no check reports is still refused.
             self.assertEqual(_run(repo, "accept", "0123456789", "--reason", "x")[0], 2)
