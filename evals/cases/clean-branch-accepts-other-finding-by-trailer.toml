@@ -1,0 +1,24 @@
+description = "A trailer accepts a finding that is not a policy change; CI passes it and lists nothing, as before"
+kind = "branch"
+expect = []
+message = "after\n\nClerk-Accepted: 6f59723613 debug-statements app/pay.py (prints the receipt)"
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    print(amount)
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

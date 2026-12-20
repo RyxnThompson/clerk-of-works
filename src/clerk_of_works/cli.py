@@ -324,8 +324,10 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     is_audit = mode == "all"
     is_branch = mode == "base"
     findings, ran = checks.run_all(changes, config, audit=is_audit, branch=is_branch)
-    accepted = accept.accepted_for(root, mode, args.base, ci=_in_ci())
-    findings, skipped = accept.apply(findings, accepted)
+    by = accept.accepted_by(root, mode, args.base, ci=_in_ci())
+    accepted = {ident: rule for ident, (rule, _) in by.items()}
+    # In CI a branch's accepted policy-change stays in the report, marked accepted.
+    findings, skipped = accept.apply(findings, accepted, by if is_branch and _in_ci() else None)
     if mode == "staged":  # what the commit hook runs
         caught.record(config.root, findings, "commit")
     if skipped and args.format == "text":
@@ -386,7 +388,7 @@ def _print_findings(
     print("Run `clerk explain <rule>` to see why a rule exists and how to fix it.")
     if report.mode in ("staged", "worktree"):
         _print_exception_hints([f.rule for f in findings if fails(f, "block")])
-    if report.fail_on == "warn" and not has_blocking(findings):
+    if has_blocking(findings, report.fail_on) and not has_blocking(findings):
         print("Strict mode: warnings fail this check.")
     print(f"Finding wrong? Report it: {REPORT_URL}")
 

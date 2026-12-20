@@ -203,6 +203,23 @@ def _task_title(root: Path, task_id: str) -> str:
     return ""
 
 
+def _accepted_policy(root: Path, base: str) -> list[str]:
+    """Each accepted policy-change on the branch, as `clerk check --base` lists it in CI:
+    a reviewer is told that the branch changed its own policy, and what accepted that."""
+    from clerk_of_works import accept, git
+    from clerk_of_works.checks import policy
+    from clerk_of_works.config import load
+    from clerk_of_works.findings import ACCEPTED
+
+    config = load(root, ref=base)
+    if config.severity("policy-change") == "off":
+        return []
+    by = accept.accepted_by(root, "base", base)
+    found = policy.check(git.collect(root, "base", base), config)
+    kept, _ = accept.apply(found, {ident: rule for ident, (rule, _) in by.items()}, by)
+    return [f"- {f.render()}" for f in kept if f.severity == ACCEPTED]
+
+
 def _summary_extras(root: Path, base: str) -> list[str]:
     from clerk_of_works import accept, git, team
 
@@ -211,6 +228,7 @@ def _summary_extras(root: Path, base: str) -> list[str]:
         accepted = accept.from_history(root, base)
         if accepted:
             extras.append(f"- {len(accepted)} accepted finding(s)")
+        extras.extend(_accepted_policy(root, base))
     except git.GitError:
         pass
     # Only the decisions this branch adds, not the whole log.

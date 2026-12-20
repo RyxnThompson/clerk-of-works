@@ -10,11 +10,14 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass
 
+# The severity of a finding that was accepted and stays in the report (see accept.apply).
+ACCEPTED = "accepted"
+
 
 @dataclass(frozen=True)
 class Finding:
     rule: str
-    severity: str  # "block" or "warn"
+    severity: str  # "block" or "warn"; ACCEPTED once accepted, where it stays listed
     message: str
     path: str = ""
     line: int = 0
@@ -27,6 +30,13 @@ class Finding:
         fix = f" | fix: {self.fix}" if self.fix else ""
         ident = f" | id: {self.fingerprint}" if show_id and self.fingerprint else ""
         return f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
+
+
+def _counts(findings: list[Finding]) -> str:
+    blocks = sum(1 for f in findings if f.severity == "block")
+    accepted = sum(1 for f in findings if f.severity == ACCEPTED)
+    tail = f", {accepted} accepted" if accepted else ""
+    return f"{blocks} blocking, {len(findings) - blocks - accepted} warnings{tail}"
 
 
 def render_text(
@@ -43,10 +53,8 @@ def render_text(
         scope = f" ({files_checked} {f_word}, {lines_checked} {l_word})"
     if not findings:
         return f"clerk: {checks_run} checks passed{scope}"
-    blocks = sum(1 for f in findings if f.severity == "block")
-    warns = len(findings) - blocks
     lines = [f.render(show_ids and f.severity == "block") for f in findings]
-    lines.append(f"clerk: {blocks} blocking, {warns} warnings{scope}")
+    lines.append(f"clerk: {_counts(findings)}{scope}")
     return "\n".join(lines)
 
 
@@ -65,8 +73,7 @@ def render_summary(findings: list[Finding], checks_run: int, top: int = 3) -> st
         worst = sorted(files.items(), key=lambda kv: -kv[1])[:top]
         where = ", ".join(f"{path} ({n})" for path, n in worst)
         lines.append(f"[{items[0].severity}] {rule}: {len(items)} findings, most in {where}")
-    blocks = sum(1 for f in findings if f.severity == "block")
-    lines.append(f"clerk: {blocks} blocking, {len(findings) - blocks} warnings (summary view)")
+    lines.append(f"clerk: {_counts(findings)} (summary view)")
     return "\n".join(lines)
 
 
