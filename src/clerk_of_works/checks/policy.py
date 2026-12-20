@@ -12,7 +12,7 @@ import tomllib
 from pathlib import PurePosixPath
 from typing import Any
 
-from clerk_of_works import git
+from clerk_of_works import accept, git
 from clerk_of_works.config import CONFIG_PATH, Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -134,11 +134,29 @@ def _attributes_finding(change: FileChange, severity: str) -> Finding | None:
     )
 
 
+def _acceptance_finding(change: FileChange, severity: str) -> Finding | None:
+    if change.deleted:
+        return None
+    return Finding(
+        rule="policy-change",
+        severity=severity,
+        message=f"branch commits {change.path}, the local list of accepted findings;"
+        " it is ignored here",
+        path=change.path,
+        line=change.added[0][0] if change.added else 1,
+        fix="take it out of git with `git rm --cached`;"
+        " a person accepts a finding with `clerk accept`",
+        fingerprint=_whole_change(change),
+    )
+
+
 def check(changes: list[FileChange], config: Config) -> list[Finding]:
     findings = []
     for change in changes:
         if CONFIG in (change.path, change.old_path):
             finding = _config_finding(change, config)
+        elif accept.is_local(change.path):
+            finding = _acceptance_finding(change, config.severity("policy-change"))
         elif PurePosixPath(change.path).name == ".gitattributes":
             finding = _attributes_finding(change, config.severity("policy-change"))
         else:

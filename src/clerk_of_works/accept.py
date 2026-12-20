@@ -117,8 +117,42 @@ def apply(findings: list[Finding], accepted: dict[str, str]) -> tuple[list[Findi
     return [f for f in findings if not taken(f)], [f for f in findings if taken(f)]
 
 
-def accepted_for(root: Path, mode: str, base: str | None) -> dict[str, str]:
-    accepted = {e["id"]: str(e.get("rule", "")) for e in pending(root)}
+def is_local(path: str) -> bool:
+    """True when a committed ``path`` would put LOCAL in a checkout: the file, or
+    something that is not a folder where one of its folders goes. Case is ignored,
+    as Windows and macOS file systems ignore it."""
+    names = (LOCAL.as_posix(), *(p.as_posix() for p in LOCAL.parents[:-1]))
+    return path.casefold() in names
+
+
+def tracked(root: Path) -> str:
+    """The path committed at HEAD that supplies LOCAL in a checkout, or "" when git
+    does not track it. If git does not answer, LOCAL itself: unknown is not untracked."""
+    folders = [""]
+    for depth, part in enumerate(LOCAL.parts, start=1):
+        inside = []
+        for folder in folders:
+            code, out = git.run_with_code(root, "ls-tree", "-z", f"HEAD:{folder}")
+            if code is None:
+                return LOCAL.as_posix()
+            for entry in out.split("\0") if code == 0 else []:
+                mode, _, name = entry.partition("\t")
+                if name.casefold() != part.casefold():
+                    continue
+                path = f"{folder}/{name}".lstrip("/")
+                if depth == len(LOCAL.parts) or not mode.startswith("040000 "):
+                    return path
+                inside.append(path)
+        folders = inside
+    return ""
+
+
+def accepted_for(root: Path, mode: str, base: str | None, ci: bool = False) -> dict[str, str]:
+    """{id: rule} that count for this check. Where a branch is judged (against a base,
+    or in CI), a list the branch committed does not: it would be accepting itself."""
+    judged = mode == "base" or ci
+    local = [] if judged and tracked(root) else pending(root)
+    accepted = {e["id"]: str(e.get("rule", "")) for e in local}
     if mode == "base" and base:
         accepted.update(from_history(root, base))
     return accepted

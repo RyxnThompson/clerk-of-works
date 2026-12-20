@@ -324,7 +324,8 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     is_audit = mode == "all"
     is_branch = mode == "base"
     findings, ran = checks.run_all(changes, config, audit=is_audit, branch=is_branch)
-    findings, skipped = accept.apply(findings, accept.accepted_for(root, mode, args.base))
+    accepted = accept.accepted_for(root, mode, args.base, ci=_in_ci())
+    findings, skipped = accept.apply(findings, accepted)
     if mode == "staged":  # what the commit hook runs
         caught.record(config.root, findings, "commit")
     if skipped and args.format == "text":

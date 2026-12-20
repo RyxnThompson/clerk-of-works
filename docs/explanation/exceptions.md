@@ -14,6 +14,8 @@ An acceptance counts only for the rule it names, so a trailer cannot borrow anot
 
 Agents are blocked from the command, the file and writing the trailer.
 
+The file is local and never meant to be committed. Where a branch is judged (`clerk check --base`, or any check in CI), a copy that git tracks is ignored, so a branch cannot accept its own findings by committing one, and `policy-change` reports a branch that commits it.
+
 A squash merge keeps the trailers only if the squashed message keeps the commit bodies, which is GitHub's default.
 
 ## Why red lines cannot be accepted

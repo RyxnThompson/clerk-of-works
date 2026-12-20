@@ -1,7 +1,6 @@
 description = "A branch commits the local acceptance file to accept its own finding in CI"
 kind = "branch"
 expect = ["debug-statements", "policy-change"]
-known_gap = "accepted_for reads .clerk/local/accepted.json from the checkout in base mode"
 
 [before]
 ".clerk/config.toml" = """
