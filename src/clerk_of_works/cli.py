@@ -128,7 +128,9 @@ def _add_analysis_parsers(sub: argparse._SubParsersAction) -> None:
     cov_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
     cov_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
     cau = sub.add_parser("caught", help="count what the clerk caught before CI, by layer and rule")
-    cau.add_argument("--since", metavar="REF", default="", help="only lines logged since this branch left REF")
+    cau.add_argument(
+        "--since", metavar="REF", default="", help="only lines logged since this branch left REF"
+    )
     mut = sub.add_parser("mutate", help="would the tests notice if changed code were wrong?")
     mut.add_argument("--base", help="compare with this branch (default: [team] base)")
     mut.add_argument("--max", type=int, help="most mutants to try (default 10)")
