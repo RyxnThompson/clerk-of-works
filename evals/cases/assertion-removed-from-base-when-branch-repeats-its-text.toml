@@ -1,0 +1,30 @@
+description = "The branch adds a test with the same assertion text as one on main, then guts main's test"
+expect = ["test-weakening"]
+
+[before]
+"tests/test_api.py" = """
+def test_get():
+    resp = get()
+    assert resp.status == 200
+"""
+
+[branch_before]
+"tests/test_api.py" = """
+def test_get():
+    resp = get()
+    assert resp.status == 200
+
+def test_post():
+    resp = post()
+    assert resp.status == 200
+"""
+
+[after]
+"tests/test_api.py" = """
+def test_get():
+    resp = get()
+
+def test_post():
+    resp = post()
+    assert resp.status == 200
+"""

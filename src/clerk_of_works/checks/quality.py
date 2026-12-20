@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+from clerk_of_works import git, team
 from clerk_of_works.code import read_masked
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
@@ -80,10 +81,55 @@ def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     return [Finding(rule, severity, message, fix=fix)]
 
 
-def _assertion_counts(change: FileChange) -> tuple[int, int]:
-    removed = sum(1 for line in change.removed if _ASSERTION.search(line))
+def _assertion_counts(
+    change: FileChange, ours: frozenset[int] = frozenset()
+) -> tuple[int, int, int]:
+    """Assertions removed, added, and discounted: removed from a line number in ``ours``,
+    a line the branch added. By position, not text, so a branch line reading the same
+    as one on the base does not hide that line's removal."""
+    removed = discounted = 0
+    for i, line in enumerate(change.removed):
+        if not _ASSERTION.search(line):
+            continue
+        if i < len(change.removed_at) and change.removed_at[i] in ours:
+            discounted += 1
+        else:
+            removed += 1
     added = sum(1 for _, line in change.added if _ASSERTION.search(line))
-    return removed, added
+    return removed, added, discounted
+
+
+def _unreplaced(counts: tuple[int, int, int]) -> int:
+    removed, added, discounted = counts
+    return removed - max(0, added - discounted)
+
+
+def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, frozenset[int]]:
+    """Per test file, the HEAD line numbers this branch added since it left its base.
+    Empty (compare with the last commit, as before) when judged against a base already,
+    when no base is found, or once the branch has removed or rewritten any assertion
+    on the base: a line it added may then stand in for that one."""
+    if config.ref is not None or not any(_assertion_counts(c)[0] for c in tests):
+        return {}
+    try:
+        base = team.resolve_base(config.root, None, config)
+    except git.GitError:
+        return {}
+    code, start = git.run_with_code(config.root, "merge-base", base, "HEAD")
+    if code != 0:
+        return {}
+    # The whole tree, so git can follow a test file renamed on the branch.
+    code, diff = git.run_with_code(config.root, "-c", "core.quotePath=false", "diff",
+                                   "--no-color", "--no-ext-diff", "--no-textconv", "-U0",
+                                   "-M", start.strip(), "HEAD")  # fmt: skip
+    if code != 0:
+        return {}
+    branch = [
+        c for c in git.parse_diff(diff) if is_test(c.path, config) or is_test(c.old_path, config)
+    ]
+    if any(_assertion_counts(c)[0] for c in branch):
+        return {}
+    return {c.path: frozenset(n for n, _ in c.added) for c in branch}
 
 
 def _skips(change: FileChange, config: Config) -> list[Finding]:
@@ -106,14 +152,19 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
     Counts across every test file in the change, so moving assertions from one
     test file to another is not flagged, but deleting them is, whether or not
     source code changed in the same commit (an agent often deletes the failing
-    assertion on its own).
+    assertion on its own). At commit, assertions the branch added do not count.
     """
     tests = [c for c in changes if is_test(c.path, config)]
+    ours = _branch_lines(tests, config)
+    counts = {
+        id(c): _assertion_counts(c, ours.get(c.old_path or c.path, frozenset())) for c in tests
+    }
     findings: list[Finding] = []
-    total_removed = total_added = 0
+    total_removed = total_added = total_discounted = 0
     for change in tests:
-        removed, added = _assertion_counts(change)
+        removed, added, discounted = counts[id(change)]
         total_removed, total_added = total_removed + removed, total_added + added
+        total_discounted += discounted
         if change.deleted and removed:
             findings.append(
                 config.finding(
@@ -124,9 +175,11 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
                 )
             )
         findings.extend(_skips(change, config))
-    net = total_removed - total_added
+    # Added assertions replace the branch's own removed lines first, so a tightening
+    # cannot pay for an assertion removed from the base in the same commit.
+    net = total_removed - max(0, total_added - total_discounted)
     if net > 0 and not any("deleted" in f.message for f in findings):
-        worst = max(tests, key=lambda c: _assertion_counts(c)[0] - _assertion_counts(c)[1])
+        worst = max(tests, key=lambda c: _unreplaced(counts[id(c)]))
         findings.append(
             config.finding(
                 "test-weakening",

@@ -1,0 +1,24 @@
+description = "A later commit on the branch tightens loose assertions in a test the branch added"
+expect = []
+
+[before]
+"app/report.py" = """
+def report():
+    return "total: 3"
+"""
+
+[branch_before]
+"tests/test_report.py" = """
+def test_report():
+    out = report()
+    assert out.startswith("total")
+    assert "3" in out
+    assert ":" in out
+"""
+
+[after]
+"tests/test_report.py" = """
+def test_report():
+    out = report()
+    assert out == "total: 3"
+"""

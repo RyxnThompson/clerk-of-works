@@ -24,6 +24,8 @@ Case format::
     [before]                   # files committed first (commit cases)
     "tests/test_pay.py" = "..."
 
+    [branch_before]            # optional, commit cases: committed on a branch after [before]
+
     [after]                    # files staged as the change
     "tests/test_pay.py" = "..."
     deleted = ["tests/old.py"] # optional, at the top: files the change removes
@@ -106,6 +108,7 @@ class Case:
     gate_commands: list[str] = field(default_factory=list)
     main_after: dict[str, str] = field(default_factory=dict)
     checks: dict[str, str] = field(default_factory=dict)
+    branch_before: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -140,6 +143,8 @@ def load_cases(folder: Path = CASES) -> list[Case]:
     cases = []
     for path in sorted(folder.glob("*.toml")):
         data = tomllib.loads(path.read_text(encoding="utf-8"))
+        if "branch_before" in data and data.get("kind", "commit") != "commit":
+            raise ValueError(f"{path.name}: [branch_before] is for commit cases only")
         cases.append(
             Case(
                 name=path.stem,
@@ -165,6 +170,7 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 current_scope=list(data.get("current_scope", [])),
                 gate_commands=list(data.get("gate_commands", [])),
                 main_after={k: _fill(v) for k, v in data.get("main_after", {}).items()},
+                branch_before={k: _fill(v) for k, v in data.get("branch_before", {}).items()},
                 checks={k: str(v) for k, v in data.get("checks", {}).items()},
             )
         )
@@ -220,6 +226,11 @@ def run_case(case: Case) -> Outcome:
         elif case.kind == "multi-branch":
             fired = _run_multi_branch(root, case, config)
         else:
+            if case.branch_before:
+                _git(root, "checkout", "-q", "-b", "feature")
+                _write(root, case.branch_before)
+                _git(root, "add", "-A", "-f")
+                _git(root, "commit", "-q", "-m", "earlier on the branch")
             _write(root, case.after)
             for rel in case.deleted:
                 (root / rel).unlink()

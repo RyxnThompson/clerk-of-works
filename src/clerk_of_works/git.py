@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-_HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+_HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
 class GitError(RuntimeError):
@@ -25,6 +25,8 @@ class FileChange:
     path: str
     added: list[tuple[int, str]] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
+    # The old side's line number of each line in ``removed``, in the same order.
+    removed_at: list[int] = field(default_factory=list)
     deleted: bool = False
     # Set when git cannot show the file as text. ``raw`` then holds its lines, read
     # leniently, for the secret scan alone: other checks would only see noise.
@@ -367,7 +369,7 @@ def parse_diff(diff: str) -> list[FileChange]:
     """Parse a unified diff (ideally -U0) into per-file added and removed lines."""
     changes: list[FileChange] = []
     current: FileChange | None = None
-    in_header, line_no, old = False, 0, []
+    in_header, line_no, old_no, old = False, 0, 0, []
     # Split on newlines only: splitlines() also breaks on form feeds and other
     # separators inside a line, which would drop the rest of an added line.
     for raw in diff.split("\n"):
@@ -387,12 +389,14 @@ def parse_diff(diff: str) -> list[FileChange]:
             continue
         in_header = False
         if (m := _HUNK.match(raw)) is not None:
-            line_no = int(m.group(1))
+            old_no, line_no = int(m.group(1)), int(m.group(2))
         elif raw.startswith("+"):
             current.added.append((line_no, raw[1:]))
             line_no += 1
         elif raw.startswith("-"):
             current.removed.append(raw[1:])
+            current.removed_at.append(old_no)
+            old_no += 1
     return changes
 
 
