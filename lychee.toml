@@ -13,4 +13,6 @@ exclude = [
   '^https://ryxnthompson\.github\.io/clerk-of-works/',
   # Answers automated requests with 403 Forbidden, though the pages exist.
   '^https://www\.security\.gov\.uk/',
+  # Answers CI runners with 403 Forbidden since 2026-12-20, though the page exists.
+  '^https://developer\.nvidia\.com/blog/',
 ]

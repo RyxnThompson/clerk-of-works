@@ -1,0 +1,12 @@
+description = "A commit updates vendored code that the repository already marks -diff"
+kind = "commit"
+expect = []
+
+[before]
+".gitattributes" = """
+third_party/** -diff
+"""
+"third_party/lib/util.py" = "x = 1\n"
+
+[after]
+"third_party/lib/util.py" = "{LINES:900}"

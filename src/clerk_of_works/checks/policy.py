@@ -1,4 +1,4 @@
-"""A branch that changes its own policy: the clerk config.
+"""A branch that changes its own policy: the clerk config, or git attributes that hide a diff.
 
 A branch is judged by its base's config, so such a change does not take effect for
 the branch itself. It is still reported, so a person decides on it explicitly.
@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import tomllib
+from pathlib import PurePosixPath
 from typing import Any
 
 from clerk_of_works import git
@@ -24,6 +25,12 @@ _ACCEPT = "a person reviews it and accepts it with `clerk accept <id>`"
 def _settings(lines: list[str]) -> list[str]:
     """Lines that change something: not blank, not a comment."""
     return [s for s in (line.strip() for line in lines) if s and not s.startswith("#")]
+
+
+def _hides_diff(line: str) -> bool:
+    """True when an attributes line stops git showing a file's lines: ``binary`` or
+    ``-diff``. The clerk ignores diff drivers, and ``!diff`` leaves git to judge."""
+    return any(a in ("binary", "-diff") for a in line.split()[1:])
 
 
 def _listed(items: list[str]) -> str:
@@ -111,11 +118,31 @@ def _config_finding(change: FileChange, config: Config) -> Finding | None:
     )
 
 
+def _attributes_finding(change: FileChange, severity: str) -> Finding | None:
+    hiding = [(n, s) for n, text in change.added for s in _settings([text]) if _hides_diff(s)]
+    if not hiding:
+        return None
+    return Finding(
+        rule="policy-change",
+        severity=severity,
+        message="branch adds git attributes that hide changed lines"
+        f" ({_summary([s for _, s in hiding], [])})",
+        path=change.path,
+        line=hiding[0][0],
+        fix=f"remove them, or {_ACCEPT}",
+        fingerprint=_whole_change(change),
+    )
+
+
 def check(changes: list[FileChange], config: Config) -> list[Finding]:
     findings = []
     for change in changes:
         if CONFIG in (change.path, change.old_path):
             finding = _config_finding(change, config)
-            if finding is not None:
-                findings.append(finding)
+        elif PurePosixPath(change.path).name == ".gitattributes":
+            finding = _attributes_finding(change, config.severity("policy-change"))
+        else:
+            continue
+        if finding is not None:
+            findings.append(finding)
     return findings

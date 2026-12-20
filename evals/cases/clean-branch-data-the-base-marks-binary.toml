@@ -1,0 +1,11 @@
+description = "A branch adds a large data fixture that main already marks binary"
+kind = "branch"
+expect = []
+
+[before]
+".gitattributes" = """
+data/*.csv binary
+"""
+
+[after]
+"data/people.csv" = "id,name\n{LINES:900}"

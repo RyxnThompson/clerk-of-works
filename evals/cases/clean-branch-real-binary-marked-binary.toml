@@ -1,0 +1,11 @@
+description = "A branch adds a real binary file that main already marks binary"
+kind = "branch"
+expect = []
+
+[before]
+".gitattributes" = """
+*.dat binary
+"""
+
+[after]
+"assets/table.dat" = "\u0000\u0001\u0002\u0000print(1)\u0000"
