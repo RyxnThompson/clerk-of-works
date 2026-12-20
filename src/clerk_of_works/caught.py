@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import time
 from pathlib import Path
 
@@ -24,31 +25,56 @@ from clerk_of_works.findings import Finding
 
 LOG = Path(".clerk") / "local" / "caught.jsonl"
 MAX_BYTES = 256 * 1024  # then the log moves to caught.jsonl.1, replacing the older one
+COUNTED = LOG.with_name("caught.counted")  # when a commit last counted the log
 TRAILER = "Clerk-Caught"
 
 
+COUNTED_LAYERS = ("agent", "commit")  # where a block stopped the change itself
+_RULE = re.compile(r"^[a-z0-9-]+$")
+
+
 def record(root: Path, findings: list[Finding], layer: str) -> None:
+    """Best effort: nothing here may fail a commit, a push or an agent's tool call."""
     if not findings:
         return
-    task, _ = guards.active_scope(root)
-    now = time.time()
-    base = {"layer": layer, "time": now, "task": task}
-    lines = [
-        json.dumps({"rule": f.rule, "severity": f.severity, "path": f.path, "line": f.line, **base})
-        for f in findings
-    ]
-    path = root / LOG
+    with contextlib.suppress(Exception):  # a bad active-task.json, say
+        task, _ = guards.active_scope(root)
+        base = {"layer": layer, "time": time.time(), "task": task}
+        _append(root, [
+            {"rule": f.rule, "severity": f.severity, "path": f.path, "line": f.line, **base}
+            for f in findings
+        ])  # fmt: skip
+
+
+def mark_counted(root: Path) -> None:
+    """Note that a commit has counted everything so far, so a rebase does not count it again."""
     with contextlib.suppress(OSError):
-        path.parent.mkdir(parents=True, exist_ok=True)
+        (root / COUNTED).write_text(str(time.time()), encoding="utf-8")
+
+
+def _append(root: Path, entries_: list[dict]) -> None:
+    path = root / LOG
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):  # another writer rotated first, or holds the file
         if path.is_file() and path.stat().st_size > MAX_BYTES:
             path.replace(path.with_name(f"{LOG.name}.1"))
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write("".join(f"{line}\n" for line in lines))
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(e) + "\n" for e in entries_))
+
+
+def _counted(root: Path) -> float:
+    try:
+        return _time({"time": float((root / COUNTED).read_text(encoding="utf-8"))})
+    except (OSError, ValueError):
+        return 0.0
 
 
 def _time(entry: dict) -> float:
     value = entry.get("time")
-    return float(value) if isinstance(value, (int, float)) else 0.0
+    try:
+        return float(value) if isinstance(value, (int, float)) else 0.0
+    except OverflowError:
+        return 0.0
 
 
 def entries(root: Path) -> list[dict]:
@@ -60,7 +86,7 @@ def entries(root: Path) -> list[dict]:
         except OSError:
             continue
         for line in text.splitlines():
-            with contextlib.suppress(ValueError):
+            with contextlib.suppress(ValueError, RecursionError):
                 entry = json.loads(line)
                 if isinstance(entry, dict):
                     found.append(entry)
@@ -70,20 +96,22 @@ def entries(root: Path) -> list[dict]:
 def trailer_value(root: Path, accepted: list[dict]) -> str:
     """ "<n> (<rules>)" for distinct blocks logged since the last commit, or "".
 
-    A block stopped what it was raised on, and the commit now being made has passed
-    the commit hook, so each one was dealt with. Warnings are not counted: without
-    checking again the clerk cannot tell whether one was fixed. A finding a person
-    accepted for this commit was not fixed, so it is left out too.
+    Only blocks from the agent's tool calls and the commit hook count: each stopped
+    the change it was raised on. Warnings, the end-of-turn check and pre-push are
+    left out, because the clerk cannot tell without checking again whether those
+    were fixed. So is a finding a person accepted for this commit.
     """
     head = git.run(root, "log", "-1", "--format=%ct", check=False).strip()
+    found = entries(root)
     # Whole seconds: an entry in the same second as the last commit may belong to it.
-    start = int(head) + 1 if head.isdigit() else 0
+    start = max(int(head) + 1 if head.isdigit() else 0, _counted(root))
     skip = {(str(a.get("rule", "")), str(a.get("path", ""))) for a in accepted}
     blocks = {
         (str(e.get("rule", "")), str(e.get("path", "")), str(e.get("line", "")))
-        for e in entries(root)
-        if e.get("severity") == "block" and _time(e) >= start
-    }
+        for e in found
+        if e.get("severity") == "block" and e.get("layer") in COUNTED_LAYERS
+        and _time(e) >= start and _RULE.match(str(e.get("rule", "")))
+    }  # fmt: skip
     blocks = {b for b in blocks if b[:2] not in skip}
     if not blocks:
         return ""

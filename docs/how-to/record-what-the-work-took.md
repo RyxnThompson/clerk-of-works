@@ -22,7 +22,7 @@ Put in the pull request how many agent sessions it took, and the tokens or cost 
 
 ## Record what the clerk caught before CI
 
-CI keeps its own record, but blocks and warnings raised earlier, while the agent works, at commit and at push, would otherwise be lost. The clerk appends one line for each to `.clerk/local/caught.jsonl`: the rule, severity, file and line, layer (`agent`, `commit` or `push`), time and active task. It never records the message or the text of the line, so a secret it blocked is not copied into the log. The log stays under 256 KB: when it grows past that it moves to `caught.jsonl.1`, replacing the older copy. Agents cannot edit it.
+CI keeps its own record, but blocks and warnings raised earlier, while the agent works, at commit and at push, would otherwise be lost. The clerk appends one line for each to `.clerk/local/caught.jsonl`: the rule, severity, file and line, layer (`agent`, `commit` or `push`), time and active task. It never records the message or the text of the line, so a secret it blocked is not copied into the log. The log stays under 256 KB: when it grows past that it moves to `caught.jsonl.1`, replacing the older copy. Agents' edit tools, and shell commands that name the file, are blocked from changing it. The end-of-turn check is not logged, because it runs every turn and would log the same finding again and again.
 
 The commit hook adds a line for the blocks caught since the last commit, so the count survives in history:
 
@@ -30,7 +30,7 @@ The commit hook adds a line for the blocks caught since the last commit, so the 
 Clerk-Caught: 2 (hook-bypass, secrets)
 ```
 
-Only blocks are counted. A block stopped what it was raised on and the commit has passed the commit hook, so each one was dealt with; the clerk cannot tell whether a warning was fixed without checking again. A finding a person accepted with `clerk accept` is left out. A commit with nothing caught gets no line, and a missing or broken log never stops a commit.
+Only blocks from an agent's tool calls and from the commit hook are counted: each one stopped the change it was raised on. Warnings and pre-push findings are logged but not counted, because the clerk cannot tell whether they were fixed without checking again. A finding a person accepted with `clerk accept` is left out. The same rule, file and line counts once. A commit with nothing caught gets no line, and a missing or broken log never stops a commit. The clerk notes when it last counted (`.clerk/local/caught.counted`), so a rebase does not count the same blocks again.
 
 To see the lines on a branch, run `git log origin/main..HEAD --format=%B | grep -i '^clerk-caught'`, and put them in the pull request's delivery record. Each line of the log is a JSON object, so any JSON tool can count it by rule or layer.
 

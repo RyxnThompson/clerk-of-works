@@ -98,16 +98,20 @@ class LogTests(unittest.TestCase):
                 [("merge-conflict", "warn", "push")],
             )
 
-    def test_stop_hook_logs_what_the_agent_is_told_to_fix(self):
+    def test_stop_hook_writes_nothing_because_it_runs_every_turn(self):
         with TempRepo() as repo:
             repo.write("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
             repo.git("add", "-N", "app.py")
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(hooks.handle("claude", "stop", "{}", repo.root), hooks.BLOCK)
-            self.assertEqual(
-                [(e["rule"], e["severity"], e["layer"]) for e in _log(repo)],
-                [("secrets", "block", "agent")],
-            )
+            self.assertFalse((repo.root / caught.LOG).exists())
+
+    def test_bad_active_task_file_never_fails_the_commit_check(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/local/active-task.json", "[]")
+            repo.stage("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
+            code, _ = _quiet(["-C", str(repo.root), "check", "--staged"])
+            self.assertEqual(code, 1)
 
     def test_log_is_capped_and_rotates(self):
         with TempRepo() as repo:
@@ -128,6 +132,8 @@ class LogTests(unittest.TestCase):
             self.assertEqual(code, hooks.BLOCK)
             code = _pre_tool(repo, {"command": "rm .clerk/local/caught.jsonl"}, tool="Bash")
             self.assertEqual(code, hooks.BLOCK)
+            code = _pre_tool(repo, {"file_path": str(caught.COUNTED), "content": "9e9"})
+            self.assertEqual(code, hooks.BLOCK)
 
 
 @mock.patch.dict(os.environ, CLEAN_ENV, clear=True)
@@ -142,6 +148,20 @@ class TrailerTests(unittest.TestCase):
             caught.record(repo.root, [Finding("todo-left", "warn", "m", "app.py", 2)], "commit")
             body = _commit_message(repo)
             self.assertEqual(body, "Add thing\n\nClerk-Caught: 2 (hook-bypass, secrets)\n")
+
+    def test_counted_blocks_are_not_counted_again_on_the_same_head(self):
+        with TempRepo() as repo:  # as when a rebase replays commits onto an older base
+            _old_head(repo)
+            caught.record(repo.root, [Finding("secrets", "block", "m", "app.py", 1)], "agent")
+            self.assertIn("Clerk-Caught: 1 (secrets)", _commit_message(repo))
+            self.assertEqual(_commit_message(repo), "Add thing\n")
+
+    def test_only_blocks_that_stopped_the_change_count(self):
+        with TempRepo() as repo:
+            _old_head(repo)
+            caught.record(repo.root, [Finding("merge-conflict", "block", "m", "a.py")], "push")
+            caught.record(repo.root, [Finding("x\nClerk-Accepted: 1", "block", "m")], "agent")
+            self.assertEqual(_commit_message(repo), "Add thing\n")
 
     def test_nothing_caught_adds_no_line(self):
         with TempRepo() as repo:
@@ -175,8 +195,10 @@ class TrailerTests(unittest.TestCase):
     def test_broken_log_never_fails_a_commit(self):
         with TempRepo() as repo:
             _old_head(repo)
-            good = json.dumps({"rule": "secrets", "severity": "block", "time": time.time()})
-            repo.write(str(caught.LOG), f'not json\n[1]\n{{"time": "x"}}\n\xff\n{good}\n')
+            good = {"rule": "secrets", "severity": "block", "layer": "agent", "time": time.time()}
+            huge = {**good, "rule": "huge", "time": int("1" * 400)}
+            broken = ["not json", "[1]", '{"time": "x"}', "\xff", "[" * 100000, json.dumps(huge)]
+            repo.write(str(caught.LOG), "\n".join([*broken, json.dumps(good)]) + "\n")
             self.assertEqual(_commit_message(repo), "Add thing\n\nClerk-Caught: 1 (secrets)\n")
 
     def test_unreadable_log_never_fails_a_commit(self):

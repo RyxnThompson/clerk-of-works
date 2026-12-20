@@ -712,7 +712,6 @@ def on_stop(event: Event, config: Config, state: SessionState) -> Result:
     findings, _ = accept.apply(findings, accept.accepted_for(config.root, "worktree", None))
     fail_on = config.section("checks")["fail_on"]
     blocking = [f for f in findings if fails(f, fail_on)]
-    caught.record(config.root, blocking or findings, "agent")  # what the agent is shown
     if not blocking:
         parts = []
         if findings:
