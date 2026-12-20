@@ -8,6 +8,7 @@ Every item here comes from a mistake that reached a pull request. Agents get the
 
 - **Every language.** Test a change in at least two languages other than Python. If a language cannot be covered, the rule's explanation says so and why.
 - **Real projects.** Run new or changed checks over real open-source projects and look for false alarms. Passing evals is necessary but not enough.
+- **Real events become eval cases.** A false block becomes a clean case. A miss becomes a caught case, or a `known_gap` case until it is caught.
 - **Can it fire?** Write the test that reproduces the problem first, and see it fail. Tests have passed while the check could never fire: a NUL check searched JSON, which escapes NUL, and a triple-quote test contained no triple quotes.
 - **A team is many machines.** Read remote branches and committed state, not just local worktrees and the slot registry. Test team features with a branch that exists only as `origin/...` (the `TeamRepos` fixture in `tests/helpers.py`).
 - **Hook timing.** In Claude Code and Kiro, `Stop` fires at the end of every turn. Claude Code's `SessionEnd` has about 1.5 seconds. `SessionStart` output goes into the agent's context. Never write files from a per-turn hook.
