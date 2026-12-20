@@ -23,6 +23,9 @@ PRINTS = {
     "tests/test_pay.py": "from app.pay import pay\n\n\ndef test_pay():\n    assert pay(3) == 3\n",
 }
 ROUTES = ("local list", "trailer", "file on the branch")
+# A commit is not judged against a base, so no trailer is read there, and a list that an
+# earlier commit of the branch added is read as the local list.
+COMMIT_ROUTES = ("local list", "file on the branch")
 STAGES = ("commit", "pre-push", "ci")
 FORMATS = ("text", "json", "sarif", "junit", "codequality")
 
@@ -84,18 +87,22 @@ def _accept_all(repo: TempRepo, route: str, stage: str, files: dict[str, str]) -
         repo.git("add", "-f", *files)
 
 
-# What an acceptance is tried on: the rule reported, the files of the change, the base's policy.
+# What an acceptance is tried on: the rules that may report it (#133 may report a protected
+# path at commit under either), the file it is reported on, the change, the base's policy.
+PROTECTED = ("policy-change", "protected-paths")
 FINDINGS = {
-    "a secret": ("secrets", SECRET, POLICY),
-    "a forbidden file": ("forbidden-files", ENV_FILE, POLICY),
-    "a protected path change": ("policy-change", {CONFIG: POLICY + "[limits]\nx = 9\n"}, POLICY),
-    "a commit made without the hooks": ("unchecked-commit", {}, POLICY + CHECKED),
+    "a secret": (("secrets",), "app/settings.py", SECRET, POLICY),
+    "a forbidden file": (("forbidden-files",), ".env", ENV_FILE, POLICY),
+    "a protected path change": (PROTECTED, CONFIG, {CONFIG: POLICY + "[limits]\nx = 9\n"}, POLICY),
+    "a commit made without the hooks": (("unchecked-commit",), "", {}, POLICY + CHECKED),
 }
 # Cases that fail on main today, each with the issue that fixes it. The marker comes off
 # when that issue lands: a marked case that passes is reported as an unexpected success.
 AT_COMMIT = "#133: a protected-path change is not reported at commit"
 CLEARED = "#138 step 3: a trailer or the local list still clears this at pre-push and in CI"
-EXPECTED_FAILURES = {("a protected path change", "commit", route): AT_COMMIT for route in ROUTES}
+EXPECTED_FAILURES = {
+    ("a protected path change", "commit", route): AT_COMMIT for route in COMMIT_ROUTES
+}
 EXPECTED_FAILURES |= {
     (name, stage, route): CLEARED
     for name in ("a protected path change", "a commit made without the hooks")
@@ -108,21 +115,30 @@ class RedLinesStayTests(unittest.TestCase):
     """One test for each finding, stage and route, added below the class."""
 
     def _still_blocks(self, name: str, stage: str, route: str) -> None:
-        rule, files, policy = FINDINGS[name]
+        rules, path, files, policy = FINDINGS[name]
+
+        def blocking(found: list[dict]) -> list[dict]:
+            keys = ("rule", "path", "severity")
+            return [
+                f
+                for f in found
+                if f[keys[0]] in rules and (f[keys[1]], f[keys[2]]) == (path, "block")
+            ]
+
         with TempRepo() as repo:
             _start(repo, files, stage, policy)
-            if rule == "unchecked-commit":
+            if "unchecked-commit" in rules:
                 repo.stage("notes.md", "made without the hooks\n")
                 repo.git("commit", "-q", "-m", "no Clerk-Checked line")
-            before = [f["rule"] for f in _found(repo, stage)]
-            self.assertIn(rule, before, "the finding to accept is not reported")
+            self.assertTrue(blocking(_found(repo, stage)), "the finding to accept is not reported")
             _accept_all(repo, route, stage, files)
             code, out = _check(repo, stage)
             self.assertNotEqual(code, 0, out)
-            if stage != "pre-push":
-                left = [(f["rule"], f["severity"]) for f in json.loads(out)["findings"]]
-                self.assertIn((rule, "block"), left)
-            self.assertIn(rule, out)
+            if stage == "pre-push":  # text: the finding's own line, still marked as blocking
+                lines = [line for line in out.splitlines() if line.startswith(path)]
+                self.assertTrue(any(f"[block] {rule}:" in x for x in lines for rule in rules), out)
+            else:
+                self.assertTrue(blocking(json.loads(out)["findings"]), out)
 
     def test_no_acceptance_names_a_red_line_and_counts(self):
         for rule in ("secrets", "forbidden-files", "protected-paths", "hook-bypass"):
@@ -136,7 +152,12 @@ def _cases() -> list[tuple[str, str, str]]:
     """Every finding at every stage by every route. A commit made without the hooks has
     no commit stage: the commit hook is what it skipped."""
     stages = {name: STAGES[name == "a commit made without the hooks" :] for name in FINDINGS}
-    return [(name, stage, route) for name in FINDINGS for stage in stages[name] for route in ROUTES]
+    return [
+        (name, stage, route)
+        for name in FINDINGS
+        for stage in stages[name]
+        for route in (COMMIT_ROUTES if stage == "commit" else ROUTES)
+    ]
 
 
 def _case(name: str, stage: str, route: str):
