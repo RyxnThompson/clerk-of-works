@@ -110,6 +110,27 @@ class ListedAcceptanceTests(unittest.TestCase):
             by = {policy["fingerprint"]: ("policy-change", f"commit trailer in {first}")}
             self.assertEqual(accept.accepted_by(repo.root, "base", "main"), by)
 
+    def test_the_grouped_view_still_shows_it_in_full_apart_from_one_that_blocks(self):
+        todo = "".join(f"x{i} = {i}  # TO{'DO'} fix\n" for i in range(40))  # over 25 findings
+        with TempRepo() as repo, _env(ci=True):
+            _branch(repo, {CONFIG: RELAXED, "app/a.py": todo, ".gitattributes": "*.bin binary\n"})
+            commit = _trailer(repo, *(f for f in _found(repo) if f["path"] == CONFIG))
+            code, out = _run(repo, "check", "--base", "main")
+            self.assertEqual(code, 1, out)
+            lines = out.splitlines()
+            self.assertIn("[block] policy-change: 1 findings, most in .gitattributes (1)", lines)
+            count = "clerk: 1 blocking, 41 warnings, 1 accepted (summary view)"
+            self.assertEqual(lines[3:5], [_line(f"commit trailer in {commit}"), count])
+
+    def test_the_job_summary_cannot_be_hidden_by_markup_in_the_branchs_own_text(self):
+        hidden = '[checks]\n"x<!--" = "y"\n'
+        with TempRepo() as repo, _env(ci=True):
+            _branch(repo, {CONFIG: hidden})
+            _trailer(repo, *_found(repo))
+            last = tasks.summary(repo.root, "", "main").splitlines()[-1]
+            self.assertIn('(checks.x&lt;!--: unset to "y")', last)
+            self.assertNotIn("<", last)
+
     def test_the_job_summary_lists_it(self):
         with TempRepo() as repo, _env(ci=True):
             _branch(repo, PAY)

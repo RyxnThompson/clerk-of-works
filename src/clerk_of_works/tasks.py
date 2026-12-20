@@ -6,6 +6,7 @@ people working in parallel do not collide on one shared progress file.
 
 from __future__ import annotations
 
+import html
 import json
 import re
 from datetime import UTC, datetime
@@ -217,7 +218,10 @@ def _accepted_policy(root: Path, base: str) -> list[str]:
     by = accept.accepted_by(root, "base", base)
     found = policy.check(git.collect(root, "base", base), config)
     kept, _ = accept.apply(found, {ident: rule for ident, (rule, _) in by.items()}, by)
-    return [f"- {f.render()}" for f in kept if f.severity == ACCEPTED]
+    # The path and settings are the branch's own text, and this goes into Markdown: an
+    # unclosed HTML comment or a line break must not hide the notice.
+    lines = [" ".join(f.render().split()) for f in kept if f.severity == ACCEPTED]
+    return [f"- {html.escape(line, quote=False)}" for line in lines]
 
 
 def _summary_extras(root: Path, base: str) -> list[str]:
