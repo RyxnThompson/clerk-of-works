@@ -15,13 +15,10 @@ Case format::
     kind = "commit"            # "commit" (pre-commit checks), "branch" (a whole branch
                                # against main, as in CI), "push" (a branch through
                                # `clerk pre-push`), "hook" (agent action),
-                               # "multi-branch" (team conflict detection),
-                               # or "scan" (`clerk scan --worktree` on the staged change)
+                               # "multi-branch" (team conflicts) or "scan" (`clerk scan`)
     expect = ["test-weakening"]   # [] for a clean change. An entry can pin what is said:
                                # { rule = "x", severity = "warn", message_contains = "..." }
-                               # (no message on push cases: the catch log keeps none)
-    cannot_check = ""          # optional: what the case stops Clerk checking. The case
-                               # passes only if Clerk says so (pin message_contains)
+    cannot_check = ""          # optional: what Clerk cannot check; pin message_contains
     packs = []                 # optional, e.g. ["uk-public-sector"]
     known_gap = ""             # optional: why it is not caught yet
     message = "after"          # optional: the branch commit's message (branch cases)
@@ -158,8 +155,7 @@ PIN_KEYS = {"rule", "severity", "message_contains"}
 
 
 def _expectations(data: dict) -> tuple[list[str], dict[str, dict[str, str]]]:
-    """Read ``expect``: rule names, or tables that also pin severity or message text.
-    A mistyped key would otherwise pin nothing and pass, so it is refused."""
+    """Read ``expect``: rule names, or tables pinning severity or message (typos refused)."""
     rules, pins = [], {}
     for entry in data["expect"]:
         if isinstance(entry, str):

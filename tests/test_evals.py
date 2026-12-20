@@ -143,6 +143,10 @@ class EvalTests(unittest.TestCase):
             fake.write_text("#!/bin/sh\necho '{\"results\": []}'\n", encoding="utf-8")
             fake.chmod(0o755)
             path = os.pathsep.join([folder, os.environ.get("PATH", "")])
+            try:  # Windows cannot start the script, so neither can `clerk scan` (#131)
+                subprocess.run(["semgrep", "--version"], env={"PATH": path}, capture_output=True)
+            except OSError:
+                self.skipTest("the fake semgrep cannot be started on this platform")
             case = {c.name: c for c in runner.load_cases()}["must-report-scan-without-semgrep"]
             with mock.patch.dict(os.environ, {"PATH": path}):
                 self.assertTrue(runner.run_case(case).passed)
