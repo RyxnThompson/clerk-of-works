@@ -65,7 +65,7 @@ Two more rules have no severity setting: `loop-detected` (tuned under `[loops]`)
 
 | Check           | Default | What it catches                                                                                                    |
 | --------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
-| `diff-coverage` | block   | `clerk coverage`: under `[coverage] block_below` (60%) of changed lines are tested; warns under `warn_below` (75%) |
+| `diff-coverage` | block   | `clerk coverage`: under `[coverage] block_below` (60%) of changed lines are tested; warns under `warn_below` (75%). Also blocks a changed code file the report leaves out when it measures files of that kind, and warns on a coverage exclusion added on a changed line |
 | `mutation`      | warn    | `clerk mutate`: a deliberate bug in a changed line did not fail any test                                           |
 
 ## Accessibility and public sector

@@ -101,6 +101,70 @@ class DiffCoverageTests(unittest.TestCase):
         [finding] = coverage.diff_coverage([_change("app/new.py", range(1, 9))], {}, self.config)
         self.assertEqual((finding.severity, finding.path), ("warn", "app/new.py"))
 
+    def test_blocks_changed_file_missing_from_a_report_of_its_kind(self):
+        # A file omitted from coverage (e.g. in .coveragerc) must not slip through as a warning.
+        report = {"app/core.py": {n: True for n in range(1, 11)}}
+        changes = [_change("app/core.py", range(1, 11)), _change("app/new.py", range(1, 3))]
+        findings = coverage.diff_coverage(changes, report, self.config)
+        self.assertEqual(
+            [(f.rule, f.severity, f.path, f.message) for f in findings],
+            [
+                (
+                    "diff-coverage",
+                    "block",
+                    "app/new.py",
+                    "not in the coverage report, so no test loads this file",
+                )
+            ],
+        )
+
+    def test_missing_file_of_a_kind_the_report_lacks_only_warns(self):
+        # A Python report says nothing about TypeScript, so its absence proves little.
+        report = {"app/core.py": {1: True}}
+        changes = [_change("web/util.ts", range(1, 9))]
+        [finding] = coverage.diff_coverage(changes, report, self.config)
+        self.assertEqual((finding.severity, finding.path), ("warn", "web/util.ts"))
+
+    def test_reports_coverage_exclusion_added_on_changed_lines(self):
+        report = {"app/core.py": {n: True for n in range(1, 11)}, "web/util.ts": {1: True}}
+        pragma = "# pragma" + ": no cover"
+        changes = [
+            FileChange(
+                "app/core.py",
+                added=[(1, "def f():"), (2, f"    return 1  {pragma}"), (3, "x = 1")],
+            ),
+            FileChange("web/util.ts", added=[(4, "/* istanbul ignore next */")]),
+            FileChange("tests/test_core.py", added=[(1, pragma)]),
+            FileChange("docs/coverage.md", added=[(1, pragma)]),
+        ]
+        findings = coverage.diff_coverage(changes, report, self.config)
+        self.assertEqual(
+            [(f.rule, f.severity, f.path, f.line, f.message, f.fix) for f in findings],
+            [
+                (
+                    "diff-coverage",
+                    "warn",
+                    path,
+                    line,
+                    "coverage exclusion added, so these lines are never measured",
+                    "remove it and test the code, or say in review why it cannot be tested",
+                )
+                for path, line in (("app/core.py", 2), ("web/util.ts", 4))
+            ],
+        )
+
+    def test_recognises_common_exclusion_markers(self):
+        markers = [
+            "x = 1  # pragma" + ":  no  cover",
+            "/* c8 ignore next */",
+            "// v8 ignore start",
+            "// LCOV_EXCL" + "_LINE",
+            "#[coverage" + "(off)]",
+        ]
+        changes = [FileChange("app/core.py", added=[(n, m) for n, m in enumerate(markers, 1)])]
+        findings = coverage.diff_coverage(changes, {"app/core.py": {}}, self.config)
+        self.assertEqual([f.line for f in findings], [1, 2, 3, 4, 5])
+
     def test_zero_executable_lines_does_not_divide_by_zero(self):
         report = {"app/core.py": {}}
         self.assertEqual(
@@ -121,6 +185,20 @@ class CoverageCommandTests(unittest.TestCase):
                 code = cli.main(["-C", str(repo.root), "coverage"])
             self.assertEqual(code, 1, out.getvalue())
             self.assertIn("diff-coverage", out.getvalue())
+
+    def test_fails_when_a_changed_file_is_omitted_from_the_report(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app/core.py", "".join(f"x{n} = {n}\n" for n in range(1, 11)))
+            repo.write("app/omitted.py", "def f():\n    return 1\n")
+            repo.git("add", "-A")
+            repo.git("commit", "-q", "-m", "core")
+            repo.write("coverage.xml", _cobertura(range(1, 11), range(0)))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                code = cli.main(["-C", str(repo.root), "coverage"])
+            self.assertEqual(code, 1, out.getvalue())
+            self.assertIn("app/omitted.py", out.getvalue())
 
     def test_explains_when_no_report(self):
         with TempRepo() as repo:

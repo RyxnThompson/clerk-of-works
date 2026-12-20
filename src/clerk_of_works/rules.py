@@ -126,7 +126,8 @@ RULES: dict[str, dict[str, str]] = {
     },
     "diff-coverage": {
         "what": "Too few of the lines this change adds are run by the tests, measured from "
-        "your test tool's coverage report.",
+        "your test tool's coverage report. A changed file the report leaves out, or an "
+        "exclusion marker added on a changed line, is reported too.",
         "why": "Untested new code is where defects land. Judging only changed lines keeps old "
         "code from blocking you and stops new gaps hiding in a healthy overall number. "
         "Google's guidance: 60% acceptable, 75% commendable.",

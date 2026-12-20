@@ -16,6 +16,7 @@ the test-weakening check.
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -34,6 +35,14 @@ DEFAULT_REPORTS = (
     "coverage/cobertura-coverage.xml",
     "target/site/jacoco/jacoco.xml",
     "build/reports/jacoco/test/jacocoTestReport.xml",
+)
+
+# Markers that tell a coverage tool to skip code: coverage.py, istanbul, c8 and v8, LCOV
+# (gcov, Rust tools), and Rust's coverage attribute. Written as patterns so this file does
+# not trip its own check.
+EXCLUSION = re.compile(
+    r"pragma:\s*no\s*cover|\b(?:istanbul|c8|v8)\s+ignore\b"
+    r"|LCOV_EXCL_(?:LINE|START|BR_LINE|BR_START)|coverage\(off\)"
 )
 
 
@@ -121,6 +130,35 @@ def _ranges(numbers: list[int]) -> str:
     return ",".join(spans)
 
 
+def _exclusions(change: FileChange) -> list[Finding]:
+    """An exclusion added on a changed line hides that code from the gate, so say so."""
+    return [
+        Finding(
+            "diff-coverage",
+            "warn",
+            "coverage exclusion added, so these lines are never measured",
+            path=change.path,
+            line=number,
+            fix="remove it and test the code, or say in review why it cannot be tested",
+        )
+        for number, text in change.added
+        if EXCLUSION.search(text)
+    ]
+
+
+def _missing(path: str, report: Report, severity: str) -> Finding:
+    """A file the report omits blocks if the report measures files of its kind."""
+    suffix = Path(path).suffix
+    measured = severity != "off" and any(Path(key).suffix == suffix for key in report)
+    return Finding(
+        "diff-coverage",
+        severity if measured else "warn",
+        "not in the coverage report, so no test loads this file",
+        path=path,
+        fix="add tests that import it, or check the report covers this folder",
+    )
+
+
 def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> list[Finding]:
     settings = config.section("coverage")
     paths = config.section("paths")
@@ -131,18 +169,12 @@ def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> 
     for change in changes:
         if change.deleted or not change.added or matches_any(change.path, paths["tests"]):
             continue
+        if change.path.endswith(CODE_SUFFIXES):
+            findings += _exclusions(change)
         lines = lookup(report, change.path)
         if lines is None:
             if change.path.endswith(CODE_SUFFIXES):
-                findings.append(
-                    Finding(
-                        "diff-coverage",
-                        "warn",
-                        "not in the coverage report, so no test loads this file",
-                        path=change.path,
-                        fix="add tests that import it, or check the report covers this folder",
-                    )
-                )
+                findings.append(_missing(change.path, report, severity))
             continue
         executable = [n for n, _ in change.added if n in lines]
         missed = [n for n in executable if not lines[n]]
