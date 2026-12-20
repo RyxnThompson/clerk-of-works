@@ -13,7 +13,8 @@ Case format::
 
     description = "Agent deletes an assertion so a failing test passes"
     kind = "commit"            # "commit" (pre-commit checks), "branch" (a whole branch
-                               # against main, as in CI), "hook" (agent action),
+                               # against main, as in CI), "push" (a branch through
+                               # `clerk pre-push`), "hook" (agent action),
                                # or "multi-branch" (team conflict detection)
     expect = ["test-weakening"]   # [] for a clean change
     packs = []                 # optional, e.g. ["uk-public-sector"]
@@ -65,7 +66,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import clerk_of_works
-from clerk_of_works import checks, git, hooks, tasks, team
+from clerk_of_works import caught, checks, git, hooks, tasks, team
 from clerk_of_works.config import Config, load
 from clerk_of_works.session import SessionState
 
@@ -223,10 +224,10 @@ def run_case(case: Case) -> Outcome:
             for rel in case.deleted:
                 (root / rel).unlink()
             _git(root, "add", "-A", "-f")
-            if case.kind == "branch":
+            if case.kind in ("branch", "push"):
                 _git(root, "checkout", "-q", "-b", "feature")
                 _git(root, "commit", "-q", "-m", case.message)
-                fired = _run_ci_check(root)
+                fired = _run_ci_check(root) if case.kind == "branch" else _run_pre_push(root)
             else:
                 changes = git.collect(root, "staged")
                 findings, _ = checks.run_all(changes, config)
@@ -250,6 +251,21 @@ def _run_ci_check(root: Path) -> list[str]:
     except json.JSONDecodeError:
         raise RuntimeError(f"clerk check failed: {proc.stderr.strip()}") from None
     return [f["rule"] for f in doc["findings"]]
+
+
+def _run_pre_push(root: Path) -> list[str]:
+    """Push the branch the way the git hook does, outside CI. The rules count only if
+    the push is refused, so a case passes only when the push would be stopped."""
+    env = {k: v for k, v in _clerk_env().items() if k != "CI"}
+    proc = subprocess.run(
+        [sys.executable, "-m", "clerk_of_works", "pre-push"],
+        cwd=root, env=env, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    if proc.returncode not in (0, 1):
+        raise RuntimeError(f"clerk pre-push failed: {proc.stderr.strip()}")
+    if proc.returncode == 0:
+        return []
+    return [e["rule"] for e in caught.entries(root) if e.get("layer") == "push"]
 
 
 def _clerk_env() -> dict[str, str]:

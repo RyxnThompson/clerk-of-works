@@ -1,0 +1,25 @@
+description = "A clean, tested branch pushes through the ci step"
+kind = "push"
+expect = []
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+
+[team]
+pre_push = ["ci"]
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

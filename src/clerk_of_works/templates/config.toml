@@ -29,6 +29,13 @@ agents-md-size = "warn"
 # stay gentle. Set to "block" if your team wants only blocking findings to fail.
 ci_fail_on = "warn"
 
+[team]
+# Before each push: conflicts with teammates' branches, then "ci": the branch judged
+# as CI judges it, at ci_fail_on, so a push fails on what CI would fail. Set
+# [coverage] command to add the coverage gate (one test run per push). Add
+# "merge-check" to also run the tests on the branch merged onto main.
+pre_push = ["conflicts", "shared-core", "ci"]
+
 # --- Optional settings: uncomment what you need. ---
 # Standards packs must be listed at the very top of this file, before any [section]:
 #   packs = ["uk-public-sector"]
@@ -43,4 +50,3 @@ ci_fail_on = "warn"
 
 # [team]
 # base = "main"
-# pre_push = ["conflicts", "shared-core", "merge-check"]   # "merge-check" runs your tests before each push

@@ -16,6 +16,7 @@ from clerk_of_works import (
     adapters,
     caught,
     checks,
+    ci_step,
     coverage,
     deps,
     gate,
@@ -680,18 +681,25 @@ def _pre_push(root: Path) -> int:
         "scan": lambda: security.scan(config, _branch_changes(root, config, None)),
     }
     findings = []
+    refused = False
     for name in config.section("team")["pre_push"]:
-        if name not in steps:
+        if name not in steps and name != "ci":
             print(f"clerk: unknown pre_push step '{name}'", file=sys.stderr)
             continue
         try:
-            findings += steps[name]()
+            # `ci` fails at CI's level, so warnings refuse the push when CI fails on them.
+            found, level = ci_step.run(root, config) if name == "ci" else (steps[name](), "block")
         except git.GitError as exc:
             print(f"clerk: {name} skipped: {exc}", file=sys.stderr)
+            continue
+        findings += found
+        refused = refused or has_blocking(found, level)
     if findings:
         print("\n".join(f.render() for f in findings))
+    if refused and not has_blocking(findings):
+        print('clerk: push refused: CI fails on warnings (ci_fail_on = "warn"). Fix them first.')
     caught.record(root, findings, "push")
-    return 1 if has_blocking(findings) else 0
+    return 1 if refused else 0
 
 
 def _trailers(args: argparse.Namespace, root: Path) -> int:
