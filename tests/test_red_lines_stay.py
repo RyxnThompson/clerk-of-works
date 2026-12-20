@@ -1,8 +1,10 @@
-"""What retiring command-text matching rests on (issue #199, step 5): no acceptance,
-by any route the code offers, clears a red line at commit, at pre-push or in CI, and
-an accepted finding of another rule stays listed in every output, with what accepted it."""
+"""Which findings an acceptance can clear, by every route the code offers, at commit,
+at pre-push and in CI (issue #199, step 5, which waits until all of these pass). A secret
+and a forbidden file are never cleared. An accepted finding of another rule stays listed
+in every output, with what accepted it. The cases marked as expected failures are the gap."""
 
 import json
+import re
 import unittest
 
 from clerk_of_works import accept, tasks, trailers
@@ -82,47 +84,73 @@ def _accept_all(repo: TempRepo, route: str, stage: str, files: dict[str, str]) -
         repo.git("add", "-f", *files)
 
 
+# What an acceptance is tried on: the rule reported, the files of the change, the base's policy.
+FINDINGS = {
+    "a secret": ("secrets", SECRET, POLICY),
+    "a forbidden file": ("forbidden-files", ENV_FILE, POLICY),
+    "a protected path change": ("policy-change", {CONFIG: POLICY + "[limits]\nx = 9\n"}, POLICY),
+    "a commit made without the hooks": ("unchecked-commit", {}, POLICY + CHECKED),
+}
+# Cases that fail on main today, each with the issue that fixes it. The marker comes off
+# when that issue lands: a marked case that passes is reported as an unexpected success.
+AT_COMMIT = "#133: a protected-path change is not reported at commit"
+CLEARED = "#138 step 3: a trailer or the local list still clears this at pre-push and in CI"
+EXPECTED_FAILURES = {("a protected path change", "commit", route): AT_COMMIT for route in ROUTES}
+EXPECTED_FAILURES |= {
+    (name, stage, route): CLEARED
+    for name in ("a protected path change", "a commit made without the hooks")
+    for stage in ("pre-push", "ci")
+    for route in ("local list", "trailer")
+}
+
+
 class RedLinesStayTests(unittest.TestCase):
-    def _still_blocks(self, files: dict[str, str], rule: str, policy: str = POLICY) -> None:
-        for stage in STAGES:
-            for route in ROUTES:
-                with self.subTest(rule=rule, stage=stage, route=route), TempRepo() as repo:
-                    _start(repo, files, stage, policy)
-                    before = [f["rule"] for f in _found(repo, stage)]
-                    self.assertIn(rule, before, "the finding to accept is not reported")
-                    _accept_all(repo, route, stage, files)
-                    code, out = _check(repo, stage)
-                    self.assertNotEqual(code, 0, out)
-                    if stage != "pre-push":
-                        left = [(f["rule"], f["severity"]) for f in json.loads(out)["findings"]]
-                        self.assertIn((rule, "block"), left)
-                    self.assertIn(rule, out)
+    """One test for each finding, stage and route, added below the class."""
 
-    def test_a_secret_stays_blocking_whatever_accepts_it(self):
-        self._still_blocks(SECRET, "secrets")
-
-    def test_a_forbidden_file_stays_blocking_whatever_accepts_it(self):
-        self._still_blocks(ENV_FILE, "forbidden-files")
-
-    def test_a_protected_path_change_stays_blocking_whatever_accepts_it(self):
-        self._still_blocks({CONFIG: POLICY + "[limits]\ncomplexity = 99\n"}, "policy-change")
-
-    def test_a_commit_made_without_the_hooks_stays_blocking_whatever_accepts_it(self):
-        for route in ROUTES:
-            for stage in ("pre-push", "ci"):  # at commit there is no earlier commit to judge
-                with self.subTest(stage=stage, route=route), TempRepo() as repo:
-                    _start(repo, {}, stage, POLICY + CHECKED)
-                    repo.stage("notes.md", "made without the hooks\n")
-                    repo.git("commit", "-q", "-m", "no Clerk-Checked line")
-                    self.assertIn("unchecked-commit", [f["rule"] for f in _found(repo, stage)])
-                    _accept_all(repo, route, stage, {})
-                    code, out = _check(repo, stage)
-                    self.assertNotEqual(code, 0, out)
-                    self.assertIn("unchecked-commit", out)
+    def _still_blocks(self, name: str, stage: str, route: str) -> None:
+        rule, files, policy = FINDINGS[name]
+        with TempRepo() as repo:
+            _start(repo, files, stage, policy)
+            if rule == "unchecked-commit":
+                repo.stage("notes.md", "made without the hooks\n")
+                repo.git("commit", "-q", "-m", "no Clerk-Checked line")
+            before = [f["rule"] for f in _found(repo, stage)]
+            self.assertIn(rule, before, "the finding to accept is not reported")
+            _accept_all(repo, route, stage, files)
+            code, out = _check(repo, stage)
+            self.assertNotEqual(code, 0, out)
+            if stage != "pre-push":
+                left = [(f["rule"], f["severity"]) for f in json.loads(out)["findings"]]
+                self.assertIn((rule, "block"), left)
+            self.assertIn(rule, out)
 
     def test_no_acceptance_names_a_red_line_and_counts(self):
         for rule in ("secrets", "forbidden-files", "protected-paths", "hook-bypass"):
             self.assertFalse(accept.acceptable(rule), rule)
+
+    def test_every_expected_failure_names_a_case_that_runs(self):
+        self.assertEqual(set(EXPECTED_FAILURES) - set(_cases()), set())
+
+
+def _cases() -> list[tuple[str, str, str]]:
+    """Every finding at every stage by every route. A commit made without the hooks has
+    no commit stage: the commit hook is what it skipped."""
+    stages = {name: STAGES[name == "a commit made without the hooks" :] for name in FINDINGS}
+    return [(name, stage, route) for name in FINDINGS for stage in stages[name] for route in ROUTES]
+
+
+def _case(name: str, stage: str, route: str):
+    def test(self: RedLinesStayTests) -> None:
+        self._still_blocks(name, stage, route)
+
+    reason = EXPECTED_FAILURES.get((name, stage, route))
+    test.__doc__ = reason
+    return unittest.expectedFailure(test) if reason else test
+
+
+for _name, _stage, _route in _cases():
+    _words = f"{_name} stays blocking at {_stage} whatever the {_route} accepts"
+    setattr(RedLinesStayTests, "test_" + re.sub(r"\W", "_", _words), _case(_name, _stage, _route))
 
 
 class AcceptedStaysListedTests(unittest.TestCase):
