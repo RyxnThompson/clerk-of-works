@@ -127,7 +127,8 @@ def is_local(path: str) -> bool:
 
 def tracked(root: Path) -> str:
     """The path committed at HEAD that supplies LOCAL in a checkout, or "" when git
-    does not track it. If git does not answer, LOCAL itself: unknown is not untracked."""
+    does not track it (or there is no commit yet). If git times out, LOCAL itself:
+    unknown is not untracked."""
     folders = [""]
     for depth, part in enumerate(LOCAL.parts, start=1):
         inside = []
