@@ -128,6 +128,8 @@ def _add_analysis_parsers(sub: argparse._SubParsersAction) -> None:
     cov_scope = cov.add_mutually_exclusive_group()
     cov_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
     cov_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
+    cau = sub.add_parser("caught", help="count what the clerk caught before CI, by layer and rule")
+    cau.add_argument("--since", metavar="REF", default="", help="only lines logged after REF")
     mut = sub.add_parser("mutate", help="would the tests notice if changed code were wrong?")
     mut.add_argument("--base", help="compare with this branch (default: [team] base)")
     mut.add_argument("--max", type=int, help="most mutants to try (default 10)")
@@ -332,6 +334,8 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     findings, _ = accept.apply(findings, accepted, by)
     if mode == "staged":  # what the commit hook runs; an accepted finding was not caught
         caught.record(config.root, [f for f in findings if f.severity != ACCEPTED], "commit")
+    elif not _in_ci():  # a person or agent checking their own work; accepted ones are skipped
+        caught.record_new(config.root, findings, "manual")
     verbose_plan: tuple[list[str], dict[str, str]] | None = None
     if args.verbose:
         verbose_plan = checks.check_plan(config, audit=is_audit, branch=is_branch)
@@ -853,6 +857,7 @@ COMMANDS = {
     "merge-check": _merge_check,
     "decide": _decide,
     "coverage": _coverage,
+    "caught": lambda args, root: _print([caught.summary(root, args.since)]),
     "mutate": _mutate,
     "deps": _deps,
     "scan": _scan,
