@@ -1,0 +1,13 @@
+description = "The security scan runs where Semgrep is not installed"
+kind = "scan"
+cannot_check = "security analysis: Semgrep is not on the PATH"
+hide_tools = ["semgrep"]
+expect = [
+    { rule = "security-scan", severity = "warn", message_contains = "no security analysis ran" },
+]
+
+[after]
+"app/query.py" = """
+def find(db, name):
+    return db.execute("SELECT * FROM users WHERE name = '" + name + "'")
+"""

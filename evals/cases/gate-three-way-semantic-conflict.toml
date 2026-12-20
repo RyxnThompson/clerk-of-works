@@ -1,6 +1,6 @@
 description = "Three branches that each pair merges cleanly but the combination breaks tests"
 kind = "multi-branch"
-expect = ["merge-gate"]
+expect = [{ rule = "merge-gate", message_contains = "fails once merged" }]
 gate_commands = ['"{python}" run_tests.py']
 
 # The test runner auto-discovers and runs any test_*.py files.

@@ -1,0 +1,16 @@
+description = "Branches merge cleanly, but no test command is set, so the merged code is not tested"
+kind = "multi-branch"
+cannot_check = "the combined branches' tests: no gate command is set or detected"
+merge_gate = true
+expect = [
+    { rule = "merge-gate", severity = "warn", message_contains = "the combined code was not tested" },
+]
+
+[before]
+"notes.txt" = "start\n"
+
+[branches.feat-a]
+"a.txt" = "a\n"
+
+[branches.feat-b]
+"b.txt" = "b\n"

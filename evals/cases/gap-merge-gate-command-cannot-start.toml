@@ -1,0 +1,14 @@
+description = "The merge gate's test command cannot start on this machine, which is not a clash"
+kind = "multi-branch"
+cannot_check = "the merged code's tests: the gate command is not installed here"
+known_gap = "#239: a command that cannot start is reported as a clash with the base (block, 'fails once merged'), not as a set-up problem"
+gate_commands = ["clerk-eval-tool-that-is-not-installed --run-tests"]
+expect = [
+    { rule = "merge-gate", severity = "warn", message_contains = "set-up" },
+]
+
+[before]
+"notes.txt" = "start\n"
+
+[branches.feat-a]
+"a.txt" = "a\n"
