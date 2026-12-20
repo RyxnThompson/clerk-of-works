@@ -30,7 +30,8 @@ def _hook(repo: TempRepo, session: str, model: object = None) -> None:
     payload: dict = {"session_id": session, "tool_name": "Read", "tool_input": {"path": "a"}}
     if model is not None:
         payload["model"] = model
-    hooks.handle("claude", "post-tool", json.dumps(payload), repo.root)
+    with contextlib.redirect_stdout(io.StringIO()):  # the hook's advice is not under test
+        hooks.handle("claude", "post-tool", json.dumps(payload), repo.root)
 
 
 @mock.patch.dict(os.environ, CLEAN_ENV, clear=True)
