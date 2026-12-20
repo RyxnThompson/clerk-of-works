@@ -46,8 +46,14 @@ Known gaps are reported, not failed. If one starts being caught, the run says so
   takes the folders holding those programs off `PATH`.
 - **`merge_gate = true`** runs the merge gate in a `multi-branch` case even
   with no `gate_commands`.
-- **`[branch_before]`**, in commit cases, is committed on a branch after
-  `[before]`, so `[after]` is a later commit on that branch.
+- **`[branch_before]`** gives a commit case earlier commits on its branch: see
+  [Earlier commits on the branch](#earlier-commits-on-the-branch).
+
+## Earlier commits on the branch
+
+`[branch_before]` gives a commit case a history. The runner commits `[before]` on `main`, starts a branch, commits `[branch_before]` on it, then stages `[after]` and checks it as the commit hook would. So `[before]` is what the base branch holds, `[branch_before]` is what the branch has already committed, and `[after]` is its next commit.
+
+Use it for a rule that reads the branch as well as the change. Today that is `test-weakening`, which counts the change together with what the branch has already committed. A file left out of `[branch_before]` stays as `[before]` has it, and a file left out of `[after]` stays as the branch has it. Any other kind of case with a `[branch_before]` table is refused. `evals/cases/assertions-removed-leaving-fewer-than-the-base.toml` is a worked example.
 
 ## Example
 

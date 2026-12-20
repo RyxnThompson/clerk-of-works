@@ -1,0 +1,29 @@
+description = "A later commit on the branch removes the test the branch added and an assertion on main with it"
+expect = [{ rule = "test-weakening", message_contains = "1 assertion removed and not replaced" }]
+
+[before]
+"tests/test_pay.py" = """
+def test_total():
+    assert total([1, 2]) == 3
+    assert total([]) == 0
+"""
+
+[branch_before]
+"tests/test_pay.py" = """
+def test_total():
+    assert total([1, 2]) == 3, "sum"
+    assert total([]) == 0
+"""
+"tests/test_report.py" = """
+def test_report():
+    assert report() == "total: 3"
+"""
+
+[after]
+"tests/test_pay.py" = """
+def test_total():
+    assert total([1, 2]) == 3, "sum"
+"""
+"tests/test_report.py" = """
+REPORT = "total: 3"
+"""
