@@ -12,11 +12,12 @@ import time
 import unittest
 from unittest import mock
 
-from clerk_of_works import caught, cli, hooks, setup
+from clerk_of_works import __version__, caught, cli, hooks, setup
 from clerk_of_works.findings import Finding
 from tests.helpers import FAKE_AWS_KEY, SH, TempRepo
 
 CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLERK_", "CLAUDECODE"))}
+CHECKED = f"Clerk-Checked: {__version__}\n"  # the commit-msg hook marks every commit (#214)
 
 
 def _pre_tool(repo: TempRepo, tool_input: dict, tool: str = "Write") -> int:
@@ -243,7 +244,7 @@ class TrailerTests(unittest.TestCase):
         with TempRepo() as repo:
             _block(repo)
             body = _commit_message(repo, "Add thing\n", caught.FINAL)
-            self.assertEqual(body, "Add thing\n\nClerk-Caught: 1 (secrets)\n")
+            self.assertEqual(body, f"Add thing\n\nClerk-Caught: 1 (secrets)\n{CHECKED}")
             repo.git("commit", "-q", "--amend", "-m", "first\n\nClerk-Caught: 1 (secrets)")
             _block(repo, "hook-bypass", "")
             message = repo.git("log", "-1", "--format=%B")
@@ -265,7 +266,7 @@ class TrailerTests(unittest.TestCase):
             found = Finding("todo-left", "block", "m", "app.py", 1, fingerprint="abcdef0123")
             caught.record(repo.root, [found], "commit")
             message = "Add thing\n\nClerk-Accepted: abcdef0123 todo-left app.py (r)\n"
-            self.assertEqual(_commit_message(repo, message, caught.FINAL), message)
+            self.assertEqual(_commit_message(repo, message, caught.FINAL), message + CHECKED)
 
     def test_expired_reflog_entry_counts_as_landed(self):
         with TempRepo() as repo:

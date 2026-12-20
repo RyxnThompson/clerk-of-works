@@ -26,11 +26,21 @@ from clerk_of_works.config import Config
 ACTIVITY = Path(".clerk") / "local" / "agent-activity.json"
 TOOL_TRAILER = "AI-Assisted-By"
 HUMAN_TRAILER = "Accountable-Human"
+# Added by the commit-msg hook to every commit it sees, so CI can list the ones made
+# without it. A sign the local checks were probably skipped, not proof they ran.
+CHECKED_TRAILER = "Clerk-Checked"
 SKIP_SOURCES = {"merge", "squash"}
 # Any case, and space before the colon, as git itself reads a trailer key.
 _LINE = r"^{}[ \t]*:[ \t]*(\S.*?)[ \t]*$"
 _TOOL_LINE = re.compile(_LINE.format(TOOL_TRAILER), re.MULTILINE | re.IGNORECASE)
 _HUMAN_LINE = re.compile(_LINE.format(HUMAN_TRAILER), re.MULTILINE | re.IGNORECASE)
+CHECKED_LINE = re.compile(_LINE.format(CHECKED_TRAILER), re.MULTILINE | re.IGNORECASE)
+
+
+def checked(message: str) -> str:
+    """The clerk version a Clerk-Checked line names, wherever it sits, or ""."""
+    found = CHECKED_LINE.search(message)
+    return found.group(1).strip() if found else ""
 
 
 def provenance(message: str) -> tuple[str, str]:

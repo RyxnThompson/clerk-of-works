@@ -1,0 +1,21 @@
+description = "A commit carries the mark the clerk's commit hook adds, in another case and spacing"
+kind = "branch"
+expect = []
+message = """
+Document setup
+
+clerk-checked : 0.7.2
+"""
+
+[before]
+".clerk/config.toml" = """
+[provenance]
+require_checked = "warn"
+"""
+
+[after]
+"docs/setup.md" = """
+# Setup
+
+Run the installer, then sign in.
+"""

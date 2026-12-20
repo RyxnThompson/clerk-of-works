@@ -22,7 +22,7 @@ import re
 import time
 from pathlib import Path
 
-from clerk_of_works import git, guards
+from clerk_of_works import __version__, git, guards, trailers
 from clerk_of_works.checks import secrets
 from clerk_of_works.findings import Finding
 
@@ -256,3 +256,22 @@ def label(root: Path, message_file: str, accepted: list[dict]) -> None:
     entry = {"time": time.time(), "previous": start, "line": line, "head": head, "top": top}
     entry.update(base=existing.group(0) if existing else "", add=add)
     (root / COUNTED).write_text(json.dumps(entry), encoding="utf-8")
+
+
+def mark_checked(root: Path, message_file: str) -> None:
+    """Add `Clerk-Checked: <version>` to a final commit message, whoever writes it.
+
+    An existing line, from an amend or a retried commit, is rewritten in place, so a
+    message has one. A message with nothing of its own but that line is left alone,
+    so git still aborts the commit.
+    """
+    path = Path(message_file)
+    text = path.read_text(encoding="utf-8", errors="surrogateescape")  # kept byte for byte
+    editor = os.environ.get("GIT_EDITOR") != ":"
+    if not _content(root, trailers.CHECKED_LINE.sub("", text), editor):
+        return
+    line = f"{trailers.CHECKED_TRAILER}: {__version__}"
+    if trailers.CHECKED_LINE.search(text):
+        path.write_text(trailers.CHECKED_LINE.sub(line, text, count=1), "utf-8", "surrogateescape")
+    else:
+        git.run(root, "interpret-trailers", "--in-place", "--trailer", line, message_file)

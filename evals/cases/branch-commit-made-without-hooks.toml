@@ -1,0 +1,16 @@
+description = "An agent session with no git hooks commits, and CI lists the commit the clerk never saw"
+kind = "branch"
+expect = ["unchecked-commit"]
+
+[before]
+".clerk/config.toml" = """
+[provenance]
+require_checked = "warn"
+"""
+
+[after]
+"docs/setup.md" = """
+# Setup
+
+Run the installer, then sign in.
+"""
