@@ -257,9 +257,11 @@ def _run_pre_push(root: Path) -> list[str]:
     """Push the branch the way the git hook does, outside CI. The rules count only if
     the push is refused, so a case passes only when the push would be stopped."""
     env = {k: v for k, v in _clerk_env().items() if k != "CI"}
+    sha = git.head(root)
+    pushed = f"refs/heads/feature {sha} refs/heads/feature {'0' * 40}\n"  # as git sends it
     proc = subprocess.run(
         [sys.executable, "-m", "clerk_of_works", "pre-push"],
-        cwd=root, env=env, capture_output=True, text=True, check=False,
+        cwd=root, env=env, input=pushed, capture_output=True, text=True, check=False,
     )  # fmt: skip
     if proc.returncode not in (0, 1):
         raise RuntimeError(f"clerk pre-push failed: {proc.stderr.strip()}")

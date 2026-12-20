@@ -67,7 +67,7 @@ The red-line lists, `paths.protected` and `paths.forbidden`, can only grow: a `!
 
 ## The `ci` pre-push step
 
-`"ci"` in `[team] pre_push` makes a push fail on exactly what CI's clerk job would fail. It runs `clerk check --base` against the upstream base, judged by the base's config as CI judges it, and refuses the push on warnings as well as blocks when `ci_fail_on = "warn"`. The findings show the same file, line, rule and fix as CI, and go to the catch log with layer `push`.
+`"ci"` in `[team] pre_push` makes a push fail on exactly what CI's clerk job would fail. It runs `clerk check --base` against the upstream base, judged by the base's config as CI judges it, and refuses the push on warnings as well as blocks when `ci_fail_on = "warn"`. Each branch being pushed is judged on its own, in a clean copy of the commit git is pushing, whichever branch is checked out. Tag pushes, deletions and pushes to the base branch itself are not judged. The findings show the same file, line, rule and fix as CI, under the branch they belong to, and go to the catch log with layer `push`.
 
 With `[coverage] command` set, for example `"coverage run -m pytest && coverage xml"`, it also runs the coverage gate on the changed lines. The command runs in a clean copy of the commit being pushed, with any old report deleted first, so a stale report is never trusted. A failing command, or one that writes no report, refuses the push.
 

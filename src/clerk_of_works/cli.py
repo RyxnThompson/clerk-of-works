@@ -680,26 +680,41 @@ def _pre_push(root: Path) -> int:
         "deps": lambda: deps.verify(_branch_changes(root, config, None), config),
         "scan": lambda: security.scan(config, _branch_changes(root, config, None)),
     }
-    findings = []
+    findings, lines = [], []
     refused = False
     for name in config.section("team")["pre_push"]:
         if name not in steps and name != "ci":
             print(f"clerk: unknown pre_push step '{name}'", file=sys.stderr)
             continue
         try:
-            # `ci` fails at CI's level, so warnings refuse the push when CI fails on them.
-            found, level = ci_step.run(root, config) if name == "ci" else (steps[name](), "block")
+            results = _ci_results(root, config) if name == "ci" else [("", steps[name](), "block")]
         except git.GitError as exc:
             print(f"clerk: {name} skipped: {exc}", file=sys.stderr)
             continue
-        findings += found
-        refused = refused or has_blocking(found, level)
-    if findings:
-        print("\n".join(f.render() for f in findings))
+        for label, found, level in results:
+            if found and label:
+                lines.append(f"clerk: ci, {label}:")
+            lines += [f.render() for f in found]
+            findings += found
+            refused = refused or has_blocking(found, level)
+    if lines:
+        print("\n".join(lines))
     if refused and not has_blocking(findings):
         print('clerk: push refused: CI fails on warnings (ci_fail_on = "warn"). Fix them first.')
     caught.record(root, findings, "push")
     return 1 if refused else 0
+
+
+def _ci_results(root: Path, config) -> list[tuple[str, list, str]]:
+    """The `ci` step for each branch git is pushing, read from the hook's stdin, at
+    CI's level, so warnings refuse the push when CI fails on them. Run by hand, from
+    a terminal, it judges the checked-out branch."""
+    by_hand = sys.stdin is None or sys.stdin.isatty()
+    pushes = ci_step.checked_out(root) if by_hand else ci_step.pushed_branches(sys.stdin.read())
+    results, notes = ci_step.run(root, config, pushes)
+    for note in notes:
+        print(f"clerk: ci: {note}", file=sys.stderr)
+    return results
 
 
 def _trailers(args: argparse.Namespace, root: Path) -> int:

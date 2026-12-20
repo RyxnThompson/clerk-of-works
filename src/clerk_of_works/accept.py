@@ -91,12 +91,13 @@ def acceptable(rule: str) -> bool:
     return rule not in RED_LINES
 
 
-def _trailers(root: Path, base: str) -> dict[str, tuple[str, str]]:
-    """{id: (rule, commit)} from the trailers of this branch's commits. A commit is one
-    NUL-ended record, its short hash on the first line. As git lists the newest first,
-    the oldest commit to name an id is the one kept."""
+def _trailers(root: Path, base: str, head: str = "HEAD") -> dict[str, tuple[str, str]]:
+    """{id: (rule, commit)} from the trailers of the branch's commits, ``base..head``
+    (``head`` is the pushed commit in the pre-push check). A commit is one NUL-ended
+    record, its short hash on the first line. As git lists the newest first, the oldest
+    commit to name an id is the one kept."""
     form = f"--format=%h%n%(trailers:key={TRAILER},valueonly,separator=%x0a)"
-    log = git.run(root, "log", "-z", form, f"{base}..HEAD", check=False)
+    log = git.run(root, "log", "-z", form, f"{base}..{head}", check=False)
     accepted = {}
     for record in log.split("\0"):
         commit, _, values = record.strip("\n").partition("\n")
@@ -107,9 +108,9 @@ def _trailers(root: Path, base: str) -> dict[str, tuple[str, str]]:
     return accepted
 
 
-def from_history(root: Path, base: str) -> dict[str, str]:
+def from_history(root: Path, base: str, head: str = "HEAD") -> dict[str, str]:
     """{id: rule} accepted by commits on this branch, read from their trailers."""
-    return {ident: rule for ident, (rule, _) in _trailers(root, base).items()}
+    return {ident: rule for ident, (rule, _) in _trailers(root, base, head).items()}
 
 
 def _marked(finding: Finding, by: str) -> Finding:
@@ -179,21 +180,23 @@ def tracked(root: Path) -> str:
 
 
 def accepted_by(
-    root: Path, mode: str, base: str | None, ci: bool = False
+    root: Path, mode: str, base: str | None, ci: bool = False, head: str = "HEAD"
 ) -> dict[str, tuple[str, str]]:
     """{id: (rule, what accepted it)} that count for this check. Where a branch is judged
     (against a base, or in CI), a list the branch committed does not: it would be
-    accepting itself."""
+    accepting itself. ``head`` is the branch's commit (the pushed one in pre-push)."""
     judged = mode == "base" or ci
     local = [] if judged and tracked(root) else pending(root)
     where = f"the local list {LOCAL.as_posix()}"
     accepted = {e["id"]: (str(e.get("rule", "")), where) for e in local}
     if mode == "base" and base:
-        for ident, (rule, commit) in _trailers(root, base).items():
+        for ident, (rule, commit) in _trailers(root, base, head).items():
             accepted[ident] = (rule, f"commit trailer in {commit}")
     return accepted
 
 
-def accepted_for(root: Path, mode: str, base: str | None, ci: bool = False) -> dict[str, str]:
+def accepted_for(
+    root: Path, mode: str, base: str | None, ci: bool = False, head: str = "HEAD"
+) -> dict[str, str]:
     """{id: rule} that count for this check (see ``accepted_by``)."""
-    return {ident: rule for ident, (rule, _) in accepted_by(root, mode, base, ci).items()}
+    return {ident: rule for ident, (rule, _) in accepted_by(root, mode, base, ci, head).items()}
