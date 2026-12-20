@@ -16,6 +16,8 @@ Agents are blocked from the command, the file and writing the trailer.
 
 The file is local and never meant to be committed. Where a branch is judged (`clerk check --base`, or any check in CI), a copy that git tracks is ignored, so a branch cannot accept its own findings by committing one, and `policy-change` reports a branch that commits it.
 
+A branch can also write a trailer for its own `policy-change` finding, because the id is a hash of a diff the branch made. So in CI (`clerk check --base` with CI detected) an accepted `policy-change` no longer fails the job, but it stays in the output in every format and in `clerk task summary`, with the severity `accepted` and what accepted it: `accepted by commit trailer in <commit>` or `accepted by the local list .clerk/local/accepted.json`. CI cannot tell who wrote either, so it says so and leaves the decision with the reviewer. A person's route is unchanged: run `clerk accept <id> --reason "why"`, commit, and CI passes with the change still listed. Other accepted findings are dropped from the output as before.
+
 A squash merge keeps the trailers only if the squashed message keeps the commit bodies, which is GitHub's default.
 
 ## Why red lines cannot be accepted

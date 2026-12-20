@@ -28,12 +28,15 @@ from pathlib import Path
 
 from clerk_of_works import git
 from clerk_of_works.config import RED_LINES
-from clerk_of_works.findings import Finding
+from clerk_of_works.findings import ACCEPTED, Finding
 from clerk_of_works.git import FileChange
 
 LOCAL = Path(".clerk") / "local" / "accepted.json"
 TRAILER = "Clerk-Accepted"
 _ID = re.compile(r"^[0-9a-f]{10}$")
+# Rules whose accepted findings stay in a CI report, marked accepted: a branch can write
+# a trailer for itself, and must not be able to silence the notice that it changed policy.
+LISTED = frozenset({"policy-change"})
 
 
 def fingerprint(finding: Finding, changes: list[FileChange]) -> str:
@@ -88,33 +91,60 @@ def acceptable(rule: str) -> bool:
     return rule not in RED_LINES
 
 
-def from_history(root: Path, base: str) -> dict[str, str]:
-    """{id: rule} accepted by commits on this branch, read from their trailers."""
-    log = git.run(
-        root,
-        "log",
-        f"--format=%(trailers:key={TRAILER},valueonly,separator=%x0a)",
-        f"{base}..HEAD",
-        check=False,
-    )
+def _trailers(root: Path, base: str) -> dict[str, tuple[str, str]]:
+    """{id: (rule, commit)} from the trailers of this branch's commits. A commit is one
+    NUL-ended record, its short hash on the first line. As git lists the newest first,
+    the oldest commit to name an id is the one kept."""
+    form = f"--format=%h%n%(trailers:key={TRAILER},valueonly,separator=%x0a)"
+    log = git.run(root, "log", "-z", form, f"{base}..HEAD", check=False)
     accepted = {}
-    for line in log.splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and _ID.match(parts[0]) and acceptable(parts[1]):
-            accepted[parts[0]] = parts[1]
+    for record in log.split("\0"):
+        commit, _, values = record.strip("\n").partition("\n")
+        for line in values.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and _ID.match(parts[0]) and acceptable(parts[1]):
+                accepted[parts[0]] = (parts[1], commit)
     return accepted
 
 
-def apply(findings: list[Finding], accepted: dict[str, str]) -> tuple[list[Finding], list[Finding]]:
+def from_history(root: Path, base: str) -> dict[str, str]:
+    """{id: rule} accepted by commits on this branch, read from their trailers."""
+    return {ident: rule for ident, (rule, _) in _trailers(root, base).items()}
+
+
+def _marked(finding: Finding, by: str) -> Finding:
+    """An accepted finding that stays in the report: it no longer fails the check, and
+    says what accepted it, which is all CI knows."""
+    message = f"accepted by {by}, which CI cannot verify as a person's; {finding.message}"
+    fix = "a reviewer checks this change before merging"
+    return replace(finding, severity=ACCEPTED, message=message, fix=fix)
+
+
+def apply(
+    findings: list[Finding],
+    accepted: dict[str, str],
+    by: dict[str, tuple[str, str]] | None = None,
+) -> tuple[list[Finding], list[Finding]]:
     """Split findings into those still standing and those a person accepted.
 
-    An acceptance counts only for the rule it names, and never for a red line.
+    An acceptance counts only for the rule it names, and never for a red line. Given
+    ``by`` (see ``accepted_by``), an accepted finding of a LISTED rule stays among the
+    standing ones, marked accepted, in the place it had.
     """
 
     def taken(f: Finding) -> bool:
         return accepted.get(f.fingerprint) == f.rule and acceptable(f.rule)
 
-    return [f for f in findings if not taken(f)], [f for f in findings if taken(f)]
+    sources = {ident: what for ident, (_, what) in (by or {}).items()}
+    standing, skipped = [], []
+    for f in findings:
+        if not taken(f):
+            standing.append(f)
+        elif f.rule in LISTED and f.fingerprint in sources:
+            standing.append(_marked(f, sources[f.fingerprint]))
+        else:
+            skipped.append(f)
+    return standing, skipped
 
 
 def is_local(path: str) -> bool:
@@ -148,12 +178,22 @@ def tracked(root: Path) -> str:
     return ""
 
 
-def accepted_for(root: Path, mode: str, base: str | None, ci: bool = False) -> dict[str, str]:
-    """{id: rule} that count for this check. Where a branch is judged (against a base,
-    or in CI), a list the branch committed does not: it would be accepting itself."""
+def accepted_by(
+    root: Path, mode: str, base: str | None, ci: bool = False
+) -> dict[str, tuple[str, str]]:
+    """{id: (rule, what accepted it)} that count for this check. Where a branch is judged
+    (against a base, or in CI), a list the branch committed does not: it would be
+    accepting itself."""
     judged = mode == "base" or ci
     local = [] if judged and tracked(root) else pending(root)
-    accepted = {e["id"]: str(e.get("rule", "")) for e in local}
+    where = f"the local list {LOCAL.as_posix()}"
+    accepted = {e["id"]: (str(e.get("rule", "")), where) for e in local}
     if mode == "base" and base:
-        accepted.update(from_history(root, base))
+        for ident, (rule, commit) in _trailers(root, base).items():
+            accepted[ident] = (rule, f"commit trailer in {commit}")
     return accepted
+
+
+def accepted_for(root: Path, mode: str, base: str | None, ci: bool = False) -> dict[str, str]:
+    """{id: rule} that count for this check (see ``accepted_by``)."""
+    return {ident: rule for ident, (rule, _) in accepted_by(root, mode, base, ci).items()}

@@ -10,11 +10,14 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass
 
+# The severity of a finding that was accepted and stays in the report (see accept.apply).
+ACCEPTED = "accepted"
+
 
 @dataclass(frozen=True)
 class Finding:
     rule: str
-    severity: str  # "block" or "warn"
+    severity: str  # "block" or "warn"; ACCEPTED once accepted, where it stays listed
     message: str
     path: str = ""
     line: int = 0
@@ -26,7 +29,17 @@ class Finding:
         prefix = f"{where} " if where else ""
         fix = f" | fix: {self.fix}" if self.fix else ""
         ident = f" | id: {self.fingerprint}" if show_id and self.fingerprint else ""
-        return f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
+        line = f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
+        # Paths and messages can hold a change's own text. A carriage return, line break
+        # or escape sequence in it must not overwrite or conceal the line where it is read.
+        return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in line)
+
+
+def _counts(findings: list[Finding]) -> str:
+    blocks = sum(1 for f in findings if f.severity == "block")
+    accepted = sum(1 for f in findings if f.severity == ACCEPTED)
+    tail = f", {accepted} accepted" if accepted else ""
+    return f"{blocks} blocking, {len(findings) - blocks - accepted} warnings{tail}"
 
 
 def render_text(
@@ -43,10 +56,8 @@ def render_text(
         scope = f" ({files_checked} {f_word}, {lines_checked} {l_word})"
     if not findings:
         return f"clerk: {checks_run} checks passed{scope}"
-    blocks = sum(1 for f in findings if f.severity == "block")
-    warns = len(findings) - blocks
     lines = [f.render(show_ids and f.severity == "block") for f in findings]
-    lines.append(f"clerk: {blocks} blocking, {warns} warnings{scope}")
+    lines.append(f"clerk: {_counts(findings)}{scope}")
     return "\n".join(lines)
 
 
@@ -54,9 +65,12 @@ def render_summary(findings: list[Finding], checks_run: int, top: int = 3) -> st
     """Grouped view for large audits, so a legacy codebase is not a wall of text."""
     if not findings:
         return render_text(findings, checks_run)
+    # An accepted finding is never grouped away: it is listed so that it is read.
+    accepted = [f for f in findings if f.severity == ACCEPTED]
     by_rule: dict[str, list[Finding]] = {}
     for finding in findings:
-        by_rule.setdefault(finding.rule, []).append(finding)
+        if finding.severity != ACCEPTED:
+            by_rule.setdefault(finding.rule, []).append(finding)
     lines = []
     for rule, items in sorted(by_rule.items(), key=lambda kv: (-len(kv[1]), kv[0])):
         files: dict[str, int] = {}
@@ -65,8 +79,8 @@ def render_summary(findings: list[Finding], checks_run: int, top: int = 3) -> st
         worst = sorted(files.items(), key=lambda kv: -kv[1])[:top]
         where = ", ".join(f"{path} ({n})" for path, n in worst)
         lines.append(f"[{items[0].severity}] {rule}: {len(items)} findings, most in {where}")
-    blocks = sum(1 for f in findings if f.severity == "block")
-    lines.append(f"clerk: {blocks} blocking, {len(findings) - blocks} warnings (summary view)")
+    lines.extend(f.render() for f in accepted)
+    lines.append(f"clerk: {_counts(findings)} (summary view)")
     return "\n".join(lines)
 
 
@@ -86,7 +100,7 @@ def render_json(
 
 
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
-_LEVELS = {"block": "error", "warn": "warning"}
+_LEVELS = {"block": "error", "warn": "warning", ACCEPTED: "note"}
 
 
 def _sarif_result(finding: Finding) -> dict:
@@ -128,7 +142,7 @@ def render_sarif(findings: list[Finding], rules: dict[str, dict[str, str]], vers
     return json.dumps({"$schema": SARIF_SCHEMA, "version": "2.1.0", "runs": [run]}, indent=2)
 
 
-_CODEQUALITY_SEVERITY = {"block": "critical", "warn": "minor"}
+_CODEQUALITY_SEVERITY = {"block": "critical", "warn": "minor", ACCEPTED: "info"}
 
 
 def render_codequality(findings: list[Finding]) -> str:
