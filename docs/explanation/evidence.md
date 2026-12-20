@@ -59,18 +59,16 @@ python scripts/measure_firing_rates.py            # merged commits on origin/mai
 python scripts/measure_firing_rates.py --limit 50 # the most recent 50
 ```
 
-It judges each merged, non-merge commit's diff with today's checks and this
-working tree's `.clerk/config.toml`, as the commit hook would now. It is
-report-only: not part of `mise run evals`, not run in CI, and it fails
-nothing.
+It judges each merged, non-merge commit, checked out as it was, with today's
+checks and `.clerk/config.toml`, as the commit hook would now. It reports
+only: it is not part of `mise run evals` or CI, and fails nothing.
 
 How to read it:
 
 - **"Commits it would block"** counts candidates, not false blocks. It is
   not a false-block rate on its own: a merged commit can hold a real problem
-  that a rule added later now catches, such as early code longer than today's
-  shape limits. Read each blocked commit to decide; only the ones that were
-  fine are false blocks. Watch how the count moves when a rule changes.
+  that a later rule now catches. Read each blocked commit; only the ones that
+  were fine are false blocks.
 - **"Commits it fires on"** counts warnings too. A warning on one commit is
   not a verdict on a branch, so a high count here is noise to weigh, not a
   false block.
@@ -78,8 +76,7 @@ How to read it:
   check that compares with the branch base (CI) can differ.
 - **It does not see agent-time blocks** or anything fixed before committing,
   so it cannot measure misses. Turn each real false block or miss into an
-  eval case instead: a clean case, or a caught case (`known_gap` if not
-  caught yet).
+  eval case instead (see the review checklist).
 - **A shallow clone's edge commits are skipped,** not replayed as one huge
   change, and the count says so.
 
@@ -95,13 +92,10 @@ origin/main at 160221a printed:
 | invented-import                     | 1 (0.5%)               | 1 (0.5%)                           |
 | untested-change                     | 0 (0.0%)               | 34 (16.3%)                         |
 | change-size                         | 0 (0.0%)               | 16 (7.7%)                          |
-| (14 checks enabled but never fired) | 0                      | 0                                  |
+| (13 checks enabled but never fired) | 0                      | 0                                  |
 
-28 of 209 commits would have been blocked (28 / 209 = 13.4%). These are
-candidates to read, not false blocks: this run does not list the commits, and
-no one has read them yet. `secrets` matches the two early fixtures described
-below. Each commit is judged in a worktree checked out at it, so checks that
-read whole files see them as that commit had them.
+28 of 209 commits would have been blocked (28 / 209 = 13.4%). No one has read
+them yet. `secrets` matches the two early fixtures described below.
 
 ## Default review: December 2026 (#105)
 

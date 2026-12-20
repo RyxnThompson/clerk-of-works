@@ -57,6 +57,12 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(tally.checked, 3)
         self.assertEqual(tally.skipped, [])
 
+    def test_a_commit_two_rules_block_counts_once(self):
+        files = {"app/conf.py": f'TOKEN = "{FAKE_GITHUB_TOKEN}"\n'.encode(), ".env": b"DEBUG=1\n"}
+        tally = rates.replay(self.root, [_commit(self.root, files, "two")], load(self.root))
+        self.assertEqual((tally.blocked["secrets"], tally.blocked["forbidden-files"]), (1, 1))
+        self.assertEqual(tally.commits_blocked, 1)
+
     def test_a_first_commit_is_replayed_against_the_empty_tree(self):
         first = _commit(
             self.root, {"app/conf.py": f'TOKEN = "{FAKE_GITHUB_TOKEN}"\n'.encode()}, "first"

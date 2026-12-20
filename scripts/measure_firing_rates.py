@@ -4,16 +4,12 @@
 Usage:
     python scripts/measure_firing_rates.py                # every merged commit on origin/main
     python scripts/measure_firing_rates.py --limit 50     # the last 50
-    python scripts/measure_firing_rates.py --base v0.7.0  # commits since a tag
     python scripts/measure_firing_rates.py --ref HEAD     # this branch instead
 
-Each non-merge commit is checked out in a throwaway worktree and its diff
-judged by today's checks and this working tree's config, as the commit hook
-would judge it now, not as it was judged when it was written.
-Merged commits passed review, so each block here is a candidate false block
-to read, not a false-block rate on its own, and not a gate. It is not part of `mise run evals`
-or CI. Output is a Markdown table for docs/explanation/evidence.md, which
-explains how to read it.
+Each non-merge commit is checked out in a throwaway worktree and judged by
+today's checks and config, as the commit hook would judge it now. Each block is
+a candidate false block to read, not a rate on its own, and not a gate; it is
+not part of `mise run evals` or CI. docs/explanation/evidence.md explains it.
 """
 
 from __future__ import annotations
@@ -27,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from clerk_of_works.checks import CHANGE_CHECKS, run_all
+from clerk_of_works.checks import check_plan, run_all
 from clerk_of_works.config import Config, load
 from clerk_of_works.git import EMPTY_TREE, fill_raw, parse_diff, temp_worktree
 
@@ -125,7 +121,7 @@ def table(tally: Tally, config: Config | None = None) -> str:
             f"| {rule} | {_rate(tally.blocked[rule], n)} | {_rate(tally.fired[rule], n)} |"
         )
     if config is not None:
-        quiet = [r for r in CHANGE_CHECKS if config.severity(r) != "off" and r not in tally.fired]
+        quiet = [r for r in check_plan(config)[0] if r not in tally.fired]  # as run on a commit
         if quiet:
             lines.append(f"| ({len(quiet)} checks enabled but never fired) | 0 | 0 |")
     share = f" ({100 * tally.commits_blocked / n:.1f}%)" if n else ""
