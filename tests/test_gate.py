@@ -156,7 +156,8 @@ class SetupFailureTests(unittest.TestCase):
         # Guard: passes on main too. A timeout is not rerun and not called a clash.
         with TempRepo() as repo:
             listed = json.dumps(f'"{PY}" -c "import time; time.sleep(60)"')
-            repo.write(".clerk/config.toml", f"[team]\ngate_commands = [{listed}]\ngate_timeout = 1\n")
+            config = f"[team]\ngate_commands = [{listed}]\ngate_timeout = 1\n"
+            repo.write(".clerk/config.toml", config)
             findings = self._feature_branch(repo, advance_main=True)
             self.assertEqual([f.severity for f in findings], ["block"])
             self.assertIn("took over", findings[0].message)
