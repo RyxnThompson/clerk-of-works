@@ -159,9 +159,7 @@ def _run(stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]
 
 class ErrorLineTests(unittest.TestCase):
     def test_pytest_assertion_failure_names_the_failing_assertion_line(self):
-        self.assertEqual(
-            gate.error_line(_run(PYTEST_ASSERT)), "tests/test_x.py:2: AssertionError"
-        )
+        self.assertEqual(gate.error_line(_run(PYTEST_ASSERT)), "tests/test_x.py:2: AssertionError")
 
     def test_pytest_collection_error_skips_the_banners(self):
         self.assertEqual(
@@ -282,8 +280,7 @@ class SetupFailureTests(unittest.TestCase):
     def test_base_that_times_out_is_not_the_same_failure(self):
         with TempRepo() as repo:
             code = (
-                "import os, sys, time; "
-                "sys.exit(1) if os.path.exists('app.py') else time.sleep(60)"
+                "import os, sys, time; sys.exit(1) if os.path.exists('app.py') else time.sleep(60)"
             )
             self._timeout_config(repo, f'"{PY}" -c "{code}"')
             findings = self._feature_branch(repo, advance_main=True)
