@@ -780,17 +780,20 @@ def _task_state_status(root: Path) -> list[str]:
     """Warn when git ignores .clerk/state/: a deny-by-default .gitignore loses handoffs (#226)."""
     if not git.is_repo(root):
         return []
+    # Probe a file in a task folder, as state lives in .clerk/state/<id>/.
     # Exit 0 means ignored; 1 means not; anything else is an error and stays quiet.
     code, _ = git.run_with_code(
-        root, "check-ignore", "-q", "--no-index", "--", ".clerk/state/probe"
+        root, "check-ignore", "-q", "--no-index", "--", ".clerk/state/probe/progress.md"
     )
+    if code not in (0, 1):
+        return []
     return [
         _status(
-            code != 0,
+            code == 1,
             ".clerk/state/ can be committed",
             "warn",
             "git ignores it, so task progress and handoff notes are lost with the machine;"
-            " un-ignore .clerk/state/ in .gitignore and keep .clerk/local/ ignored",
+            " un-ignore .clerk/state/ (usually in .gitignore) and keep .clerk/local/ ignored",
         )
     ]
 

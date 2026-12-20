@@ -263,6 +263,20 @@ class ProjectLintTests(unittest.TestCase):
             [state] = [ln for ln in lines if ".clerk/state/" in ln]
             self.assertTrue(state.startswith("ok"), state)
 
+    def test_doctor_warns_when_nested_task_state_is_git_ignored(self):
+        # State lives in .clerk/state/<id>/, which `*` re-ignores under `!/.clerk/state/*`.
+        with TempRepo() as repo:
+            repo.write(".gitignore", "*\n!/.clerk/\n!/.clerk/state/\n!/.clerk/state/*\n")
+            lines = setup.doctor(repo.root)
+            [state] = [ln for ln in lines if ".clerk/state/" in ln]
+            self.assertEqual(state.split()[0], "warn")
+
+    def test_task_state_check_stays_quiet_when_git_fails(self):
+        with TempRepo() as repo:
+            for failure in ((None, ""), (128, "")):
+                with mock.patch.object(setup.git, "run_with_code", return_value=failure):
+                    self.assertEqual(setup._task_state_status(repo.root), [])
+
     def test_doctor_skips_task_state_check_outside_git(self):
         with TempRepo(init_git=False) as repo:
             lines = setup.doctor(repo.root)
