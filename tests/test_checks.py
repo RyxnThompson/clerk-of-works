@@ -345,6 +345,78 @@ class EndToEndCheckTests(unittest.TestCase):
                 ("1 assertion removed and not replaced", "tests/test_z.py"),
             )
 
+    _REPORT = "def test_report():\n    assert out.startswith('a')\n    assert 'b' in out\n"
+
+    def _rewrite_one_and_add_report(self, repo):
+        """A branch commit rewrites one assertion that is on main and adds a test file."""
+        rewritten = self._BASE_TEST.replace("== 0\n", "== 0, 'empty'\n")
+        self._base_then_branch(
+            repo,
+            lambda: repo.stage("tests/test_x.py", rewritten),
+            lambda: repo.stage("tests/test_report.py", self._REPORT),
+        )
+        return rewritten
+
+    def test_tightening_a_branch_test_is_not_weakening_after_a_base_assertion_changed(self):
+        with TempRepo() as repo:
+            self._rewrite_one_and_add_report(repo)
+            repo.stage("tests/test_report.py", "def test_report():\n    assert out == 'ab'\n")
+            self.assertEqual(self._weakening(repo), [])
+
+    def test_deleting_a_branch_test_is_not_weakening_after_a_base_assertion_changed(self):
+        with TempRepo() as repo:
+            self._rewrite_one_and_add_report(repo)
+            repo.stage("tests/test_report.py", "out = 'ab'\n")
+            self.assertEqual(self._weakening(repo), [])
+
+    def test_removing_a_base_assertion_is_weakening_after_another_one_changed(self):
+        with TempRepo() as repo:
+            rewritten = self._rewrite_one_and_add_report(repo)
+            repo.stage("tests/test_x.py", rewritten.replace("    assert total([1]) == 1\n", ""))
+            [finding] = self._weakening(repo)
+            self.assertEqual(
+                (finding.message, finding.path),
+                ("1 assertion removed and not replaced", "tests/test_x.py"),
+            )
+
+    def test_removing_the_line_that_replaced_a_base_assertion_is_weakening(self):
+        # Deleted along with a whole test the branch added: only the branch's own lines
+        # are free.
+        with TempRepo() as repo:
+            rewritten = self._rewrite_one_and_add_report(repo)
+            repo.stage("tests/test_report.py", "out = 'ab'\n")
+            repo.stage("tests/test_x.py", "def test_total():\n    assert total([1]) == 1\n")
+            self.assertIn("== 0, 'empty'", rewritten)
+            [finding] = self._weakening(repo)
+            self.assertEqual(
+                (finding.message, finding.path),
+                ("1 assertion removed and not replaced", "tests/test_x.py"),
+            )
+
+    def test_after_a_base_assertion_went_unreplaced_the_last_commit_is_compared(self):
+        # The branch moved an assertion to another file. Any line it added may be the
+        # one standing in for it, so none is treated as the branch's own.
+        def move():
+            repo.stage("tests/test_x.py", "def test_total():\n    assert total([1]) == 1\n")
+            repo.stage("tests/test_z.py", "def test_empty():\n    assert total([]) == 0\n")
+            repo.stage("tests/test_report.py", self._REPORT)
+
+        with TempRepo() as repo:
+            self._base_then_branch(repo, move)
+            repo.stage("tests/test_report.py", "def test_report():\n    assert out == 'ab'\n")
+            [finding] = self._weakening(repo)
+            self.assertEqual(finding.message, "1 assertion removed and not replaced")
+
+    def test_a_test_added_next_to_a_rewritten_base_assertion_is_not_the_branch_s_own(self):
+        # One hunk rewrites the last assertion on the base and appends a test: git
+        # cannot say which added line replaced the assertion, so all of them may have.
+        appended = self._BASE_TEST.replace("== 0\n", "== 0, 'empty'\n") + self._REPORT
+        with TempRepo() as repo:
+            self._base_then_branch(repo, lambda: repo.stage("tests/test_x.py", appended))
+            repo.stage("tests/test_x.py", appended.replace("    assert 'b' in out\n", ""))
+            [finding] = self._weakening(repo)
+            self.assertEqual(finding.message, "1 assertion removed and not replaced")
+
     def test_audit_of_a_large_codebase_is_not_a_change_size_failure(self):
         with TempRepo() as repo:
             repo.stage("big.py", "x = 1\n" * 2000)

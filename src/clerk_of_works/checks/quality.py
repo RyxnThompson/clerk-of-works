@@ -111,11 +111,29 @@ def _unreplaced(counts: tuple[int, int, int]) -> int:
     return removed - max(0, added - discounted)
 
 
+def _own_lines(change: FileChange) -> frozenset[int] | None:
+    """The lines a branch's change to one file added that are the branch's own: all but
+    those added where it removed an assertion (the same diff hunk), which stand in for
+    that assertion. None when fewer assertions were added there than removed: a line
+    added somewhere else may then stand in for one."""
+    owed: dict[int, int] = {}
+    for hunk, line in zip(change.removed_hunk, change.removed, strict=True):
+        if _ASSERTION.search(line):
+            owed[hunk] = owed.get(hunk, 0) + 1
+    own = set()
+    for hunk, (line_no, line) in zip(change.added_hunk, change.added, strict=True):
+        if hunk not in owed:
+            own.add(line_no)
+        elif _ASSERTION.search(line):
+            owed[hunk] -= 1
+    return None if any(left > 0 for left in owed.values()) else frozenset(own)
+
+
 def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, frozenset[int]]:
-    """Per test file, the HEAD line numbers this branch added since it left its base.
-    Empty (compare with the last commit, as before) when judged against a base already,
-    when no base is found, or once the branch has removed or rewritten any assertion
-    on the base: a line it added may then stand in for that one."""
+    """Per test file, the HEAD line numbers that are this branch's own: added since it
+    left its base, and not in place of an assertion on the base. Empty (compare with
+    the last commit) when judged against a base already, when no base is found, or
+    when the branch removed an assertion from the base without replacing it in place."""
     if config.ref is not None or not any(_assertion_counts(c)[0] for c in tests):
         return {}
     try:
@@ -131,12 +149,12 @@ def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, frozense
                                    "-M", start.strip(), "HEAD")  # fmt: skip
     if code != 0:
         return {}
-    branch = [
-        c for c in git.parse_diff(diff) if is_test(c.path, config) or is_test(c.old_path, config)
-    ]
-    if any(_assertion_counts(c)[0] for c in branch):
-        return {}
-    return {c.path: frozenset(n for n, _ in c.added) for c in branch}
+    own = {
+        c.path: _own_lines(c)
+        for c in git.parse_diff(diff)
+        if is_test(c.path, config) or is_test(c.old_path, config)
+    }
+    return {} if None in own.values() else own
 
 
 def _skips(change: FileChange, config: Config) -> list[Finding]:
@@ -159,7 +177,8 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
     Counts across every test file in the change, so moving assertions from one
     test file to another is not flagged, but deleting them is, whether or not
     source code changed in the same commit (an agent often deletes the failing
-    assertion on its own). At commit, assertions the branch added do not count.
+    assertion on its own). Without a base ref (the commit hook, --staged, --worktree),
+    removing a line that is the branch's own does not count.
     """
     tests = [c for c in changes if is_test(c.path, config)]
     ours = _branch_lines(tests, config)

@@ -27,6 +27,9 @@ class FileChange:
     removed: list[str] = field(default_factory=list)
     # The old side's line number of each line in ``removed``, in the same order.
     removed_at: list[int] = field(default_factory=list)
+    # The number of the hunk each line in ``added`` and in ``removed`` came from.
+    added_hunk: list[int] = field(default_factory=list)
+    removed_hunk: list[int] = field(default_factory=list)
     deleted: bool = False
     # Set when git cannot show the file as text. ``raw`` then holds its lines, read
     # leniently, for the secret scan alone: other checks would only see noise.
@@ -369,7 +372,7 @@ def parse_diff(diff: str) -> list[FileChange]:
     """Parse a unified diff (ideally -U0) into per-file added and removed lines."""
     changes: list[FileChange] = []
     current: FileChange | None = None
-    in_header, line_no, old_no, old = False, 0, 0, []
+    in_header, line_no, old_no, hunk, old = False, 0, 0, 0, []
     # Split on newlines only: splitlines() also breaks on form feeds and other
     # separators inside a line, which would drop the rest of an added line.
     for raw in diff.split("\n"):
@@ -389,13 +392,15 @@ def parse_diff(diff: str) -> list[FileChange]:
             continue
         in_header = False
         if (m := _HUNK.match(raw)) is not None:
-            old_no, line_no = int(m.group(1)), int(m.group(2))
+            old_no, line_no, hunk = int(m.group(1)), int(m.group(2)), hunk + 1
         elif raw.startswith("+"):
             current.added.append((line_no, raw[1:]))
+            current.added_hunk.append(hunk)
             line_no += 1
         elif raw.startswith("-"):
             current.removed.append(raw[1:])
             current.removed_at.append(old_no)
+            current.removed_hunk.append(hunk)
             old_no += 1
     return changes
 
