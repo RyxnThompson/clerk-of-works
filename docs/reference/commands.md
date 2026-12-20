@@ -86,11 +86,11 @@ These take `--base REF` (default: `[team] base`) to compare with a branch. `cove
 
 You don't run these yourself. The hooks `clerk init` installs call them.
 
-| Command                                  | Called by                                                                                                   |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `clerk hook <event> --agent <name>`      | Agent hooks, with the event as JSON on stdin                                                                |
-| `clerk pre-push`                         | The git pre-push hook                                                                                       |
-| `clerk trailers <message-file> [source]` | The git prepare-commit-msg hook, to add `AI-Assisted-By`, `Accountable-Human` and `Clerk-Accepted` trailers |
+| Command                                  | Called by                                                                                                                                                                                                                     |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clerk hook <event> --agent <name>`      | Agent hooks, with the event as JSON on stdin                                                                                                                                                                                  |
+| `clerk pre-push`                         | The git pre-push hook                                                                                                                                                                                                         |
+| `clerk trailers <message-file> [source]` | The git prepare-commit-msg hook, to add `AI-Assisted-By`, `Accountable-Human`, `Clerk-Accepted` and `Clerk-Caught` trailers, and the commit-msg hook (source `commit-msg`), to check `Clerk-Caught` once the message is final |
 
 ## Exit codes
 

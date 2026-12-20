@@ -14,6 +14,7 @@ from clerk_of_works import (
     __version__,
     accept,
     adapters,
+    caught,
     checks,
     coverage,
     deps,
@@ -324,6 +325,8 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     is_branch = mode == "base"
     findings, ran = checks.run_all(changes, config, audit=is_audit, branch=is_branch)
     findings, skipped = accept.apply(findings, accept.accepted_for(root, mode, args.base))
+    if mode == "staged":  # what the commit hook runs
+        caught.record(config.root, findings, "commit")
     if skipped and args.format == "text":
         names = _join(sorted({f"{f.rule} {f.path}".strip() for f in skipped}))
         print(f"clerk: accepted by a person for this change: {names}")
@@ -684,11 +687,17 @@ def _pre_push(root: Path) -> int:
             print(f"clerk: {name} skipped: {exc}", file=sys.stderr)
     if findings:
         print("\n".join(f.render() for f in findings))
+    caught.record(root, findings, "push")
     return 1 if has_blocking(findings) else 0
 
 
 def _trailers(args: argparse.Namespace, root: Path) -> int:
     # Never fail a commit over labelling.
+    with contextlib.suppress(Exception):  # a broken log must not stop the commit
+        if args.source not in trailers.SKIP_SOURCES:
+            caught.label(root, args.message_file, accept.pending(root))
+    if args.source == caught.FINAL:  # the commit-msg hook: only the count, on the final text
+        return 0
     with contextlib.suppress(OSError, git.GitError):
         accepted = accept.trailer_lines(root)
         if accepted:

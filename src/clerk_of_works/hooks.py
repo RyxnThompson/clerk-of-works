@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from clerk_of_works import accept, checks, git, guards, shell, tasks, team, trailers
+from clerk_of_works import accept, caught, checks, git, guards, shell, tasks, team, trailers
 from clerk_of_works import config as config_mod
 from clerk_of_works.checks import files, secrets
 from clerk_of_works.config import Config
@@ -510,7 +510,9 @@ def _strings(value: object):
 def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
     _record_session_head(config, state)
     if any("\0" in text for text in _strings(event.tool_input)):
-        return Result(block_reason=_bypass("tool input contains a NUL character").render())
+        nul = _bypass("tool input contains a NUL character")
+        caught.record(config.root, [nul], "agent", event.command)
+        return Result(block_reason=nul.render())
     findings: list[Finding] = []
     if not event.command:  # apply_patch-style tools carry the patch in another field
         for value in event.tool_input.values():
@@ -525,6 +527,7 @@ def on_pre_tool(event: Event, config: Config, state: SessionState) -> Result:
         if not has_blocking(findings):  # only go online when nothing else blocks
             findings += guards.install_check(event.command, config, cwd=event.base(config))
     findings += guard_loop(event, config, state)
+    caught.record(config.root, findings, "agent", event.command)
     if has_blocking(findings):
         return Result(block_reason="\n".join(f.render() for f in findings))
     return Result()

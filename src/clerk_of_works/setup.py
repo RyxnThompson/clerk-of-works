@@ -52,7 +52,7 @@ GITIGNORE_PROBES = (
 PRE_COMMIT_LINE = f"sh {adapters.LAUNCHER_PATH} pre-commit"
 PRE_COMMIT_INSTALL_HINT = (
     "add `default_install_hook_types:"
-    " [pre-commit, pre-push, prepare-commit-msg]`"
+    " [pre-commit, pre-push, prepare-commit-msg, commit-msg]`"
     " at the top level and run `pre-commit install`"
     " (requires pre-commit 3.2+)"
 )
@@ -69,6 +69,10 @@ GIT_HOOKS = {
     "prepare-commit-msg": (
         f'sh {adapters.LAUNCHER_PATH} prepare-commit-msg "$1" "$2"',
         "labels AI-assisted commits",
+    ),
+    "commit-msg": (
+        f'sh {adapters.LAUNCHER_PATH} prepare-commit-msg "$1" commit-msg',
+        "counts what the clerk caught, once the message is final",
     ),
 }
 
@@ -90,7 +94,7 @@ def pre_commit_yaml_block() -> str:
         lines.append(f"      entry: {entry}")
         lines.append("      language: system")
         lines.append("      always_run: true")
-        if name != "prepare-commit-msg":
+        if name not in ("prepare-commit-msg", "commit-msg"):
             lines.append("      pass_filenames: false")
         lines.append(f"      stages: [{name}]")
     return "\n".join(lines)
