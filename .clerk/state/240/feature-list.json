@@ -1,0 +1,26 @@
+{
+  "task": "240",
+  "title": "fix: AI-Assisted-By can name the wrong model, because CLERK_MODEL is set per environment, not per session",
+  "features": [
+    {
+      "id": 1,
+      "description": "Commit message naming a model wins over CLERK_MODEL, with a one-line note on disagreement",
+      "passes": true
+    },
+    {
+      "id": 2,
+      "description": "A model an agent hook payload reports for this session wins over message and CLERK_MODEL",
+      "passes": true
+    },
+    {
+      "id": 3,
+      "description": "No model anywhere: trailer names the tool only",
+      "passes": true
+    },
+    {
+      "id": 4,
+      "description": "Docs: environment-wide CLERK_MODEL is unsafe when sessions use different models",
+      "passes": true
+    }
+  ]
+}

@@ -8,6 +8,11 @@ commit follows soon after, the git ``prepare-commit-msg`` hook adds trailers:
 
 Trailers are standard git metadata, so reviewers, `git log` and audit tools
 can see which changes had AI help and who answers for them.
+
+The model comes from the most specific source: one the agent's own hook payload
+reported for this session, then one the commit message names (Claude Code's
+`Co-Authored-By` line), and only then `CLERK_MODEL`, which is set for a whole
+environment. With none, the trailer names the tool alone, never a guess.
 """
 
 from __future__ import annotations
@@ -17,11 +22,13 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
 from clerk_of_works import adapters, git
 from clerk_of_works.config import Config
+from clerk_of_works.session import SessionState
 
 ACTIVITY = Path(".clerk") / "local" / "agent-activity.json"
 TOOL_TRAILER = "AI-Assisted-By"
@@ -35,6 +42,14 @@ _LINE = r"^{}[ \t]*:[ \t]*(\S.*?)[ \t]*$"
 _TOOL_LINE = re.compile(_LINE.format(TOOL_TRAILER), re.MULTILINE | re.IGNORECASE)
 _HUMAN_LINE = re.compile(_LINE.format(HUMAN_TRAILER), re.MULTILINE | re.IGNORECASE)
 CHECKED_LINE = re.compile(_LINE.format(CHECKED_TRAILER), re.MULTILINE | re.IGNORECASE)
+# One line of plain characters, so a model name can never add a trailer of its own.
+_SAFE_MODEL = re.compile(r"[A-Za-z0-9][\w .:/@+-]{0,99}", re.ASCII)
+# Claude Code's own line. The address keeps a person called Claude from counting.
+_COAUTHOR_MODEL = re.compile(
+    r"^co-authored-by[ \t]*:[ \t]*(claude[ \t]+[^<\s][^<\n]*?)[ \t]*"
+    r"<noreply@anthropic\.com>[ \t]*$",
+    re.MULTILINE | re.IGNORECASE,
+)
 
 
 def checked(message: str) -> str:
@@ -62,28 +77,84 @@ def provenance(message: str) -> tuple[str, str]:
     return (tool.group(1).strip() if tool else "", human.group(1).strip() if human else "")
 
 
-def record_activity(root: Path, agent: str) -> None:
+def safe_model(value: object) -> str:
+    """The model name if it is one short line of plain characters, else ""."""
+    text = value.strip() if isinstance(value, str) else ""
+    return text if _SAFE_MODEL.fullmatch(text) else ""
+
+
+def reported_model(payload: dict) -> str:
+    """The model an agent hook payload reports for its session, or ""."""
+    for key in ("model", "modelId", "model_id"):
+        value = payload.get(key)
+        if isinstance(value, dict):  # e.g. {"id": "...", "display_name": "..."}
+            value = value.get("id")
+        if safe_model(value):
+            return safe_model(value)
+    return ""
+
+
+def message_models(text: str) -> list[str]:
+    """Models the commit message names in Claude Code's Co-Authored-By line, in order."""
+    found = _COAUTHOR_MODEL.findall(text.replace("\0", "").replace("\r", ""))
+    return list(dict.fromkeys(m for m in map(safe_model, found) if m))
+
+
+def _same_model(a: str, b: str) -> bool:
+    """True when two spellings name one model, as `claude-fable-5-2` and `Claude Fable 5.2`."""
+    return re.findall(r"[a-z0-9]+", a.lower()) == re.findall(r"[a-z0-9]+", b.lower())
+
+
+def choose_model(session: str, named: list[str], env: str) -> tuple[str, str]:
+    """(model for the trailer, one-line note or ""), most specific source first."""
+    if session or not named:
+        return session or env, ""
+    if len(named) == 1 and _same_model(env, named[0]):
+        return env, ""  # the same model, and CLERK_MODEL spells out its exact id
+    model = ", ".join(named)
+    if not env or any(_same_model(env, n) for n in named):
+        return model, ""
+    note = (
+        f"clerk: CLERK_MODEL says {env} but the commit message names {model}, so "
+        "AI-Assisted-By records the message's; CLERK_MODEL is set per environment, not session."
+    )
+    return model, note
+
+
+def record_activity(root: Path, agent: str, session: str = "") -> None:
     """Called on every agent hook event. One small write, no model tokens."""
     path = root / ACTIVITY
+    data = {"agent": agent, "time": time.time(), "session": session}
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"agent": agent, "time": time.time()}), encoding="utf-8")
+        # Replace the file whole, so a commit during parallel tool calls never reads half.
+        fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(data))
+        os.replace(tmp, path)
     except OSError:
-        pass  # labelling is best effort; never break the agent over it
+        with contextlib.suppress(OSError, UnboundLocalError):
+            os.unlink(tmp)  # labelling is best effort; never break the agent over it
+
+
+def _recent_activity(root: Path, config: Config) -> dict:
+    """The last agent hook event's record, if it falls within the AI window, else {}."""
+    window = config.section("team")["ai_window_minutes"] * 60
+    try:
+        data = json.loads((root / ACTIVITY).read_text(encoding="utf-8"))
+        if isinstance(data, dict) and time.time() - float(data.get("time", 0)) <= window:
+            return data
+    except (OSError, ValueError, TypeError):  # JSONDecodeError is a ValueError
+        pass
+    return {}
 
 
 def active_tool(root: Path, config: Config, use_env: bool = True) -> str:
     """Display name of the AI tool behind this commit, or "" for a human-only commit."""
     if use_env and os.environ.get("CLERK_AI_TOOL"):
         return os.environ["CLERK_AI_TOOL"]
-    window = config.section("team")["ai_window_minutes"] * 60
-    try:
-        data = json.loads((root / ACTIVITY).read_text(encoding="utf-8"))
-        recent = time.time() - float(data.get("time", 0)) <= window
-        agent = str(data.get("agent", ""))
-    except (OSError, ValueError, json.JSONDecodeError):
-        recent, agent = False, ""
-    if recent and agent:
+    agent = str(_recent_activity(root, config).get("agent", ""))
+    if agent:
         return adapters.AGENT_NAMES.get(agent, "an AI coding agent")
     if use_env and os.environ.get("CLAUDECODE") == "1":
         return adapters.AGENT_NAMES["claude"]
@@ -119,14 +190,21 @@ def accountable(root: Path) -> str:
     return f"{name} <{email}>" if email else name
 
 
-def add(root: Path, config: Config, message_file: str, source: str = "") -> str:
-    """Add trailers to the commit message file. Returns the tool named, or ""."""
+def add(
+    root: Path, config: Config, message_file: str, source: str = "", notes: list[str] | None = None
+) -> str:
+    """Add trailers to the commit message file. Returns the tool named, or "".
+
+    A note for the person, such as CLERK_MODEL disagreeing with the message, goes in notes.
+    """
     if source in SKIP_SOURCES:
         return ""
     tool = active_tool(root, config)
     if not tool:
         return ""
-    model = os.environ.get("CLERK_MODEL", "")
+    model, note = _model(root, config, message_file)
+    if note and notes is not None:
+        notes.append(note)
     args = ["--trailer", f"{TOOL_TRAILER}: {tool}" + (f" ({model})" if model else "")]
     human = accountable(root)
     if human:
@@ -142,3 +220,16 @@ def add(root: Path, config: Config, message_file: str, source: str = "") -> str:
             timeout=30,
         )
     return tool
+
+
+def _model(root: Path, config: Config, message_file: str) -> tuple[str, str]:
+    session = _recent_activity(root, config).get("session")
+    reported = SessionState.load(root, session).model if isinstance(session, str) else ""
+    try:
+        text = Path(message_file).read_bytes().decode("utf-8", errors="replace")
+    except OSError:
+        text = ""
+    env = safe_model(os.environ.get("CLERK_MODEL", ""))
+    model, note = choose_model(safe_model(reported), message_models(text), env)
+    # An amend keeps the label it has (--if-exists doNothing), so a note would be untrue.
+    return model, "" if _TOOL_LINE.search(text) else note

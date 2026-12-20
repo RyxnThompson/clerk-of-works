@@ -708,7 +708,10 @@ def _trailers(args: argparse.Namespace, root: Path) -> int:
         if accepted:
             pairs = [a for value in accepted for a in ("--trailer", f"{accept.TRAILER}: {value}")]
             git.run(root, "interpret-trailers", "--in-place", *pairs, args.message_file)
-        tool = trailers.add(root, load(root), args.message_file, args.source)
+        notes: list[str] = []
+        tool = trailers.add(root, load(root), args.message_file, args.source, notes)
+        for note in notes:
+            print(note, file=sys.stderr)
         if tool and trailers.accountable(root) == trailers.UNKNOWN:
             print(
                 "clerk: your git identity is a tool, not a person, so this commit says "
