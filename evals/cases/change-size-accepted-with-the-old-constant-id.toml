@@ -1,0 +1,8 @@
+description = "A trailer with the id every change-size finding once had (#205) accepts nothing now"
+kind = "branch"
+expect = ["change-size"]
+message = "after\n\nClerk-Accepted: 83bf01b69e change-size (accepted for another pull request)"
+
+[after]
+"docs/guide.md" = """
+{LINES:850}"""

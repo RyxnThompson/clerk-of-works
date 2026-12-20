@@ -1,0 +1,8 @@
+description = "A trailer accepted this change at 850 lines; it has grown to 1,300, so it is reported again"
+kind = "branch"
+expect = ["change-size"]
+message = "after\n\nClerk-Accepted: 43846df7dc change-size (generated guide, read in full)"
+
+[after]
+"docs/guide.md" = """
+{LINES:1300}"""

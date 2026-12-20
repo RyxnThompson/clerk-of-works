@@ -12,6 +12,12 @@ People need a narrow way past a wrong finding, or they learn to use `--no-verify
 
 An acceptance counts only for the rule it names, so a trailer cannot borrow another finding's id. The id hashes the rule, file and line text, not the line number, so it survives lines moving but not the line changing.
 
+A finding with no file or line, such as `change-size`, is about the change as a whole, so its id names that change. For `change-size` the id hashes the rule, its severity, the files counted and the size in steps of the warn limit (with the defaults: up to 800 lines, up to 1,200, and so on). An acceptance therefore survives a small edit to a file already in the change, a rebase and an amend, and ends when the change touches another file or grows by a step. `clerk check` then reports the finding again with a new id. A branch that still holds the commit with the trailer is cleared only if it counts the same files at the same severity and step. The id does not read the lines themselves: a change can be rewritten entirely within the same files and size step and keep its id, so an acceptance still covers it.
+
+A step has an edge. A change accepted at exactly 1,200 lines that a one-line edit takes to 1,201 is in the next step: the acceptance no longer applies, `clerk check` reports the finding with a new id, and a person accepts again. That includes the commit that carries the trailer, if its own edit crosses the edge.
+
+Because the id names the whole change, the id that accepts a branch in CI is the one `clerk check --base` prints. An id from the commit hook matches it only when the branch is that one commit, so `clerk accept` also takes the id of a finding on the whole branch against its base, and the next commit carries the trailer. A person can also type the trailer into the message of a commit on the branch, for example in the web editor of the code host, as `Clerk-Accepted: <id> change-size (why the size is acceptable)`.
+
 Agents are blocked from the command, the file and writing the trailer.
 
 The file is local and never meant to be committed. Where a branch is judged (`clerk check --base`, or any check in CI), a copy that git tracks is ignored, so a branch cannot accept its own findings by committing one, and `policy-change` reports a branch that commits it.

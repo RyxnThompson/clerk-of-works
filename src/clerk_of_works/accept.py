@@ -15,7 +15,10 @@ be able to let a secret through. Those need a change a reviewer can see: a
 `clerk:allow-secret` comment, or `secrets_allow` / `forbidden_allow` in config.
 
 The id is a hash of the rule, the file and the text of the line, not its line
-number, so it survives lines moving but not the line itself changing.
+number, so it survives lines moving but not the line itself changing. A finding
+with no file is named by the files of the change it was found in, and
+`change-size` by its size as well, so an acceptance does not carry over to
+another change.
 """
 
 from __future__ import annotations
@@ -41,7 +44,11 @@ LISTED = frozenset({"policy-change"})
 
 def fingerprint(finding: Finding, changes: list[FileChange]) -> str:
     text = ""
-    if finding.path and finding.line:
+    if not finding.path:
+        # No file to name it: the files of this change, so the id is not the same
+        # for every change (change-size sets a closer one itself).
+        text = "\0".join(sorted(c.path for c in changes))
+    elif finding.line:
         for change in changes:
             if change.path == finding.path:
                 text = dict(change.added).get(finding.line, "").strip()
