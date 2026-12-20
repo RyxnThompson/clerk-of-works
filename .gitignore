@@ -42,6 +42,12 @@
 !/.clerk/config.toml
 !/.clerk/bin/
 !/.clerk/bin/hook
+# Task state and handoff notes travel with the task branch; .clerk/local/ stays ignored.
+# Only the files `clerk task` writes, so secrets and caches under it stay ignored.
+!/.clerk/state/
+!/.clerk/state/*/
+!/.clerk/state/*/*.md
+!/.clerk/state/*/*.json
 
 !/.kiro/
 !/.kiro/hooks/

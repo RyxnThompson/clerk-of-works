@@ -768,11 +768,40 @@ def _environment_status(root: Path) -> list[str]:
                 hint="merged branches stay visible until pruned; run `git config fetch.prune true`",
             )
         )
+    lines.extend(_task_state_status(root))
     lines.extend(_lint_status(root))
     lines.extend(_windows_status())
     for tool, purpose in OPTIONAL_TOOLS.items():
         lines.append(_status(shutil.which(tool) is not None, tool, hint=f"optional, {purpose}"))
     return lines
+
+
+def _task_state_status(root: Path) -> list[str]:
+    """Warn when git ignores .clerk/state/: a deny-by-default .gitignore loses handoffs (#226)."""
+    if not git.is_repo(root):
+        return []
+    # Probe both kinds of file in a task folder, as state lives in .clerk/state/<id>/.
+    # Exit 0 means at least one is ignored; 1 means neither; anything else is an error
+    # and stays quiet. `-q` would refuse two paths, so the listing is discarded instead.
+    code, _ = git.run_with_code(
+        root,
+        "check-ignore",
+        "--no-index",
+        "--",
+        ".clerk/state/probe/progress.md",
+        ".clerk/state/probe/scope.json",
+    )
+    if code not in (0, 1):
+        return []
+    return [
+        _status(
+            code == 1,
+            ".clerk/state/ can be committed",
+            "warn",
+            "git ignores it, so task progress and handoff notes are lost with the machine;"
+            " un-ignore .clerk/state/ (usually in .gitignore) and keep .clerk/local/ ignored",
+        )
+    ]
 
 
 def _launcher_status(root: Path, setup_hint: str) -> str:
