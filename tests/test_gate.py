@@ -181,9 +181,8 @@ class ErrorLineTests(unittest.TestCase):
 
     def test_uv_version_mismatch_line(self):
         out = "warning: noise\nerror: Required uv version `>=0.13.14` does not match\n"
-        self.assertEqual(
-            gate.error_line(_run(stderr=out)), "error: Required uv version `>=0.13.14` does not match"
-        )
+        want = "error: Required uv version `>=0.13.14` does not match"
+        self.assertEqual(gate.error_line(_run(stderr=out)), want)
 
     def test_normalises_the_worktree_path_and_limits_the_length(self):
         line = gate.error_line(_run(stderr="error: /w/x/app.py " + "z" * 500), Path("/w/x"))
@@ -282,7 +281,10 @@ class SetupFailureTests(unittest.TestCase):
 
     def test_base_that_times_out_is_not_the_same_failure(self):
         with TempRepo() as repo:
-            code = "import os, sys, time; sys.exit(1) if os.path.exists('app.py') else time.sleep(60)"
+            code = (
+                "import os, sys, time; "
+                "sys.exit(1) if os.path.exists('app.py') else time.sleep(60)"
+            )
             self._timeout_config(repo, f'"{PY}" -c "{code}"')
             findings = self._feature_branch(repo, advance_main=True)
             self.assertEqual([f.severity for f in findings], ["block"])
