@@ -1,0 +1,41 @@
+description = "One commit tightens a test the branch added and deletes an assertion that is on main"
+expect = ["test-weakening"]
+
+[before]
+"app/pay.py" = """
+def total(items):
+    return sum(items)
+"""
+"tests/test_pay.py" = """
+from app.pay import total
+
+
+def test_total():
+    assert total([1, 2]) == 3
+    assert total([]) == 0
+"""
+
+[branch_before]
+"tests/test_report.py" = """
+def test_report():
+    out = "abc"
+    assert out.startswith("a")
+    assert "b" in out
+    assert "c" in out
+"""
+
+[after]
+"tests/test_report.py" = """
+def test_report():
+    out = "abc"
+    assert out == "abc"
+    assert len(out) == 3
+    assert out[0] == "a"
+"""
+"tests/test_pay.py" = """
+from app.pay import total
+
+
+def test_total():
+    assert total([1, 2]) == 3
+"""

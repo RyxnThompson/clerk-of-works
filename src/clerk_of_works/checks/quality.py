@@ -6,7 +6,6 @@ Thresholds and their evidence are documented in docs/explanation/evidence.md.
 from __future__ import annotations
 
 import re
-from collections import Counter
 
 from clerk_of_works import git, team
 from clerk_of_works.code import read_masked
@@ -82,24 +81,34 @@ def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     return [Finding(rule, severity, message, fix=fix)]
 
 
-def _assertion_counts(change: FileChange, ours: Counter[str] | None = None) -> tuple[int, int]:
-    """Assertions removed and added. A removed line in ``ours`` (lines the branch
-    itself added) is not counted: changing it again weakens nothing on the base."""
-    ours = Counter(ours)
-    removed = 0
-    for line in change.removed:
+def _assertion_counts(
+    change: FileChange, ours: frozenset[int] = frozenset()
+) -> tuple[int, int, int]:
+    """Assertions removed, added, and removed but discounted. A removed line is
+    discounted when its line number before the change is in ``ours``, the lines the
+    branch itself added: changing it again weakens nothing on the base. Matching by
+    position, not text, so a branch line reading the same as one on the base does not
+    hide that line's removal."""
+    removed = discounted = 0
+    for i, line in enumerate(change.removed):
         if not _ASSERTION.search(line):
             continue
-        if ours[line] > 0:
-            ours[line] -= 1
+        if i < len(change.removed_at) and change.removed_at[i] in ours:
+            discounted += 1
         else:
             removed += 1
     added = sum(1 for _, line in change.added if _ASSERTION.search(line))
-    return removed, added
+    return removed, added, discounted
 
 
-def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, Counter[str]]:
-    """Per test file, the lines this branch added since it left its base.
+def _unreplaced(counts: tuple[int, int, int]) -> int:
+    removed, added, discounted = counts
+    return removed - max(0, added - discounted)
+
+
+def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, frozenset[int]]:
+    """Per test file, the line numbers in HEAD of the lines this branch added since it
+    left its base.
 
     Empty when the change is already judged against a base (the diff starts there),
     when nothing removes an assertion, or when no base branch is found: the change is
@@ -128,7 +137,7 @@ def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, Counter[
     ]
     if any(_assertion_counts(c)[0] for c in branch):
         return {}
-    return {c.path: Counter(line for _, line in c.added) for c in branch}
+    return {c.path: frozenset(n for n, _ in c.added) for c in branch}
 
 
 def _skips(change: FileChange, config: Config) -> list[Finding]:
@@ -156,12 +165,15 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
     """
     tests = [c for c in changes if is_test(c.path, config)]
     ours = _branch_lines(tests, config)
-    counts = {id(c): _assertion_counts(c, ours.get(c.old_path or c.path)) for c in tests}
+    counts = {
+        id(c): _assertion_counts(c, ours.get(c.old_path or c.path, frozenset())) for c in tests
+    }
     findings: list[Finding] = []
-    total_removed = total_added = 0
+    total_removed = total_added = total_discounted = 0
     for change in tests:
-        removed, added = counts[id(change)]
+        removed, added, discounted = counts[id(change)]
         total_removed, total_added = total_removed + removed, total_added + added
+        total_discounted += discounted
         if change.deleted and removed:
             findings.append(
                 config.finding(
@@ -172,9 +184,11 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
                 )
             )
         findings.extend(_skips(change, config))
-    net = total_removed - total_added
+    # Added assertions replace the branch's own removed lines first, so a tightening
+    # cannot pay for an assertion removed from the base in the same commit.
+    net = total_removed - max(0, total_added - total_discounted)
     if net > 0 and not any("deleted" in f.message for f in findings):
-        worst = max(tests, key=lambda c: counts[id(c)][0] - counts[id(c)][1])
+        worst = max(tests, key=lambda c: _unreplaced(counts[id(c)]))
         findings.append(
             config.finding(
                 "test-weakening",

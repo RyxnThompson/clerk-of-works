@@ -54,6 +54,17 @@ class DiffParsingTests(unittest.TestCase):
         self.assertTrue(change.deleted)
         self.assertEqual(change.removed, ["assert x"])
 
+    def test_removed_lines_keep_their_old_line_numbers(self):
+        diff = (
+            "diff --git a/t.py b/t.py\n--- a/t.py\n+++ b/t.py\n"
+            "@@ -3,2 +3,0 @@\n-a\n-b\n@@ -9 +7 @@\n-c\n+d\n"
+        )
+        [change] = parse_diff(diff)
+        self.assertEqual(
+            (change.removed, change.removed_at, change.added),
+            (["a", "b", "c"], [3, 4, 9], [(7, "d")]),
+        )
+
 
 class GitTimeoutTests(unittest.TestCase):
     """Subprocess calls in git.py have timeouts so a hung process cannot block the clerk."""

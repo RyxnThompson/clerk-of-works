@@ -269,6 +269,39 @@ class EndToEndCheckTests(unittest.TestCase):
             [finding] = self._weakening(repo)
             self.assertEqual(finding.message, "1 assertion removed and not replaced")
 
+    def test_a_tightening_does_not_pay_for_a_base_assertion_removed_with_it(self):
+        report = "def test_report():\n    out = 'abc'\n"
+        loose = report + "    assert out.startswith('a')\n    assert 'b' in out\n"
+        loose += "    assert 'c' in out\n"
+        exact = report + "    assert out == 'abc'\n    assert len(out) == 3\n"
+        exact += "    assert out[0] == 'a'\n"
+        with TempRepo() as repo:
+            repo.stage("tests/test_pay.py", self._BASE_TEST)
+            repo.git("commit", "-q", "-m", "base")
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.stage("tests/test_report.py", loose)
+            repo.git("commit", "-q", "-m", "add test")
+            repo.stage("tests/test_report.py", exact)
+            repo.stage("tests/test_pay.py", "def test_total():\n    assert total([1]) == 1\n")
+            [finding] = self._weakening(repo)
+            self.assertEqual(
+                (finding.message, finding.path),
+                ("1 assertion removed and not replaced", "tests/test_pay.py"),
+            )
+
+    def test_a_branch_line_reading_the_same_does_not_hide_a_base_removal(self):
+        get = "def test_get():\n    resp = get()\n"
+        post = "\n\ndef test_post():\n    resp = post()\n    assert resp.status == 200\n"
+        with TempRepo() as repo:
+            repo.stage("tests/test_api.py", get + "    assert resp.status == 200\n")
+            repo.git("commit", "-q", "-m", "base")
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.stage("tests/test_api.py", get + "    assert resp.status == 200\n" + post)
+            repo.git("commit", "-q", "-m", "add test_post")
+            repo.stage("tests/test_api.py", get + post)
+            [finding] = self._weakening(repo)
+            self.assertEqual(finding.message, "1 assertion removed and not replaced")
+
     _BASE_TEST = "def test_total():\n    assert total([1]) == 1\n    assert total([]) == 0\n"
 
     def _base_then_branch(self, repo, *branch_commands):
