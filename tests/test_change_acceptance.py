@@ -116,6 +116,25 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
                 self.assertNotEqual(found["fingerprint"], ident)
                 self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
 
+    def test_a_one_line_edit_over_a_step_edge_ends_the_acceptance(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feature")
+            _commit(repo, {"src/feature.py": _lines(1200)})
+            [at_edge] = _size(repo)
+            # The commit that carries the trailer adds the line that crosses the edge.
+            _commit(repo, {"src/feature.py": _lines(1201)}, _accepts(at_edge["fingerprint"]))
+            [over] = _size(repo)
+            self.assertEqual(
+                over["message"],
+                "1201 changed lines across 1 files (warn above 400, block above 800)",
+            )
+            self.assertEqual(over["severity"], "block")
+            self.assertNotEqual(over["fingerprint"], at_edge["fingerprint"])
+            self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
+            # A person accepts again, with the id now printed.
+            repo.git("commit", "-q", "--amend", "-m", _accepts(over["fingerprint"]))
+            self.assertEqual(_size(repo), [])
+
     def test_an_acceptance_from_an_older_branch_does_not_clear_another_change(self):
         with TempRepo() as repo:
             ident = _oversized(repo, "older")
