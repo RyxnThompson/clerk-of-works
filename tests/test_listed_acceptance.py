@@ -56,7 +56,7 @@ class ListedAcceptanceTests(unittest.TestCase):
             _branch(repo, PAY)
             policy, debug = _found(repo)
             commit = _trailer(repo, policy, debug)
-            by = f"commit trailer in {commit} (reason given: self)"
+            by = f"commit trailer in {commit} (reason given: \"self\")"
             listed, other = _found(repo)
             self.assertEqual(listed, _listed(by, policy["fingerprint"]))
             # The other accepted finding stays in the report too (issue #138).
@@ -84,7 +84,7 @@ class ListedAcceptanceTests(unittest.TestCase):
             (policy,) = _found(repo)
             entry = {"id": policy["fingerprint"], "rule": "policy-change", "reason": "r"}
             repo.write(LOCAL, json.dumps([entry]))
-            by = f"the local list {LOCAL} (reason given: r)"
+            by = f"the local list {LOCAL} (reason given: \"r\")"
             self.assertEqual(_found(repo), [_listed(by, policy["fingerprint"])])
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 0)
 
@@ -115,7 +115,7 @@ class ListedAcceptanceTests(unittest.TestCase):
             (policy,) = _found(repo)
             first = _trailer(repo, policy)
             _trailer(repo, policy)
-            where = f"commit trailer in {first} (reason given: self)"
+            where = f"commit trailer in {first} (reason given: \"self\")"
             by = {policy["fingerprint"]: ("policy-change", where)}
             self.assertEqual(accept.accepted_by(repo.root, "base", "main"), by)
 
@@ -129,7 +129,7 @@ class ListedAcceptanceTests(unittest.TestCase):
             lines = out.splitlines()
             self.assertIn("[block] policy-change: 1 findings, most in .gitattributes (1)", lines)
             count = "clerk: 1 blocking, 41 warnings, 1 accepted (summary view)"
-            by = f"commit trailer in {commit} (reason given: self)"
+            by = f"commit trailer in {commit} (reason given: \"self\")"
             self.assertEqual(lines[3:5], [_line(by), count])
 
     def test_the_job_summary_cannot_be_hidden_by_markup_in_the_branchs_own_text(self):
@@ -165,7 +165,7 @@ class ListedAcceptanceTests(unittest.TestCase):
             commit = _trailer(repo, *_found(repo))
             after = tasks.summary(repo.root, "", "main").splitlines()
             self.assertNotIn("accepted", "\n".join(before))
-            by = f"commit trailer in {commit} (reason given: self)"
+            by = f"commit trailer in {commit} (reason given: \"self\")"
             self.assertEqual(after[-2], f"- `{_line(by)}`")
             self.assertEqual(after[-1][:44], "- `app/pay.py:2 [accepted] debug-statements:")
         off = '[checks]\npolicy-change = "off"\n'  # the base turns the rule off: nothing listed

@@ -26,7 +26,7 @@ def _findings(repo: TempRepo, *args: str) -> list[dict]:
 
 
 LISTED = [
-    ("debug-statements", "accepted", f"accepted by the local list {LOCAL} (reason given: self)")
+    ("debug-statements", "accepted", f"accepted by the local list {LOCAL} (reason given: \"self\")")
 ]
 
 

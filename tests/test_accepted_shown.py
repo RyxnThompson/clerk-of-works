@@ -3,6 +3,7 @@ No output says who accepted it, because the clerk cannot tell (issue #138)."""
 
 import json
 import unittest
+import unittest.mock
 
 from clerk_of_works import accept, caught, tasks
 from tests.helpers import TempRepo
@@ -28,7 +29,7 @@ class AcceptedShownTests(unittest.TestCase):
             self.assertEqual((debug["rule"], debug["severity"]), ("debug-statements", "warn"))
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
             commit = _trailer(repo, debug)
-            shown = _accepted(debug, f"commit trailer in {commit} (reason given: self)")
+            shown = _accepted(debug, f"commit trailer in {commit} (reason given: \"self\")")
             self.assertEqual(_found(repo), [shown])
             code, out = _run(repo, "check", "--base", "main")
             self.assertEqual(code, 0, out)
@@ -55,7 +56,7 @@ class AcceptedShownTests(unittest.TestCase):
             (debug,) = _found(repo)
             before = tasks.summary(repo.root, "", "main")
             commit = _trailer(repo, debug)
-            shown = _accepted(debug, f"commit trailer in {commit} (reason given: self)")
+            shown = _accepted(debug, f"commit trailer in {commit} (reason given: \"self\")")
             line = f"app/pay.py:2 [accepted] debug-statements: {shown['message']} | fix: {REVIEW}"
             after = tasks.summary(repo.root, "", "main")
             self.assertNotIn("accepted", before)
@@ -80,7 +81,7 @@ class AcceptedShownTests(unittest.TestCase):
             log = repo.root / caught.LOG
             recorded = log.read_text(encoding="utf-8")
             code, out = _run(repo, "check", "--staged", "--format", "json")
-            shown = _accepted(size, f"the local list {LOCAL} (reason given: generated table)")
+            shown = _accepted(size, f"the local list {LOCAL} (reason given: \"generated table\")")
             self.assertEqual((code, json.loads(out)["findings"]), (0, [shown, *others]))
             code, out = _run(repo, "check", "--staged")
             self.assertEqual(code, 0, out)
@@ -101,8 +102,54 @@ class AcceptedShownTests(unittest.TestCase):
             where = f"the local list {LOCAL}"
             reason = "two lines " + "x" * 110
             self.assertEqual(len(reason), 120)
-            self.assertEqual(by["a" * 10], ("todo-comments", f"{where} (reason given: {reason})"))
+            self.assertEqual(by["a" * 10], ("todo-comments", f"{where} (reason given: \"{reason}\")"))
             self.assertEqual(by["b" * 10], ("todo-comments", where))
+
+    def test_the_reason_cannot_end_its_quotes_hide_text_or_make_a_link(self):
+        # A branch can write the reason: quotes, a Markdown link, an HTML comment, a code
+        # span, an escape sequence and a character that reverses the text after it.
+        reason = 'ok" [x](http://e.example) <!-- `c` \x1b[2K\u202e'
+        with TempRepo() as repo:
+            entry = {"id": "a" * 10, "rule": "todo-comments", "reason": reason}
+            repo.write(LOCAL, json.dumps([entry]))
+            by = accept.accepted_by(repo.root, "staged", None)
+        shown = "ok' (x)(http://e.example) (!-- 'c' ?(2K?"
+        self.assertEqual(by["a" * 10][1], f'the local list {LOCAL} (reason given: "{shown}")')
+
+    def test_a_trailers_reason_is_what_its_closing_brackets_hold(self):
+        values = [
+            f"{'a' * 10} todo-comments app/(group)/pay.py",  # a path, and no reason
+            f"{'b' * 10} todo-comments a (b)/c.txt (why)",
+            f"{'c' * 10} todo-comments p (ok), approved by alice (verified)",
+            f"{'d' * 10} todo-comments p (" + "y" * 2000 + ")",  # read to 1,000 characters
+            f"{'e' * 10} todo-comments p (" + "y" * 200 + ")",
+        ]
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feature")
+            lines = "\n".join(f"{accept.TRAILER}: {value}" for value in values)
+            repo.git("commit", "-q", "--allow-empty", "-m", f"accept\n\n{lines}")
+            commit = repo.git("rev-parse", "--short", "HEAD").strip()
+            by = accept.accepted_by(repo.root, "base", "main")
+        where = f"commit trailer in {commit}"
+        self.assertEqual(
+            [by[letter * 10][1] for letter in "abcde"],
+            [
+                where,
+                f'{where} (reason given: "b)/c.txt (why")',
+                f'{where} (reason given: "ok), approved by alice (verified")',
+                where,
+                f'{where} (reason given: "{"y" * 120}")',
+            ],
+        )
+
+    def test_the_job_summary_says_so_when_the_findings_cannot_be_listed(self):
+        with TempRepo() as repo, _env(ci=True):
+            _branch(repo, PAY, base={CONFIG: STRICT})
+            _trailer(repo, *_found(repo))
+            with unittest.mock.patch("clerk_of_works.checks.run_all", side_effect=RuntimeError):
+                last = tasks.summary(repo.root, "", "main").splitlines()[-1]
+        said = "- accepted findings could not be listed here; see the output of the check"
+        self.assertEqual(last, said)
 
     def test_a_trailer_with_no_reason_names_only_its_commit(self):
         with TempRepo() as repo, _env(ci=True):

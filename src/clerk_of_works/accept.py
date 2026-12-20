@@ -6,7 +6,7 @@ commit in this worktree skips it, and the commit records it as a trailer:
     Clerk-Accepted: 3f9a2c1b7e secrets realm/app.json (substitution syntax)
 
 CI reads those trailers, so the same finding passes there. It stays in the report
-of every check, marked accepted, with what accepted it: a trailer or the local list.
+of every `clerk check`, marked accepted, with what accepted it: a trailer or the local list.
 The clerk cannot tell who wrote either, so no output says that a person did.
 Agents cannot run `clerk accept`, edit the local file or write the trailer (see
 hooks.guard_command).
@@ -39,7 +39,8 @@ from clerk_of_works.git import FileChange
 LOCAL = Path(".clerk") / "local" / "accepted.json"
 TRAILER = "Clerk-Accepted"
 _ID = re.compile(r"^[0-9a-f]{10}$")
-_REASON = re.compile(r"\((.*)\)\s*$")  # the reason a trailer gives, in brackets at its end
+_PLAIN = str.maketrans({'"': "'", "`": "'", "[": "(", "]": ")", "<": "(", ">": ")"})
+_LONGEST = 1000  # characters of one trailer that are read
 
 
 def fingerprint(finding: Finding, changes: list[FileChange]) -> str:
@@ -99,9 +100,21 @@ def acceptable(rule: str) -> bool:
 
 
 def _because(reason: object) -> str:
-    """The reason an acceptance gives, as a report shows it: one line, cut at 120."""
+    """The reason an acceptance gives, as a report shows it: one line, cut at 120, in
+    quotes. A branch can write it, so nothing in it may end the quotes, hide text or make
+    a link where a report is read: control and direction characters become "?", and
+    quotes, backticks and square and angle brackets become plain ones."""
     text = " ".join(str(reason or "").split())[:120]
-    return f" (reason given: {text})" if text else ""
+    text = "".join(c if c.isprintable() else "?" for c in text).translate(_PLAIN)
+    return f' (reason given: "{text}")' if text else ""
+
+
+def _reason(line: str) -> str:
+    """The reason in a trailer's value, `<id> <rule> [path] (reason)`: what is in the
+    brackets that close the line, from the first that opens after a space."""
+    line = line.rstrip()
+    start = line.find(" (")
+    return line[start + 2 : -1] if line.endswith(")") and start != -1 else ""
 
 
 def _trailers(root: Path, base: str, head: str = "HEAD") -> dict[str, tuple[str, str]]:
@@ -117,8 +130,7 @@ def _trailers(root: Path, base: str, head: str = "HEAD") -> dict[str, tuple[str,
         for line in values.splitlines():
             parts = line.split()
             if len(parts) >= 2 and _ID.match(parts[0]) and acceptable(parts[1]):
-                reason = _REASON.search(line)
-                where = f"commit trailer in {commit}{_because(reason[1] if reason else '')}"
+                where = f"commit trailer in {commit}{_because(_reason(line[:_LONGEST]))}"
                 accepted[parts[0]] = (parts[1], where)
     return accepted
 

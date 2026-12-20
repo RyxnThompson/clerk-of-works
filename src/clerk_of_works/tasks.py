@@ -6,7 +6,6 @@ people working in parallel do not collide on one shared progress file.
 
 from __future__ import annotations
 
-import contextlib
 import html
 import json
 import re
@@ -229,8 +228,10 @@ def _summary_extras(root: Path, base: str) -> list[str]:
     from clerk_of_works import git, team
 
     extras: list[str] = []
-    with contextlib.suppress(git.GitError):
+    try:
         extras.extend(_accepted(root, base))
+    except Exception:  # a check that fails here must not take the rest of the summary with it
+        extras.append("- accepted findings could not be listed here; see the output of the check")
     # Only the decisions this branch adds, not the whole log.
     code, diff_out = git.run_with_code(root, "diff", f"{base}...HEAD", "--", team.DECISIONS)
     added = sum(1 for ln in diff_out.splitlines() if ln.startswith("+- ")) if code == 0 else 0
