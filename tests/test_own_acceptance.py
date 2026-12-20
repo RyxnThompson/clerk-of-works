@@ -31,7 +31,6 @@ LISTED = [
 
 
 def _accepted(repo: TempRepo, *args: str) -> list[tuple[str, str, str]]:
-    """Each finding's rule, severity and what accepted it: it stays in the report (#138)."""
     found = _findings(repo, *args)
     return [(f["rule"], f["severity"], f["message"].split(",")[0]) for f in found]
 

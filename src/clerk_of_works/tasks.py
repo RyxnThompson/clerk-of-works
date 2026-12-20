@@ -217,9 +217,8 @@ def _accepted(root: Path, base: str) -> list[str]:
     config = load(root, ref=base)  # the base's rules, as the check judges the branch
     found, _ = checks.run_all(git.collect(root, "base", base), config, branch=True)
     kept, _ = accept.apply(found, {ident: rule for ident, (rule, _) in by.items()}, by)
-    # The path, settings and reason are the branch's own text, and this goes into Markdown.
-    # Each line is escaped and put in one code span, so an unclosed HTML comment cannot
-    # hide the notice and a link or emphasis in that text is not read.
+    # The lines hold the branch's own text, and this goes into Markdown. Each is escaped and
+    # put in one code span, so an HTML comment cannot hide it and no link in it is read.
     lines = [f.render().replace("`", "'") for f in kept if f.severity == ACCEPTED]
     return [f"- `{html.escape(line, quote=False)}`" for line in lines]
 

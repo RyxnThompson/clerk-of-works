@@ -30,7 +30,6 @@ def _size(repo: TempRepo) -> list[dict]:
 
 
 def _severities(repo: TempRepo) -> list[str]:
-    """An accepted change-size stays in the report, marked accepted (issue #138)."""
     return [f["severity"] for f in _size(repo)]
 
 
@@ -93,14 +92,11 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             code, out = _run(repo, "check", "--base", "main")
             self.assertEqual(code, 0, out)
             commit = repo.git("rev-parse", "--short", "HEAD").strip()
-            self.assertEqual(
-                out.splitlines()[0],
-                f"[accepted] change-size: accepted by commit trailer in {commit} (reason given: "
-                '"Ryan: reviewed in full"), and'
-                " the clerk cannot tell who wrote it; 901 changed "
-                "lines across 2 files (warn above 400, block above 800) | fix: a reviewer checks "
-                "this change before merging",
-            )
+            said = f"[accepted] change-size: accepted by commit trailer in {commit} (reason given: "
+            said += '"Ryan: reviewed in full"), and the clerk cannot tell who wrote it; 901 '
+            said += "changed lines across 2 files (warn above 400, block above 800) | fix: "
+            said += "a reviewer checks this change before merging"
+            self.assertEqual(out.splitlines()[0], said)
 
     def test_it_stays_accepted_when_the_same_change_is_amended_or_rebased(self):
         with TempRepo() as repo:

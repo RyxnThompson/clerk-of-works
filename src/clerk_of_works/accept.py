@@ -101,17 +101,14 @@ def acceptable(rule: str) -> bool:
 
 def _because(reason: object) -> str:
     """The reason an acceptance gives, as a report shows it: one line, cut at 120, in
-    quotes. A branch can write it, so nothing in it may end the quotes, hide text or make
-    a link where a report is read: control and direction characters become "?", and
-    quotes, backticks and square and angle brackets become plain ones."""
+    quotes. A branch can write it, so nothing in it may end the quotes or make a link."""
     text = " ".join(str(reason or "").split())[:120]
     text = "".join(c if c.isprintable() else "?" for c in text).translate(_PLAIN)
     return f' (reason given: "{text}")' if text else ""
 
 
 def _reason(line: str) -> str:
-    """The reason in a trailer's value, `<id> <rule> [path] (reason)`: what is in the
-    brackets that close the line, from the first that opens after a space."""
+    """The reason in `<id> <rule> [path] (reason)`: from the first " (" to the last ")"."""
     line = line.rstrip()
     start = line.find(" (")
     return line[start + 2 : -1] if line.endswith(")") and start != -1 else ""

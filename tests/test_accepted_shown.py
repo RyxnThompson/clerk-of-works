@@ -1,5 +1,4 @@
-"""Every accepted finding stays in the report, in every format, with what accepted it.
-No output says who accepted it, because the clerk cannot tell (issue #138)."""
+"""Every accepted finding stays listed, with what accepted it and not who (issue #138)."""
 
 import json
 import unittest
@@ -107,8 +106,7 @@ class AcceptedShownTests(unittest.TestCase):
             self.assertEqual(by["b" * 10], ("todo-comments", where))
 
     def test_the_reason_cannot_end_its_quotes_hide_text_or_make_a_link(self):
-        # A branch can write the reason: quotes, a Markdown link, an HTML comment, a code
-        # span, an escape sequence and a character that reverses the text after it.
+        # Quotes, a link, an HTML comment, a code span, an escape, reversed text.
         reason = 'ok" [x](http://e.example) <!-- `c` \x1b[2K\u202e'
         with TempRepo() as repo:
             entry = {"id": "a" * 10, "rule": "todo-comments", "reason": reason}
@@ -160,7 +158,3 @@ class AcceptedShownTests(unittest.TestCase):
             repo.git("commit", "-q", "--allow-empty", "-m", f"accept\n\n{line}")
             commit = repo.git("rev-parse", "--short", "HEAD").strip()
             self.assertEqual(_found(repo), [_accepted(debug, f"commit trailer in {commit}")])
-
-
-if __name__ == "__main__":
-    unittest.main()
