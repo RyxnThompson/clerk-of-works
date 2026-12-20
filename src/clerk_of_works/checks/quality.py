@@ -106,25 +106,34 @@ def _on_branch(config: Config) -> tuple[int, str, dict[str, str]] | None:
     code, start = git.run_with_code(config.root, "merge-base", base, "HEAD")
     if code != 0:
         return None
+    start = start.strip()
     # The whole tree, so git can follow a test file renamed on the branch.
     code, diff = git.run_with_code(config.root, "-c", "core.quotePath=false", "diff",
                                    "--no-color", "--no-ext-diff", "--no-textconv", "-U0",
-                                   "-M", start.strip(), "HEAD")  # fmt: skip
+                                   "-M", start, "HEAD")  # fmt: skip
     if code != 0:
         return None
     net, renamed = 0, {}
     for change in git.parse_diff(diff):
-        if is_test(change.path, config) or is_test(change.old_path, config):
+        # By the name the file has now, as `--base` counts it.
+        if is_test(change.path, config):
             removed, added = _assertion_counts(change)
             net += removed - added
             renamed[change.path] = change.old_path or change.path
-    return net, start.strip(), renamed
+            if change.old_path and not is_test(change.old_path, config):
+                # Moved into the tests: every assertion it arrived with is new to them.
+                was = git.run(config.root, "show", f"{start}:{change.old_path}", check=False)
+                net -= sum(1 for line in was.split("\n") if _ASSERTION.search(line))
+    return net, start, renamed
 
 
 def _on_base(config: Config, start: str, renamed: dict[str, str], path: str) -> bool:
-    """False only for a file the branch added since ``start``, where it left its base."""
+    """False only for a file that was not a test file at ``start``, where the branch left
+    its base: one the branch added, or renamed into the tests."""
     name = renamed.get(path, path)
-    return not start or git.succeeds(config.root, "cat-file", "-e", f"{start}:{name}")
+    if not start:
+        return True
+    return is_test(name, config) and git.succeeds(config.root, "cat-file", "-e", f"{start}:{name}")
 
 
 def _skips(change: FileChange, config: Config) -> list[Finding]:

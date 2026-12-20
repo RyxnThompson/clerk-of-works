@@ -345,6 +345,50 @@ class EndToEndCheckTests(unittest.TestCase):
                 ("test file deleted with 3 assertions", "tests/test_y.py"),
             )
 
+    def _in_ci(self, repo):
+        """The same tree once committed, judged as `clerk check --base main` judges it."""
+        repo.git("commit", "-q", "-m", "next")
+        changes = git.collect(repo.root, "base", "main")
+        found = quality.test_weakening(changes, config.load(repo.root, ref="main"))
+        return [f.message for f in found]
+
+    def test_a_test_file_the_branch_moved_out_of_the_tests_is_counted_as_ci_counts_it(self):
+        # CI counts a file by the name it has now, so what was dropped while moving a
+        # file out of the tests is not charged to a later rewrite.
+        keep = "def test_keep():\n    assert keep() == 1\n"
+        with TempRepo() as repo:
+            repo.stage("tests/test_keep.py", keep)
+            self._base_then_branch(
+                repo,
+                lambda: repo.git("mv", "tests/test_x.py", "lib_checks.py"),
+                lambda: repo.stage("lib_checks.py", self._BASE_TEST.replace(self._EMPTY, "")),
+            )
+            repo.stage("tests/test_keep.py", keep.replace("== 1", "== 1, 'k'"))
+            self.assertEqual(self._weakening(repo), [])
+            self.assertEqual(self._in_ci(repo), [])
+
+    def test_deleting_a_file_the_branch_moved_into_the_tests_is_counted_as_ci_counts_it(self):
+        with TempRepo() as repo:
+            repo.stage("lib_checks.py", self._BASE_TEST)
+            repo.git("commit", "-q", "-m", "base")
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.git("rm", "-q", "lib_checks.py")  # with the next line, a rename to git
+            repo.stage("tests/test_checks.py", self._BASE_TEST)
+            repo.git("commit", "-q", "-m", "earlier on the branch")
+            repo.git("rm", "-q", "tests/test_checks.py")
+            self.assertEqual(self._weakening(repo), [])
+            self.assertEqual(self._in_ci(repo), [])
+
+    def test_with_unrelated_history_the_last_commit_is_compared(self):
+        with TempRepo() as repo:
+            repo.stage("tests/test_x.py", self._BASE_TEST)
+            repo.git("commit", "-q", "-m", "base")
+            repo.git("checkout", "-q", "--orphan", "feature")
+            repo.git("commit", "-q", "-m", "unrelated")
+            repo.stage("tests/test_x.py", self._BASE_TEST.replace(self._EMPTY, ""))
+            [finding] = self._weakening(repo)
+            self.assertEqual(finding.message, "1 assertion removed and not replaced")
+
     def test_leaving_fewer_assertions_than_the_base_is_weakening_as_ci_counts_it(self):
         # The branch added three assertions. This commit takes them away again and one
         # from the base with them: one fewer than the base has.
@@ -357,11 +401,7 @@ class EndToEndCheckTests(unittest.TestCase):
                 (finding.message, finding.path),
                 ("1 assertion removed and not replaced", "tests/test_report.py"),
             )
-            repo.git("commit", "-q", "-m", "weaken")
-            in_ci = quality.test_weakening(
-                git.collect(repo.root, "base", "main"), config.load(repo.root, ref="main")
-            )
-            self.assertEqual([f.message for f in in_ci], [finding.message])
+            self.assertEqual(self._in_ci(repo), [finding.message])
 
     def test_a_commit_that_removes_no_assertion_is_not_reported_again(self):
         # The branch already left fewer assertions than the base. A later commit that

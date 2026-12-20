@@ -40,7 +40,7 @@ Three more rules have no severity setting: `loop-detected` (tuned under `[loops]
 `test-weakening` uses one rule wherever it runs: **the change leaves the tests with fewer assertions than the branch's base has**, counted across every test file. Assertions added pay for assertions removed, one for one.
 
 - **`clerk check --base` (CI)** counts the whole branch against its base.
-- **The commit hook, `clerk check --staged` and `clerk check --worktree`** count the change together with what the branch has already committed since its merge base, so the total is the one CI would count. A change that removes no assertion is never reported. Deleting a test file is reported only when the file is on the base.
+- **The commit hook, `clerk check --staged` and `clerk check --worktree`** count the change together with what the branch has already committed since its merge base, so the total is the one CI would count. A change that removes no assertion is never reported. Deleting a test file is reported, as its own finding in place of the count, in the commit that deletes it and only when it was a test file on the base; CI reports it for as long as the branch deletes it. The finding names the file that lost most in the change, which may not be the one CI names.
 - **With no merge base** (no base branch, or unrelated histories), the change is counted on its own, against the last commit.
 
 So tightening, rewriting or deleting a test the branch added is not reported, unless the branch then holds fewer assertions than its base. Removing an assertion from the base is reported unless the branch has added at least as many.
