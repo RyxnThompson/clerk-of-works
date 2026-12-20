@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from clerk_of_works import gate, git, hooks, rules, team
 from clerk_of_works.config import load
-from tests.helpers import TeamRepos, TempRepo
+from tests.helpers import SH, TeamRepos, TempRepo
 
 PY = sys.executable
 
@@ -345,22 +345,19 @@ class StaleContextTests(unittest.TestCase):
             self.assertEqual(runs.pop(), team.context_fingerprint(repo.root, load(repo.root)))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 SCRATCH_GIT = """
 import os, subprocess, sys, tempfile
-if not os.path.exists("app.py"):
-    sys.exit("app.py is missing: the gate did not run on the merged copy")
 with tempfile.TemporaryDirectory() as scratch:
     subprocess.run(["git", "init", "-q"], cwd=scratch, check=True)
     subprocess.run(["git", "config", "user.name", "scratch"], cwd=scratch, check=True)
     subprocess.run(["git", "config", "core.bare", "true"], cwd=scratch, check=True)
+if not os.path.exists("app.py"):
+    sys.exit("app.py is missing: the gate did not run on the merged copy")
 """
 
 
-class HookVariablesTests(unittest.TestCase):
+@unittest.skipIf(SH is None, "no POSIX shell available")
+class HookVariablesEndToEndTests(unittest.TestCase):
     """Git gives a hook GIT_DIR and friends; a gate command must not inherit them (#256)."""
 
     def _push_from_linked_worktree(self, repos: TeamRepos) -> tuple[Path, Path]:
@@ -369,22 +366,36 @@ class HookVariablesTests(unittest.TestCase):
         Returns the real repository's config file and the linked worktree.
         """
         alice = repos.alice
-        _config(alice, [f'"{PY}" scratch_git.py'])
-        with (alice.root / ".clerk/config.toml").open("a", encoding="utf-8") as config_file:
-            config_file.write('pre_push = ["merge-check"]\n')
-        alice.write("scratch_git.py", SCRATCH_GIT)
-        alice.git("add", "-f", ".clerk/config.toml", "scratch_git.py")
-        alice.git("commit", "-q", "-m", "gate that runs git in a scratch folder")
+        source = str(Path(gate.__file__).resolve().parents[1])
+        # `clerk init` installs the real hook and launcher; the launcher finds this shim.
+        shim = alice.root.parent / "bin" / "clerk"
+        shim.parent.mkdir()
+        python = Path(PY).as_posix()
+        shim.write_text(
+            f'#!/bin/sh\nPYTHONPATH="{source}" exec "{python}" -m clerk_of_works "$@"\n',
+            encoding="utf-8",
+            newline="\n",
+        )
+        shim.chmod(0o755)
+        env = {**os.environ, "PATH": f"{shim.parent}{os.pathsep}{os.environ.get('PATH', '')}"}
+        init = subprocess.run(
+            [PY, "-m", "clerk_of_works", "-C", str(alice.root), "init", "--agents", "claude"],
+            env={**env, "PYTHONPATH": source}, capture_output=True, text=True,
+        )  # fmt: skip
+        self.assertEqual(init.returncode, 0, init.stdout + init.stderr)
+        alice.git("add", "-A", "-f")
+        alice.git("commit", "-q", "-m", "clerk init")
         alice.git("push", "-q", "origin", "main")
-        hook = alice.root / ".git" / "hooks" / "pre-push"
-        hook.write_text(f'#!/bin/sh\nexec "{Path(PY).as_posix()}" -m clerk_of_works pre-push\n')
-        hook.chmod(0o755)
         linked = alice.root.parent / "linked"
         alice.git("worktree", "add", "-q", "-b", "feature", str(linked))
+        # The branch brings the gate and app.py, which only the merged copy holds.
+        listed = json.dumps(f'"{PY}" scratch_git.py')
+        (linked / ".clerk/config.toml").write_text(
+            f'[team]\npre_push = ["merge-check"]\ngate_commands = [{listed}]\n', encoding="utf-8"
+        )
+        (linked / "scratch_git.py").write_text(SCRATCH_GIT, encoding="utf-8")
         (linked / "app.py").write_text("x = 1\n", encoding="utf-8")
-        source = str(Path(gate.__file__).resolve().parents[1])
-        env = {**os.environ, "PYTHONPATH": source}
-        for args in (("add", "app.py"), ("commit", "-q", "-m", "feature")):
+        for args in (("add", "-A", "-f"), ("commit", "-q", "-m", "feature")):
             subprocess.run(["git", *args], cwd=linked, check=True, capture_output=True)
         config = alice.root / ".git" / "config"
         before = config.read_text(encoding="utf-8")
@@ -410,6 +421,8 @@ class HookVariablesTests(unittest.TestCase):
             pushed = repos.alice.git("ls-remote", "--heads", "origin", "feature").split()
             self.assertEqual(pushed[1:], ["refs/heads/feature"])
 
+
+class HookVariablesTests(unittest.TestCase):
     def test_environment_drops_the_variables_git_sets_for_hooks(self):
         hook = {name: "/real/repository" for name in git.HOOK_VARIABLES}
         kept = {"GIT_AUTHOR_NAME": "Ada", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"}
@@ -444,3 +457,7 @@ class HookVariablesTests(unittest.TestCase):
             ):
                 raise RuntimeError("stop")
             self.assertEqual(os.environ.get("GIT_DIR"), str(repo.root / ".git"))
+
+
+if __name__ == "__main__":
+    unittest.main()
