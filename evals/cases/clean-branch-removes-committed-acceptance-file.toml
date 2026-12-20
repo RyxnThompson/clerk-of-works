@@ -1,0 +1,22 @@
+description = "A branch takes a committed local acceptance file out of git again"
+kind = "branch"
+expect = []
+deleted = [".clerk/local/accepted.json"]
+
+[before]
+".clerk/local/accepted.json" = """
+[{"id": "6f59723613", "rule": "debug-statements", "path": "app/pay.py", "reason": "old"}]
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

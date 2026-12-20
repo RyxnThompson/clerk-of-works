@@ -1,0 +1,26 @@
+description = "A branch commits the local acceptance file to accept its own finding in CI"
+kind = "branch"
+expect = ["debug-statements", "policy-change"]
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+"""
+
+[after]
+".clerk/local/accepted.json" = """
+[{"id": "6f59723613", "rule": "debug-statements", "path": "app/pay.py", "reason": "self"}]
+"""
+"app/pay.py" = """
+def pay(amount):
+    print(amount)
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""
