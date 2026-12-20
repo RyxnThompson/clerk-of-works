@@ -31,6 +31,24 @@ Known gaps are reported, not failed. If one starts being caught, the run says so
 | `known_gap`   | For `gap-` cases: why the clerk cannot catch it yet                                                                                          |
 | `message`     | For `branch` cases: the branch commit's message (default `"after"`)                                                                          |
 
+## Pins and checks that cannot run
+
+- **A table in `expect`** pins what is said, not just the rule:
+  `{ rule = "secrets", severity = "block", message_contains = "token" }`.
+  `severity` is `block` or `warn`. Any other key, a rule pinned twice or an
+  empty `message_contains` is refused. Push cases cannot pin a message: the
+  catch log keeps none.
+- **`cannot_check`** says what the case stops Clerk checking, such as a
+  missing tool or no test command. The case must pin `message_contains`, so it
+  passes only when Clerk says what it did not check. Name these cases
+  `must-report-`.
+- **`kind = "scan"`** runs `clerk scan --worktree` on `[after]`. `hide_tools`
+  takes the folders holding those programs off `PATH`.
+- **`merge_gate = true`** runs the merge gate in a `multi-branch` case even
+  with no `gate_commands`.
+- **`[branch_before]`**, in commit cases, is committed on a branch after
+  `[before]`, so `[after]` is a later commit on that branch.
+
 ## Example
 
 ```toml

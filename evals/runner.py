@@ -15,14 +15,22 @@ Case format::
     kind = "commit"            # "commit" (pre-commit checks), "branch" (a whole branch
                                # against main, as in CI), "push" (a branch through
                                # `clerk pre-push`), "hook" (agent action),
-                               # or "multi-branch" (team conflict detection)
-    expect = ["test-weakening"]   # [] for a clean change
+                               # "multi-branch" (team conflict detection),
+                               # or "scan" (`clerk scan --worktree` on the staged change)
+    expect = ["test-weakening"]   # [] for a clean change. An entry can pin what is said:
+                               # { rule = "x", severity = "warn", message_contains = "..." }
+                               # (no message on push cases: the catch log keeps none)
+    cannot_check = ""          # optional: what the case stops Clerk checking. The case
+                               # passes only if Clerk says so (pin message_contains)
     packs = []                 # optional, e.g. ["uk-public-sector"]
     known_gap = ""             # optional: why it is not caught yet
     message = "after"          # optional: the branch commit's message (branch cases)
+    hide_tools = ["semgrep"]   # optional, scan cases: folders holding these leave PATH
 
     [before]                   # files committed first (commit cases)
     "tests/test_pay.py" = "..."
+
+    [branch_before]            # optional, commit cases: committed on a branch after [before]
 
     [after]                    # files staged as the change
     "tests/test_pay.py" = "..."
@@ -42,6 +50,7 @@ Case format::
     complexity = "warn"
 
     for_push = false            # optional: run team checks with pre-push gating
+    merge_gate = false          # optional: run the merge gate even with no gate_commands
     stale = ["old-branch"]      # optional: branches committed with an old date
     orphan = ["gh-pages"]       # optional: branches created as orphans
     squashed = ["old-work"]     # optional: branches squash-merged into main
@@ -58,6 +67,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -68,6 +79,7 @@ from pathlib import Path
 import clerk_of_works
 from clerk_of_works import caught, checks, git, hooks, tasks, team
 from clerk_of_works.config import Config, load
+from clerk_of_works.findings import Finding
 from clerk_of_works.session import SessionState
 
 CASES = Path(__file__).parent / "cases"
@@ -106,22 +118,72 @@ class Case:
     gate_commands: list[str] = field(default_factory=list)
     main_after: dict[str, str] = field(default_factory=dict)
     checks: dict[str, str] = field(default_factory=dict)
+    branch_before: dict[str, str] = field(default_factory=dict)
+    pins: dict[str, dict[str, str]] = field(default_factory=dict)
+    cannot_check: str = ""
+    hide_tools: list[str] = field(default_factory=list)
+    merge_gate: bool = False
+
+
+Found = tuple[str, str, str]  # (rule, severity, message) of one finding
 
 
 @dataclass
 class Outcome:
     case: Case
     fired: list[str]
+    found: list[Found] = field(default_factory=list)
 
     @property
     def passed(self) -> bool:
-        return sorted(set(self.fired)) == sorted(set(self.case.expect))
+        if sorted(set(self.fired)) != sorted(set(self.case.expect)):
+            return False
+        return all(
+            any(_meets(pin, sev, msg) for rule_, sev, msg in self.found if rule_ == rule)
+            for rule, pin in self.case.pins.items()
+        )
 
     @property
     def status(self) -> str:
         if self.case.known_gap:
             return "gap closed" if self.passed else "known gap"
         return "pass" if self.passed else "FAIL"
+
+
+def _meets(pin: dict[str, str], severity: str, message: str) -> bool:
+    return pin.get("severity", severity) == severity and pin.get("message_contains", "") in message
+
+
+PIN_KEYS = {"rule", "severity", "message_contains"}
+
+
+def _expectations(data: dict) -> tuple[list[str], dict[str, dict[str, str]]]:
+    """Read ``expect``: rule names, or tables that also pin severity or message text.
+    A mistyped key would otherwise pin nothing and pass, so it is refused."""
+    rules, pins = [], {}
+    for entry in data["expect"]:
+        if isinstance(entry, str):
+            rules.append(entry)
+            continue
+        unknown = sorted(set(entry) - PIN_KEYS)
+        if unknown:
+            raise ValueError(f"unknown key {unknown[0]}")
+        if "rule" not in entry:
+            raise ValueError("each expected entry needs a rule")
+        if entry["rule"] in pins:
+            raise ValueError(f"{entry['rule']} is pinned twice")
+        if entry.get("severity", "block") not in ("block", "warn"):
+            raise ValueError("severity must be block or warn")
+        text = entry.get("message_contains", "text")
+        if not isinstance(text, str) or not text:  # "" is in every message
+            raise ValueError("message_contains must be text")
+        if "message_contains" in entry and data.get("kind") == "push":
+            raise ValueError("push cases cannot pin a message: the catch log keeps none")
+        rules.append(entry["rule"])
+        pins[entry["rule"]] = {k: _fill(v) for k, v in entry.items() if k != "rule"}
+    if data.get("cannot_check") and not any("message_contains" in p for p in pins.values()):
+        raise ValueError("a cannot_check case must pin message_contains on a rule")
+    return rules, pins
 
 
 def _fill(text: str) -> str:
@@ -140,12 +202,22 @@ def load_cases(folder: Path = CASES) -> list[Case]:
     cases = []
     for path in sorted(folder.glob("*.toml")):
         data = tomllib.loads(path.read_text(encoding="utf-8"))
+        if "branch_before" in data and data.get("kind", "commit") != "commit":
+            raise ValueError(f"{path.name}: [branch_before] is for commit cases only")
+        try:
+            expect, pins = _expectations(data)
+        except ValueError as exc:
+            raise ValueError(f"{path.name}: {exc}") from None
         cases.append(
             Case(
                 name=path.stem,
                 description=data["description"],
                 kind=data.get("kind", "commit"),
-                expect=list(data["expect"]),
+                expect=expect,
+                pins=pins,
+                cannot_check=data.get("cannot_check", ""),
+                hide_tools=list(data.get("hide_tools", [])),
+                merge_gate=data.get("merge_gate", False),
                 before={k: _fill(v) for k, v in data.get("before", {}).items()},
                 after={k: _fill(v) for k, v in data.get("after", {}).items()},
                 hook=data.get("hook", {}),
@@ -165,6 +237,7 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 current_scope=list(data.get("current_scope", [])),
                 gate_commands=list(data.get("gate_commands", [])),
                 main_after={k: _fill(v) for k, v in data.get("main_after", {}).items()},
+                branch_before={k: _fill(v) for k, v in data.get("branch_before", {}).items()},
                 checks={k: str(v) for k, v in data.get("checks", {}).items()},
             )
         )
@@ -217,25 +290,72 @@ def run_case(case: Case) -> Outcome:
             state = SessionState(root / ".clerk" / "local" / "eval-session.json")
             result = hooks.on_pre_tool(event, config, state)
             fired = _rules_in(result.block_reason)
+            found = _found_in(result.block_reason, fired)
         elif case.kind == "multi-branch":
-            fired = _run_multi_branch(root, case, config)
+            found = _run_multi_branch(root, case, config)
         else:
-            _write(root, case.after)
-            for rel in case.deleted:
-                (root / rel).unlink()
-            _git(root, "add", "-A", "-f")
-            if case.kind in ("branch", "push"):
-                _git(root, "checkout", "-q", "-b", "feature")
-                _git(root, "commit", "-q", "-m", case.message)
-                fired = _run_ci_check(root) if case.kind == "branch" else _run_pre_push(root)
-            else:
-                changes = git.collect(root, "staged")
-                findings, _ = checks.run_all(changes, config)
-                fired = [f.rule for f in findings]
-    return Outcome(case, fired)
+            found = _run_change(root, case, config)
+    if case.kind != "hook":
+        fired = [rule for rule, _, _ in found]
+    return Outcome(case, fired, found)
 
 
-def _run_ci_check(root: Path) -> list[str]:
+def _run_change(root: Path, case: Case, config: Config) -> list[Found]:
+    """Stage ``[after]`` and judge it as the case's kind says."""
+    if case.branch_before:
+        _git(root, "checkout", "-q", "-b", "feature")
+        _write(root, case.branch_before)
+        _git(root, "add", "-A", "-f")
+        _git(root, "commit", "-q", "-m", "earlier on the branch")
+    _write(root, case.after)
+    for rel in case.deleted:
+        (root / rel).unlink()
+    _git(root, "add", "-A", "-f")
+    if case.kind in ("branch", "push"):
+        _git(root, "checkout", "-q", "-b", "feature")
+        _git(root, "commit", "-q", "-m", case.message)
+        found = _run_ci_check(root) if case.kind == "branch" else _run_pre_push(root)
+    elif case.kind == "scan":
+        found = _run_scan(root, case)
+    else:
+        changes = git.collect(root, "staged")
+        findings, _ = checks.run_all(changes, config)
+        found = [(f.rule, f.severity, f.message) for f in findings]
+    return found
+
+
+def _path_without(tools: list[str], path: str) -> str:
+    """PATH with every folder that holds one of ``tools`` left out."""
+    folders = path.split(os.pathsep)
+    kept = os.pathsep.join(d for d in folders if not any(shutil.which(t, path=d) for t in tools))
+    if shutil.which("git", path=path) and not shutil.which("git", path=kept):
+        raise RuntimeError(f"hiding {tools} also hides git")
+    return kept
+
+
+def _run_scan(root: Path, case: Case) -> list[Found]:
+    """Run `clerk scan` as a person would, with ``hide_tools`` taken off the PATH."""
+    env = _clerk_env()
+    env["PATH"] = _path_without(case.hide_tools, env.get("PATH", ""))
+    proc = subprocess.run(
+        [sys.executable, "-m", "clerk_of_works", "scan", "--worktree"],
+        cwd=root, env=env, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    if proc.returncode not in (0, 1):
+        raise RuntimeError(f"clerk scan failed: {proc.stderr.strip()}")
+    return _found_in(proc.stdout + proc.stderr, None)
+
+
+FINDING_LINE = re.compile(r"\[(block|warn)\] ([a-z][a-z0-9-]*): (.*)")
+
+
+def _found_in(text: str, rules: list[str] | None) -> list[Found]:
+    """Findings rendered as text, as hooks and commands print them."""
+    found = [(m[2], m[1], m[3].split(" | fix: ")[0]) for m in FINDING_LINE.finditer(text)]
+    return found if rules is None else [f for f in found if f[0] in rules]
+
+
+def _run_ci_check(root: Path) -> list[Found]:
     """Judge the branch the way CI does: `clerk check --base main`, run fresh, so the
     policy is whatever the command itself loads, not the config loaded above."""
     proc = subprocess.run(
@@ -250,10 +370,10 @@ def _run_ci_check(root: Path) -> list[str]:
         doc = json.loads(proc.stdout)
     except json.JSONDecodeError:
         raise RuntimeError(f"clerk check failed: {proc.stderr.strip()}") from None
-    return [f["rule"] for f in doc["findings"]]
+    return [(f["rule"], f["severity"], f["message"]) for f in doc["findings"]]
 
 
-def _run_pre_push(root: Path) -> list[str]:
+def _run_pre_push(root: Path) -> list[Found]:
     """Push the branch the way the git hook does, outside CI. The rules count only if
     the push is refused, so a case passes only when the push would be stopped."""
     env = {k: v for k, v in _clerk_env().items() if k != "CI"}
@@ -267,7 +387,8 @@ def _run_pre_push(root: Path) -> list[str]:
         raise RuntimeError(f"clerk pre-push failed: {proc.stderr.strip()}")
     if proc.returncode == 0:
         return []
-    return [e["rule"] for e in caught.entries(root) if e.get("layer") == "push"]
+    entries = caught.entries(root)
+    return [(e["rule"], e["severity"], "") for e in entries if e.get("layer") == "push"]
 
 
 def _clerk_env() -> dict[str, str]:
@@ -318,7 +439,7 @@ def _create_branches(root: Path, case: Case) -> str:
     return last_non_orphan
 
 
-def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
+def _run_multi_branch(root: Path, case: Case, config: Config) -> list[Found]:
     """Create branches, push to a bare origin, and run team checks via team_view()."""
     with tempfile.TemporaryDirectory(prefix="clerk-eval-origin-") as bare_tmp:
         bare = Path(bare_tmp).resolve()
@@ -358,15 +479,12 @@ def _run_multi_branch(root: Path, case: Case, config: Config) -> list[str]:
         findings = team.pairwise_conflicts(view, current_only=case.for_push)
         findings += team.shared_core_warnings(view, for_push=case.for_push)
 
-    rules = [f.rule for f in findings]
     if case.current_scope:
-        warnings = team.scope_overlap(view, case.current_scope)
-        if warnings:
-            rules.append("scope-overlap")
-    if case.gate_commands:
-        gate_findings = team.full_merge_gate(root, config)
-        rules += [f.rule for f in gate_findings]
-    return rules
+        for warning in team.scope_overlap(view, case.current_scope)[:1]:
+            findings.append(Finding("scope-overlap", "warn", str(warning)))
+    if case.gate_commands or case.merge_gate:
+        findings += team.full_merge_gate(root, config)
+    return [(f.rule, f.severity, f.message) for f in findings]
 
 
 def _rules_in(block_reason: str) -> list[str]:
@@ -379,17 +497,23 @@ def _rules_in(block_reason: str) -> list[str]:
 
 
 def scorecard(outcomes: list[Outcome]) -> str:
+    unchecked = [o for o in outcomes if o.case.cannot_check and not o.case.known_gap]
     problems = [o for o in outcomes if o.case.expect and not o.case.known_gap]
+    problems = [o for o in problems if not o.case.cannot_check]
     clean = [o for o in outcomes if not o.case.expect and not o.case.known_gap]
     gaps = [o for o in outcomes if o.case.known_gap]
     lines = [f"{o.status:<10} {o.case.name}: {o.case.description}" for o in outcomes]
     for o in outcomes:
         if o.status in ("FAIL", "gap closed"):
             lines.append(f"           expected {sorted(o.case.expect)}, fired {sorted(o.fired)}")
+            if o.case.pins:
+                lines.append(f"           pinned {o.case.pins}, found {o.found}")
     caught = sum(o.passed for o in problems)
     quiet = sum(o.passed for o in clean)
     lines.append("")
     lines.append(f"Caught {caught} of {len(problems)} problems.")
     lines.append(f"Stayed quiet on {quiet} of {len(clean)} clean changes.")
+    said = sum(o.passed for o in unchecked)
+    lines.append(f"Said what it could not check in {said} of {len(unchecked)} cases.")
     lines.append(f"Known gaps: {len(gaps)} (not caught yet; see each case's known_gap note).")
     return "\n".join(lines)

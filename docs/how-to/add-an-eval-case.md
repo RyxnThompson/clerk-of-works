@@ -27,6 +27,8 @@ The numbers grow as cases are added. Any miss or false alarm fails the run. The 
 | A wrong finding                             | Add a `clean-` case with the code from the report, then fix the check until it passes            |
 | A missed problem the clerk can now catch    | Add a case expecting the rule, then build or fix the check                                       |
 | A missed problem the clerk cannot catch yet | Add a `gap-` case with a `known_gap` note saying why. The gap list is the backlog for new checks |
+| A check that could not run and said nothing | Add a `must-report-` case: set `cannot_check` and pin `message_contains`                         |
+| Wrong severity or wording                   | Pin `severity` or `message_contains` on that rule in `expect`                                    |
 
 ## Write the case
 
@@ -41,4 +43,5 @@ The numbers grow as cases are added. Any miss or false alarm fails the run. The 
 
 ## Current known gaps
 
-None. All previously identified gaps now have checks and eval cases.
+- `gap-merge-gate-command-cannot-start`: a gate command that cannot start is reported as a clash (#239).
+- `gap-tightening-a-test-the-branch-added`: tightening a test the branch added is reported as `test-weakening` at commit, a warning by default and a block under strict config (#238, fixed in #247).
