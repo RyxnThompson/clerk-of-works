@@ -4,6 +4,34 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-20
+
+### Added
+
+- Secret detection now covers Anthropic, OpenAI, npm, SendGrid and Twilio key formats (#129).
+- The clerk records each block and warning raised by the agent hooks before a tool runs, the commit hook and pre-push check in `.clerk/local/caught.jsonl`. It never records the secret or the line itself, and withholds a file name that looks like a secret. Commits get a `Clerk-Caught: <n> (<rules>)` line for the blocks raised by agent tool calls and the commit hook since the last commit that carried one, including commits written in the editor. `clerk init` now also installs a `commit-msg` git hook for this; run it again to get the hook. A failed commit does not use up the count, `git commit --amend` adds to the existing line, a rebase, cherry-pick or merge adds none, and a commit with an empty message is still aborted (#211).
+- The commit hook now adds `Clerk-Checked: <version>` to every commit it sees, and `clerk check --base` can list the commits in a branch made without it (rule `unchecked-commit`). Off by default; turn it on with `[provenance] require_checked = "warn"` or `"block"` (#214).
+
+### Changed
+
+- `clerk mutate` appends a fail-fast flag (`-x`, `--failfast`, etc.) to auto-detected test commands so each mutant run stops at the first failure instead of running the full suite (#109).
+- `clerk coverage` now fails, instead of warning, when a changed code file is missing from a coverage report that measures files of the same type in that exact folder, for example a file omitted in `.coveragerc`. It also warns when a change adds an `omit` or `exclude` entry to coverage settings (`.coveragerc`, coverage sections of `setup.cfg`, `tox.ini` or `pyproject.toml`, `.nycrc`, `.c8rc`, jest's `coveragePathIgnorePatterns`), and on a coverage exclusion marker (such as a no-cover pragma, `istanbul ignore` or `[ExcludeFromCodeCoverage]`) added on a changed line. A report older than the change can trigger the missing-file failure, so regenerate it first. With `diff-coverage = "off"` it reports nothing (#125).
+- Commands that install or remove the clerk are no longer blocked before they run; that guard caused false blocks and is replaced by a required mode and `clerk doctor` checks (#199).
+- The stop hook now tracks all local commits from the reflog (merge, cherry-pick, revert) instead of only `git commit` commands run through hooks (#73).
+
+### Fixed
+
+- `clerk init` and `clerk mutate` now detect `python3` correctly on systems where `python` is not on PATH (#108).
+- `clerk doctor` reports `fix  hook launcher` when `.clerk/bin/hook` is not the one this clerk writes, instead of `ok` whenever it exists, and `clerk init` leaves alone a `.gitignore` whose own rules already ignore `.clerk/local/`, `.env` files and keys at the root and in folders (#137).
+- `clerk task summary` counts AI-assisted commits after a squash merge, which moves the `AI-Assisted-By` line to where git no longer reads it as a trailer (#185).
+
+### Security
+
+- A branch is judged by its base branch's config in `clerk check --base`, `clerk scan --base` and `clerk coverage --base`, so a pull request cannot relax the rules CI judges it by. Git attributes (`binary`, `-diff`) that a change brings itself, and diff drivers, no longer hide its changed lines from `clerk check`; attributes already committed (on the base, or at `HEAD` for a commit) still apply. The new `policy-change` rule reports a branch that changes `.clerk/config.toml` or adds attributes that hide lines (#130).
+- Secrets in files git cannot show as text are now caught. A file with a NUL byte or in UTF-16 was reported as "0 added lines" and passed at commit and in CI, and `clerk check --worktree` and `--all` skipped any file with a character that is not UTF-8. Such files are now read leniently: content that reads as text gets the full secret scan, and real binary data is scanned for the known key formats. A binary file longer than 5 MB gets a warning that only its start was scanned. `secrets_allow` is the exception for a binary file that is safe (#143).
+- More files are protected from agents by default: `.claude/settings.local.json` (Claude Code merges it over the project settings, so it could switch the hooks off without appearing in a diff), `CLAUDE.md`, `.kiro/steering/**`, `.github/copilot-instructions.md`, `.mcp.json` and `.github/dependabot.yml`. Agents can still read them. If your agents maintain `CLAUDE.md` themselves, they will now be told to ask a person (#144).
+- A branch can no longer clear its own findings by committing `.clerk/local/accepted.json`. `clerk check --base`, and any `clerk check` in CI, ignores a copy of that file that git tracks, and `policy-change` reports a branch that commits it. An untracked local file works as before (#207).
+
 ## [0.7.2] - 2026-12-17
 
 ### Added
@@ -237,7 +265,8 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `clerk init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
-[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.6.0...v0.7.0
