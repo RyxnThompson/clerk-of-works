@@ -5,7 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from clerk_of_works import accept, deps, team
-from clerk_of_works.checks import comments, errors, files, imports, quality, secrets, shape, web
+from clerk_of_works.checks import (
+    comments,
+    errors,
+    files,
+    imports,
+    policy,
+    quality,
+    secrets,
+    shape,
+    web,
+)
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -38,6 +48,7 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "a11y-positive-tabindex": web.positive_tabindex,
     "tracking-consent": web.tracking_consent,
     "insecure-http": web.insecure_http,
+    "policy-change": policy.check,
 }
 
 
@@ -49,7 +60,8 @@ DIFF_ONLY = frozenset(
 
 # Checks that need the whole branch: a function added in one commit is often used
 # in the next, so judging each commit alone would fight "small and often".
-BRANCH_ONLY = frozenset({"unused-code"})
+# A branch changing its own policy matters where it is judged by its base's policy.
+BRANCH_ONLY = frozenset({"unused-code", "policy-change"})
 
 
 def check_plan(

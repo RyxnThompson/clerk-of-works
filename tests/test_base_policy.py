@@ -6,7 +6,7 @@ import json
 import unittest
 import unittest.mock
 
-from clerk_of_works import cli
+from clerk_of_works import checks, cli, git
 from clerk_of_works.config import load
 from tests.helpers import TempRepo
 
@@ -89,7 +89,7 @@ class CheckUsesBasePolicyTests(unittest.TestCase):
             _branch(
                 repo,
                 {CONFIG: '[checks]\nci_fail_on = "block"\n', "app/pay.py": PRINTS},
-                base={CONFIG: '[checks]\nci_fail_on = "warn"\n'},
+                base={CONFIG: '[checks]\nci_fail_on = "warn"\npolicy-change = "off"\n'},
             )
             with unittest.mock.patch.dict("os.environ", {"CI": "true"}):
                 code, out = _run(repo, "check", "--base", "main")
@@ -141,6 +141,151 @@ class CheckUsesBasePolicyTests(unittest.TestCase):
             code, out = _run(repo, "coverage", "--base", "main")
             self.assertEqual(code, 1, out)
             self.assertIn("diff-coverage", out)
+
+
+class PolicyChangeTests(unittest.TestCase):
+    def test_config_change_is_named(self):
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: '[checks]\ndebug-statements = "off"\n'})
+            code, out = _run(repo, "check", "--base", "main", "--format", "json")
+            self.assertEqual(code, 1, out)
+            finding = json.loads(out)["findings"][0]
+            finding.pop("fingerprint")
+            self.assertEqual(
+                finding,
+                {
+                    "rule": "policy-change",
+                    "severity": "block",
+                    "message": "branch changes its own clerk policy"
+                    ' (checks.debug-statements: unset to "off"); it is judged by the base\'s',
+                    "path": CONFIG,
+                    "line": 2,
+                    "fix": "a person reviews it and accepts it with `clerk accept <id>`",
+                },
+            )
+
+    def test_long_config_change_names_three_settings(self):
+        settings = "".join(f"s{n} = {n}\n" for n in range(1, 6))
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: settings})
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn("(s1: unset to 1; s2: unset to 2; s3: unset to 3 and 2 more)", out)
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: "".join(settings.splitlines(True)[:3])})
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn("(s1: unset to 1; s2: unset to 2; s3: unset to 3)", out)
+
+    def test_moving_the_config_away_or_into_place_is_reported(self):
+        # Git sees a file moved over the config as an edit of the config.
+        cases = (
+            (CONFIG, ".clerk/old.toml", f"branch moves {CONFIG} to .clerk/old.toml;"),
+            (
+                ".clerk/spare.toml",
+                CONFIG,
+                'branch changes its own clerk policy (checks.debug-statements: unset to "block");',
+            ),
+        )
+        for old, new, message in cases:
+            with self.subTest(old=old, new=new), TempRepo() as repo:
+                repo.stage(old, '[checks]\ndebug-statements = "block"\n')
+                if old != CONFIG:
+                    repo.stage(CONFIG, "[checks]\n")
+                repo.git("commit", "-q", "-m", "config")
+                repo.git("checkout", "-q", "-b", "feature")
+                if old != CONFIG:
+                    repo.git("rm", "-q", CONFIG)
+                repo.git("mv", old, new)
+                repo.git("commit", "-q", "-m", "move")
+                _, out = _run(repo, "check", "--base", "main")
+                self.assertIn(f"[block] policy-change: {message}", out)
+
+    def test_a_later_config_edit_needs_a_new_acceptance(self):
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: '[checks]\nchange-size = "warn"\n'})
+            first = json.loads(_run(repo, "check", "--base", "main", "--format", "json")[1])
+            repo.write(CONFIG, '[checks]\nchange-size = "warn"\ndebug-statements = "off"\n')
+            repo.git("commit", "-q", "-am", "relax more")
+            second = json.loads(_run(repo, "check", "--base", "main", "--format", "json")[1])
+            ids = [doc["findings"][0]["fingerprint"] for doc in (first, second)]
+            self.assertNotEqual(ids[0], ids[1])
+
+    def test_removed_config_is_reported(self):
+        with TempRepo() as repo:
+            repo.stage(CONFIG, '[checks]\ndebug-statements = "block"\n')
+            repo.git("commit", "-q", "-m", "config")
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.git("rm", "-q", CONFIG)
+            repo.git("commit", "-q", "-m", "drop config")
+            self.assertIn("policy-change", _rules(repo))
+
+    def test_comment_only_config_change_is_quiet(self):
+        with TempRepo() as repo:
+            _branch(
+                repo,
+                {CONFIG: "# Our settings.\n[checks]\n"},
+                base={CONFIG: "[checks]\n"},
+            )
+            self.assertNotIn("policy-change", _rules(repo))
+
+    def test_edits_that_change_no_setting_are_quiet(self):
+        base = '[checks]\nci_fail_on = "warn"\nchange-size = "warn"\n'
+        edits = {
+            "comment on a setting": base.replace('"warn"\nc', '"warn"  # in CI\nc'),
+            "settings reordered": '[checks]\nchange-size = "warn"\nci_fail_on = "warn"\n',
+            "line endings only": base.replace("\n", "\r\n"),
+        }
+        for name, text in edits.items():
+            with self.subTest(name), TempRepo() as repo:
+                # Keep the endings as written: Windows runners set core.autocrlf.
+                repo.git("config", "core.autocrlf", "false")
+                repo.stage(CONFIG, base)
+                repo.git("commit", "-q", "-m", "config")
+                repo.git("checkout", "-q", "-b", "feature")
+                (repo.root / CONFIG).write_bytes(text.encode())
+                repo.git("commit", "-q", "-am", "edit")
+                self.assertNotIn("policy-change", _rules(repo))
+
+    def test_names_settings_changed_and_removed(self):
+        with TempRepo() as repo:
+            _branch(
+                repo,
+                {CONFIG: '[checks]\ndebug-statements = "off"\n'},
+                base={CONFIG: '[checks]\ndebug-statements = "warn"\nchange-size = "block"\n'},
+            )
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn(
+                '(checks.change-size: "block" to unset; checks.debug-statements: "warn" to "off")',
+                out,
+            )
+
+    def test_compares_with_where_the_branch_left_the_base(self):
+        """A later config change on the base is not the branch's."""
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: '[checks]\ndebug-statements = "off"\n'})
+            repo.git("checkout", "-q", "main")
+            repo.stage(CONFIG, '[checks]\nchange-size = "block"\n')
+            repo.git("commit", "-q", "-m", "base moves on")
+            repo.git("checkout", "-q", "feature")
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn('(checks.debug-statements: unset to "off");', out)
+
+    def test_a_value_of_another_type_is_a_change(self):
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: "[checks]\nx = 1\n"}, base={CONFIG: "[checks]\nx = true\n"})
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn("(checks.x: true to 1)", out)
+
+    def test_config_that_is_not_toml_is_named_by_its_lines(self):
+        with TempRepo() as repo:
+            _branch(repo, {CONFIG: "[checks\n"}, base={CONFIG: "[checks]\n"})
+            _, out = _run(repo, "check", "--base", "main")
+            self.assertIn("(adds [checks, removes [checks])", out)
+
+    def test_not_reported_at_commit_time(self):
+        with TempRepo() as repo:
+            repo.stage(CONFIG, '[checks]\ndebug-statements = "off"\n')
+            findings, _ = checks.run_all(git.collect(repo.root, "staged"), load(repo.root))
+            self.assertNotIn("policy-change", [f.rule for f in findings])
 
 
 if __name__ == "__main__":

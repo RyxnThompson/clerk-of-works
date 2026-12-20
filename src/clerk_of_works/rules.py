@@ -33,6 +33,13 @@ RULES: dict[str, dict[str, str]] = {
         "why": "Bypassing a failing check hides the problem instead of fixing it.",
         "fix": "Fix what the check found, or push to a branch and open a pull request.",
     },
+    "policy-change": {
+        "what": "A branch changes the clerk config (.clerk/config.toml).",
+        "why": "A branch is judged by its base branch's policy, so it cannot relax the rules "
+        "for itself. The change is still reported, so a person decides on it instead of it "
+        "slipping in unreviewed.",
+        "fix": "A person reviews the change and accepts it with `clerk accept <id>`.",
+    },
     "change-size": {
         "what": "More changed lines than the team's limit (default: warn above 400, block above "
         "800).",

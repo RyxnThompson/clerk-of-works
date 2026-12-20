@@ -21,7 +21,7 @@ The clerk recognises CI from `CI` (set by GitHub, GitLab, Bitbucket and CircleCI
 
 ## Which config a branch is judged by
 
-`clerk check --base <ref>`, `clerk scan --base <ref>` and `clerk coverage --base <ref>` read `.clerk/config.toml` as committed at `<ref>`, not the copy on the branch, so a pull request cannot relax the rules CI judges it by. The config comes from the tip of `<ref>` (the rules in force now), while the diff starts where the branch left it. If `<ref>` cannot be read, the clerk says so and uses the default rules.
+`clerk check --base <ref>`, `clerk scan --base <ref>` and `clerk coverage --base <ref>` read `.clerk/config.toml` as committed at `<ref>`, not the copy on the branch, so a pull request cannot relax the rules CI judges it by. A change to the config is reported as [`policy-change`](checks.md#code-quality) instead. The config comes from the tip of `<ref>` (the rules in force now), while the diff starts where the branch left it. If `<ref>` cannot be read, the clerk says so and uses the default rules.
 
 Commit-time and worktree checks use the working copy, so you can try a config change locally.
 

@@ -1,0 +1,17 @@
+description = "A branch adds a comment to a setting and reorders two others"
+kind = "branch"
+expect = []
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+change-size = "warn"
+"""
+
+[after]
+".clerk/config.toml" = """
+[checks]
+change-size = "warn"
+ci_fail_on = "warn"  # warnings fail in CI
+"""
