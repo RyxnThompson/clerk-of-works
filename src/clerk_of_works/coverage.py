@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from clerk_of_works.checks.quality import CODE_SUFFIXES
 from clerk_of_works.config import Config
@@ -42,8 +42,28 @@ DEFAULT_REPORTS = (
 # own check. A marker inside a string is reported too: it is rare, and only warns.
 EXCLUSION = re.compile(
     r"pragma:?\s*no\s*cover|\b(?:istanbul|c8|v8)\s+ignore\b"
-    r"|(?:LCOV|GCOVR)_EXCL_(?:LINE|START|BR_LINE|BR_START)|coverage\(off\)",
+    r"|(?:LCOV|GCOVR)_EXCL_(?:LINE|START|BR_LINE|BR_START)|coverage\(off\)"
+    r"|ExcludeFromCodeCoverage|@(?:\w+\.)*Generated\b",
     re.IGNORECASE,
+)
+# Coverage settings files, and the keys in them that leave code out of the report.
+# Shared files count only inside a coverage section, since other tools use `exclude` too.
+SETTINGS = (
+    ".coveragerc",
+    ".nycrc",
+    ".nycrc.json",
+    ".nycrc.yml",
+    ".nycrc.yaml",
+    ".c8rc",
+    ".c8rc.json",
+)
+SHARED_SETTINGS = ("setup.cfg", "tox.ini", "pyproject.toml")
+EXCLUDE_KEYS = {"omit", "exclude", "exclude_lines", "exclude_also", "coveragePathIgnorePatterns"}
+KEY = re.compile(r"""\s*(?:"([\w.-]+)"|'([\w.-]+)'|([\w.-]+))\s*[=:]""")
+SECTION = re.compile(r"\s*\[+([^\]]+)\]+\s*$")
+# Top-level TypeScript lines that compile away, and so are never in a report.
+TYPE_ONLY = re.compile(
+    r"(?:export\s+)?(?:declare|type|interface)\s|import\s+type\s|//|/\*|\*|\}|\s*$"
 )
 
 
@@ -110,14 +130,19 @@ def load_report(path: Path) -> Report:
         raise ReportError(f"cannot read {path.name}: {exc}") from exc
 
 
-def lookup(report: Report, rel: str) -> dict[int, bool] | None:
+def report_key(report: Report, rel: str) -> str | None:
     """Reports use absolute, package or source-root paths; match on path endings."""
     if rel in report:
-        return report[rel]
-    for key, lines in report.items():
+        return rel
+    for key in report:
         if key.endswith("/" + rel) or rel.endswith("/" + key.lstrip("./")):
-            return lines
+            return key
     return None
+
+
+def lookup(report: Report, rel: str) -> dict[int, bool] | None:
+    key = report_key(report, rel)
+    return None if key is None else report[key]
 
 
 def _ranges(numbers: list[int]) -> str:
@@ -147,23 +172,101 @@ def _exclusions(change: FileChange) -> list[Finding]:
     ]
 
 
-def _measured(path: str, key: str) -> bool:
-    """Does the report entry ``key`` show that files like ``path`` are measured?"""
-    mine, theirs = Path(path), Path(key.lstrip("./"))
-    if mine.suffix != theirs.suffix:
+def _context(lines: list[str], number: int, text: str) -> tuple[str, str]:
+    """The key an added settings line belongs to, and the section it sits in."""
+    key = ""
+    for raw in [text, *reversed(lines[: number - 1])]:
+        if not key and (match := KEY.match(raw)):
+            key = next(group for group in match.groups() if group)
+        if section := SECTION.match(raw):
+            return key, section.group(1)
+    return key, ""
+
+
+def _settings_exclusions(change: FileChange, root: Path, severity: str) -> list[Finding]:
+    """An omit added in coverage settings hides whole files from the gate."""
+    name = PurePosixPath(change.path).name
+    jest = name.startswith("jest.config.")
+    if not (jest or name in SETTINGS or name in SHARED_SETTINGS):
+        return []
+    try:
+        lines = (root / change.path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        lines = []
+    found = []
+    for number, text in change.added:
+        key, section = _context(lines, number, text)
+        wanted = key == "coveragePathIgnorePatterns" if jest else key in EXCLUDE_KEYS
+        if wanted and (name not in SHARED_SETTINGS or "coverage" in section):
+            found.append(number)
+    return [
+        Finding(
+            "diff-coverage",
+            severity,
+            "coverage exclusion added in coverage settings, so this code is never measured",
+            path=change.path,
+            line=number,
+            fix="remove it, or have a person agree the exclusion in review",
+        )
+        for number in found
+    ]
+
+
+def _anchors(changes: list[FileChange], report: Report, root: Path) -> set[tuple[str, str]]:
+    """Pairs of (path prefix, report key prefix) that map repository paths to report keys.
+
+    Taken from changed files the report lists, or else from report keys whose ending is a
+    file in the repository. With neither, where the report's root lies is unknown.
+    """
+    anchors = set()
+    for change in changes:
+        key = report_key(report, change.path)
+        if key is None:
+            continue
+        tail = change.path if key.endswith(change.path) else key.lstrip("./")
+        anchors.add((change.path[: len(change.path) - len(tail)], key[: len(key) - len(tail)]))
+    if anchors:
+        return anchors
+    for key in report:
+        parts = PurePosixPath(key).parts
+        for start in range(len(parts)):
+            rest = "/".join(parts[start:])
+            if not rest.startswith("/") and (root / rest).is_file():
+                anchors.add(("", key[: len(key) - len(rest)]))
+                break
+    return anchors
+
+
+def _runnable(change: FileChange) -> bool:
+    """Could any added line run? Type-only TypeScript and Go without a func never do."""
+    top = [text for _, text in change.added if text[:1] not in (" ", "\t")]
+    if change.path.endswith(".d.ts"):
         return False
-    here, there = mine.parent.as_posix(), theirs.parent.as_posix()
-    return here == there or here.endswith("/" + there) or there.endswith("/" + here)
+    if change.path.endswith(".go"):
+        return any(text.startswith("func") for text in top)
+    if change.path.endswith((".ts", ".tsx")):
+        return any(not TYPE_ONLY.match(text) for text in top)
+    return True
 
 
-def _missing(path: str, report: Report, severity: str) -> Finding:
-    """A file the report omits blocks if the report measures its kind in its folder."""
-    measured = any(_measured(path, key) for key in report)
+def _missing(
+    change: FileChange, report: Report, severity: str, anchors: set[tuple[str, str]]
+) -> Finding:
+    """A file the report omits blocks if the report measures its kind in that exact folder."""
+    path = PurePosixPath(change.path)
+    keys = [PurePosixPath(key) for key in report]
+    folders = {key.parent for key in keys if key.suffix == path.suffix}
+    measured = _runnable(change) and any(
+        PurePosixPath(kp + change.path[len(pp) :]).parent in folders
+        for pp, kp in anchors
+        if change.path.startswith(pp)
+    )
     return Finding(
         "diff-coverage",
         severity if measured else "warn",
         "not in the coverage report, so no test loads this file",
-        path=path,
+        path=change.path,
+        line=change.added[0][0],
         fix="add tests that import it, or regenerate the report and check it covers this file",
     )
 
@@ -175,16 +278,19 @@ def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> 
     covered = total = 0
     gaps: list[tuple[str, list[int]]] = []
     findings: list[Finding] = []
+    anchors = _anchors(changes, report, config.root)
     for change in changes:
         if change.deleted or not change.added or matches_any(change.path, paths["tests"]):
             continue
         code = severity != "off" and change.path.endswith(CODE_SUFFIXES)
+        if severity != "off":
+            findings += _settings_exclusions(change, config.root, severity)
         if code:
             findings += _exclusions(change)
         lines = lookup(report, change.path)
         if lines is None:
             if code:
-                findings.append(_missing(change.path, report, severity))
+                findings.append(_missing(change, report, severity, anchors))
             continue
         executable = [n for n, _ in change.added if n in lines]
         missed = [n for n in executable if not lines[n]]
