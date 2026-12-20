@@ -47,10 +47,14 @@ class ReplayTests(unittest.TestCase):
         leak = _commit(
             self.root, {"app/conf.py": f'TOKEN = "{FAKE_GITHUB_TOKEN}"\n'.encode()}, "leak"
         )
-        tally = rates.replay(self.root, [leak, first], load(self.root))
+        marker = _commit(self.root, {"app/b.py": ("x = 1  # TO" + "DO tidy\n").encode()}, "marker")
+        tally = rates.replay(self.root, [marker, leak, first], load(self.root))
         self.assertEqual(tally.blocked["secrets"], 1)
+        self.assertEqual(
+            (tally.fired["todo-without-ticket"], tally.blocked["todo-without-ticket"]), (1, 0)
+        )
         self.assertEqual(tally.commits_blocked, 1)
-        self.assertEqual(tally.checked, 2)
+        self.assertEqual(tally.checked, 3)
         self.assertEqual(tally.skipped, [])
 
     def test_a_first_commit_is_replayed_against_the_empty_tree(self):

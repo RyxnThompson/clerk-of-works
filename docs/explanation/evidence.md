@@ -71,15 +71,16 @@ How to read it:
   that a rule added later now catches, such as early code longer than today's
   shape limits. Read each blocked commit to decide; only the ones that were
   fine are false blocks. Watch how the count moves when a rule changes.
-- **"Commits it fires on"** counts warnings too. Warnings do not stop work, so
-  a high count here is noise to weigh, not a false block.
+- **"Commits it fires on"** counts warnings too. A warning on one commit is
+  not a verdict on a branch, so a high count here is noise to weigh, not a
+  false block.
 - **It judges each commit against its parent,** as the commit hook does. A
   check that compares with the branch base (CI) can differ.
 - **It does not see agent-time blocks** or anything fixed before committing,
   so it cannot measure misses. Turn each real false block or miss into an
   eval case instead: a clean case, or a caught case (`known_gap` if not
   caught yet).
-- **A shallow clone's oldest commit is skipped,** not replayed as one huge
+- **A shallow clone's edge commits are skipped,** not replayed as one huge
   change, and the count says so.
 
 On 20 December 2026, with this repository's strict config, the replay of
@@ -109,8 +110,8 @@ history (how often the check fired) and current research. Red lines are out
 of scope: they never change.
 
 The table below came from an earlier version of `scripts/measure_firing_rates.py`,
-which counted findings of every severity. It replays each non-merge commit's diff
-through today's check suite and config against the current working tree.
+which counted findings of every severity. It replayed each non-merge commit's diff
+through the check suite and config of the day against the working tree as it was then.
 This measures what the checks would find now, not what the agent saw at the
 time (rules and thresholds may have changed since each commit was written).
 
