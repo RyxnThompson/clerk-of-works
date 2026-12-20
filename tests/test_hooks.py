@@ -75,7 +75,7 @@ class PreToolTests(unittest.TestCase):
             payload = {"tool_name": "Bash", "tool_input": {"command": command}}
             code, _, err = _run(repo, "claude", "pre-tool", payload)
             self.assertEqual(code, 0)
-            self.assertNotIn("hook-bypass", err)
+            self.assertEqual(err, "")
 
     def test_shell_writes_to_protected_files_are_blocked(self):
         with TempRepo() as repo:

@@ -9,7 +9,7 @@ CI reads those trailers, so the same finding passes there and the exception
 stays in history for reviewers. Agents cannot run `clerk accept`, edit the
 local file or write the trailer (see hooks.guard_command).
 
-Red lines (secrets, forbidden files, protected paths, skipped hooks) cannot be
+Red lines (secrets, forbidden files, protected paths, hook bypasses) cannot be
 accepted this way. CI cannot tell who wrote a trailer, so a forged one must not
 be able to let a secret through. Those need a change a reviewer can see: a
 `clerk:allow-secret` comment, or `secrets_allow` / `forbidden_allow` in config.
