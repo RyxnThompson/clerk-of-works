@@ -43,20 +43,12 @@ DEFAULT_REPORTS = (
 EXCLUSION = re.compile(
     r"pragma:?\s*no\s*cover|\b(?:istanbul|c8|v8)\s+ignore\b"
     r"|(?:LCOV|GCOVR)_EXCL_(?:LINE|START|BR_LINE|BR_START)|coverage\(off\)"
-    r"|ExcludeFromCodeCoverage|@(?:\w+\.)*Generated\b",
+    r"|ExcludeFromCode(?:Coverage)|@(?:\w+\.)*Generated\b",
     re.IGNORECASE,
 )
 # Coverage settings files, and the keys in them that leave code out of the report.
 # Shared files count only inside a coverage section, since other tools use `exclude` too.
-SETTINGS = (
-    ".coveragerc",
-    ".nycrc",
-    ".nycrc.json",
-    ".nycrc.yml",
-    ".nycrc.yaml",
-    ".c8rc",
-    ".c8rc.json",
-)
+SETTINGS = (".coveragerc", ".nycrc", ".c8rc")
 SHARED_SETTINGS = ("setup.cfg", "tox.ini", "pyproject.toml")
 EXCLUDE_KEYS = {"omit", "exclude", "exclude_lines", "exclude_also", "coveragePathIgnorePatterns"}
 KEY = re.compile(r"""\s*(?:"([\w.-]+)"|'([\w.-]+)'|([\w.-]+))\s*[=:]""")
@@ -187,7 +179,8 @@ def _settings_exclusions(change: FileChange, root: Path, severity: str) -> list[
     """An omit added in coverage settings hides whole files from the gate."""
     name = PurePosixPath(change.path).name
     jest = name.startswith("jest.config.")
-    if not (jest or name in SETTINGS or name in SHARED_SETTINGS):
+    own = name in SETTINGS or name.startswith((".nycrc.", ".c8rc."))
+    if not (jest or own or name in SHARED_SETTINGS):
         return []
     try:
         lines = (root / change.path).read_text(encoding="utf-8", errors="replace").splitlines()
