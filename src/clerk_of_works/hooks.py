@@ -91,6 +91,7 @@ class Event:
     transcript_path: str | None = None
     stop_hook_active: bool = False
     cwd: str = ""
+    model: str = ""
 
     def base(self, config: Config) -> Path:
         """The folder the agent is working in: relative paths start here."""
@@ -180,6 +181,7 @@ def normalise(agent: str, payload: dict[str, Any]) -> Event:
         transcript_path=_first(payload, "transcript_path", "transcriptPath"),
         stop_hook_active=bool(payload.get("stop_hook_active", False)),
         cwd=payload.get("cwd") if isinstance(payload.get("cwd"), str) else "",
+        model=trailers.reported_model(payload),
     )
 
 
@@ -788,8 +790,10 @@ def handle(agent: str, event_name: str, raw: str, root: Path) -> int:
     cwd = payload.get("cwd")
     config = config_mod.load(Path(cwd) if isinstance(cwd, str) and Path(cwd).is_dir() else root)
     event = normalise(agent, payload)
-    trailers.record_activity(config.root, agent)
+    trailers.record_activity(config.root, agent, event.session_id)
     state = SessionState.load(config.root, event.session_id)
+    if event.model:  # most events do not repeat it, so keep the last one reported
+        state.model = event.model
     key = fingerprint(event_name, [event.tool.lower(), event.tool_input])
     if state.is_duplicate(key, agent):
         # Copilot also runs hooks from .claude/settings.json, so one tool call can
