@@ -48,14 +48,68 @@ Across AI labs, Google and practitioner write-ups, the consistent finding is tha
 | Findings never include secret values                                                            | Prevents copying credentials into model context and CI logs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Design rule                  |
 | Do not over-compress output                                                                     | Aggressive compression cut tool-output tokens by 38.4% but raised cost by 6.8% ([arXiv 2607.12161](https://arxiv.org/pdf/2607.12161))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Moderate                     |
 
+## Blocks on merged history: the replay (#243)
+
+The evals are hand-written, so they cannot say how often a check blocks real
+work. The replay can. From the repository root, with full history fetched
+(`git fetch --unshallow` in a shallow clone):
+
+```sh
+python scripts/measure_firing_rates.py            # merged commits on origin/main
+python scripts/measure_firing_rates.py --limit 50 # the most recent 50
+```
+
+It judges each merged, non-merge commit's diff with today's checks and this
+working tree's `.clerk/config.toml`, as the commit hook would now. It is
+report-only: not part of `mise run evals`, not run in CI, and it fails
+nothing.
+
+How to read it:
+
+- **"Commits it would block"** counts candidates, not false blocks. It is
+  not a false-block rate on its own: a merged commit can hold a real problem
+  that a rule added later now catches, such as early code longer than today's
+  shape limits. Read each blocked commit to decide; only the ones that were
+  fine are false blocks. Watch how the count moves when a rule changes.
+- **"Commits it fires on"** counts warnings too. Warnings do not stop work, so
+  a high count here is noise to weigh, not a false block.
+- **It judges each commit against its parent,** as the commit hook does. A
+  check that compares with the branch base (CI) can differ.
+- **It does not see agent-time blocks** or anything fixed before committing,
+  so it cannot measure misses. Turn each real false block or miss into an
+  eval case instead: a clean case, or a caught case (`known_gap` if not
+  caught yet).
+- **A shallow clone's oldest commit is skipped,** not replayed as one huge
+  change, and the count says so.
+
+On 20 December 2026, with this repository's strict config, the replay of
+origin/main at 160221a printed:
+
+| Check                               | Commits it would block | Commits it fires on (any severity) |
+| ----------------------------------- | ---------------------- | ---------------------------------- |
+| long-function                       | 21 (10.0%)             | 21 (10.0%)                         |
+| many-parameters                     | 5 (2.4%)               | 5 (2.4%)                           |
+| debug-statements                    | 3 (1.4%)               | 3 (1.4%)                           |
+| secrets                             | 2 (1.0%)               | 2 (1.0%)                           |
+| invented-import                     | 1 (0.5%)               | 1 (0.5%)                           |
+| untested-change                     | 0 (0.0%)               | 34 (16.3%)                         |
+| change-size                         | 0 (0.0%)               | 16 (7.7%)                          |
+| (14 checks enabled but never fired) | 0                      | 0                                  |
+
+28 of 209 commits would have been blocked (28 / 209 = 13.4%). These are
+candidates to read, not false blocks: this run does not list the commits, and
+no one has read them yet. `secrets` matches the two early fixtures described
+below. Each commit is judged in a worktree checked out at it, so checks that
+read whole files see them as that commit had them.
+
 ## Default review: December 2026 (#105)
 
 Each non-red-line default was reviewed against this repository's commit
 history (how often the check fired) and current research. Red lines are out
 of scope: they never change.
 
-To reproduce the firing-rate table, run `scripts/measure_firing_rates.py`
-from the repository root. The script replays each non-merge commit's diff
+The table below came from an earlier version of `scripts/measure_firing_rates.py`,
+which counted findings of every severity. It replays each non-merge commit's diff
 through today's check suite and config against the current working tree.
 This measures what the checks would find now, not what the agent saw at the
 time (rules and thresholds may have changed since each commit was written).
