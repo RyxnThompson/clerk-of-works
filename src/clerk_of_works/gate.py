@@ -141,43 +141,51 @@ def merge_onto(work: Path, head: str, base: str) -> list[Finding]:
 FIRST_LINE_CHARS = 200
 
 
-def _first_line(proc: subprocess.CompletedProcess[str], work: Path | None = None) -> str:
-    """The line that names the error: the first, or the last of a Python traceback."""
+def error_line(proc: subprocess.CompletedProcess[str], work: Path | None = None) -> str:
+    """The most useful line of a failed command's output.
+
+    The first line that mentions "error" (ignoring ``=== ERRORS ===`` style banners),
+    else the last non-empty line. Output is read from stderr, then stdout. ``work`` is
+    replaced with ``<work>`` so the same failure in two worktrees reads the same.
+    """
     for text in (proc.stderr, proc.stdout):
         lines = [line.strip() for line in text.splitlines() if line.strip()]
-        if lines:
-            line = lines[-1] if lines[0].startswith("Traceback") else lines[0]
-            if work is not None:
-                line = line.replace(str(work), "<work>")
-            return line[:FIRST_LINE_CHARS]
+        if not lines:
+            continue
+        banners = ("=", "_", "!")
+        named = [x for x in lines if "error" in x.lower() and not x.startswith(banners)]
+        line = named[0] if named else lines[-1]
+        if work is not None:
+            line = line.replace(str(work), "<work>")
+        return line[:FIRST_LINE_CHARS]
     return "no output"
 
 
-def _fails_on_base(
+def _on_base(
     command: str,
     root: Path,
     base: str,
     timeout: int,
     merged_signature: tuple[int, str],
-) -> subprocess.CompletedProcess[str] | None:
-    """Rerun ``command`` on the base alone.
+) -> tuple[str, str]:
+    """Rerun ``command`` on the base alone and say what that shows.
 
-    Returns the base run when it fails the same way as the merged run (same exit
-    code and first error line), which means the base or the set-up is at fault.
-    Returns None when it passes, or fails differently: the merge caused the failure
-    (a command can also fail on the base because it tests a file the branch adds).
+    Returns ``("same", line)`` when it fails the same way (same exit code and error
+    line), ``("unchecked", why)`` when the rerun timed out or could not start, and
+    ``("differs", "")`` when it passes or fails differently. A command can fail on the
+    base for another reason, for example because it tests a file the branch adds.
     """
     with git.temp_worktree(root, base, "clerk-base-") as work:
         try:
             proc = run_in_group(command, work, environment(work, root), timeout)
         except subprocess.TimeoutExpired:
-            return subprocess.CompletedProcess(command, -1, "", f"took over {timeout}s")
+            return "unchecked", f"took over {timeout}s"
         except OSError as exc:
-            return subprocess.CompletedProcess(command, -1, "", f"cannot start: {exc}")
-        if proc.returncode == 0:
-            return None
-        same = (proc.returncode, _first_line(proc, work)) == merged_signature
-    return proc if same else None
+            return "unchecked", f"cannot start: {exc}"
+        line = error_line(proc, work)
+    if proc.returncode != 0 and (proc.returncode, line) == merged_signature:
+        return "same", line
+    return "differs", ""
 
 
 def run_command(
@@ -189,8 +197,8 @@ def run_command(
 ) -> list[Finding]:
     """Run one gate command on the merged tree.
 
-    A failure is rerun on the base alone. If the base
-    fails the same way, the problem is the set-up or the base, not a clash.
+    A failure is always a block. It is rerun on the base alone only to explain it:
+    the same failure there means a set-up or base problem is the likelier cause.
     """
     try:
         proc = run_in_group(command, work, environment(work, root), timeout)
@@ -200,23 +208,24 @@ def run_command(
         proc = subprocess.CompletedProcess(command, -1, "", f"cannot start: {exc}")
     if proc.returncode == 0:
         return []
-    signature = (proc.returncode, _first_line(proc, work))
-    on_base = _fails_on_base(command, root, base, timeout, signature)
-    if on_base is not None:
+    line = error_line(proc, work)
+    kind, detail = _on_base(command, root, base, timeout, (proc.returncode, line))
+    if kind == "same":
         return [
             _finding(
-                f"`{command}` fails the same way on {base} alone (exit {on_base.returncode}): "
-                f"{_first_line(on_base)}",
-                "this is a set-up or base problem, not a clash: check tool versions, "
-                f"PATH and whether {base} is green, then rerun",
-                "warn",
+                f"`{command}` fails on {base} too, so this is probably a set-up or base "
+                f"problem, not a clash (exit {proc.returncode})\n    {line}",
+                f"check tool versions and PATH, or fix {base}, then rerun; "
+                f"if {base} is green, rebase onto it and fix the clash",
             )
         ]
     tail = (proc.stdout + proc.stderr).strip().splitlines()[-OUTPUT_LINES:]
-    detail = "\n    ".join(tail)
+    detail_lines = "\n    ".join(tail)
+    note = f"\n    could not check {base} alone: {detail}" if kind == "unchecked" else ""
     return [
         _finding(
-            f"`{command}` fails once merged with {base} (exit {proc.returncode})\n    {detail}",
+            f"`{command}` fails once merged with {base} (exit {proc.returncode})"
+            f"\n    {detail_lines}{note}",
             f"rebase onto {base}, run it locally and fix; another change probably clashes",
         )
     ]

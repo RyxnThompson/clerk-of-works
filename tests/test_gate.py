@@ -106,8 +106,96 @@ class MergeGateTests(unittest.TestCase):
             self.assertEqual([f.severity for f in findings], ["warn"])
 
 
+PYTEST_ASSERT = """\
+============================= test session starts ==============================
+collected 1 item
+
+tests/test_x.py F                                                        [100%]
+
+=================================== FAILURES ===================================
+____________________________________ test_a ____________________________________
+
+    def test_a():
+>       assert 1 == 2
+E       assert 1 == 2
+
+tests/test_x.py:2: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_x.py::test_a - assert 1 == 2
+============================== 1 failed in 0.03s ===============================
+"""
+
+PYTEST_COLLECT = """\
+============================= test session starts ==============================
+collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+________________________ ERROR collecting tests/test_x.py ______________________
+ImportError while importing test module 'tests/test_x.py'.
+tests/test_x.py:1: in <module>
+    import nope
+E   ModuleNotFoundError: No module named 'nope'
+=========================== short test summary info ============================
+ERROR tests/test_x.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.05s ===============================
+"""
+
+PYTEST_NO_ERROR_WORD = """\
+============================= test session starts ==============================
+collected 1 item
+
+tests/test_x.py F                                                        [100%]
+
+=========================== short test summary info ============================
+FAILED tests/test_x.py::test_a - assert 1 == 2
+============================== 1 failed in 0.03s ===============================
+"""
+
+
+def _run(stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess("cmd", 1, stdout, stderr)
+
+
+class ErrorLineTests(unittest.TestCase):
+    def test_pytest_assertion_failure_names_the_failing_assertion_line(self):
+        self.assertEqual(
+            gate.error_line(_run(PYTEST_ASSERT)), "tests/test_x.py:2: AssertionError"
+        )
+
+    def test_pytest_collection_error_skips_the_banners(self):
+        self.assertEqual(
+            gate.error_line(_run(PYTEST_COLLECT)),
+            "collected 0 items / 1 error",
+        )
+
+    def test_falls_back_to_the_last_line_when_none_says_error(self):
+        self.assertEqual(
+            gate.error_line(_run(PYTEST_NO_ERROR_WORD)),
+            "============================== 1 failed in 0.03s ===============================",
+        )
+
+    def test_python_traceback_names_the_exception_not_the_header(self):
+        trace = "Traceback (most recent call last):\n  File \"a.py\", line 1\nKeyError: 'x'\n"
+        self.assertEqual(gate.error_line(_run(stderr=trace)), "KeyError: 'x'")
+
+    def test_uv_version_mismatch_line(self):
+        out = "warning: noise\nerror: Required uv version `>=0.13.14` does not match\n"
+        self.assertEqual(
+            gate.error_line(_run(stderr=out)), "error: Required uv version `>=0.13.14` does not match"
+        )
+
+    def test_normalises_the_worktree_path_and_limits_the_length(self):
+        line = gate.error_line(_run(stderr="error: /w/x/app.py " + "z" * 500), Path("/w/x"))
+        self.assertTrue(line.startswith("error: <work>/app.py "))
+        self.assertEqual(len(line), gate.FIRST_LINE_CHARS)
+
+    def test_no_output(self):
+        self.assertEqual(gate.error_line(_run()), "no output")
+
+
 class SetupFailureTests(unittest.TestCase):
-    """A command that fails on the base too is a set-up or base problem, not a clash."""
+    """A command that fails on the base too keeps its severity; only the message changes."""
 
     def _failing(self, stderr_code: str) -> str:
         return f'"{PY}" -c "{stderr_code}; sys.exit(2)"'
@@ -121,27 +209,36 @@ class SetupFailureTests(unittest.TestCase):
             repo.git("checkout", "-q", "feature")
         return gate.run(repo.root, load(repo.root))
 
-    def test_command_failing_on_base_too_is_a_setup_warning(self):
-        with TempRepo() as repo:
-            _config(repo, [self._failing("import sys; sys.stderr.write('error: Required uv\\n')")])
-            findings = self._feature_branch(repo, advance_main=True)
-            self.assertEqual([(f.rule, f.severity) for f in findings], [("merge-gate", "warn")])
-            self.assertIn("error: Required uv", findings[0].message)
-            self.assertIn("sys.exit(2)", findings[0].message)
-            self.assertNotIn("once merged", findings[0].message)
+    def _timeout_config(self, repo: TempRepo, command: str) -> None:
+        listed = json.dumps(command)
+        repo.write(".clerk/config.toml", f"[team]\ngate_commands = [{listed}]\ngate_timeout = 1\n")
 
-    def test_setup_warning_when_base_has_no_commits_beyond_merge_base(self):
+    def test_command_failing_on_base_too_blocks_and_says_it_is_probably_set_up(self):
+        with TempRepo() as repo:
+            command = self._failing("import sys; sys.stderr.write('error: Required uv\\n')")
+            _config(repo, [command])
+            findings = self._feature_branch(repo, advance_main=True)
+            self.assertEqual([(f.rule, f.severity) for f in findings], [("merge-gate", "block")])
+            self.assertEqual(
+                findings[0].message,
+                f"`{command}` fails on main too, so this is probably a set-up or base problem, "
+                "not a clash (exit 2)\n    error: Required uv",
+            )
+
+    def test_blocks_when_base_has_no_commits_beyond_merge_base(self):
         with TempRepo() as repo:
             _config(repo, [self._failing("import sys; sys.stderr.write('error: broken tool\\n')")])
             findings = self._feature_branch(repo, advance_main=False)
-            self.assertEqual([f.severity for f in findings], ["warn"])
-            self.assertIn("error: broken tool", findings[0].message)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertIn("fails on main too", findings[0].message)
+            self.assertTrue(findings[0].message.endswith("error: broken tool"))
 
-    def test_command_that_cannot_start_is_a_setup_warning(self):
+    def test_command_that_cannot_start_blocks_with_the_set_up_message(self):
         with TempRepo() as repo:
             _config(repo, ["clerk-no-such-tool-239 --version"])
             findings = self._feature_branch(repo, advance_main=True)
-            self.assertEqual([f.severity for f in findings], ["warn"])
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertIn("fails on main too", findings[0].message)
             self.assertIn("clerk-no-such-tool-239", findings[0].message)
 
     def test_non_utf8_output_is_reported_without_crashing(self):
@@ -149,18 +246,74 @@ class SetupFailureTests(unittest.TestCase):
             code = "import sys; sys.stderr.buffer.write(b'\\xff\\xfe bad bytes\\n')"
             _config(repo, [self._failing(code)])
             findings = self._feature_branch(repo, advance_main=True)
-            self.assertEqual([f.severity for f in findings], ["warn"])
-            self.assertIn("bad bytes", findings[0].message)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertTrue(findings[0].message.endswith("bad bytes"))
+
+    def test_pytest_output_is_summarised_by_its_error_line(self):
+        with TempRepo() as repo:
+            _commit(repo, "out.txt", PYTEST_ASSERT, "recorded pytest output")
+            _config(repo, ["cat out.txt; exit 1"])
+            findings = self._feature_branch(repo, advance_main=True)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertTrue(findings[0].message.endswith("\n    tests/test_x.py:2: AssertionError"))
 
     def test_guard_timeout_is_still_reported_as_a_timeout(self):
         # Guard: passes on main too. A timeout is not rerun and not called a clash.
         with TempRepo() as repo:
-            listed = json.dumps(f'"{PY}" -c "import time; time.sleep(60)"')
-            config = f"[team]\ngate_commands = [{listed}]\ngate_timeout = 1\n"
-            repo.write(".clerk/config.toml", config)
+            self._timeout_config(repo, f'"{PY}" -c "import time; time.sleep(60)"')
             findings = self._feature_branch(repo, advance_main=True)
             self.assertEqual([f.severity for f in findings], ["block"])
             self.assertIn("took over", findings[0].message)
+
+    def test_guard_clash_on_a_red_base_still_blocks_as_a_clash(self):
+        # Guard: the base is red for another reason, but the merge fails differently.
+        with TempRepo() as repo:
+            code = (
+                "import os, sys; "
+                "sys.stderr.write('error: merged clash' if os.path.exists('app.py') "
+                "else 'error: base is red'); sys.exit(1)"
+            )
+            _config(repo, [f'"{PY}" -c "{code}"'])
+            findings = self._feature_branch(repo, advance_main=True)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertIn("fails once merged with main", findings[0].message)
+            self.assertIn("error: merged clash", findings[0].message)
+            self.assertNotIn("too, so this is probably", findings[0].message)
+
+    def test_base_that_times_out_is_not_the_same_failure(self):
+        with TempRepo() as repo:
+            code = "import os, sys, time; sys.exit(1) if os.path.exists('app.py') else time.sleep(60)"
+            self._timeout_config(repo, f'"{PY}" -c "{code}"')
+            findings = self._feature_branch(repo, advance_main=True)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertIn("fails once merged with main (exit 1)", findings[0].message)
+            self.assertNotIn("too, so this is probably", findings[0].message)
+            self.assertTrue(
+                findings[0].message.endswith("could not check main alone: took over 1s")
+            )
+
+    def test_base_that_cannot_start_is_not_the_same_failure(self):
+        with TempRepo() as repo:
+            _config(repo, [self._failing("import sys; sys.stderr.write('error: x\\n')")])
+            real = gate.run_in_group
+            calls: list[Path] = []
+
+            def second_call_cannot_start(command, cwd, env, timeout):
+                calls.append(cwd)
+                if len(calls) == 2:
+                    raise OSError("exec format error")
+                return real(command, cwd, env, timeout)
+
+            with patch.object(gate, "run_in_group", second_call_cannot_start):
+                findings = self._feature_branch(repo, advance_main=True)
+            self.assertEqual(len(calls), 2)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertIn("fails once merged with main (exit 2)", findings[0].message)
+            self.assertTrue(
+                findings[0].message.endswith(
+                    "could not check main alone: cannot start: exec format error"
+                )
+            )
 
 
 class RunInGroupTests(unittest.TestCase):
