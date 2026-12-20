@@ -3,6 +3,11 @@
 # Check that #anchors exist in the pages they point at, not just the pages.
 include_fragments = "full"
 
+# Count 429 Too Many Requests as a pass, as well as lychee's defaults. Some
+# hosts, such as testing.googleblog.com, rate-limit CI runners all the time, so
+# a 429 says nothing about whether the link is broken.
+accept = ["100..=103", "200..=299", "429"]
+
 # Retry slow or flaky hosts rather than failing the run on one timeout.
 max_retries = 3
 timeout = 20
