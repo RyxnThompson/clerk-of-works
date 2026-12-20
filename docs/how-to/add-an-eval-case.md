@@ -44,4 +44,5 @@ The numbers grow as cases are added. Any miss or false alarm fails the run. The 
 ## Current known gaps
 
 - `gap-merge-gate-command-cannot-start`: a gate command that cannot start is reported as a clash (#239).
-- `gap-tightening-a-test-the-branch-added`: tightening a test the branch added is reported as `test-weakening` at commit, a warning by default and a block under strict config (#238, fixed in #247).
+- `gap-tightening-after-the-branch-changed-a-base-assertion`: once a branch changes an assertion on main, tightening a test it added is reported as `test-weakening` (#251).
+- `gap-read-only-python-on-the-catch-log`: a python command that only reads the catch log is blocked (#227).

@@ -63,6 +63,17 @@ class EvalTests(unittest.TestCase):
         case = runner.Case("x", "clean", "commit", expect=[], after={"app/a.py": "print(1)\n"})
         self.assertFalse(runner.run_case(case).passed)
 
+    def test_branch_before_is_refused_outside_commit_cases(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "bad.toml").write_text(
+                'description = "x"\nkind = "branch"\nexpect = []\n[branch_before]\n"a.py" = "1"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError) as caught:
+                runner.load_cases(Path(folder))
+        expected = "bad.toml: [branch_before] is for commit cases only"
+        self.assertEqual(str(caught.exception), expected)
+
     def test_a_pinned_severity_must_match(self):
         case = runner.Case(
             "x", "pin", "commit", expect=["secrets"], pins={"secrets": {"severity": "warn"}}
