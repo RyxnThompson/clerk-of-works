@@ -476,10 +476,6 @@ class ThroughTheLauncherTests(unittest.TestCase):
             self.assertEqual(repo.git("log", "-1", "--format=%s"), "init\n")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 @mock.patch.dict(os.environ, CLEAN_ENV, clear=True)
 class SummaryTests(unittest.TestCase):
     def test_counts_by_layer_rule_and_severity_as_a_pasteable_table(self):
@@ -511,9 +507,19 @@ class SummaryTests(unittest.TestCase):
         with TempRepo() as repo:
             self.assertIn("nothing logged", _quiet(["-C", str(repo.root), "caught"])[1])
             forged = {"rule": "Bad Rule\n!", "severity": "x", "layer": "evil\x1b[2J", "time": 5}
-            repo.write(str(caught.LOG), "not json\n" + json.dumps(forged) + "\n")
+            newline = {**forged, "rule": "secrets\n", "layer": "agent\n", "severity": "warn"}
+            lines = ["not json", json.dumps(forged), json.dumps(newline)]
+            repo.write(str(caught.LOG), "\n".join(lines) + "\n")
             self.assertIn("nothing logged", _quiet(["-C", str(repo.root), "caught"])[1])
+
+    def test_a_ref_that_looks_like_an_option_is_a_clean_error(self):
+        with TempRepo() as repo:
+            self.assertEqual(_quiet(["-C", str(repo.root), "caught", "--since=--all"])[0], 2)
 
     def test_bad_ref_is_a_clean_error(self):
         with TempRepo() as repo:
             self.assertEqual(_quiet(["-C", str(repo.root), "caught", "--since", "nope"])[0], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

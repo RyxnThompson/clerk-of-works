@@ -42,7 +42,7 @@ CI keeps its own record, but blocks and warnings raised earlier, while the agent
 | `manual` | a `clerk check` that a person or an agent ran (not the commit hook, not CI) | no |
 | `stop` | the end-of-turn check, when the agent finishes a turn | no |
 
-`manual` and `stop` run again and again, so a finding is logged only the first time its fingerprint is seen in a session (the session of the agent's last hook event, else a shared `default`). Fixing it and breaking it again in the same session is not logged twice.
+`manual` and `stop` run again and again, so a finding is logged only the first time it is seen in a session, whichever of the two layers saw it first (a finding with no fingerprint is told apart by rule, file and line, so one that moves down a file is logged again) (the session of the agent's last hook event, else a shared `default`). Fixing it and breaking it again in the same session is not logged twice.
 
 To count the log, run `clerk caught`, or `clerk caught --since origin/main` for what was logged after that commit. It prints counts only, in markdown that pastes into a pull request:
 
@@ -59,7 +59,7 @@ by layer: agent 1, manual 1, stop 1
 
 This replaces reading `.clerk/local/caught.jsonl`, which agents are blocked from doing.
 
- The agent layer includes warnings from a tool call that is allowed to run, which the agent is not shown. A finding with no file, such as a blocked command, also gets a short hash of the command, so different commands can be told apart without storing them.
+The agent layer includes warnings from a tool call that is allowed to run, which the agent is not shown. A finding with no file, such as a blocked command, also gets a short hash of the command, so different commands can be told apart without storing them.
 
 The log never holds the message or the text of the line, so a secret the clerk blocked is not copied into it. A file name or task id that looks like a secret is written as `(withheld: <kind>)`. Each file is capped at about 256 KB: past that, the log moves to `caught.jsonl.1`, replacing the older copy, so the two together hold up to about 512 KB. Agents' edit tools, and shell commands that name the file, are blocked from changing it, but a path built while a command runs can get past that check.
 

@@ -128,12 +128,13 @@ def summary(root: Path, since: str = "") -> str:
     """
     start = 0.0
     if since:
-        start = float(git.run(root, "log", "-1", "--format=%ct", since).strip() or 0)
+        sha = git.run(root, "rev-parse", "--verify", "--end-of-options", f"{since}^{{commit}}")
+        start = float(git.run(root, "log", "-1", "--format=%ct", sha.strip()).strip() or 0)
     rows: dict[tuple[str, str, str], int] = {}
     for e in entries(root):
         layer, rule, severity = (str(e.get(k, "")) for k in ("layer", "rule", "severity"))
         if (
-            _time(e) >= start and _RULE.match(rule) and _RULE.match(layer)
+            _time(e) >= start and _RULE.fullmatch(rule) and _RULE.fullmatch(layer)
             and severity in ("block", "warn")
         ):  # fmt: skip
             key = (layer, rule, severity)
