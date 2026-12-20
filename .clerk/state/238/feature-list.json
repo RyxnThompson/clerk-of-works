@@ -1,0 +1,11 @@
+{
+  "task": "238",
+  "title": "test-weakening at commit compares with branch base",
+  "features": [
+    {
+      "id": 1,
+      "description": "Tightening assertions in a test the branch added is not reported at commit; removing base assertions still is",
+      "passes": true
+    }
+  ]
+}

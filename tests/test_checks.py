@@ -200,6 +200,52 @@ class EndToEndCheckTests(unittest.TestCase):
             self.assertEqual(findings, [])
             self.assertGreater(ran, 0)
 
+    def _branch_with_test(self, repo, on_base, on_branch):
+        """A test file committed on main, then changed in a branch commit."""
+        repo.stage("tests/test_pay.py", on_base)
+        repo.git("commit", "-q", "-m", "base")
+        repo.git("checkout", "-q", "-b", "feature")
+        repo.stage("tests/test_pay.py", on_branch)
+        repo.git("commit", "-q", "-m", "add tests")
+
+    def _weakening(self, repo):
+        changes = git.collect(repo.root, "staged")
+        return quality.test_weakening(changes, config.load(repo.root))
+
+    def test_tightening_assertions_the_branch_added_is_not_weakening(self):
+        loose = (
+            "def test_report():\n"
+            "    assert out.startswith('a')\n"
+            "    assert 'b' in out\n"
+            "    assert 'c' in out\n"
+        )
+        with TempRepo() as repo:
+            old = "def test_old():\n    assert 1\n"
+            self._branch_with_test(repo, old, old + loose)
+            repo.stage(
+                "tests/test_pay.py",
+                "def test_old():\n    assert 1\ndef test_report():\n    assertEqual(out, 'abc')\n",
+            )
+            self.assertEqual(self._weakening(repo), [])
+
+    def test_removing_assertions_that_are_on_the_base_is_still_weakening(self):
+        on_base = "def test_old():\n    assert total([1]) == 1\n    assert total([]) == 0\n"
+        with TempRepo() as repo:
+            self._branch_with_test(repo, on_base, on_base + "def test_new():\n    assert 2\n")
+            repo.stage("tests/test_pay.py", "def test_old():\n    assert total([1]) == 1\n"
+                       "def test_new():\n    assert 2\n")  # fmt: skip
+            [finding] = self._weakening(repo)
+            self.assertEqual(finding.message, "1 assertion removed and not replaced")
+            self.assertEqual(finding.path, "tests/test_pay.py")
+
+    def test_with_no_base_branch_the_last_commit_is_compared(self):
+        with TempRepo() as repo:
+            self._branch_with_test(repo, "x = 1\n", "def test_a():\n    assert 1\n    assert 2\n")
+            repo.git("branch", "-q", "-D", "main")
+            repo.stage("tests/test_pay.py", "def test_a():\n    assert 1\n")
+            [finding] = self._weakening(repo)
+            self.assertEqual(finding.message, "1 assertion removed and not replaced")
+
     def test_audit_of_a_large_codebase_is_not_a_change_size_failure(self):
         with TempRepo() as repo:
             repo.stage("big.py", "x = 1\n" * 2000)
