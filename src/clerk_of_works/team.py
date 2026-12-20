@@ -931,7 +931,7 @@ def full_merge_gate(
         for command in commands:
             cmd_findings = gate.run_command(command, work, env, timeout, base)
             for f in cmd_findings:
-                fix = "; ".join(filter(None, [f.fix, pair_hint]))
+                fix = "; ".join(filter(None, [f.fix.rstrip("."), pair_hint]))
                 findings.append(
                     replace(f, message=f"after merging {merged_names}: {f.message}", fix=fix)
                 )

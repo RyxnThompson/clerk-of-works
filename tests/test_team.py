@@ -1050,6 +1050,8 @@ class FullMergeGateTests(unittest.TestCase):
             self.assertIn("feat/a", failed[0].message)
             self.assertIn("feat/b", failed[0].message)
             self.assertIn("--pair A B", failed[0].fix)
+            self.assertNotIn(".;", failed[0].fix)
+            self.assertIn("wrong tool version", failed[0].fix)
 
     def test_pair_mode_checks_specific_pair(self):
         with TempRepo() as repo:

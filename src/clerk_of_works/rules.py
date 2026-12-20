@@ -338,8 +338,10 @@ RULES: dict[str, dict[str, str]] = {
         "fail once it is merged.",
         "why": "Two branches can each pass alone and still break main together, for example "
         "when one renames a function the other starts calling.",
-        "fix": "Rebase onto main, run the failing command locally and fix the clash. Set the "
-        "commands in [team] gate_commands if the detected ones are wrong.",
+        "fix": "A failing command has two likely causes. If it is a set-up problem, for example "
+        "a wrong tool version on PATH, fix the environment and run it again. Otherwise another "
+        "change probably clashes: rebase onto main, run the failing command locally and fix the "
+        "clash. Set the commands in [team] gate_commands if the detected ones are wrong.",
     },
     "overlap": {
         "what": "Another unmerged branch changes some of the same files as yours.",
