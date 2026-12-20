@@ -49,6 +49,9 @@ class NewProjectTests(unittest.TestCase):
             _init(repo, ["claude"], init_git=True)
             self.assertTrue((repo.root / ".git").is_dir())
             self.assertTrue((repo.root / ".git/hooks/pre-commit").exists())
+            # Planned before `git init` runs, so no repository yet must not skip it.
+            gitignore = (repo.root / ".gitignore").read_text()
+            self.assertEqual(gitignore, "\n" + setup.GITIGNORE_BLOCK)
 
     def test_cli_without_git_explains_what_to_do(self):
         with TempRepo(init_git=False) as repo:
