@@ -168,11 +168,27 @@ def _owned(root: Path, rel: str, content: str, executable: bool = False) -> Acti
     return Action(rel, "update", "clerk file refreshed", content, executable)
 
 
+_IGNORE_MATCH = re.compile(r"^(.*):\d+:(.*)\t(.*)$")
+
+
 def _secrets_ignored(root: Path) -> bool:
+    """Whether committed .gitignore rules already ignore every probe.
+
+    A global excludes file or .git/info/exclude would not reach a teammate's clone.
+    """
     if not git.is_repo(root):
         return False
-    _, out = git.run_with_code(root, "check-ignore", *GITIGNORE_PROBES)
-    return set(out.splitlines()) == set(GITIGNORE_PROBES)
+    _, out = git.run_with_code(root, "check-ignore", "-v", "--no-index", "--", *GITIGNORE_PROBES)
+    ignored = set()
+    for line in out.splitlines():
+        match = _IGNORE_MATCH.match(line)
+        if not match:
+            continue
+        source, pattern, path = match.groups()
+        committed = Path(source).name == ".gitignore" and not Path(source).is_absolute()
+        if committed and not pattern.startswith("!"):
+            ignored.add(path)
+    return ignored == set(GITIGNORE_PROBES)
 
 
 def _agents_md(root: Path) -> Action:

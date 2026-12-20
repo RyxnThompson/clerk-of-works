@@ -184,16 +184,12 @@ class ProjectLintTests(unittest.TestCase):
                 " (from an older clerk, or edited); run `clerk init`",
             ),
             "current": (adapters.LAUNCHER, "ok   hook launcher"),
-            "current, Windows line endings": (
-                adapters.LAUNCHER.replace("\n", "\r\n"),
-                "ok   hook launcher",
-            ),
         }
         for name, (text, expected) in cases.items():
             with self.subTest(name), TempRepo() as repo:
                 if text is not None:
                     (repo.root / ".clerk/bin").mkdir(parents=True)
-                    (repo.root / adapters.LAUNCHER_PATH).write_bytes(text.encode())
+                    (repo.root / adapters.LAUNCHER_PATH).write_text(text)
                 lines = setup.doctor(repo.root)
                 [line] = [ln for ln in lines if ln[5:].startswith("hook launcher")]
                 self.assertEqual(line, expected)

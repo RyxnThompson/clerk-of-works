@@ -135,21 +135,28 @@ class ExistingProjectTests(unittest.TestCase):
             self.assertTrue(claude_md.startswith("Be concise."))
             self.assertIn("@AGENTS.md", claude_md)
 
-    def test_gitignore_is_left_alone_only_when_git_already_ignores_the_secrets(self):
-        cases = {
-            "default deny": ("*\n!/README.md\n", "leave"),
-            "covers each path": (".clerk/\n.env*\n*.pem\n*.key\n", "leave"),
-            "misses keys": (".clerk/\n.env*\n*.pem\n", "add to"),
-            "none": (None, "create"),
+    def test_gitignore_is_left_alone_only_when_its_own_rules_ignore_the_secrets(self):
+        covered = ".clerk/\n.env*\n*.pem\n*.key\n"
+        leave = "leave   .gitignore (already keeps secrets and local state out)"
+        add = "add to  .gitignore (keeps secrets and local state out of git)"
+        create = "create  .gitignore (keeps secrets and local state out of git)"
+        cases = {  # name: (.gitignore, .git/info/exclude, expected)
+            "default deny": ("*\n!/README.md\n", None, leave),
+            "covers each path": (covered, None, leave),
+            "misses keys": (".clerk/\n.env*\n*.pem\n", None, add),
+            "none": (None, None, create),
+            # Rules outside .gitignore never reach a teammate's clone.
+            "only in info/exclude": (None, covered, create),
         }
-        for name, (text, expected) in cases.items():
+        for name, (text, exclude, expected) in cases.items():
             with self.subTest(name), TempRepo() as repo:
                 if text is not None:
                     repo.write(".gitignore", text)
+                if exclude is not None:
+                    repo.write(".git/info/exclude", exclude)
                 actions = setup.plan(repo.root, [], None, False)
                 [action] = [a for a in actions if a.path == ".gitignore"]
-                verb = {"skip": "leave", "append": "add to", "create": "create"}[action.kind]
-                self.assertEqual(verb, expected)
+                self.assertEqual(action.describe(), expected)
 
     def test_existing_claude_settings_are_kept_and_old_clerk_hooks_replaced(self):
         with TempRepo() as repo:
