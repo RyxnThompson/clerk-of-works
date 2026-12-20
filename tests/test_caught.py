@@ -16,7 +16,12 @@ from clerk_of_works import __version__, caught, cli, hooks, setup
 from clerk_of_works.findings import Finding
 from tests.helpers import FAKE_AWS_KEY, SH, TempRepo
 
-CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLERK_", "CLAUDECODE"))}
+# Neither a CLERK_ setting, an agent's marker nor a CI variable (CI=true turns manual logging off).
+CLEAN_ENV = {
+    k: v
+    for k, v in os.environ.items()
+    if not k.startswith(("CLERK_", "CLAUDECODE")) and k not in cli._CI_VARIABLES
+}
 CHECKED = f"Clerk-Checked: {__version__}\n"  # the commit-msg hook marks every commit (#214)
 
 
