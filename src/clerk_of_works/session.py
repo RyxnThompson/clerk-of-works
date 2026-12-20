@@ -51,6 +51,7 @@ class SessionState:
     task_reminder_shown: bool = False
     log_reminder_shown: str = ""
     log_head_at_last_log: str = ""
+    caught_seen: list[str] = field(default_factory=list)  # finding ids already in caught.jsonl
     model: str = ""  # as the agent's own hook payload reported it, for AI-Assisted-By
 
     def is_duplicate(self, key: str, agent: str, window: float = DUPLICATE_WINDOW_SECONDS) -> bool:

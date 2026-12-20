@@ -1,9 +1,12 @@
 """Record what the clerk catches before CI, so its effect can be measured.
 
-Each block or warning from an agent hook, the commit hook or the pre-push check
+Each block or warning from an agent hook, the commit hook, the pre-push check, a
+`clerk check` someone ran (layer `manual`) or the end-of-turn check (layer `stop`)
 appends one line to `.clerk/local/caught.jsonl`: rule, severity, file, line,
-layer, time and task. Never the message or the text of the line, which could
-hold a secret, and a path that looks like one is withheld. The commit hook then
+layer, time and task. The last two repeat, so a finding is logged only the first
+time it is seen in a session. `clerk caught` prints the counts. The log never holds
+the message or the text of the line, which could hold a secret, and a path that looks
+like one is withheld. The commit hook then
 labels the commit with the blocks caught since the last commit:
 
     Clerk-Caught: 2 (hook-bypass, secrets)
@@ -25,6 +28,7 @@ from pathlib import Path
 from clerk_of_works import __version__, git, guards, trailers
 from clerk_of_works.checks import secrets
 from clerk_of_works.findings import Finding
+from clerk_of_works.session import SessionState
 
 LOG = Path(".clerk") / "local" / "caught.jsonl"
 MAX_BYTES = 256 * 1024  # each file; past it the log moves to caught.jsonl.1, replacing that
@@ -77,6 +81,94 @@ def record(root: Path, findings: list[Finding], layer: str, subject: str = "") -
                 entry["ref"] = digest.hexdigest()[:10]
             lines.append({**entry, "line": f.line, **base})
         _append(root, lines)
+
+
+CI_VARIABLES = ("CI", "TF_BUILD", "JENKINS_URL", "TEAMCITY_VERSION")
+
+
+def in_ci() -> bool:
+    """Any value but empty, 0 or false, in any case, for GitHub, GitLab, Bitbucket,
+    CircleCI (CI), Azure (TF_BUILD), Jenkins and TeamCity. CI keeps its own record."""
+    values = (os.environ.get(name, "").strip().lower() for name in CI_VARIABLES)
+    return any(value not in ("", "0", "false") for value in values)
+
+
+SEEN_MAX = 2000  # fingerprints kept per session
+
+
+def _seen_key(f: Finding) -> str:
+    return f.fingerprint or hashlib.sha256(f"{f.rule}|{f.path}|{f.line}".encode()).hexdigest()
+
+
+def record_new(
+    root: Path, findings: list[Finding], layer: str, state: SessionState | None = None
+) -> None:
+    """Log only findings this session has not logged before, whatever the layer.
+
+    For layers that run again and again (`manual`, `stop`). ``state`` is the running
+    session's; without one the session is the agent's last hook event, so a person's
+    own `clerk check` outside any session shares one `default` session.
+    """
+    if in_ci():
+        return
+    with contextlib.suppress(Exception):
+        fresh = state is None
+        if state is None:
+            state = SessionState.load(root, _last_session(root))
+        todo = [f for f in findings if f.severity in ("block", "warn")]
+        new = {_seen_key(f): f for f in todo if _seen_key(f) not in state.caught_seen}
+        if new:
+            record(root, list(new.values()), layer)
+            state.caught_seen = [*state.caught_seen, *new][-SEEN_MAX:]
+            if fresh:
+                state.save()
+
+
+def _last_session(root: Path) -> str:
+    with contextlib.suppress(OSError, ValueError, RecursionError):
+        data = json.loads((root / trailers.ACTIVITY).read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("session"), str):
+            return data["session"]
+    return ""
+
+
+def summary(root: Path, since: str = "") -> str:
+    """The catch log as counts by layer, rule and severity, in markdown for a PR.
+
+    Only counts: no path, line or text is printed. ``since`` is a git ref; lines
+    logged before its commit are left out. Lines that do not look like ours are skipped.
+    """
+    start = 0.0
+    if since:
+        sha = git.run(root, "rev-parse", "--verify", "--end-of-options", f"{since}^{{commit}}")
+        # From where the branch left REF, so a newer commit on REF does not hide its catches.
+        fork = git.run(root, "merge-base", sha.strip(), "HEAD", check=False).strip()
+        start = float(git.run(root, "log", "-1", "--format=%ct", fork or sha.strip()).strip() or 0)
+    rows: dict[tuple[str, str, str], int] = {}
+    for e in entries(root):
+        layer, rule, severity = (str(e.get(k, "")) for k in ("layer", "rule", "severity"))
+        if (
+            _time(e) >= start and _RULE.fullmatch(rule) and _RULE.fullmatch(layer)
+            and severity in ("block", "warn")
+        ):  # fmt: skip
+            key = (layer, rule, severity)
+            rows[key] = rows.get(key, 0) + 1
+    scope = f" since {since}" if since else ""
+    if not rows:
+        return f"clerk caught{scope}: nothing logged."
+
+    def by(index: int) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for key, n in rows.items():
+            counts[key[index]] = counts.get(key[index], 0) + n
+        return dict(sorted(counts.items()))
+
+    severities = ", ".join(f"{n} {k}" for k, n in by(2).items())
+    layers = ", ".join(f"{k} {n}" for k, n in by(0).items())
+    table = [f"| {k[0]} | {k[1]} | {k[2]} | {n} |" for k, n in sorted(rows.items())]
+    header = ["| layer | rule | severity | count |", "|---|---|---|---|"]
+    head = f"clerk caught{scope}: {sum(rows.values())} findings ({severities})"
+    return "\n".join([head, f"by layer: {layers}", "", *header, *table])
 
 
 def _append(root: Path, entries_: list[dict]) -> None:

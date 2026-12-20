@@ -13,6 +13,16 @@ from tests.test_accept import _commit_with_trailers
 from tests.test_base_policy import _run
 from tests.test_own_acceptance import _env
 
+
+class _Repo(TempRepo):
+    """As in a set-up project, `.clerk/local/` is ignored: `clerk check` logs there."""
+
+    def __enter__(self) -> "_Repo":
+        with (self.root / ".git" / "info" / "exclude").open("a", encoding="utf-8") as exclude:
+            exclude.write(".clerk/local/\n")
+        return self
+
+
 EVERY_CHANGE = "83bf01b69e"  # the id every change-size finding had before #205
 
 
@@ -54,7 +64,7 @@ def _oversized(repo: TempRepo, branch: str = "feature") -> str:
 
 class ChangeSizeIdTests(unittest.TestCase):
     def test_the_id_names_the_files_and_the_size_of_the_change(self):
-        with TempRepo() as repo:
+        with _Repo() as repo:
             config = load(repo.root)
 
             def ident(*changes: FileChange) -> str:
@@ -84,7 +94,7 @@ class ChangeSizeIdTests(unittest.TestCase):
 
 class ChangeSizeAcceptanceTests(unittest.TestCase):
     def test_a_trailer_typed_in_a_commit_that_edits_a_line_accepts_the_change(self):
-        with TempRepo() as repo:
+        with _Repo() as repo:
             ident = _oversized(repo)
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
             # As in GitHub's web editor: a commit must change a file to carry the line.
@@ -99,7 +109,7 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             self.assertEqual(out.splitlines()[0], said)
 
     def test_it_stays_accepted_when_the_same_change_is_amended_or_rebased(self):
-        with TempRepo() as repo:
+        with _Repo() as repo:
             ident = _oversized(repo)
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
             repo.git("commit", "-q", "--amend", "-m", _accepts(ident, "Ryan: reworded"))
@@ -115,7 +125,7 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             ("another file", {"src/more.py": _lines(5)}),
             ("the same file, 500 lines longer", {"src/feature.py": _lines(1400)}),
         ):
-            with self.subTest(name), TempRepo() as repo:
+            with self.subTest(name), _Repo() as repo:
                 ident = _oversized(repo)
                 _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
                 _commit(repo, more, "grow")
@@ -125,7 +135,7 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
                 self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
 
     def test_a_one_line_edit_over_a_step_edge_ends_the_acceptance(self):
-        with TempRepo() as repo:
+        with _Repo() as repo:
             repo.git("checkout", "-q", "-b", "feature")
             _commit(repo, {"src/feature.py": _lines(1200)})
             [at_edge] = _size(repo)
@@ -144,7 +154,7 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             self.assertEqual(_severities(repo), ["accepted"])
 
     def test_an_acceptance_from_an_older_branch_does_not_clear_another_change(self):
-        with TempRepo() as repo:
+        with _Repo() as repo:
             ident = _oversized(repo, "older")
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
             self.assertEqual(_severities(repo), ["accepted"])
@@ -160,7 +170,7 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
 
     def test_clerk_accept_takes_the_id_ci_computes_on_a_branch_of_several_commits(self):
-        with TempRepo() as repo, _env(ci=True):
+        with _Repo() as repo, _env(ci=True):
             repo.git("checkout", "-q", "-b", "feature")
             _commit(repo, {"docs/notes.md": "One line.\n"}, "notes")
             _commit(repo, {"src/feature.py": _lines(900)}, "table")
@@ -180,7 +190,7 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             self.assertEqual(_run(repo, "accept", "0123456789", "--reason", "x")[0], 2)
 
     def test_the_id_every_change_had_before_accepts_nothing(self):
-        with TempRepo() as repo:
+        with _Repo() as repo:
             _oversized(repo)
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(EVERY_CHANGE))
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)

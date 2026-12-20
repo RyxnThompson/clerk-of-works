@@ -16,7 +16,12 @@ from clerk_of_works import __version__, caught, cli, hooks, setup
 from clerk_of_works.findings import Finding
 from tests.helpers import FAKE_AWS_KEY, SH, TempRepo
 
-CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLERK_", "CLAUDECODE"))}
+# Neither a CLERK_ setting, an agent's marker nor a CI variable (CI=true turns manual logging off).
+CLEAN_ENV = {
+    k: v
+    for k, v in os.environ.items()
+    if not k.startswith(("CLERK_", "CLAUDECODE")) and k not in cli._CI_VARIABLES
+}
 CHECKED = f"Clerk-Checked: {__version__}\n"  # the commit-msg hook marks every commit (#214)
 
 
@@ -104,12 +109,58 @@ class LogTests(unittest.TestCase):
                 [("merge-conflict", "warn", "push")],
             )
 
-    def test_stop_hook_writes_nothing_because_it_runs_every_turn(self):
+    def test_stop_hook_logs_a_finding_once_per_session_not_every_turn(self):
+        with TempRepo() as repo:
+            repo.write("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
+            repo.git("add", "-N", "app.py")
+            payload = json.dumps({"session_id": "s1"})
+            for _ in range(3):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    code = hooks.handle("claude", "stop", payload, repo.root)
+                self.assertEqual(code, hooks.BLOCK)
+            self.assertEqual([(e["rule"], e["layer"]) for e in _log(repo)], [("secrets", "stop")])
+            self.assertNotIn(FAKE_AWS_KEY, (repo.root / caught.LOG).read_text(encoding="utf-8"))
+            with contextlib.redirect_stderr(io.StringIO()):  # a new session sees it afresh
+                hooks.handle("claude", "stop", json.dumps({"session_id": "s2"}), repo.root)
+            self.assertEqual(len(_log(repo)), 2)
+
+    def test_stop_findings_never_count_in_the_commit_label(self):
         with TempRepo() as repo:
             repo.write("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
             repo.git("add", "-N", "app.py")
             with contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(hooks.handle("claude", "stop", "{}", repo.root), hooks.BLOCK)
+                hooks.handle("claude", "stop", "{}", repo.root)
+            repo.git("reset", "-q")
+            repo.write("app.py", "x = 1\n")
+            repo.git("add", "app.py")
+            self.assertNotIn("Clerk-Caught", _commit_message(repo))
+
+    def test_manual_check_logs_blocks_and_warnings_once_per_session(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/local/agent-activity.json", json.dumps({"session": "s1", "time": 1}))
+            repo.write("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
+            for _ in range(2):
+                code, _ = _quiet(["-C", str(repo.root), "check", "--worktree"])
+            self.assertEqual(code, 1)
+            self.assertEqual([(e["rule"], e["layer"]) for e in _log(repo)], [("secrets", "manual")])
+
+    def test_stop_hook_in_ci_logs_nothing(self):
+        with TempRepo() as repo:
+            repo.write("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
+            repo.git("add", "-N", "app.py")
+            with (
+                mock.patch.dict(os.environ, {"CI": "true"}),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                code = hooks.handle("claude", "stop", "{}", repo.root)
+            self.assertEqual(code, hooks.BLOCK)
+            self.assertFalse((repo.root / caught.LOG).exists())
+
+    def test_manual_check_in_ci_logs_nothing(self):
+        with TempRepo() as repo:
+            repo.write("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
+            with mock.patch.dict(os.environ, {"CI": "true"}):
+                _quiet(["-C", str(repo.root), "check", "--worktree"])
             self.assertFalse((repo.root / caught.LOG).exists())
 
     def test_bad_active_task_file_never_fails_the_commit_check(self):
@@ -440,6 +491,65 @@ class ThroughTheLauncherTests(unittest.TestCase):
             env = {**self._hooked(repo, fail_once=False), "GIT_EDITOR": "true"}
             self.assertEqual(self._commit(repo, env), 1)  # the editor saved nothing
             self.assertEqual(repo.git("log", "-1", "--format=%s"), "init\n")
+
+
+@mock.patch.dict(os.environ, CLEAN_ENV, clear=True)
+class SummaryTests(unittest.TestCase):
+    def test_counts_by_layer_rule_and_severity_as_a_pasteable_table(self):
+        with TempRepo() as repo:
+            for layer, rule, severity in [
+                ("agent", "secrets", "block"), ("agent", "secrets", "block"),
+                ("manual", "change-size", "warn"), ("stop", "change-size", "warn"),
+            ]:  # fmt: skip
+                caught.record(repo.root, [Finding(rule, severity, "m", "a.py", 1)], layer)
+            code, out = _quiet(["-C", str(repo.root), "caught"])
+            self.assertEqual(code, 0)
+            self.assertIn("4 findings (2 block, 2 warn)", out)
+            self.assertIn("by layer: agent 2, manual 1, stop 1", out)
+            self.assertIn("| agent | secrets | block | 2 |", out)
+            self.assertIn("| manual | change-size | warn | 1 |", out)
+            self.assertNotIn("a.py", out)
+
+    def test_since_a_ref_leaves_out_older_lines(self):
+        with TempRepo() as repo:
+            old = {"rule": "old-rule", "severity": "warn", "layer": "agent", "time": 1.0}
+            repo.write(str(caught.LOG), json.dumps(old) + "\n")
+            caught.record(repo.root, [Finding("new-rule", "warn", "m", "a.py", 1)], "manual")
+            _, out = _quiet(["-C", str(repo.root), "caught", "--since", "HEAD"])
+            self.assertIn("new-rule", out)
+            self.assertNotIn("old-rule", out)
+            self.assertIn("since HEAD", out)
+
+    def test_since_the_base_keeps_the_branch_catches_when_the_base_moves_on(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "work")
+            caught.record(repo.root, [Finding("change-size", "warn", "m")], "manual")
+            repo.git("checkout", "-q", "main")
+            later = {"GIT_COMMITTER_DATE": f"@{int(time.time()) + 3600} +0000"}
+            with mock.patch.dict(os.environ, later):  # a commit newer than the catch
+                repo.write("other.txt", "x\n")
+                repo.git("add", "other.txt")
+                repo.git("commit", "-q", "-m", "newer work on main")
+            repo.git("checkout", "-q", "work")
+            _, out = _quiet(["-C", str(repo.root), "caught", "--since", "main"])
+            self.assertIn("| manual | change-size | warn | 1 |", out)
+
+    def test_empty_log_and_unreadable_lines(self):
+        with TempRepo() as repo:
+            self.assertIn("nothing logged", _quiet(["-C", str(repo.root), "caught"])[1])
+            forged = {"rule": "Bad Rule\n!", "severity": "x", "layer": "evil\x1b[2J", "time": 5}
+            newline = {**forged, "rule": "secrets\n", "layer": "agent\n", "severity": "warn"}
+            lines = ["not json", json.dumps(forged), json.dumps(newline)]
+            repo.write(str(caught.LOG), "\n".join(lines) + "\n")
+            self.assertIn("nothing logged", _quiet(["-C", str(repo.root), "caught"])[1])
+
+    def test_a_ref_that_looks_like_an_option_is_a_clean_error(self):
+        with TempRepo() as repo:
+            self.assertEqual(_quiet(["-C", str(repo.root), "caught", "--since=--all"])[0], 2)
+
+    def test_bad_ref_is_a_clean_error(self):
+        with TempRepo() as repo:
+            self.assertEqual(_quiet(["-C", str(repo.root), "caught", "--since", "nope"])[0], 2)
 
 
 if __name__ == "__main__":

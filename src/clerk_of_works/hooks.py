@@ -676,6 +676,7 @@ def on_stop(event: Event, config: Config, state: SessionState) -> Result:
     changes += [c for c in committed if c.path not in seen]
     findings, ran = checks.run_all(changes, config)
     findings, _ = accept.apply(findings, accept.accepted_for(config.root, "worktree", None))
+    caught.record_new(config.root, findings, "stop", state)
     fail_on = config.section("checks")["fail_on"]
     blocking = [f for f in findings if fails(f, fail_on)]
     if not blocking:
