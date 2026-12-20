@@ -106,6 +106,62 @@ class MergeGateTests(unittest.TestCase):
             self.assertEqual([f.severity for f in findings], ["warn"])
 
 
+class SetupFailureTests(unittest.TestCase):
+    """A command that fails on the base too is a set-up or base problem, not a clash."""
+
+    def _failing(self, stderr_code: str) -> str:
+        return f'"{PY}" -c "{stderr_code}; sys.exit(2)"'
+
+    def _feature_branch(self, repo: TempRepo, advance_main: bool) -> list:
+        repo.git("checkout", "-q", "-b", "feature")
+        _commit(repo, "app.py", "x = 1\n", "feature")
+        if advance_main:
+            repo.git("checkout", "-q", "main")
+            _commit(repo, "other.py", "y = 1\n", "main moves on")
+            repo.git("checkout", "-q", "feature")
+        return gate.run(repo.root, load(repo.root))
+
+    def test_command_failing_on_base_too_is_a_setup_warning(self):
+        with TempRepo() as repo:
+            _config(repo, [self._failing("import sys; sys.stderr.write('error: Required uv\\n')")])
+            findings = self._feature_branch(repo, advance_main=True)
+            self.assertEqual([(f.rule, f.severity) for f in findings], [("merge-gate", "warn")])
+            self.assertIn("error: Required uv", findings[0].message)
+            self.assertIn("sys.exit(2)", findings[0].message)
+            self.assertNotIn("once merged", findings[0].message)
+
+    def test_setup_warning_when_base_has_no_commits_beyond_merge_base(self):
+        with TempRepo() as repo:
+            _config(repo, [self._failing("import sys; sys.stderr.write('error: broken tool\\n')")])
+            findings = self._feature_branch(repo, advance_main=False)
+            self.assertEqual([f.severity for f in findings], ["warn"])
+            self.assertIn("error: broken tool", findings[0].message)
+
+    def test_command_that_cannot_start_is_a_setup_warning(self):
+        with TempRepo() as repo:
+            _config(repo, ["clerk-no-such-tool-239 --version"])
+            findings = self._feature_branch(repo, advance_main=True)
+            self.assertEqual([f.severity for f in findings], ["warn"])
+            self.assertIn("clerk-no-such-tool-239", findings[0].message)
+
+    def test_non_utf8_output_is_reported_without_crashing(self):
+        with TempRepo() as repo:
+            code = "import sys; sys.stderr.buffer.write(b'\\xff\\xfe bad bytes\\n')"
+            _config(repo, [self._failing(code)])
+            findings = self._feature_branch(repo, advance_main=True)
+            self.assertEqual([f.severity for f in findings], ["warn"])
+            self.assertIn("bad bytes", findings[0].message)
+
+    def test_guard_timeout_is_still_reported_as_a_timeout(self):
+        # Guard: passes on main too. A timeout is not rerun and not called a clash.
+        with TempRepo() as repo:
+            listed = json.dumps(f'"{PY}" -c "import time; time.sleep(60)"')
+            repo.write(".clerk/config.toml", f"[team]\ngate_commands = [{listed}]\ngate_timeout = 1\n")
+            findings = self._feature_branch(repo, advance_main=True)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertIn("took over", findings[0].message)
+
+
 class RunInGroupTests(unittest.TestCase):
     def _assert_gone(self, pid: int, timeout: float = 5.0) -> None:
         deadline = time.monotonic() + timeout

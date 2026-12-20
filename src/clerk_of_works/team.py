@@ -924,12 +924,11 @@ def full_merge_gate(
             )
             return findings
 
-        env = gate.environment(work, root)
         timeout = config.section("team")["gate_timeout"]
         merged_names = ", ".join(refs)
         pair_hint = "use --pair A B to find which branches interact"
         for command in commands:
-            cmd_findings = gate.run_command(command, work, env, timeout, base)
+            cmd_findings = gate.run_command(command, work, timeout, base, root)
             for f in cmd_findings:
                 fix = "; ".join(filter(None, [f.fix, pair_hint]))
                 findings.append(

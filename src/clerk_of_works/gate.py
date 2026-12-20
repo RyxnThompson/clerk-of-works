@@ -138,19 +138,80 @@ def merge_onto(work: Path, head: str, base: str) -> list[Finding]:
     ]
 
 
+FIRST_LINE_CHARS = 200
+
+
+def _first_line(proc: subprocess.CompletedProcess[str], work: Path | None = None) -> str:
+    """The line that names the error: the first, or the last of a Python traceback."""
+    for text in (proc.stderr, proc.stdout):
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if lines:
+            line = lines[-1] if lines[0].startswith("Traceback") else lines[0]
+            if work is not None:
+                line = line.replace(str(work), "<work>")
+            return line[:FIRST_LINE_CHARS]
+    return "no output"
+
+
+def _fails_on_base(
+    command: str,
+    root: Path,
+    base: str,
+    timeout: int,
+    merged_signature: tuple[int, str],
+) -> subprocess.CompletedProcess[str] | None:
+    """Rerun ``command`` on the base alone.
+
+    Returns the base run when it fails the same way as the merged run (same exit
+    code and first error line), which means the base or the set-up is at fault.
+    Returns None when it passes, or fails differently: the merge caused the failure
+    (a command can also fail on the base because it tests a file the branch adds).
+    """
+    with git.temp_worktree(root, base, "clerk-base-") as work:
+        try:
+            proc = run_in_group(command, work, environment(work, root), timeout)
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(command, -1, "", f"took over {timeout}s")
+        except OSError as exc:
+            return subprocess.CompletedProcess(command, -1, "", f"cannot start: {exc}")
+        if proc.returncode == 0:
+            return None
+        same = (proc.returncode, _first_line(proc, work)) == merged_signature
+    return proc if same else None
+
+
 def run_command(
     command: str,
     work: Path,
-    env: dict[str, str],
     timeout: int,
     base: str,
+    root: Path,
 ) -> list[Finding]:
+    """Run one gate command on the merged tree.
+
+    A failure is rerun on the base alone. If the base
+    fails the same way, the problem is the set-up or the base, not a clash.
+    """
     try:
-        proc = run_in_group(command, work, env, timeout)
+        proc = run_in_group(command, work, environment(work, root), timeout)
     except subprocess.TimeoutExpired:
         return [_finding(f"`{command}` took over {timeout}s", "raise [team] gate_timeout")]
+    except OSError as exc:
+        proc = subprocess.CompletedProcess(command, -1, "", f"cannot start: {exc}")
     if proc.returncode == 0:
         return []
+    signature = (proc.returncode, _first_line(proc, work))
+    on_base = _fails_on_base(command, root, base, timeout, signature)
+    if on_base is not None:
+        return [
+            _finding(
+                f"`{command}` fails the same way on {base} alone (exit {on_base.returncode}): "
+                f"{_first_line(on_base)}",
+                "this is a set-up or base problem, not a clash: check tool versions, "
+                f"PATH and whether {base} is green, then rerun",
+                "warn",
+            )
+        ]
     tail = (proc.stdout + proc.stderr).strip().splitlines()[-OUTPUT_LINES:]
     detail = "\n    ".join(tail)
     return [
@@ -180,8 +241,7 @@ def run(root: Path, config: Config, base: str | None = None) -> list[Finding]:
         merged = merge_onto(work, head, base_ref)
         if merged:
             return findings + merged
-        env = environment(work, root)
         timeout = config.section("team")["gate_timeout"]
         for command in commands:
-            findings += run_command(command, work, env, timeout, base_ref)
+            findings += run_command(command, work, timeout, base_ref, root)
     return findings
