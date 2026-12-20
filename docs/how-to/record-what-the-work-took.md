@@ -44,7 +44,7 @@ CI keeps its own record, but blocks and warnings raised earlier, while the agent
 
 `manual` and `stop` run again and again, so a finding is logged only the first time it is seen in a session, whichever of the two layers saw it first (a finding with no fingerprint is told apart by rule, file and line, so one that moves down a file is logged again) (the session of the agent's last hook event, else a shared `default`). Fixing it and breaking it again in the same session is not logged twice.
 
-To count the log, run `clerk caught`, or `clerk caught --since origin/main` for what was logged after that commit. It prints counts only, in markdown that pastes into a pull request:
+To count the log, run `clerk caught`, or `clerk caught --since origin/main` for what was logged since this branch left that ref (the commit time of `git merge-base REF HEAD`), so a newer commit on the base does not hide the branch's catches. After a rebase onto a newer base the cut moves forward with it. Neither `manual` nor `stop` logs in CI, which keeps its own record. It prints counts only, in markdown that pastes into a pull request:
 
 ```text
 clerk caught since origin/main: 3 findings (1 block, 2 warn)

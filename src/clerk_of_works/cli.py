@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -129,7 +128,7 @@ def _add_analysis_parsers(sub: argparse._SubParsersAction) -> None:
     cov_scope.add_argument("--base", help="compare with this branch (default: [team] base)")
     cov_scope.add_argument("--worktree", action="store_true", help="uncommitted changes only")
     cau = sub.add_parser("caught", help="count what the clerk caught before CI, by layer and rule")
-    cau.add_argument("--since", metavar="REF", default="", help="only lines logged after REF")
+    cau.add_argument("--since", metavar="REF", default="", help="only lines logged since this branch left REF")
     mut = sub.add_parser("mutate", help="would the tests notice if changed code were wrong?")
     mut.add_argument("--base", help="compare with this branch (default: [team] base)")
     mut.add_argument("--max", type=int, help="most mutants to try (default 10)")
@@ -237,16 +236,11 @@ def _mode(args: argparse.Namespace) -> str:
     return "staged"
 
 
-_CI_VARIABLES = ("CI", "TF_BUILD", "JENKINS_URL", "TEAMCITY_VERSION")
+_CI_VARIABLES = caught.CI_VARIABLES
 
 
 def _in_ci() -> bool:
-    """GitHub, GitLab, Bitbucket and CircleCI set CI; Azure sets TF_BUILD; Jenkins sets
-    JENKINS_URL; TeamCity sets TEAMCITY_VERSION. Any value but empty, 0 or false counts,
-    in any case."""
-    return any(
-        os.environ.get(name, "").strip().lower() not in ("", "0", "false") for name in _CI_VARIABLES
-    )
+    return caught.in_ci()
 
 
 def _fail_on(config, strict: bool, mode: str) -> str:

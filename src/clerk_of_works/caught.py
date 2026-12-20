@@ -83,6 +83,16 @@ def record(root: Path, findings: list[Finding], layer: str, subject: str = "") -
         _append(root, lines)
 
 
+CI_VARIABLES = ("CI", "TF_BUILD", "JENKINS_URL", "TEAMCITY_VERSION")
+
+
+def in_ci() -> bool:
+    """Any value but empty, 0 or false, in any case, for GitHub, GitLab, Bitbucket,
+    CircleCI (CI), Azure (TF_BUILD), Jenkins and TeamCity. CI keeps its own record."""
+    values = (os.environ.get(name, "").strip().lower() for name in CI_VARIABLES)
+    return any(value not in ("", "0", "false") for value in values)
+
+
 SEEN_MAX = 2000  # fingerprints kept per session
 
 
@@ -99,6 +109,8 @@ def record_new(
     session's; without one the session is the agent's last hook event, so a person's
     own `clerk check` outside any session shares one `default` session.
     """
+    if in_ci():
+        return
     with contextlib.suppress(Exception):
         fresh = state is None
         if state is None:
@@ -129,7 +141,9 @@ def summary(root: Path, since: str = "") -> str:
     start = 0.0
     if since:
         sha = git.run(root, "rev-parse", "--verify", "--end-of-options", f"{since}^{{commit}}")
-        start = float(git.run(root, "log", "-1", "--format=%ct", sha.strip()).strip() or 0)
+        # From where the branch left REF, so a newer commit on REF does not hide its catches.
+        fork = git.run(root, "merge-base", sha.strip(), "HEAD", check=False).strip()
+        start = float(git.run(root, "log", "-1", "--format=%ct", fork or sha.strip()).strip() or 0)
     rows: dict[tuple[str, str, str], int] = {}
     for e in entries(root):
         layer, rule, severity = (str(e.get(k, "")) for k in ("layer", "rule", "severity"))

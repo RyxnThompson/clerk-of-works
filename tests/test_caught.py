@@ -144,6 +144,18 @@ class LogTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertEqual([(e["rule"], e["layer"]) for e in _log(repo)], [("secrets", "manual")])
 
+    def test_stop_hook_in_ci_logs_nothing(self):
+        with TempRepo() as repo:
+            repo.write("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
+            repo.git("add", "-N", "app.py")
+            with (
+                mock.patch.dict(os.environ, {"CI": "true"}),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                code = hooks.handle("claude", "stop", "{}", repo.root)
+            self.assertEqual(code, hooks.BLOCK)
+            self.assertFalse((repo.root / caught.LOG).exists())
+
     def test_manual_check_in_ci_logs_nothing(self):
         with TempRepo() as repo:
             repo.write("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
@@ -507,6 +519,20 @@ class SummaryTests(unittest.TestCase):
             self.assertIn("new-rule", out)
             self.assertNotIn("old-rule", out)
             self.assertIn("since HEAD", out)
+
+    def test_since_the_base_keeps_the_branch_catches_when_the_base_moves_on(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "work")
+            caught.record(repo.root, [Finding("change-size", "warn", "m")], "manual")
+            repo.git("checkout", "-q", "main")
+            later = {"GIT_COMMITTER_DATE": f"@{int(time.time()) + 3600} +0000"}
+            with mock.patch.dict(os.environ, later):  # a commit newer than the catch
+                repo.write("other.txt", "x\n")
+                repo.git("add", "other.txt")
+                repo.git("commit", "-q", "-m", "newer work on main")
+            repo.git("checkout", "-q", "work")
+            _, out = _quiet(["-C", str(repo.root), "caught", "--since", "main"])
+            self.assertIn("| manual | change-size | warn | 1 |", out)
 
     def test_empty_log_and_unreadable_lines(self):
         with TempRepo() as repo:
