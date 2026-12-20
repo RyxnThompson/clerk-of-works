@@ -38,8 +38,14 @@ CHECKED_LINE = re.compile(_LINE.format(CHECKED_TRAILER), re.MULTILINE | re.IGNOR
 
 
 def checked(message: str) -> str:
-    """The clerk version a Clerk-Checked line names, wherever it sits, or ""."""
-    found = CHECKED_LINE.search(message)
+    """The clerk version the Clerk-Checked trailer names, or "".
+
+    Only the last paragraph is read, as git reads trailers, so a body line that
+    quotes the label does not count. The check reads a branch's own commits, never a
+    squashed message, so the line is where the hook put it.
+    """
+    block = message.replace("\r\n", "\n").strip().rsplit("\n\n", 1)[-1]
+    found = CHECKED_LINE.search(block)
     return found.group(1).strip() if found else ""
 
 

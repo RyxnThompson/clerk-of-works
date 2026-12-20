@@ -7,7 +7,8 @@ import os
 import unittest
 from unittest import mock
 
-from clerk_of_works import __version__, cli, trailers
+from clerk_of_works import __version__, caught, cli, trailers
+from clerk_of_works.findings import Finding
 from tests.helpers import TempRepo
 
 CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLERK_", "CLAUDECODE"))}
@@ -47,16 +48,52 @@ class MarkTests(unittest.TestCase):
         ):
             self.assertEqual(_commit_msg_hook(repo, "\n# Please enter\n"), "\n# Please enter\n")
 
+    def test_line_in_the_body_is_kept_and_does_not_count_as_the_mark(self):
+        with TempRepo() as repo:
+            text = "Explain\nClerk-Checked: lines come from the hook.\n\nMore text\n"
+            self.assertEqual(_commit_msg_hook(repo, text), f"{text}\n{MARK}\n")
+        self.assertEqual(trailers.checked(text), "")
+
     def test_mark_is_read_in_any_case_with_space_before_the_colon(self):
         self.assertEqual(trailers.checked("Fix\n\nCLERK-CHECKED\t: 0.7.2\n"), "0.7.2")
         self.assertEqual(trailers.checked("Fix\n\nClerk-Checked:\n"), "")
 
+    def test_amend_retyped_without_the_mark_still_adds_to_the_caught_count(self):
+        with TempRepo() as repo:
+            caught.record(repo.root, [Finding("secrets", "block", "m", "a.py", 1)], "commit")
+            repo.write("a.py", "x = 1\n")
+            repo.git("add", "a.py")
+            first = _commit_msg_hook(repo, "A\n")
+            self.assertEqual(first, f"A\n\nClerk-Caught: 1 (secrets)\n{MARK}\n")
+            repo.git("commit", "-q", "-m", first)
+            caught.record(repo.root, [Finding("secrets", "block", "m", "b.py", 1)], "commit")
+            body = _commit_msg_hook(repo, "A\n\nClerk-Caught: 1 (secrets)\n")
+            self.assertEqual(body, f"A\n\nClerk-Caught: 2 (secrets)\n{MARK}\n")
+
 
 def _branch_check(repo: TempRepo) -> list[dict]:
+    """The unchecked-commit findings, without the fingerprint (a hash of the commit id)."""
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         cli.main(["-C", str(repo.root), "check", "--base", "main", "--format", "json"])
-    return [f for f in json.loads(out.getvalue())["findings"] if f["rule"] == "unchecked-commit"]
+    findings = json.loads(out.getvalue())["findings"]
+    return [
+        {k: v for k, v in f.items() if k != "fingerprint"}
+        for f in findings
+        if f["rule"] == "unchecked-commit"
+    ]
+
+
+def _finding(sha: str, severity: str = "warn") -> dict:
+    return {
+        "rule": "unchecked-commit",
+        "severity": severity,
+        "message": f"commit {sha[:10]} has no Clerk-Checked line, so the clerk's commit hook "
+        "did not check it",
+        "path": "",
+        "line": 0,
+        "fix": "install the clerk's git hooks: `clerk init` or `mise run hooks`",
+    }
 
 
 def _repo_requiring(repo: TempRepo, setting: str | None) -> None:
@@ -83,17 +120,13 @@ class UncheckedCommitTests(unittest.TestCase):
             _repo_requiring(repo, "warn")
             sha = _commit(repo, "Add notes")
             _commit(repo, f"More notes\n\nclerk-checked : {__version__}")
-            (finding,) = _branch_check(repo)
-            self.assertEqual(finding["severity"], "warn")
-            self.assertIn(sha[:10], finding["message"])
-            self.assertIn("clerk init", finding["fix"])
-            self.assertIn("mise run hooks", finding["fix"])
+            self.assertEqual(_branch_check(repo), [_finding(sha)])
 
     def test_block_setting_blocks(self):
         with TempRepo() as repo:
             _repo_requiring(repo, "block")
-            _commit(repo, "Add notes")
-            self.assertEqual([f["severity"] for f in _branch_check(repo)], ["block"])
+            sha = _commit(repo, "Add notes")
+            self.assertEqual(_branch_check(repo), [_finding(sha, "block")])
 
     def test_off_by_default_for_adopters(self):
         with TempRepo() as repo:
@@ -110,4 +143,4 @@ class UncheckedCommitTests(unittest.TestCase):
             _commit(repo, f"Side\n\n{MARK}")
             repo.git("checkout", "-q", "feature")
             repo.git("merge", "-q", "--no-ff", "-m", "Merge side", "side")
-            self.assertEqual([agent[:10] in f["message"] for f in _branch_check(repo)], [True])
+            self.assertEqual(_branch_check(repo), [_finding(agent)])

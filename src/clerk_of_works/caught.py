@@ -191,7 +191,8 @@ def _content(root: Path, text: str, editor: bool) -> list[str]:
     for line in text.splitlines():
         if editor and line.startswith(f"{char} ------------------------ >8"):
             break
-        if line.strip() and not (editor and line.startswith(char)) and not _LABEL_KEY.match(line):
+        label = _LABEL_KEY.match(line) or trailers.CHECKED_LINE.match(line)
+        if line.strip() and not (editor and line.startswith(char)) and not label:
             lines.append(line.rstrip())
     return lines
 
@@ -261,17 +262,14 @@ def label(root: Path, message_file: str, accepted: list[dict]) -> None:
 def mark_checked(root: Path, message_file: str) -> None:
     """Add `Clerk-Checked: <version>` to a final commit message, whoever writes it.
 
-    An existing line, from an amend or a retried commit, is rewritten in place, so a
-    message has one. A message with nothing of its own but that line is left alone,
-    so git still aborts the commit.
+    Git edits the file, so a message not in UTF-8 is kept byte for byte, and only the
+    trailer block is touched: the line from an amend or a retried commit is replaced
+    there, and a body line that quotes the label is left alone. A message with nothing
+    of its own but labels is left alone too, so git still aborts the commit.
     """
-    path = Path(message_file)
-    text = path.read_text(encoding="utf-8", errors="surrogateescape")  # kept byte for byte
-    editor = os.environ.get("GIT_EDITOR") != ":"
-    if not _content(root, trailers.CHECKED_LINE.sub("", text), editor):
+    text = Path(message_file).read_text(encoding="utf-8", errors="replace")
+    if not _content(root, text, os.environ.get("GIT_EDITOR") != ":"):
         return
     line = f"{trailers.CHECKED_TRAILER}: {__version__}"
-    if trailers.CHECKED_LINE.search(text):
-        path.write_text(trailers.CHECKED_LINE.sub(line, text, count=1), "utf-8", "surrogateescape")
-    else:
-        git.run(root, "interpret-trailers", "--in-place", "--trailer", line, message_file)
+    replace = ["--if-exists", "replace", "--trailer", line]
+    git.run(root, "interpret-trailers", "--in-place", *replace, message_file)
