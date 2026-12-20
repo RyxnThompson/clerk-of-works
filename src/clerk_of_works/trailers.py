@@ -44,6 +44,10 @@ _HUMAN_LINE = re.compile(_LINE.format(HUMAN_TRAILER), re.MULTILINE | re.IGNORECA
 CHECKED_LINE = re.compile(_LINE.format(CHECKED_TRAILER), re.MULTILINE | re.IGNORECASE)
 # One line of plain characters, so a model name can never add a trailer of its own.
 _SAFE_MODEL = re.compile(r"[A-Za-z0-9][\w .:/@+()\[\]-]{0,99}", re.ASCII)
+IGNORED_CLERK_MODEL = (
+    "clerk: CLERK_MODEL ignored: it must be one line of up to 100 letters, digits, spaces or "
+    ". _ : / @ + - ( ) [ ], starting with a letter or digit, so it cannot add a trailer."
+)
 # Claude Code's own line. The address keeps a person called Claude from counting.
 _COAUTHOR_MODEL = re.compile(
     r"^co-authored-by[ \t]*:[ \t]*(claude[ \t]+[^<\s][^<\n]*?)[ \t]*"
@@ -211,9 +215,9 @@ def add(
     tool = active_tool(root, config)
     if not tool:
         return ""
-    model, note = _model(root, config, message_file)
-    if note and notes is not None:
-        notes.append(note)
+    model, found = _model(root, config, message_file)
+    if notes is not None:
+        notes.extend(found)
     args = ["--trailer", f"{TOOL_TRAILER}: {tool}" + (f" ({model})" if model else "")]
     human = accountable(root)
     if human:
@@ -231,14 +235,19 @@ def add(
     return tool
 
 
-def _model(root: Path, config: Config, message_file: str) -> tuple[str, str]:
+def _model(root: Path, config: Config, message_file: str) -> tuple[str, list[str]]:
     session = _recent_activity(root, config).get("session")
     reported = SessionState.load(root, session).model if isinstance(session, str) else ""
     try:
         text = Path(message_file).read_bytes().decode("utf-8", errors="replace")
     except OSError:
         text = ""
-    env = safe_model(os.environ.get("CLERK_MODEL", ""))
+    raw = os.environ.get("CLERK_MODEL", "")
+    env = safe_model(raw)
+    # Earlier versions used any value; say so rather than drop one without a word.
+    notes = [IGNORED_CLERK_MODEL] if raw and not env else []
     model, note = choose_model(safe_model(reported), message_models(text), env)
     # An amend keeps the label it has (--if-exists doNothing), so a note would be untrue.
-    return model, "" if _TOOL_LINE.search(text) else note
+    if note and not _TOOL_LINE.search(text):
+        notes.append(note)
+    return model, notes

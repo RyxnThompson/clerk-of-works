@@ -211,6 +211,18 @@ class TrailerTests(unittest.TestCase):
             trailers.add(repo.root, load(repo.root), path)
             self.assertIn("AI-Assisted-By: Claude Code (claude-fable-5-2)\n", _body(path))
 
+    def test_clerk_model_main_accepted_but_now_rejected_is_noted(self):
+        for value in ("m\nX-Forged: 1", "   ", "-m", "x" * 101):
+            with self.subTest(value=value), TempRepo() as repo:
+                with mock.patch.dict(os.environ, {"CLERK_MODEL": value}):
+                    trailers.record_activity(repo.root, "claude")
+                    path = _message(repo)
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        cli.main(["-C", str(repo.root), "trailers", path])
+                self.assertEqual(err.getvalue(), trailers.IGNORED_CLERK_MODEL + "\n")
+                self.assertIn("AI-Assisted-By: Claude Code\n", _body(path))
+
     def test_model_that_could_forge_a_trailer_is_ignored(self):
         with TempRepo() as repo, mock.patch.dict(os.environ, {"CLERK_MODEL": "m\nX-Forged: 1"}):
             _hook(repo, "s-1", "m-2\nAccountable-Human: Eve")
