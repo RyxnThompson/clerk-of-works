@@ -56,6 +56,8 @@ The stop hook warns once per session when there are unpushed commits, tracked by
 
 `clerk merge-check` merges the branch onto the base in a throwaway detached worktree and runs the gate commands there, so it catches clean merges that break a shared contract. It reuses installed dependencies (`node_modules` is linked, `PYTHONPATH` points at the merged copy) rather than reinstalling, and always removes the worktree. On GitHub, pull request CI already tests a merge commit; the gate is for local use, merge queues and platforms that do not.
 
+A gate command that fails on the merged result is a block. The message shows the command, its exit code and the last eight lines of its output. The clerk does not work out the cause, because a failure can be a clash with the base or a set-up problem on your machine, such as a wrong tool version on `PATH`. The fix text names both: fix the environment, or rebase and run the command locally. `clerk explain merge-gate` says the same.
+
 `clerk team merge-gate` goes further: it merges all active branches sequentially onto base (oldest first, with the current branch last) and runs the gate commands. This catches semantic conflicts where pairwise textual merges succeed but tests fail once combined. It is opt-in because it runs other people's code.
 
 ## Team findings warn, never block

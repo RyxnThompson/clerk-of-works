@@ -21,6 +21,10 @@ from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 
 OUTPUT_LINES = 8
+FIX = (
+    "If this is a set-up problem (for example a wrong tool version), fix the environment; "
+    "otherwise another change probably clashes: rebase and run it locally."
+)
 KILL_WAIT = 5
 
 
@@ -156,7 +160,7 @@ def run_command(
     return [
         _finding(
             f"`{command}` fails once merged with {base} (exit {proc.returncode})\n    {detail}",
-            f"rebase onto {base}, run it locally and fix; another change probably clashes",
+            FIX,
         )
     ]
 

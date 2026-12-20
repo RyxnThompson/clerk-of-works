@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from clerk_of_works import gate, hooks, team
+from clerk_of_works import gate, hooks, rules, team
 from clerk_of_works.config import load
 from tests.helpers import TempRepo
 
@@ -79,7 +79,8 @@ class MergeGateTests(unittest.TestCase):
             findings = gate.run(repo.root, load(repo.root))
             self.assertEqual([f.rule for f in findings], ["merge-gate"])
             self.assertEqual(findings[0].severity, "block")
-            self.assertIn("ImportError", findings[0].message)
+            self.assertIn("ImportError: cannot import name 'greet' from 'lib'", findings[0].message)
+            self.assertIn("fails once merged with main (exit 1)", findings[0].message)
 
     def test_reports_conflicting_files(self):
         with TempRepo() as repo:
@@ -104,6 +105,123 @@ class MergeGateTests(unittest.TestCase):
             repo.git("checkout", "-q", "-b", "feature")
             findings = gate.run(repo.root, load(repo.root))
             self.assertEqual([f.severity for f in findings], ["warn"])
+
+
+PYTEST_ASSERT = """\
+============================= test session starts ==============================
+collected 1 item
+
+tests/test_x.py F                                                        [100%]
+
+=================================== FAILURES ===================================
+____________________________________ test_a ____________________________________
+
+    def test_a():
+>       assert 1 == 2
+E       assert 1 == 2
+
+tests/test_x.py:2: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_x.py::test_a - assert 1 == 2
+============================== 1 failed in 0.03s ===============================
+"""
+
+
+def _print_file(name: str) -> str:
+    """A command that prints a tracked file and fails; the same on POSIX and Windows."""
+    code = f"import sys; sys.stdout.write(open('{name}').read()); sys.exit(1)"
+    return f'"{PY}" -c "{code}"'
+
+
+def _unix(text: str) -> str:
+    return text.replace("\r\n", "\n")
+
+
+FIX = (
+    "If this is a set-up problem (for example a wrong tool version), fix the environment; "
+    "otherwise another change probably clashes: rebase and run it locally."
+)
+
+
+class FailureMessageTests(unittest.TestCase):
+    """A failing gate command is a block that shows its output tail and names both causes."""
+
+    def _failing(self, stderr_code: str) -> str:
+        return f'"{PY}" -c "{stderr_code}; sys.exit(2)"'
+
+    def _feature_branch(self, repo: TempRepo) -> list:
+        repo.git("checkout", "-q", "-b", "feature")
+        _commit(repo, "app.py", "x = 1\n", "feature")
+        return gate.run(repo.root, load(repo.root))
+
+    def test_fix_text_names_a_wrong_tool_version_and_a_clash_as_the_two_causes(self):
+        with TempRepo() as repo:
+            _config(repo, [self._failing("import sys; sys.stderr.write('error: boom\\n')")])
+            findings = self._feature_branch(repo)
+            self.assertEqual([(f.rule, f.severity) for f in findings], [("merge-gate", "block")])
+            self.assertEqual(findings[0].fix, FIX)
+            self.assertIn("wrong tool version", findings[0].fix)
+            self.assertIn("another change probably clashes", findings[0].fix)
+
+    def test_message_is_the_command_the_exit_code_and_the_output_tail(self):
+        with TempRepo() as repo:
+            lines = "error: Required uv version 0.13.14 does not match the running version 0.9.0"
+            command = self._failing(f"import sys; sys.stderr.write('{lines}\\n')")
+            _config(repo, [command])
+            findings = self._feature_branch(repo)
+            want = f"`{command}` fails once merged with main (exit 2)\n    {lines}"
+            self.assertEqual(findings[0].message, want)
+
+    def test_guard_only_the_last_eight_lines_are_shown(self):
+        # Guard: passes on main too.
+        with TempRepo() as repo:
+            code = "import sys; [print('line', i) for i in range(20)]"
+            _config(repo, [self._failing(code)])
+            findings = self._feature_branch(repo)
+            shown = findings[0].message.split("\n    ")[1:]
+            self.assertEqual(shown, [f"line {i}" for i in range(12, 20)])
+
+    def test_pytest_output_tail_shows_the_failing_line(self):
+        crlf = PYTEST_ASSERT.replace("\n", "\r\n")
+        for name, text in (("unix", PYTEST_ASSERT), ("windows", crlf)):
+            with self.subTest(name), TempRepo() as repo:
+                _commit(repo, "out.txt", text, "recorded pytest output")
+                _config(repo, [_print_file("out.txt")])
+                findings = self._feature_branch(repo)
+                message = _unix(findings[0].message)
+                self.assertIn("\n    tests/test_x.py:2: AssertionError\n", message)
+
+    def test_guard_command_that_cannot_start_is_a_block_naming_it(self):
+        with TempRepo() as repo:
+            _config(repo, ["clerk-no-such-tool-239 --version"])
+            findings = self._feature_branch(repo)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertIn("clerk-no-such-tool-239", findings[0].message)
+
+    def test_guard_non_utf8_output_is_reported_without_crashing(self):
+        with TempRepo() as repo:
+            code = "import sys; sys.stderr.buffer.write(b'\\xff\\xfe bad bytes\\n')"
+            _config(repo, [self._failing(code)])
+            findings = self._feature_branch(repo)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertTrue(findings[0].message.endswith("bad bytes"))
+
+    def test_guard_timeout_is_still_reported_as_a_timeout(self):
+        with TempRepo() as repo:
+            listed = json.dumps(f'"{PY}" -c "import time; time.sleep(60)"')
+            config = f"[team]\ngate_commands = [{listed}]\ngate_timeout = 1\n"
+            repo.write(".clerk/config.toml", config)
+            findings = self._feature_branch(repo)
+            self.assertEqual([f.severity for f in findings], ["block"])
+            self.assertIn("took over", findings[0].message)
+
+
+class ExplainTests(unittest.TestCase):
+    def test_explain_merge_gate_names_both_causes(self):
+        text = rules.explain("merge-gate")
+        self.assertIn("wrong tool version", text)
+        self.assertIn("another change", text)
+        self.assertIn("clash", text)
 
 
 class RunInGroupTests(unittest.TestCase):
