@@ -9,7 +9,9 @@ from clerk_of_works.config import load
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
+from tests.test_accept import _commit_with_trailers
 from tests.test_base_policy import _run
+from tests.test_own_acceptance import _env
 
 EVERY_CHANGE = "83bf01b69e"  # the id every change-size finding had before #205
 
@@ -129,6 +131,26 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             self.assertNotEqual(newer, ident)
             self.assertIn(ident, repo.git("log", "--format=%B", "main..HEAD"))
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
+
+    def test_clerk_accept_takes_the_id_ci_computes_on_a_branch_of_several_commits(self):
+        with TempRepo() as repo, _env(ci=True):
+            repo.git("checkout", "-q", "-b", "feature")
+            _commit(repo, {"docs/notes.md": "One line.\n"}, "notes")
+            _commit(repo, {"src/feature.py": _lines(900)}, "table")
+            [found] = _size(repo)
+            code, out = _run(repo, "accept", found["fingerprint"], "--reason", "generated table")
+            self.assertEqual(
+                (code, out),
+                (0, "clerk: accepted change-size for your next commit only. "
+                 f"The commit will say so in a {accept.TRAILER} trailer.\n"),
+            )  # fmt: skip
+            repo.stage("docs/notes.md", "One line, corrected.\n")
+            body = _commit_with_trailers(repo, "Fix a typo")
+            self.assertIn(f"{found['fingerprint']} change-size (generated table)", body)
+            self.assertEqual(_size(repo), [])
+            self.assertEqual(_run(repo, "check", "--base", "main")[0], 0)
+            # An id no check reports is still refused.
+            self.assertEqual(_run(repo, "accept", "0123456789", "--reason", "x")[0], 2)
 
     def test_the_id_every_change_had_before_accepts_nothing(self):
         with TempRepo() as repo:

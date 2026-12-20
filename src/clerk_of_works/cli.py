@@ -782,9 +782,16 @@ def _accept(args: argparse.Namespace, root: Path) -> int:
     if not args.reason or not args.reason.strip():
         print('clerk: say why with --reason "...". It goes into the commit for reviewers.')
         return 2
-    config = load(root)
-    for mode in ("staged", "worktree"):
-        findings, _ = checks.run_all(git.collect(config.root, mode), config)
+    for mode in ("staged", "worktree", "base"):
+        # Last, the whole branch as CI judges it: against its base, by the base's config.
+        # An id that names a whole change (change-size) is the same there only.
+        try:
+            base = team.resolve_base(root, None, load(root)) if mode == "base" else None
+        except git.GitError:
+            break
+        config = _policy(root, base)
+        changes = git.collect(config.root, mode, base)
+        findings, _ = checks.run_all(changes, config, branch=mode == "base")
         match = [f for f in findings if f.fingerprint == args.id]
         if match and not accept.acceptable(match[0].rule):
             forbidden = match[0].rule == "forbidden-files"
