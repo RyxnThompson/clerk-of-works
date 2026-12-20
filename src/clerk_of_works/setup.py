@@ -65,7 +65,7 @@ GIT_HOOKS = {
         "labels AI-assisted commits",
     ),
     "commit-msg": (
-        f'sh {adapters.LAUNCHER_PATH} commit-msg "$1"',
+        f'sh {adapters.LAUNCHER_PATH} prepare-commit-msg "$1" commit-msg',
         "counts what the clerk caught, once the message is final",
     ),
 }
