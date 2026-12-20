@@ -88,55 +88,43 @@ def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     return [Finding(rule, severity, message, fix=fix, fingerprint=ident)]
 
 
-def _assertion_counts(
-    change: FileChange, ours: frozenset[int] = frozenset()
-) -> tuple[int, int, int]:
-    """Assertions removed, added, and discounted: removed from a line number in ``ours``,
-    a line the branch added. By position, not text, so a branch line reading the same
-    as one on the base does not hide that line's removal."""
-    removed = discounted = 0
-    for i, line in enumerate(change.removed):
-        if not _ASSERTION.search(line):
-            continue
-        if i < len(change.removed_at) and change.removed_at[i] in ours:
-            discounted += 1
-        else:
-            removed += 1
+def _assertion_counts(change: FileChange) -> tuple[int, int]:
+    """Assertions removed and added."""
+    removed = sum(1 for line in change.removed if _ASSERTION.search(line))
     added = sum(1 for _, line in change.added if _ASSERTION.search(line))
-    return removed, added, discounted
+    return removed, added
 
 
-def _unreplaced(counts: tuple[int, int, int]) -> int:
-    removed, added, discounted = counts
-    return removed - max(0, added - discounted)
-
-
-def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, frozenset[int]]:
-    """Per test file, the HEAD line numbers this branch added since it left its base.
-    Empty (compare with the last commit, as before) when judged against a base already,
-    when no base is found, or once the branch has removed or rewritten any assertion
-    on the base: a line it added may then stand in for that one."""
-    if config.ref is not None or not any(_assertion_counts(c)[0] for c in tests):
-        return {}
+def _on_branch(config: Config) -> tuple[int, str, dict[str, str]] | None:
+    """What the branch has committed in tests since it left its base: assertions
+    removed less those added, the commit it left the base at, and the old name of
+    each test file it renamed. None when there is no merge base to compare with."""
     try:
         base = team.resolve_base(config.root, None, config)
     except git.GitError:
-        return {}
+        return None
     code, start = git.run_with_code(config.root, "merge-base", base, "HEAD")
     if code != 0:
-        return {}
+        return None
     # The whole tree, so git can follow a test file renamed on the branch.
     code, diff = git.run_with_code(config.root, "-c", "core.quotePath=false", "diff",
                                    "--no-color", "--no-ext-diff", "--no-textconv", "-U0",
                                    "-M", start.strip(), "HEAD")  # fmt: skip
     if code != 0:
-        return {}
-    branch = [
-        c for c in git.parse_diff(diff) if is_test(c.path, config) or is_test(c.old_path, config)
-    ]
-    if any(_assertion_counts(c)[0] for c in branch):
-        return {}
-    return {c.path: frozenset(n for n, _ in c.added) for c in branch}
+        return None
+    net, renamed = 0, {}
+    for change in git.parse_diff(diff):
+        if is_test(change.path, config) or is_test(change.old_path, config):
+            removed, added = _assertion_counts(change)
+            net += removed - added
+            renamed[change.path] = change.old_path or change.path
+    return net, start.strip(), renamed
+
+
+def _on_base(config: Config, start: str, renamed: dict[str, str], path: str) -> bool:
+    """False only for a file the branch added since ``start``, where it left its base."""
+    name = renamed.get(path, path)
+    return not start or git.succeeds(config.root, "cat-file", "-e", f"{start}:{name}")
 
 
 def _skips(change: FileChange, config: Config) -> list[Finding]:
@@ -156,23 +144,28 @@ def _skips(change: FileChange, config: Config) -> list[Finding]:
 def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
     """Assertions removed and not replaced, deleted test files, and skipped tests.
 
-    Counts across every test file in the change, so moving assertions from one
-    test file to another is not flagged, but deleting them is, whether or not
-    source code changed in the same commit (an agent often deletes the failing
-    assertion on its own). At commit, assertions the branch added do not count.
+    One rule wherever it runs: the tests are left with fewer assertions than the
+    base has. Counts across every test file, so moving assertions from one test
+    file to another is not flagged, but deleting them is, whether or not source
+    code changed in the same commit (an agent often deletes the failing assertion
+    on its own). Without a base ref (the commit hook, --staged, --worktree) what
+    the branch has already committed is counted with the change, so the total is
+    the one `--base` would count. With no merge base, the change is counted alone.
     """
     tests = [c for c in changes if is_test(c.path, config)]
-    ours = _branch_lines(tests, config)
-    counts = {
-        id(c): _assertion_counts(c, ours.get(c.old_path or c.path, frozenset())) for c in tests
-    }
+    counts = {id(c): _assertion_counts(c) for c in tests}
+    net, start, renamed = sum(removed - added for removed, added in counts.values()), "", {}
+    # A change that removes no assertion cannot weaken anything, so the branch is
+    # only read when it does.
+    if config.ref is None and any(removed for removed, _ in counts.values()):
+        branch_net, start, renamed = _on_branch(config) or (0, "", {})
+        net += branch_net
     findings: list[Finding] = []
-    total_removed = total_added = total_discounted = 0
     for change in tests:
-        removed, added, discounted = counts[id(change)]
-        total_removed, total_added = total_removed + removed, total_added + added
-        total_discounted += discounted
-        if change.deleted and removed:
+        removed, _ = counts[id(change)]
+        # A test file the branch added is not on the base, so deleting it is not a
+        # deletion from the base: its assertions are in the net count like any others.
+        if change.deleted and removed and _on_base(config, start, renamed, change.path):
             findings.append(
                 config.finding(
                     "test-weakening",
@@ -182,11 +175,8 @@ def test_weakening(changes: list[FileChange], config: Config) -> list[Finding]:
                 )
             )
         findings.extend(_skips(change, config))
-    # Added assertions replace the branch's own removed lines first, so a tightening
-    # cannot pay for an assertion removed from the base in the same commit.
-    net = total_removed - max(0, total_added - total_discounted)
     if net > 0 and not any("deleted" in f.message for f in findings):
-        worst = max(tests, key=lambda c: _unreplaced(counts[id(c)]))
+        worst = max(tests, key=lambda c: counts[id(c)][0] - counts[id(c)][1])
         findings.append(
             config.finding(
                 "test-weakening",

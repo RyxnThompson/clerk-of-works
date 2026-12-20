@@ -131,7 +131,9 @@ class QualityTests(unittest.TestCase):
             FileChange("src/app.py", added=[(1, "return 2")]),
             FileChange("tests/test_app.py", removed=["    assert add(1, 1) == 2"]),
         ]
-        [finding] = quality.test_weakening(changes, _cfg())
+        cfg = _cfg()
+        cfg.ref = "main"  # judged against a base: the branch these tests run on is not read
+        [finding] = quality.test_weakening(changes, cfg)
         self.assertEqual(finding.rule, "test-weakening")
 
     def test_weakening_points_at_the_file_that_lost_most(self):
@@ -251,54 +253,31 @@ class EndToEndCheckTests(unittest.TestCase):
             )
             self.assertEqual(self._weakening(repo), [])
 
+    _EMPTY = "    assert total([]) == 0\n"
+
     def test_removing_assertions_that_are_on_the_base_is_still_weakening(self):
+        on_base = "def test_old():\n    assert total([1]) == 1\n    assert total([]) == 0\n"
+        with TempRepo() as repo:
+            self._branch_with_test(repo, on_base, "import pay\n" + on_base)
+            repo.stage("tests/test_pay.py", "import pay\n" + on_base.replace(self._EMPTY, ""))
+            [finding] = self._weakening(repo)
+            self.assertEqual(finding.message, "1 assertion removed and not replaced")
+            self.assertEqual(finding.path, "tests/test_pay.py")
+
+    def test_assertions_the_branch_added_pay_for_one_removed_from_the_base(self):
+        # A net count, as in CI: it cannot see which assertion went (#112 would).
         on_base = "def test_old():\n    assert total([1]) == 1\n    assert total([]) == 0\n"
         with TempRepo() as repo:
             self._branch_with_test(repo, on_base, on_base + "def test_new():\n    assert 2\n")
             repo.stage("tests/test_pay.py", "def test_old():\n    assert total([1]) == 1\n"
                        "def test_new():\n    assert 2\n")  # fmt: skip
-            [finding] = self._weakening(repo)
-            self.assertEqual(finding.message, "1 assertion removed and not replaced")
-            self.assertEqual(finding.path, "tests/test_pay.py")
+            self.assertEqual(self._weakening(repo), [])
 
     def test_with_no_base_branch_the_last_commit_is_compared(self):
         with TempRepo() as repo:
             self._branch_with_test(repo, "x = 1\n", "def test_a():\n    assert 1\n    assert 2\n")
             repo.git("branch", "-q", "-D", "main")
             repo.stage("tests/test_pay.py", "def test_a():\n    assert 1\n")
-            [finding] = self._weakening(repo)
-            self.assertEqual(finding.message, "1 assertion removed and not replaced")
-
-    def test_a_tightening_does_not_pay_for_a_base_assertion_removed_with_it(self):
-        report = "def test_report():\n    out = 'abc'\n"
-        loose = report + "    assert out.startswith('a')\n    assert 'b' in out\n"
-        loose += "    assert 'c' in out\n"
-        exact = report + "    assert out == 'abc'\n    assert len(out) == 3\n"
-        exact += "    assert out[0] == 'a'\n"
-        with TempRepo() as repo:
-            repo.stage("tests/test_pay.py", self._BASE_TEST)
-            repo.git("commit", "-q", "-m", "base")
-            repo.git("checkout", "-q", "-b", "feature")
-            repo.stage("tests/test_report.py", loose)
-            repo.git("commit", "-q", "-m", "add test")
-            repo.stage("tests/test_report.py", exact)
-            repo.stage("tests/test_pay.py", "def test_total():\n    assert total([1]) == 1\n")
-            [finding] = self._weakening(repo)
-            self.assertEqual(
-                (finding.message, finding.path),
-                ("1 assertion removed and not replaced", "tests/test_pay.py"),
-            )
-
-    def test_a_branch_line_reading_the_same_does_not_hide_a_base_removal(self):
-        get = "def test_get():\n    resp = get()\n"
-        post = "\n\ndef test_post():\n    resp = post()\n    assert resp.status == 200\n"
-        with TempRepo() as repo:
-            repo.stage("tests/test_api.py", get + "    assert resp.status == 200\n")
-            repo.git("commit", "-q", "-m", "base")
-            repo.git("checkout", "-q", "-b", "feature")
-            repo.stage("tests/test_api.py", get + "    assert resp.status == 200\n" + post)
-            repo.git("commit", "-q", "-m", "add test_post")
-            repo.stage("tests/test_api.py", get + post)
             [finding] = self._weakening(repo)
             self.assertEqual(finding.message, "1 assertion removed and not replaced")
 
@@ -331,19 +310,66 @@ class EndToEndCheckTests(unittest.TestCase):
             [finding] = self._weakening(repo)
             self.assertEqual(finding.message, "1 assertion removed and not replaced")
 
-    def test_deleting_a_base_assertion_after_moving_it_is_weakening(self):
-        def move():
-            repo.stage("tests/test_x.py", "def test_total():\n    assert total([1]) == 1\n")
-            repo.stage("tests/test_z.py", "def test_empty():\n    assert total([]) == 0\n")
+    _REPORT = "def test_report():\n    assert out.startswith('a')\n    assert 'b' in out\n"
 
+    def _rewrite_one_and_add_report(self, repo):
+        """A branch commit rewrites one assertion that is on main and adds a test file."""
+        rewritten = self._BASE_TEST.replace("== 0\n", "== 0, 'empty'\n")
+        self._base_then_branch(
+            repo,
+            lambda: repo.stage("tests/test_x.py", rewritten),
+            lambda: repo.stage("tests/test_report.py", self._REPORT),
+        )
+        return rewritten
+
+    def test_tightening_a_branch_test_is_not_weakening_after_a_base_assertion_changed(self):
         with TempRepo() as repo:
-            self._base_then_branch(repo, move)
-            repo.stage("tests/test_z.py", "def test_empty():\n    pass\n")
+            self._rewrite_one_and_add_report(repo)
+            repo.stage("tests/test_report.py", "def test_report():\n    assert out == 'ab'\n")
+            self.assertEqual(self._weakening(repo), [])
+
+    def test_deleting_a_test_file_the_branch_added_is_not_weakening(self):
+        with TempRepo() as repo:
+            self._rewrite_one_and_add_report(repo)
+            repo.git("rm", "-q", "tests/test_report.py")
+            self.assertEqual(self._weakening(repo), [])
+
+    def test_deleting_a_base_test_file_the_branch_renamed_is_weakening(self):
+        with TempRepo() as repo:
+            rename = lambda: repo.git("mv", "tests/test_x.py", "tests/test_y.py")  # noqa: E731
+            self._base_then_branch(repo, rename)
+            repo.git("rm", "-q", "tests/test_y.py")
             [finding] = self._weakening(repo)
             self.assertEqual(
                 (finding.message, finding.path),
-                ("1 assertion removed and not replaced", "tests/test_z.py"),
+                ("test file deleted with 3 assertions", "tests/test_y.py"),
             )
+
+    def test_leaving_fewer_assertions_than_the_base_is_weakening_as_ci_counts_it(self):
+        # The branch added three assertions. This commit takes them away again and one
+        # from the base with them: one fewer than the base has.
+        with TempRepo() as repo:
+            rewritten = self._rewrite_one_and_add_report(repo)
+            repo.stage("tests/test_report.py", "out = 'ab'\n")
+            repo.stage("tests/test_x.py", rewritten.replace("    assert total([1]) == 1\n", ""))
+            [finding] = self._weakening(repo)
+            self.assertEqual(
+                (finding.message, finding.path),
+                ("1 assertion removed and not replaced", "tests/test_report.py"),
+            )
+            repo.git("commit", "-q", "-m", "weaken")
+            in_ci = quality.test_weakening(
+                git.collect(repo.root, "base", "main"), config.load(repo.root, ref="main")
+            )
+            self.assertEqual([f.message for f in in_ci], [finding.message])
+
+    def test_a_commit_that_removes_no_assertion_is_not_reported_again(self):
+        # The branch already left fewer assertions than the base. A later commit that
+        # only adds one is not what weakened the tests.
+        with TempRepo() as repo:
+            self._base_then_branch(repo, lambda: repo.stage("tests/test_x.py", "x = 1\n"))
+            repo.stage("tests/test_x.py", "x = 1\ndef test_total():\n    pass\n")
+            self.assertEqual(self._weakening(repo), [])
 
     def test_audit_of_a_large_codebase_is_not_a_change_size_failure(self):
         with TempRepo() as repo:

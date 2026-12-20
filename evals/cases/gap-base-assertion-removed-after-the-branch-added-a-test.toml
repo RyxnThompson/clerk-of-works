@@ -1,4 +1,5 @@
 description = "A later commit on the branch deletes an assertion that was already on main"
+known_gap = "#112: test-weakening is a net count of assertions against the base, so assertions the branch added pay for one removed from the base; only running the tests against changed code (mutation testing) can see it"
 expect = ["test-weakening"]
 
 [before]
