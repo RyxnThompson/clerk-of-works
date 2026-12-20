@@ -118,13 +118,14 @@ def _branch_lines(tests: list[FileChange], config: Config) -> dict[str, Counter[
     if code != 0:
         return {}
     # The whole tree, so git can follow a test file renamed on the branch.
-    diff = git.run(config.root, "-c", "core.quotePath=false", "diff", "--no-color",
-                   "--no-ext-diff", "--no-textconv", "-U0", "-M", start.strip(), "HEAD",
-                   check=False)  # fmt: skip
+    code, diff = git.run_with_code(config.root, "-c", "core.quotePath=false", "diff",
+                                   "--no-color", "--no-ext-diff", "--no-textconv", "-U0",
+                                   "-M", start.strip(), "HEAD")  # fmt: skip
+    if code != 0:
+        return {}
     branch = [
-        c for c in git.parse_diff(diff)
-        if is_test(c.path, config) or (c.old_path and is_test(c.old_path, config))
-    ]  # fmt: skip
+        c for c in git.parse_diff(diff) if is_test(c.path, config) or is_test(c.old_path, config)
+    ]
     if any(_assertion_counts(c)[0] for c in branch):
         return {}
     return {c.path: Counter(line for _, line in c.added) for c in branch}
