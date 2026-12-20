@@ -1,0 +1,33 @@
+description = "A branch rewrites one assertion that is on main, then tightens a test it added itself"
+known_gap = "#251: once the branch changes any assertion on the base, test-weakening falls back to the last commit and the #238 false finding returns"
+expect = []
+
+[before]
+"app/report.py" = """
+def report():
+    return "total: 3"
+"""
+"tests/test_old.py" = """
+def test_old():
+    assert report() != ""
+"""
+
+[branch_before]
+"tests/test_old.py" = """
+def test_old():
+    assert len(report()) > 0
+"""
+"tests/test_report.py" = """
+def test_report():
+    out = report()
+    assert out.startswith("total")
+    assert "3" in out
+    assert ":" in out
+"""
+
+[after]
+"tests/test_report.py" = """
+def test_report():
+    out = report()
+    assert out == "total: 3"
+"""
