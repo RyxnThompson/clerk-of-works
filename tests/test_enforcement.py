@@ -247,6 +247,27 @@ class ProjectLintTests(unittest.TestCase):
             lines = setup.doctor(repo.root)
             self.assertFalse(any("fetch.prune" in ln for ln in lines))
 
+    def test_doctor_warns_when_task_state_is_git_ignored(self):
+        # A deny-by-default .gitignore loses task handoffs silently (#226).
+        with TempRepo() as repo:
+            repo.write(".gitignore", "*\n")
+            lines = setup.doctor(repo.root)
+            [state] = [ln for ln in lines if ".clerk/state/" in ln]
+            self.assertTrue(state.startswith("warn"), state)
+            self.assertIn("handoff", state)
+
+    def test_doctor_ok_when_task_state_is_not_git_ignored(self):
+        with TempRepo() as repo:
+            repo.write(".gitignore", "*\n!/.clerk/\n!/.clerk/state/\n!/.clerk/state/**\n")
+            lines = setup.doctor(repo.root)
+            [state] = [ln for ln in lines if ".clerk/state/" in ln]
+            self.assertTrue(state.startswith("ok"), state)
+
+    def test_doctor_skips_task_state_check_outside_git(self):
+        with TempRepo(init_git=False) as repo:
+            lines = setup.doctor(repo.root)
+            self.assertFalse(any(".clerk/state/" in ln for ln in lines))
+
     def test_doctor_notices_a_pipeline_without_a_linter(self):
         with TempRepo() as repo:
             self.assertIsNone(setup.lint_in_ci(repo.root))
