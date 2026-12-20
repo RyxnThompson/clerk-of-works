@@ -42,6 +42,7 @@ pre_push = ["conflicts", "shared-core", "ci"]
 #   packs = ["uk-public-sector"]
 
 # [coverage]
+# command = "coverage run -m pytest && coverage xml"   # how to produce the report
 # warn_below = 75           # % of changed lines the tests run (Google: 75 commendable)
 # block_below = 60          # (Google: 60 acceptable)
 
