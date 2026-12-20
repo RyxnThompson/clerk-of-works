@@ -17,6 +17,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - `clerk mutate` appends a fail-fast flag (`-x`, `--failfast`, etc.) to auto-detected test commands so each mutant run stops at the first failure instead of running the full suite (#109).
 - `clerk coverage` now fails, instead of warning, when a changed code file is missing from a coverage report that measures files of the same type in that exact folder, for example a file omitted in `.coveragerc`. It also warns when a change adds an `omit` or `exclude` entry to coverage settings (`.coveragerc`, coverage sections of `setup.cfg`, `tox.ini` or `pyproject.toml`, `.nycrc`, `.c8rc`, jest's `coveragePathIgnorePatterns`), and on a coverage exclusion marker (such as a no-cover pragma, `istanbul ignore` or `[ExcludeFromCodeCoverage]`) added on a changed line. A report older than the change can trigger the missing-file failure, so regenerate it first. With `diff-coverage = "off"` it reports nothing (#125).
 - Commands that install or remove the clerk are no longer blocked before they run; that guard caused false blocks and is replaced by a required mode and `clerk doctor` checks (#199).
+- Development tooling moved to uv and mise, and the documentation restructured as a published site (#201).
 - The stop hook now tracks all local commits from the reflog (merge, cherry-pick, revert) instead of only `git commit` commands run through hooks (#73).
 
 ### Fixed
