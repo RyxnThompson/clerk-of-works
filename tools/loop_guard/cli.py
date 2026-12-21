@@ -1,4 +1,4 @@
-"""Run the loop guard from the repository root: python3 -m tools.loop_guard.cli --pull 264 --dry-run"""
+"""Run the loop guard, from the repository root: python3 -m tools.loop_guard.cli --pull 264"""
 
 import argparse
 import os
