@@ -34,7 +34,9 @@ A squash merge keeps the trailers only if the squashed message keeps the commit 
 
 CI cannot tell whether a person or an agent wrote a trailer, and git can be made to write one without naming it (`-c trailer.<x>.key=...`). So a trailer must never be able to let a secret through.
 
-Red-line exceptions are always visible in the change itself instead: a `clerk:allow-secret` comment, or `secrets_allow` and `forbidden_allow` in the protected config. A reviewer sees them in the diff, and an agent cannot add the config entries. An agent's file tools are refused the marker as well, and `clerk check` lists every marker a change adds as unapproved, so the reviewer does not have to find it by reading every line (see [Handle a wrong finding](../how-to/handle-a-wrong-finding.md)).
+Red-line exceptions are always visible in the change itself instead: a `clerk:allow-secret` comment, or `secrets_allow` and `forbidden_allow` in the protected config. A reviewer sees them in the diff, and an agent cannot add the config entries.
+
+An agent's file tools are refused the marker comment as well, and `clerk check` lists every marker a change adds as unapproved, so the reviewer does not have to find it by reading every line (see [Handle a wrong finding](../how-to/handle-a-wrong-finding.md)).
 
 ## Why other rules can be switched off
 
