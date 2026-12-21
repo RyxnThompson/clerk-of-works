@@ -34,7 +34,7 @@ In pre-push hooks and the session brief, only pairs involving the current branch
 
 Files matching `[paths] shared_core` (migrations, schemas, API contracts) are watched across all active branches. In the dashboard and session brief, every other active branch is warned.
 
-Names read from other people's branches (branch, remote and file names, authors, declared scopes) are untrusted: anyone who can push a branch chooses them. Every team message and the session brief show them quoted, with control, bidirectional and other hidden characters escaped, and say that quoted names are as written in the branches and were not checked by the clerk. So a file named like an instruction reaches the agent as a name, not as the clerk's words.
+Names read from other people's branches (branch, remote and file names, authors, declared scopes) are untrusted: anyone who can push a branch chooses them. Every team message and the session brief show them quoted, with control, bidirectional and other hidden characters escaped, and say that quoted names are as written in the branches and were not checked by the clerk. So a file named like an instruction reaches the agent as a name, not as the clerk's words. `clerk team status --json` gives the names unquoted, as JSON strings, and `clerk team merge-gate` still repeats git's and the test commands' own output as they print it.
 
 In the pre-push hook, warnings are gated: they show only when the current branch also touches shared-core files, or when the other branch's change is newer than the current branch's last push. Before the first push there is no upstream, so it always warns. No new setting is needed: the existing `shared_core` list already describes "files many branches depend on".
 
