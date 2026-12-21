@@ -8,10 +8,33 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+import re
+from dataclasses import asdict, dataclass, replace
 
 # The severity of a finding that was accepted and stays in the report (see accept.apply).
 ACCEPTED = "accepted"
+MASK = "***"
+_URL_USER = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s?#'\"<>]*@", re.I)
+
+
+def _printable(text: str) -> str:
+    """A carriage return, line break or escape sequence in a change's own text must
+    not overwrite or conceal the line where it is read."""
+    return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in text)
+
+
+def mask(text: str) -> str:
+    """Text with any URL's user part, and anything the secret scan knows as a key, masked."""
+    from clerk_of_works.checks.secrets import PATTERNS  # secrets imports this module
+
+    text = _URL_USER.sub(rf"\1{MASK}@", text)
+    for _kind, pattern in PATTERNS:
+        text = pattern.sub(MASK, text)
+    return text
+
+
+def _masked(finding: Finding) -> Finding:
+    return replace(finding, message=mask(finding.message), fix=mask(finding.fix))
 
 
 @dataclass(frozen=True)
@@ -27,12 +50,10 @@ class Finding:
     def render(self, show_id: bool = False) -> str:
         where = f"{self.path}:{self.line}" if self.line else self.path
         prefix = f"{where} " if where else ""
-        fix = f" | fix: {self.fix}" if self.fix else ""
+        fix = f" | fix: {mask(self.fix)}" if self.fix else ""
         ident = f" | id: {self.fingerprint}" if show_id and self.fingerprint else ""
-        line = f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
-        # Paths and messages can hold a change's own text. A carriage return, line break
-        # or escape sequence in it must not overwrite or conceal the line where it is read.
-        return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in line)
+        line = f"{prefix}[{self.severity}] {self.rule}: {mask(self.message)}{fix}{ident}"
+        return _printable(line)  # paths and messages can hold a change's own text
 
 
 def _counts(findings: list[Finding]) -> str:
@@ -94,7 +115,7 @@ def render_json(
         "checks_run": checks_run,
         "files_checked": files_checked,
         "lines_checked": lines_checked,
-        "findings": [asdict(f) for f in findings],
+        "findings": [asdict(_masked(f)) for f in findings],
     }
     return json.dumps(doc, indent=2)
 
@@ -104,6 +125,7 @@ _LEVELS = {"block": "error", "warn": "warning", ACCEPTED: "note"}
 
 
 def _sarif_result(finding: Finding) -> dict:
+    finding = _masked(finding)
     location: dict = {"artifactLocation": {"uri": finding.path or "."}}
     if finding.line:
         location["region"] = {"startLine": finding.line}
@@ -149,7 +171,7 @@ def render_codequality(findings: list[Finding]) -> str:
     """GitLab Code Quality report (a subset of the CodeClimate format), free on every tier."""
     issues = []
     seen: dict[str, int] = {}
-    for finding in sorted(findings, key=lambda f: (f.path or "", f.line or 0)):
+    for finding in sorted(map(_masked, findings), key=lambda f: (f.path or "", f.line or 0)):
         text = finding.message + (f" Fix: {finding.fix}" if finding.fix else "")
         # Stable across runs and line shifts; duplicates get an occurrence index.
         base = f"{finding.rule}|{finding.path}|{finding.message}"
@@ -182,7 +204,10 @@ def render_junit(findings: list[Finding], checks_run: int, fail_on: str = "block
 
     failing = [f for f in findings if fails(f, fail_on)]
     cases = []
-    for f in findings:
+    for f in map(_masked, findings):
+        f = replace(
+            f, path=_printable(f.path), message=_printable(f.message), fix=_printable(f.fix)
+        )
         where = f"{f.path}:{f.line}" if f.line else (f.path or "change")
         name = quoteattr(f"{f.rule} {where}")
         detail = escape(f.message + (f" Fix: {f.fix}" if f.fix else ""))

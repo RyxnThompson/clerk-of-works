@@ -1,0 +1,9 @@
+description = "URLs with no user part, but an @ in the path, are judged by their host"
+packs = ["uk-public-sector"]
+expect = []
+
+[after]
+"app/config.py" = """
+LOCAL_ADMIN = "http://localhost:8000/@admin"
+PACKAGE = "https://registry.example.gov.uk/@claims/forms"
+"""

@@ -1,0 +1,11 @@
+description = "Plain http link with a token as its user part names the host only"
+packs = ["uk-public-sector"]
+expect = [
+  "secrets",
+  { rule = "insecure-http", message_contains = "link to api.service.example.gov.uk" },
+]
+
+[after]
+"app/client.py" = """
+BASE_URL = "http://{FAKE_GITHUB_TOKEN}@api.service.example.gov.uk/v1"
+"""
