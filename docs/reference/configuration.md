@@ -27,7 +27,7 @@ Commit-time and worktree checks use the working copy, so you can try a config ch
 
 A pull request that needs its own config change to pass, such as a new `debug_allow` path or a higher size limit, cannot pass CI in one step. Merge the config change first, in its own pull request.
 
-Git attributes cannot hide a change's own lines either: a file git calls binary only because of `binary` or `-diff` that the change itself adds is read as text, and diff drivers (`textconv`) are ignored. Attributes already committed on the base (or at `HEAD`, for a commit) are the project's policy, like its config, so vendored or generated files it marks stay skipped.
+Git attributes cannot hide a change's own lines either: a file git calls binary only because of `binary` or `-diff` that the change itself adds is read as text, and diff drivers (`textconv`) are ignored. Attributes already committed on the base (or at `HEAD`, for a commit) are the project's policy, like its config, so vendored or generated files it marks stay skipped. A NUL byte cannot hide them either: a file git calls binary for one, but that still reads as text, is read as text and reported as [`binary-text`](checks.md#code-quality).
 
 ## Packs
 

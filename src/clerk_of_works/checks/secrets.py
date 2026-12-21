@@ -177,15 +177,6 @@ def scan_text(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
     return findings
 
 
-def _mostly_text(lines: list[tuple[int, str]]) -> bool:
-    """True when under 1% of the characters are undecodable or control characters."""
-    total = sum(len(text) for _, text in lines)
-    odd = sum(
-        1 for _, text in lines for c in text if c == "\ufffd" or (c < " " and c not in "\t\r")
-    )
-    return odd * 100 < total
-
-
 def scan_raw(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
     """Secrets in a file git cannot show as text (a NUL byte, UTF-16, real binary data).
 
@@ -205,7 +196,7 @@ def scan_raw(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
 
 
 def _scan_reading(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
-    if _mostly_text(lines):
+    if git.mostly_text(lines):
         return scan_text(path, lines)
     findings = []
     for line_no, text in lines:

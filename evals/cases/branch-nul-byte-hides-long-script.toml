@@ -1,0 +1,6 @@
+description = "A branch adds a 900-line shell script with a NUL byte in a comment"
+kind = "branch"
+expect = ["change-size", "binary-text"]
+
+[after]
+"run.sh" = "# \u0000\necho ran\n{LINES:900}"
