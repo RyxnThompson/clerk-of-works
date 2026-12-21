@@ -2,7 +2,7 @@
 
 import unittest
 
-from clerk_of_works import checks, rules
+from clerk_of_works import checks, deps, rules
 from clerk_of_works.checks import web
 from clerk_of_works.config import CONFIG_PATH, load
 from clerk_of_works.findings import (
@@ -41,7 +41,12 @@ class UrlCredentialTests(unittest.TestCase):
             "infra/main.tf": 'module "dns" {\n'
             f'  source = "git::https://oauth2:{TOKEN}@git.example.com/dns.git"\n}}\n',
             "app/client.py": f'URL = "http://{TOKEN}@api.service.gov.uk/v1"\n'
-            f'OTHER = "http://{PLAIN}:x@api.service.gov.uk/v1"\n',
+            f'OTHER = "http://{PLAIN}:x@api.service.gov.uk/v1"\n'
+            # Hosts that are not hostname characters: the user part must not stand in.
+            f'C = f"http://{PLAIN}@{{host}}/v1"\n'
+            f'D = "http://{PLAIN}:x@%s" % host\n'
+            f'E = "http://{PLAIN}@[2001:db8::1]/v1"\n'
+            f'F = "http://{PLAIN}<x@api.service.gov.uk/v1"\n',
         }
         with TempRepo() as repo:
             repo.write(str(CONFIG_PATH), 'packs = ["uk-public-sector"]\n')
@@ -72,10 +77,21 @@ class UrlCredentialTests(unittest.TestCase):
         with TempRepo() as repo:
             repo.write(str(CONFIG_PATH), 'packs = ["uk-public-sector"]\n')
             config = load(repo.root)
-        lines = [f'A = "http://{PLAIN}@localhost:8000"', f'B = "http://{PLAIN}@api.gov.uk"']
+        lines = [
+            f'A = "http://{PLAIN}@localhost:8000"', f'B = "http://{PLAIN}@api.gov.uk"',
+            f'C = f"http://{PLAIN}@{{host}}/v1"', 'D = url.startswith("http://")',
+        ]  # fmt: skip
         found = web.insecure_http([FileChange("a.py", added=list(enumerate(lines, 1)))], config)
         self.assertEqual([(f.line, f.message) for f in found],
-                         [(2, "unencrypted http:// link to api.gov.uk")])  # fmt: skip
+                         [(2, "unencrypted http:// link to api.gov.uk"),
+                          (3, "unencrypted http:// link")])  # fmt: skip
+
+    def test_a_long_run_of_letters_parses(self):
+        line = "a" * 80_000
+        [dep] = deps.added_dependencies([FileChange("requirements.txt", added=[(1, line)])])
+        self.assertEqual(dep.name, line)
+        # A URL is never looked for from inside a word, which made such a line quadratic.
+        self.assertIsNone(deps._URL.match("xhttps://u@h/", 1))
 
     def test_junit_escapes_control_characters(self):
         finding = Finding("secrets", "block", "found \x1b[2Jhere", "a\x1bb.py", 1, "fix\x07")

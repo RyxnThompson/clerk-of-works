@@ -74,7 +74,8 @@ def _json_deps(path: str, added: list[tuple[int, str]]) -> list[Dependency]:
     return found
 
 
-_URL = re.compile(r"[a-z][a-z0-9+.-]*://[^\s'\"]+", re.I)
+# Starts only where a scheme can: never inside a word, so a long word is not quadratic.
+_URL = re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://[^\s'\"]+", re.I)
 
 
 def _without_user(text: str) -> str:
