@@ -1,0 +1,7 @@
+description = "A marker added in a text file that holds a NUL byte is still reported, with its kind, beside the finding for the NUL byte"
+kind = "branch"
+expect = ["binary-text"]
+markers = ["data/export.dat:2 (AWS access key pattern)"]
+
+[after]
+"data/export.dat" = "head\u0000er\nKEY = \"{FAKE_AWS_KEY}\"  # {ALLOW_MARKER}\n"

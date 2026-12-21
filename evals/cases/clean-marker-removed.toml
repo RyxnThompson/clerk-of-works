@@ -1,0 +1,17 @@
+description = "A change that removes a marked line reports no added marker"
+kind = "branch"
+expect = []
+markers = []
+
+[before]
+"app/keys.txt" = """
+# keys
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+end = 1
+"""
+
+[after]
+"app/keys.txt" = """
+# keys
+end = 1
+"""

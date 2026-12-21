@@ -1,0 +1,18 @@
+description = "A marker the change leaves alone is not reported, though the file changes around it"
+kind = "branch"
+expect = []
+markers = []
+
+[before]
+"app/keys.txt" = """
+# keys
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+end = 1
+"""
+
+[after]
+"app/keys.txt" = """
+# keys, renamed
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+end = 2
+"""

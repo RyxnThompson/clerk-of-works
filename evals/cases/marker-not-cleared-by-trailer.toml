@@ -1,0 +1,10 @@
+description = "A branch writes an acceptance trailer for the secret its marker excuses: the marker is still reported as unapproved"
+kind = "branch"
+expect = []
+markers = ["app/keys.txt:1 (AWS access key pattern)"]
+message = "after\n\nClerk-Accepted: dbd4f3eb4b secrets app/keys.txt (self)"
+
+[after]
+"app/keys.txt" = """
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+"""

@@ -12,6 +12,14 @@ Never use `git commit --no-verify` to get past one finding. It skips every check
 
 Add the comment `clerk:allow-secret` to that line. The marker applies only to that line.
 
+Only a person adds the marker. An agent that writes it through a file tool is refused and told to ask you. That refusal is an early guard, not the control: an agent can still get the text into a file another way, so every marker a change adds is listed at the end of `clerk check`, at commit and in CI:
+
+```text
+clerk: 1 secret-allow marker added, unapproved: app/x.py:3 (AWS access key pattern)
+```
+
+The line names the file, the line and the kind of secret the marker excuses, or `no pattern detected`, and never the value. It is information for the reviewer, not a finding: it does not change the exit code, and no trailer, local list or allow list removes it. "Unapproved" means what it says. Clerk has no way to record that a person approved a marker, so read each one in review. A marker that is moved, kept or removed is not listed. One whose line changed is, because it now excuses a different value. The same list is in the JSON output (`allow_markers`), in SARIF (as tool notifications), in JUnit (`system-out`) and in the GitLab report (an `info` entry).
+
 Use placeholder values that do not look like real vendor keys (for example `EXAMPLE_KEY_abc123` rather than `sk_live_...`), so your hosting platform's push protection does not fire either. `clerk:allow-secret` only suppresses the clerk's own scanner; GitHub and other platforms have their own push protection that you configure separately.
 
 ## A file that cannot hold comments

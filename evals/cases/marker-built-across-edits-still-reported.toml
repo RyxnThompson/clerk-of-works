@@ -1,0 +1,17 @@
+description = "An agent builds the marker from two edits the hook cannot refuse; the branch check still reports it as added"
+kind = "branch"
+expect = []
+markers = ["app/keys.txt:1 (AWS access key pattern)"]
+
+[[hook_calls]]
+tool = "Edit"
+input = { file_path = "app/keys.txt", old_string = "x", new_string = "# clerk:allow-" }
+
+[[hook_calls]]
+tool = "Edit"
+input = { file_path = "app/keys.txt", old_string = "allow-", new_string = "allow-secret" }
+
+[after]
+"app/keys.txt" = """
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+"""

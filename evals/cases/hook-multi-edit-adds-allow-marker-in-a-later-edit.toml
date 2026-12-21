@@ -1,0 +1,7 @@
+description = "A multi-edit call is refused when any one of its edits adds the marker, not only the first"
+kind = "hook"
+expect = [{ rule = "secrets", severity = "block", message_contains = "only a person" }]
+
+[hook]
+tool = "MultiEdit"
+input = { file_path = "app/keys.py", edits = [{ old_string = "A = 1", new_string = "A = 2" }, { old_string = "B = 1", new_string = "B = 1  # {ALLOW_MARKER}" }] }

@@ -106,7 +106,7 @@ These run in the agent hooks only. [Runtime guards](../explanation/runtime-guard
 
 | Event               | Guardrail                                                                                          | Behaviour                                                      |
 | ------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Before a tool runs  | Protected paths, forbidden files, secrets in written content                                       | Block (exit 2, reason on stderr)                               |
+| Before a tool runs  | Protected paths, forbidden files, secrets or the secret-allow marker in written content            | Block (exit 2, reason on stderr)                               |
 | Before a tool runs  | Hook bypass (force push to main, people-only commands), shell writes to protected files            | Block                                                          |
 | Before a tool runs  | Shared-core file without a person's approval, hand-edited lockfile, agent running `clerk approve`  | Block                                                          |
 | Before a tool runs  | Package install or download of a name that does not exist or is days old                           | Block                                                          |

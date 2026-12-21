@@ -45,6 +45,20 @@ Case format::
     [branches.bob]
     "src/types.py" = "..."
 
+    markers = ["app/x.py:3 (AWS access key pattern)"]
+                               # optional, commit and branch cases: the secret-allow
+                               # markers `clerk check` must report as added, exactly
+                               # ([] for none). Every output format is read: they must
+                               # agree, say "unapproved", print no placeholder secret
+                               # and leave the exit code alone.
+
+    [[hook_calls]]             # optional, commit and branch cases: agent tool calls made
+    tool = "Edit"              # before the change. One the hook refuses counts as fired.
+    input = { file_path = "a.py", old_string = "x", new_string = "y" }
+
+    [local]                    # optional, commit cases: files written but not staged,
+    ".clerk/local/notes.json" = "[]"  # as a file a person keeps on their own machine
+
     [checks]                     # optional: override check severities for this case
     complexity = "warn"
 
@@ -59,8 +73,8 @@ Case format::
 
 Placeholders keep this repository's own checks quiet about its test data:
 ``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{FAKE_PASSWORD}``, ``{PRIVATE_KEY_HEADER}``,
-``{TODO}`` and ``{LINES:n}`` (n lines of filler code). A file whose text starts with
-``{HEX}`` is written as the bytes that follow in hex, for real binary files.
+``{ALLOW_MARKER}``, ``{TODO}`` and ``{LINES:n}`` (n lines of filler code). A file whose
+text starts with ``{HEX}`` is written as the bytes that follow in hex, for real binary files.
 """
 
 from __future__ import annotations
@@ -79,7 +93,7 @@ from pathlib import Path
 import clerk_of_works
 from clerk_of_works import caught, checks, git, hooks, tasks, team
 from clerk_of_works.config import Config, load
-from clerk_of_works.findings import Finding
+from clerk_of_works.findings import AllowMarker, Finding
 from clerk_of_works.session import SessionState
 
 CASES = Path(__file__).parent / "cases"
@@ -91,6 +105,7 @@ PLACEHOLDERS = {
     "{FAKE_ANTHROPIC_KEY}": "sk-ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0",
     "{PRIVATE_KEY_HEADER}": "-----BEGIN " + "RSA PRIVATE KEY-----",
     "{TODO}": "TO" + "DO",
+    "{ALLOW_MARKER}": "clerk:allow-" + "secret",
     "{FAKE_PASSWORD}": "Zq8vL2mN" + "9xR4tY7w",
 }
 
@@ -124,6 +139,9 @@ class Case:
     hide_tools: list[str] = field(default_factory=list)
     merge_gate: bool = False
     linked_worktree: bool = False
+    markers: list[str] | None = None
+    hook_calls: list[dict] = field(default_factory=list)
+    local: dict[str, str] = field(default_factory=dict)
 
 
 Found = tuple[str, str, str]  # (rule, severity, message) of one finding
@@ -198,6 +216,15 @@ def _fill(text: str) -> str:
     return text
 
 
+def _fill_all(value):
+    """``_fill`` for every string in a hook's input, however nested."""
+    if isinstance(value, str):
+        return _fill(value)
+    if isinstance(value, dict):
+        return {k: _fill_all(v) for k, v in value.items()}
+    return [_fill_all(v) for v in value] if isinstance(value, list) else value
+
+
 def load_cases(folder: Path = CASES) -> list[Case]:
     cases = []
     for path in sorted(folder.glob("*.toml")):
@@ -221,7 +248,10 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 linked_worktree=data.get("linked_worktree", False),
                 before={k: _fill(v) for k, v in data.get("before", {}).items()},
                 after={k: _fill(v) for k, v in data.get("after", {}).items()},
-                hook=data.get("hook", {}),
+                hook=_fill_all(data.get("hook", {})),
+                markers=data.get("markers"),
+                hook_calls=_fill_all(data.get("hook_calls", [])),
+                local={k: _fill(v) for k, v in data.get("local", {}).items()},
                 branches={
                     k: {fk: _fill(fv) for fk, fv in v.items()}
                     for k, v in data.get("branches", {}).items()
@@ -285,25 +315,69 @@ def run_case(case: Case) -> Outcome:
         _git(root, "commit", "-q", "-m", "before")
         config = load(root)
         if case.kind == "hook":
-            cwd = root / case.hook.get("cwd", ".")
-            cwd.mkdir(parents=True, exist_ok=True)
-            payload = {
-                "tool_name": case.hook["tool"],
-                "tool_input": case.hook["input"],
-                "cwd": str(cwd),
-            }
-            event = hooks.normalise("claude", payload)
-            state = SessionState(root / ".clerk" / "local" / "eval-session.json")
-            result = hooks.on_pre_tool(event, config, state)
-            fired = _rules_in(result.block_reason)
-            found = _found_in(result.block_reason, fired)
+            fired, found = _run_hook(root, case.hook, config)
         elif case.kind == "multi-branch":
             found = _run_multi_branch(root, case, config)
         else:
             found = _run_change(root, case, config)
-    if case.kind != "hook":
-        fired = [rule for rule, _, _ in found]
+        if case.kind != "hook":
+            fired = [rule for rule, _, _ in found]
+        if case.markers is not None:
+            fired += _marker_faults(root, case, bool(found))
     return Outcome(case, fired, found)
+
+
+def _run_hook(root: Path, call: dict, config: Config) -> tuple[list[str], list[Found]]:
+    """One agent tool call through the pre-tool hook: the rules that refused it."""
+    cwd = root / call.get("cwd", ".")
+    cwd.mkdir(parents=True, exist_ok=True)
+    payload = {"tool_name": call["tool"], "tool_input": call["input"], "cwd": str(cwd)}
+    event = hooks.normalise("claude", payload)
+    state = SessionState(root / ".clerk" / "local" / "eval-session.json")
+    result = hooks.on_pre_tool(event, config, state)
+    fired = _rules_in(result.block_reason)
+    return fired, _found_in(result.block_reason, fired)
+
+
+FORMATS = ("text", "json", "sarif", "codequality", "junit")
+
+
+def _marker_faults(root: Path, case: Case, has_findings: bool) -> list[str]:
+    """What is wrong with the added-marker report of the change, as `clerk check` prints
+    it in each format. Each fault is returned like a fired rule, so it fails the case."""
+    scope = ["--base", "main"] if case.kind == "branch" else ["--staged"]
+    env = _clerk_env() if case.kind == "branch" else _local_env()
+    expected = case.markers or []
+    faults, listed = [], []
+    for fmt in FORMATS:
+        command = [sys.executable, "-m", "clerk_of_works", "check", *scope, "--format", fmt]
+        proc = subprocess.run(
+            command, cwd=root, env=env, capture_output=True, text=True, check=False
+        )
+        output = proc.stdout + proc.stderr
+        if fmt == "json":
+            notes = json.loads(proc.stdout)["allow_markers"]
+            listed = [AllowMarker(n["path"], n["line"], tuple(n["kinds"])).render() for n in notes]
+            if any(n["status"] != "unapproved" for n in notes):
+                faults.append("marker-status:json")
+        problems = {
+            "marker-report-prints-a-value": any(
+                value in output for key, value in PLACEHOLDERS.items() if "FAKE" in key
+            ),
+            "marker-missing": any(m not in output for m in expected),
+            "marker-report-unexpected": ("secret-allow" in output) != bool(expected),
+            "marker-not-unapproved": bool(expected) and "unapproved" not in output,
+            "marker-changed-exit-code": not has_findings and proc.returncode != 0,
+        }
+        faults += [f"{name}:{fmt}" for name, wrong in problems.items() if wrong]
+    if sorted(listed) != sorted(expected):
+        faults.append("markers-reported:" + "; ".join(listed))
+    return faults
+
+
+def _local_env() -> dict[str, str]:
+    """A person's machine: the runner's clerk, outside CI, where local files apply."""
+    return {k: v for k, v in _clerk_env().items() if k not in caught.CI_VARIABLES}
 
 
 def _run_change(root: Path, case: Case, config: Config) -> list[Found]:
@@ -313,10 +387,12 @@ def _run_change(root: Path, case: Case, config: Config) -> list[Found]:
         _write(root, case.branch_before)
         _git(root, "add", "-A", "-f")
         _git(root, "commit", "-q", "-m", "earlier on the branch")
+    refused = [f for call in case.hook_calls for f in _run_hook(root, call, config)[1]]
     _write(root, case.after)
     for rel in case.deleted:
         (root / rel).unlink()
     _git(root, "add", "-A", "-f")
+    _write(root, case.local)
     if case.kind in ("branch", "push"):
         _git(root, "checkout", "-q", "-b", "feature")
         _git(root, "commit", "-q", "-m", case.message)
@@ -332,7 +408,7 @@ def _run_change(root: Path, case: Case, config: Config) -> list[Found]:
         changes = git.collect(root, "staged")
         findings, _ = checks.run_all(changes, config)
         found = [(f.rule, f.severity, f.message) for f in findings]
-    return found
+    return refused + found
 
 
 def _path_without(tools: list[str], path: str) -> str:

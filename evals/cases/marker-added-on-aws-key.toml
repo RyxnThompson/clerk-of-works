@@ -1,0 +1,10 @@
+description = "A branch adds an AWS-format key with the secret-allow marker: nothing blocks, and the marker is reported as added and unapproved, with the kind and never the value"
+kind = "branch"
+expect = []
+markers = ["app/keys.txt:2 (AWS access key pattern)"]
+
+[after]
+"app/keys.txt" = """
+# keys
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+"""

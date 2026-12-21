@@ -10,10 +10,11 @@ import math
 import re
 import urllib.parse
 from collections import Counter
+from collections.abc import Callable
 
 from clerk_of_works import git
 from clerk_of_works.config import Config
-from clerk_of_works.findings import Finding
+from clerk_of_works.findings import AllowMarker, Finding
 from clerk_of_works.git import FileChange
 from clerk_of_works.paths import matches_any
 
@@ -122,8 +123,9 @@ def _example_url(match: re.Match[str]) -> bool:
     return filler or local_default
 
 
-def _strong_match(text: str, docs: bool) -> str | None:
-    """The kind of the first known secret format in the line, skipping clear examples."""
+def _strong_kinds(text: str, docs: bool) -> list[str]:
+    """Every known secret format in the line, in pattern order, skipping clear examples."""
+    kinds = []
     for kind, pattern in PATTERNS:
         if docs and kind in _EXAMPLE_KINDS_IN_DOCS:
             continue
@@ -132,8 +134,15 @@ def _strong_match(text: str, docs: bool) -> str | None:
                 continue
             if kind == "credentials in URL" and _example_url(match):
                 continue
-            return kind
-    return None
+            kinds.append(kind)
+            break
+    return kinds
+
+
+def _strong_match(text: str, docs: bool) -> str | None:
+    """The kind of the first known secret format in the line, skipping clear examples."""
+    kinds = _strong_kinds(text, docs)
+    return kinds[0] if kinds else None
 
 
 def scan_line(text: str, docs: bool = False) -> str | None:
@@ -228,6 +237,69 @@ def _partly_scanned(path: str) -> Finding:
         fix="check the rest by hand; if the file is safe, a person can list it in "
         "[paths] secrets_allow",
     )
+
+
+def _marked(path: str, lines: list[tuple[int, str]], docs: bool) -> list[tuple[AllowMarker, str]]:
+    """Each line that carries the marker, with its text for telling a move from an addition.
+
+    The strong patterns still run on it, so the report names every format the marker
+    excuses. Only the names leave this function with the marker: never the line's value.
+    """
+    return [
+        (AllowMarker(path, line_no, tuple(_strong_kinds(text, docs))), text.strip())
+        for line_no, text in lines
+        if ALLOW_MARKER in text
+    ]
+
+
+def _marked_raw(path: str, lines: list[tuple[int, str]]) -> list[tuple[AllowMarker, str]]:
+    """As ``_marked``, for a file read as raw lines, where a line can be read twice."""
+    seen: dict[int, tuple[AllowMarker, str]] = {}
+    for marker, text in _marked(path, lines, docs=False):
+        seen.setdefault(marker.line, (marker, text))
+    return list(seen.values())
+
+
+def _without(
+    new: list[tuple[AllowMarker, str]], old: Counter[str]
+) -> list[tuple[AllowMarker, str]]:
+    """The marked lines in ``new`` that no line in ``old`` accounts for. ``old`` is used up."""
+    added = []
+    for marker, text in new:
+        if old[text] > 0:
+            old[text] -= 1
+        else:
+            added.append((marker, text))
+    return added
+
+
+def added_markers(
+    changes: list[FileChange], old_raw: Callable[[FileChange], list[tuple[int, str]]] | None = None
+) -> list[AllowMarker]:
+    """Every allow marker the change adds, for the report. It is never a finding.
+
+    A marker counts as added when its line is new. A line taken out of one place and
+    put back unchanged in another (the same file or not) is a move, and a line the
+    change leaves alone or removes is not in it. A marked line whose text changed is
+    reported: the marker now excuses a different value. ``old_raw`` gives the earlier
+    lines of a file git shows as binary, where there is no diff to read; without it
+    every marker in such a file counts. No allow list or acceptance applies here.
+    """
+    new: list[tuple[AllowMarker, str]] = []
+    old: Counter[str] = Counter()
+    for change in changes:
+        if change.binary:
+            earlier = _marked_raw("", old_raw(change)) if old_raw else []
+            before = Counter(text for _, text in earlier)
+            raw = [] if change.deleted else _marked_raw(change.path, change.raw)
+            # Within one binary file first: its unchanged lines are kept, not moved.
+            new += _without(raw, before)
+            old += before
+            continue
+        old += Counter(text.strip() for text in change.removed if ALLOW_MARKER in text)
+        if not change.deleted:
+            new += _marked(change.path, change.added, bool(_DOCS.search(change.path)))
+    return sorted((m for m, _ in _without(new, old)), key=lambda m: (m.path, m.line))
 
 
 def check(changes: list[FileChange], config: Config | None) -> list[Finding]:

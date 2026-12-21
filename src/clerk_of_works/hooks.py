@@ -206,8 +206,21 @@ def guard_write(event: Event, config: Config) -> list[Finding]:
         return team
     if _ACCEPT_TRAILER.search(event.content):
         return [_forged_acceptance()]
+    if secrets.ALLOW_MARKER in event.content:  # before the scan, and whatever it would find
+        return [_own_allow_marker(rel)]
     lines = list(enumerate(event.content.splitlines(), start=1))
     return secrets.scan_text(rel, lines)
+
+
+def _own_allow_marker(rel: str) -> Finding:
+    """An early guard only: the commit and CI checks report every marker a change adds."""
+    return Finding(
+        secrets.RULE,
+        "block",
+        f"agents cannot write the `{secrets.ALLOW_MARKER}` marker: only a person adds it",
+        path=rel,
+        fix="leave the marker out and ask a person; they add it if the value is not a secret",
+    )
 
 
 def _forged_acceptance() -> Finding:
