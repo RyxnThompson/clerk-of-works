@@ -1,0 +1,10 @@
+description = "Requirements line installs a wheel with a token in its URL; the token is never repeated"
+expect = [
+  "secrets",
+  { rule = "dependency-source", message_contains = "`https://git.example.com/wheels/claims-1.0-py3-none-any.whl`" },
+]
+
+[after]
+"requirements.txt" = """
+https://x-access-token:{FAKE_GITHUB_TOKEN}@git.example.com/wheels/claims-1.0-py3-none-any.whl
+"""

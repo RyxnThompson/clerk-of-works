@@ -30,7 +30,9 @@ _TRACKING = re.compile(
     r"|connect\.facebook\.net|snap\.licdn\.com|analytics\.tiktok\.com)",
     re.I,
 )
-_HTTP = re.compile(r"http://([A-Za-z0-9.-]+)")
+# (user part, host). The user part can hold a token and is never reported: nothing before
+# an @ still ahead is read as the host, which is empty when it is not hostname characters.
+_HTTP = re.compile(r"http://(?:([^\s/?#'\"]*)@)?(?![^\s/?#'\"]*@)([A-Za-z0-9.-]*)")
 _HTTP_OK = re.compile(
     r"^(localhost|127\.|0\.0\.0\.0|\[::1\]|[\w.-]*\.(local|localhost|test|internal|example)$"
     r"|(www\.)?example\.(com|org|net)$|(www\.)?w3\.org$|schemas\.|purl\.org$|json-schema\.org$"
@@ -108,12 +110,13 @@ def insecure_http(changes: list[FileChange], config: Config) -> list[Finding]:
     for path, number, text in _lines(changes, _TEXT_SUFFIXES):
         if _COMMENT.match(text):
             continue
-        hosts = [h for h in _HTTP.findall(text) if not _HTTP_OK.match(h)]
+        urls = [(user, host) for user, host in _HTTP.findall(text) if user or host]
+        hosts = [host for _user, host in urls if not _HTTP_OK.match(host)]
         if hosts:
             findings.append(
                 config.finding(
                     "insecure-http",
-                    f"unencrypted http:// link to {hosts[0]}",
+                    "unencrypted http:// link" + (f" to {hosts[0]}" if hosts[0] else ""),
                     "use https://; data in transit must be encrypted",
                     path, number,
                 )
