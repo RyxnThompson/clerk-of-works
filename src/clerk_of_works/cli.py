@@ -38,6 +38,7 @@ from clerk_of_works.findings import (
     AllowMarker,
     fails,
     has_blocking,
+    inspection,
     render_codequality,
     render_json,
     render_junit,
@@ -369,7 +370,8 @@ def _print_findings(
 
     def _json() -> str:
         counts = (report.ran, report.files_checked, report.lines_checked)
-        doc = json.loads(render_json(findings, *counts, markers=markers, partial=report.partial))
+        doc = json.loads(render_json(findings, *counts, markers=markers))
+        doc["inspection"] = inspection(findings, report.files_checked, report.partial)
         if report.verbose_plan:
             doc["ran"] = report.verbose_plan[0]
             doc["skipped"] = report.verbose_plan[1]
@@ -397,7 +399,6 @@ def _print_findings(
                 show_ids=True,
                 files_checked=report.files_checked,
                 lines_checked=report.lines_checked,
-                partial=report.partial,
             )
         )
     if note:

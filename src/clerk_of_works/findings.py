@@ -121,13 +121,12 @@ def render_text(
     show_ids: bool = False,
     files_checked: int = 0,
     lines_checked: int = 0,
-    partial: int = 0,
 ) -> str:
     scope = ""
     if files_checked:
         f_word = "file" if files_checked == 1 else "files"
         l_word = "added line" if lines_checked == 1 else "added lines"
-        split = inspection(findings, files_checked, partial)
+        split = inspection(findings, files_checked)
         if split["full"] != files_checked:  # never one count that reads as "all inspected"
             f_word += (": {full} fully inspected, {partial} partially inspected, "
                        "{none} not inspected, {excluded} excluded").format(**split)  # fmt: skip
@@ -174,13 +173,12 @@ def render_json(
     files_checked: int = 0,
     lines_checked: int = 0,
     markers: list[AllowMarker] | None = None,
-    partial: int = 0,
 ) -> str:
     doc: dict = {
         "checks_run": checks_run,
         "files_checked": files_checked,
         "lines_checked": lines_checked,
-        "inspection": inspection(findings, files_checked, partial),
+        "inspection": inspection(findings, files_checked),
         "findings": [_as_dict(f) for f in findings],
         "allow_markers": [m.as_dict() for m in markers or []],
     }
