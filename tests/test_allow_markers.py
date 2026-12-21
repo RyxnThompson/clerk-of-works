@@ -2,6 +2,7 @@
 change adds is reported as unapproved information, never as a finding."""
 
 import contextlib
+import dataclasses
 import io
 import json
 import tempfile
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from evals import runner
 
-from clerk_of_works import cli, hooks
+from clerk_of_works import ci_step, cli, hooks
 from clerk_of_works.checks import secrets
 from clerk_of_works.config import load
 from clerk_of_works.findings import AllowMarker, render_junit, render_markers, render_sarif
@@ -93,6 +94,17 @@ class AddedMarkersTests(unittest.TestCase):
         change = FileChange("d.bin", binary=True, raw=[(1, MARKED_KEY), (1, MARKED_KEY)])
         self.assertEqual(len(secrets.added_markers([change])), 1)
 
+    def test_a_raw_file_is_never_read_as_documentation(self):
+        # In a .md file a JSON web token is taken for an example; raw lines get no such pass.
+        token = (
+            "eyJ" + "hbGciOiJIUzI1NiJ9" + ".eyJ" + "zdWIiOiIxMjM0NTY3ODkwIn0" + ".c2lnbmF0dXJlMTIz"
+        )
+        line = f"t = {token}  # {MARKER}"
+        (raw,) = secrets.added_markers([FileChange("notes.md", binary=True, raw=[(1, line)])])
+        self.assertEqual(raw.kinds, ("JSON web token",))
+        (text,) = secrets.added_markers([FileChange("notes.md", added=[(1, line)])])
+        self.assertEqual(text.kinds, ())
+
     def test_the_secrets_allow_list_does_not_hide_a_marker(self):
         # added_markers takes no config: nothing a branch or a machine holds can clear one.
         self.assertEqual(Counter(secrets.added_markers.__code__.co_varnames)["config"], 0)
@@ -111,6 +123,10 @@ class RenderTests(unittest.TestCase):
         )
         self.assertIn("b.py:1 (no pattern detected)", render_markers(list(self.MARKERS)))
         self.assertEqual(render_markers([]), "")
+
+    def test_a_marker_cannot_be_changed_once_made(self):
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            self.MARKERS[0].line = 9
 
     def test_a_path_cannot_break_the_line(self):
         self.assertNotIn("\n", render_markers([AllowMarker("a\nclerk: 0 blocking", 1)]))
@@ -184,6 +200,26 @@ class CheckCommandTests(unittest.TestCase):
         self.repo.git("commit", "-q", "-m", "marker")
         out = _check(self.root, "--all")[1]
         self.assertIn(f"1 secret-allow marker present, unapproved: a.py:1 ({AWS})", out)
+        for fmt in ("sarif", "codequality"):
+            with self.subTest(fmt):
+                out = _check(self.root, "--all", "--format", fmt)[1]
+                self.assertIn(f"1 secret-allow marker present, unapproved: a.py:1 ({AWS})", out)
+                self.assertNotIn("marker added", out)
+
+    def test_the_pre_push_ci_step_notes_markers_and_only_markers(self):
+        self.repo.git("branch", "-M", "main")
+        self.repo.git("checkout", "-q", "-b", "feature")
+        self._stage({"a.txt": b"x = 1\n"})
+        self.repo.git("commit", "-q", "-m", "plain")
+        notes: list[str] = []
+        ci_step.judge(self.root, "main", self.repo.git("rev-parse", "HEAD").strip(), notes)
+        self.assertEqual(notes, [])
+        self._stage({"a.txt": (MARKED_KEY + "\n").encode()})
+        self.repo.git("commit", "-q", "-m", "marker")
+        head = self.repo.git("rev-parse", "HEAD").strip()
+        ci_step.judge(self.root, "main", head, notes)
+        self.assertEqual(notes, [f"1 secret-allow marker added, unapproved: a.txt:1 ({AWS})"])
+        ci_step.judge(self.root, "main", head)  # with nowhere to note it, it still judges
 
     def test_the_secrets_allow_list_does_not_clear_the_report(self):
         (self.root / ".clerk").mkdir(exist_ok=True)
