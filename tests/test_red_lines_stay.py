@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from clerk_of_works import accept, cli, config, tasks, trailers
+from clerk_of_works import accept, config, hooks, tasks, trailers
 from tests.helpers import FAKE_AWS_KEY, TempRepo
 from tests.test_ci_step import _push
 from tests.test_cli_commands import _run
@@ -232,8 +232,40 @@ class PackRedLineTests(unittest.TestCase):
                 _start(repo, files, "commit", policy)
                 ident = next(f["fingerprint"] for f in _found(repo, "commit") if f["rule"] in rules)
                 code, out, err = _run(repo, "accept", ident, "--reason", "self")
-                self.assertEqual((code, out + err), (2, cli._FLAGGED_VALUE_HELP + "\n"))
+                self.assertEqual(code, 2, out + err)
+                self.assertIn("this rule is a red line, so it cannot be accepted", out)
                 self.assertEqual(accept.pending(repo.root), [])
+
+    def test_the_end_of_turn_check_keeps_it_whatever_the_local_list_accepts(self):
+        for name in self.BOTH:
+            rules, _, files, policy = FINDINGS[name]
+            with self.subTest(name), TempRepo() as repo:
+                _start(repo, files, "commit", policy)
+                repo.write(LOCAL, _entries(_found(repo, "commit")))
+                state = hooks.SessionState(repo.root / "s.json")
+                event = hooks.normalise("claude", {})
+                result = hooks.on_stop(event, config.load(repo.root), state)
+                self.assertIn(f"[block] {rules[0]}:", result.block_reason)
+
+    def test_the_summary_does_not_list_it_as_accepted(self):
+        for name in self.BOTH:
+            rules, _, files, policy = FINDINGS[name]
+            for route in ("local list", "trailer"):
+                with self.subTest(name, route=route), TempRepo() as repo:
+                    _start(repo, files, "ci", policy)
+                    _accept_all(repo, route, "ci", files)
+                    summary = tasks.summary(repo.root, "", "main")
+                    self.assertNotIn(f"[accepted] {rules[0]}:", summary)
+
+    def test_pre_push_judges_by_the_base_when_the_working_tree_drops_the_pack(self):
+        rules, _, files, policy = FINDINGS[self.BOTH[0]]
+        with TempRepo() as repo:
+            _start(repo, files, "pre-push", policy)
+            repo.write(LOCAL, _entries(_found(repo, "pre-push")))
+            repo.write(CONFIG, POLICY)  # not committed: only the working tree loses the pack
+            code, out = _check(repo, "pre-push")
+            self.assertNotEqual(code, 0, out)
+            self.assertIn(f"[block] {rules[0]}:", out)
 
     def test_the_block_message_does_not_offer_acceptance(self):
         for name in self.BOTH:
