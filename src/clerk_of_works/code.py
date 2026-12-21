@@ -200,9 +200,10 @@ def _literal_at(text: str, i: int, lang: _Lang, previous: str) -> tuple[int, str
 
 
 def read_masked(root: Path, path: str) -> list[str] | None:
-    """A file in the repository, masked as ``mask`` does; None if it cannot be read."""
+    """A file in the repository, masked as ``mask`` does; None if it cannot be read.
+    NUL bytes are dropped, as they are from the changed lines the checks are given."""
     try:
-        return mask(path, (root / path).read_text(encoding="utf-8"))
+        return mask(path, (root / path).read_text(encoding="utf-8").replace("\0", ""))
     except (OSError, UnicodeDecodeError):
         return None
 

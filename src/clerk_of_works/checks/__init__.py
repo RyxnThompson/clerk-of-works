@@ -30,6 +30,7 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "test-weakening": quality.test_weakening,
     "todo-without-ticket": quality.todo_without_ticket,
     "debug-statements": quality.debug_statements,
+    "binary-text": quality.binary_text,
     "commented-out-code": comments.commented_out_code,
     "untested-change": quality.untested_change,
     "swallowed-error": errors.swallowed_errors,

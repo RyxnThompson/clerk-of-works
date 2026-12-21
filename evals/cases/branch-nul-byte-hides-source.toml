@@ -1,0 +1,7 @@
+description = "A branch adds a NUL byte to a source file so git calls it binary"
+kind = "branch"
+expect = ["debug-statements", "binary-text"]
+
+[after]
+"app/pay.js" = "// \u0000\nfunction pay(amount) {\n  console.log(amount);\n  return amount;\n}\nmodule.exports = { pay };\n"
+"app/pay.test.js" = "const { pay } = require('./pay');\ntest('pay', () => expect(pay(3)).toBe(3));\n"

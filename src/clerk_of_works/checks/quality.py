@@ -241,6 +241,22 @@ def debug_statements(changes: list[FileChange], config: Config) -> list[Finding]
     return findings
 
 
+def binary_text(changes: list[FileChange], config: Config) -> list[Finding]:
+    """Text files git shows as binary because of a NUL byte, whose lines were read as text."""
+    return [
+        config.finding(
+            "binary-text",
+            "git treats this file as binary because of a NUL byte, so a review shows none "
+            "of its lines; they were checked as text",
+            "remove the NUL byte, or save the file as UTF-8, so its changes show in review",
+            change.path,
+            change.nul,
+        )
+        for change in changes
+        if change.nul
+    ]
+
+
 def agents_md_size(config: Config) -> list[Finding]:
     path = config.root / "AGENTS.md"
     if not path.exists():

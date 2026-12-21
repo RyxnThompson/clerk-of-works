@@ -120,8 +120,9 @@ class UnreadableFileTests(unittest.TestCase):
 
     def test_a_file_past_the_scan_limit_is_reported_not_passed(self):
         with mock.patch.object(git, "RAW_LIMIT", 64):
-            self._write("data/big.dat", b"\0" + b"x" * 200 + b"\n" + KEY_LINE)
-            self._write("data/small.dat", b"\0" + b"x" * 20)
+            # Control bytes throughout: data that only has a NUL is read as text (#206).
+            self._write("data/big.dat", b"\0" + b"\1x" * 100 + b"\n" + KEY_LINE)
+            self._write("data/small.dat", b"\0" + b"\1x" * 10)
             self.repo.git("add", "-A")
             findings, _ = checks.run_all(
                 git.collect(self.repo.root, "staged"), load(self.repo.root)
@@ -183,7 +184,7 @@ class UnreadableFileTests(unittest.TestCase):
         )
 
     def test_only_the_secret_scan_sees_a_binary_file(self):
-        self._write("data/blob.dat", BINARY)
+        self._write("data/blob.dat", b"\1\2\3" + BINARY)  # not text but for a NUL (#206)
         self.repo.git("add", "-A")
         (change,) = git.collect(self.repo.root, "staged")
         self.assertTrue(change.binary)
