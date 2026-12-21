@@ -36,7 +36,11 @@ class InventoryTests(unittest.TestCase):
         """Clerk's blocking findings, once its paths match git's raw inventory: the
         oracle is git's plumbing, read here, never Clerk's own parser."""
         base = "main" if mode == "base" else None
-        scope = ["diff-tree", "-r", "main", "HEAD"] if base else ["diff-index", "--cached", "HEAD"]
+        scope = (
+            ["diff-tree", "-r", "main", "HEAD"]
+            if base
+            else ["diff-index", "--cached", "--ita-invisible-in-index", "HEAD"]
+        )
         raw = subprocess.run(
             ["git", *scope, "--raw", "-z"], cwd=self.repo.root, capture_output=True, check=True
         ).stdout.decode()
@@ -103,6 +107,15 @@ class InventoryTests(unittest.TestCase):
             {c.path: c.added for c in changes}, {name: [(1, "x = 1")] for name in names}
         )
 
+    def test_content_the_commit_does_not_change_or_hold_is_not_read(self) -> None:
+        (self.repo.root / "cfg.dat").write_bytes(b"\0\1\2\3" * 9 + KEY_LINE.encode())
+        self.repo.git("add", "-f", "cfg.dat")
+        self.repo.git("commit", "-q", "-m", "data")
+        self.repo.git("update-index", "--chmod=+x", "cfg.dat")
+        self.repo.write(".env", "A=1\n")
+        self.repo.git("add", "-f", "-N", ".env")
+        self.assertEqual(self.judged(), [])
+
     def test_text_after_a_lone_carriage_return_is_still_read(self) -> None:
         (self.repo.root / "app.py").write_bytes(b"x = 1\r" + KEY_LINE.encode())
         self.repo.git("add", "app.py")
@@ -123,7 +136,3 @@ class InventoryTests(unittest.TestCase):
         docs = json.loads(render_json([want, other], 1))["findings"]
         self.assertEqual(docs[0], dataclasses.asdict(want))
         self.assertEqual(set(docs[0]) - set(docs[1]), {"check", "reason", "completeness"})
-
-
-if __name__ == "__main__":
-    unittest.main()

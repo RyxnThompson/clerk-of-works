@@ -497,7 +497,7 @@ def inventory(root: Path, mode: str, base: str | None = None) -> list[Entry]:
     """Every path a commit ("staged") or a branch ("base") changes, from git's plumbing:
     every status, with both object ids. Nothing here depends on how a diff is printed."""
     if mode == "staged":
-        args = ["diff-index", "--cached", head(root) or EMPTY_TREE]
+        args = ["diff-index", "--cached", "--ita-invisible-in-index", head(root) or EMPTY_TREE]
     else:
         start = _plumb(root, "merge-base", str(base), "HEAD").decode().strip()
         args = ["diff-tree", "-r", start, "HEAD"]
@@ -527,6 +527,8 @@ def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
     if entry.status not in "ACDMRT":
         change.unchecked = f"unknown-git-status: git reports status {entry.status}"
         return change
+    if entry.old_id == entry.new_id:  # a mode change or a plain rename adds no content
+        return change
     sides = [(entry.old_mode, entry.old_id), (entry.new_mode, entry.new_id)]
     # A submodule's commit is not in this repository: its line reads as git prints it.
     links = [[(1, f"Subproject commit {i}")] if m == _GITLINK else None for m, i in sides]
@@ -546,7 +548,7 @@ def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
         change.removed = [text for _, text in links[0] or _numbered(old)]
     elif old != new:
         pinned = ("--no-color", "-U0", "--inter-hunk-context=0", "--text", "--src-prefix=a/")
-        patch = _plumb(root, "diff", *pinned, "--dst-prefix=b/", entry.old_id, entry.new_id)
+        patch = _plumb(root, "diff", *pinned, "--dst-prefix=b/", entry.old_id, entry.new_id, "--")
         parsed = parse_diff(patch.decode("utf-8", errors="replace"))
         if len(parsed) != 1:
             raise GitError("git diff printed a patch that cannot be read")
