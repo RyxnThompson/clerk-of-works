@@ -89,6 +89,8 @@ Only running the tests against changed code can catch these: see `clerk mutate`.
 
 `diff-coverage` also blocks a changed code file the report leaves out when the report measures files of that type in that exact folder (type-only TypeScript, `.d.ts` files and Go files without a function only warn). It warns on an `omit` or `exclude` entry added in coverage settings (`.coveragerc`, a coverage section of `setup.cfg`, `tox.ini` or `pyproject.toml`, `.nycrc`, `.c8rc`, jest's `coveragePathIgnorePatterns`), and on a coverage exclusion marker added on a changed line.
 
+A changed code file the report lists, or one of a kind the report measures, warns "coverage not checked" when its changed lines are not measured. In Python a line counts when its statement is measured; comments, docstrings and lines Python makes no code for need none. In other languages Clerk cannot tell code from comments, so one measured changed line clears the file.
+
 ## Accessibility and public sector
 
 These are off by default and switched on by packs.

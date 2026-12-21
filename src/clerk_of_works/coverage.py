@@ -17,7 +17,9 @@ the test-weakening check.
 from __future__ import annotations
 
 import ast
+import os
 import re
+import types
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
@@ -65,9 +67,6 @@ SECTION = re.compile(r"\s*\[+([^\]]+)\]+\s*$")
 TYPE_ONLY = re.compile(
     r"(?:export\s+)?(?:declare|type|interface)\s|import\s+type\s|//|/\*|\*|\}|\s*$"
 )
-# Files that hold no code a test could run, so need no coverage.
-TEXT = {"", ".md", ".rst", ".txt", ".adoc", ".toml", ".yaml", ".yml", ".json", ".ini", ".cfg"}
-TEXT |= {".lock", ".xml", ".html", ".css", ".svg", ".png", ".jpg", ".gif", ".csv", ".in"}
 
 
 class ReportError(Exception):
@@ -294,9 +293,8 @@ def _placements(report: Report, root: Path) -> dict[str, set[str]]:
 def _entry(
     report: Report, rel: str, placed: dict[str, set[str]], files: list[str]
 ) -> tuple[str | None, list[str]]:
-    """The entry credited to changed file ``rel``, or the rivals that make it not unique.
-    An entry placed exactly is credited only if it lands on ``rel`` alone. Otherwise one
-    entry must end like ``rel``, and only one file in the repository like that entry."""
+    """The entry credited to ``rel``, or the rivals that make the match not unique: among
+    exact placements, entries that end like ``rel`` and repository files that end alike."""
     exact = [key for key, paths in placed.items() if rel in paths]
     if exact:
         rivals = sorted({*exact[1:], *placed[exact[0]]} - {rel})
@@ -308,25 +306,15 @@ def _entry(
     return (entries[0], []) if len(alike) <= 1 else (None, alike)
 
 
-def _age(seconds: float) -> str:
-    for size, unit in ((86400, "days"), (3600, "h"), (60, "min")):
-        if seconds >= size:
-            return f"{int(seconds // size)} {unit}"
-    return f"{int(seconds)} s"
-
-
 def _stale(report: Report, root: Path) -> list[Finding]:
     """A report older than the head commit may measure older code."""
     path = getattr(report, "path", None)
     head = run(root, "log", "-1", "--format=%ct", check=False).strip() if path else ""
     if path is None or not head.isdigit() or int(head) <= path.stat().st_mtime:
         return []
-    try:
-        name = path.resolve().relative_to(root.resolve()).as_posix()
-    except ValueError:
-        name = str(path)
-    behind = _age(int(head) - path.stat().st_mtime)
-    message = f"coverage report {name} was written {behind} before the head commit"
+    name = Path(os.path.relpath(path.resolve(), root.resolve())).as_posix()
+    hours = (int(head) - path.stat().st_mtime) / 3600  # rounded, so the message is stable
+    message = f"coverage report {name} was written {hours:.0f} h before the head commit"
     return [
         Finding(
             "diff-coverage",
@@ -340,8 +328,8 @@ def _stale(report: Report, root: Path) -> list[Finding]:
 
 def _statements(path: Path) -> dict[int, int] | None:
     """Each code line of a Python file mapped to the first line of the innermost statement
-    holding it, which is the line coverage tools record. Comments, blank lines, docstrings
-    and `else:` lines, which no tool records, map to nothing. None if it is not there."""
+    holding it, which is the line coverage tools record. Comments, blank lines, docstrings,
+    `else:` lines and statements Python makes no code for map to nothing. None if absent."""
     try:
         tree = ast.parse(path.read_bytes())  # SyntaxError and ValueError go to the caller
     except OSError:
@@ -355,7 +343,17 @@ def _statements(path: Path) -> dict[int, int] | None:
         body = getattr(node, "body", None)
         end = body[0].lineno - 1 if body else node.end_lineno or node.lineno
         first.update((n, start) for n in range(start, end + 1))  # inner statements come later
-    return first
+    runs = _compiled(compile(tree, str(path), "exec"))  # `global`, dead branches: no code
+    return {n: start for n, start in first.items() if start in runs}
+
+
+def _compiled(code: types.CodeType) -> set[int]:
+    """The lines Python makes code for, which are the lines coverage tools can record."""
+    lines = {line for _, _, line in code.co_lines() if line}
+    for const in code.co_consts:
+        if isinstance(const, types.CodeType):
+            lines |= _compiled(const)
+    return lines
 
 
 def _measured(change: FileChange, lines: dict[int, bool], root: Path) -> tuple[dict, str]:
@@ -395,10 +393,11 @@ def _judge(
         reason = f"it matches more than one report entry or file ({', '.join(rivals)})"
         return [_not_checked(change, reason, AMBIGUOUS_FIX)], {}
     if key is None:
-        reason = "the report does not list it, and Clerk does not know this kind of file"
+        reason = "the report does not list it, though it lists other files of its kind"
         return [_not_checked(change, reason, "check the report covers it")], {}
     hits, reason = _measured(change, report[key], config.root)
-    return ([_not_checked(change, reason, REPORT_FIX)] if reason else []), hits
+    fix = "fix the syntax error" if reason.startswith("it does not parse") else REPORT_FIX
+    return ([_not_checked(change, reason, fix)] if reason else []), hits
 
 
 def _missing(
@@ -434,14 +433,16 @@ def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> 
     anchors = _anchors(changes, report, config.root)
     placed = _placements(report, config.root)
     files = run(config.root, "ls-files", "-z", check=False).split("\0")
-    tests = config.section("paths")["tests"]
+    paths = config.section("paths")
     for change in changes:
-        if change.deleted or not change.added or matches_any(change.path, tests):
+        if change.deleted or not change.added or matches_any(change.path, paths["tests"]):
             continue
         findings += _settings_exclusions(change, config.root)
         key, rivals = _entry(report, change.path, placed, files)
         known = change.path.endswith(CODE_SUFFIXES)
-        if not (known or key or rivals or PurePosixPath(change.path).suffix not in TEXT):
+        suffix = PurePosixPath(change.path).suffix
+        kind = suffix and any(PurePosixPath(k).suffix == suffix for k in report)
+        if not (known or key or rivals or kind):  # a kind the report measures, or code
             continue
         findings += _exclusions(change)
         if known and key is None and not rivals:

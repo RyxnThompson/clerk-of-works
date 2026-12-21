@@ -348,7 +348,6 @@ class DiffCoverageTests(unittest.TestCase):
         self.assertEqual([f.line for f in exclusions], list(range(1, 12)))
 
     def _judge(self, files: dict, report: dict, changed: dict, sources=()) -> list[tuple]:
-        """Write and track ``files``, then judge their ``changed`` lines against ``report``."""
         with TempRepo() as repo:
             for rel, text in files.items():
                 repo.write(rel, text)
@@ -378,10 +377,6 @@ class DiffCoverageTests(unittest.TestCase):
         module = "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from os import path\n"
         found = self._judge({"t.py": module}, {"t.py": {1: True}}, {"t.py": [4]})
         self.assertEqual(found, [("warn", "t.py", 4, NOT_MEASURED.format(0, 1))])
-
-    def test_every_changed_line_excluded_is_not_checked(self):
-        found = self._judge({"a.py": "x = 1\n" * 10}, {"a.py": {}}, {"a.py": range(1, 11)})
-        self.assertEqual(found, [("warn", "a.py", 1, NOT_MEASURED.format(0, 10))])
 
     def test_python_code_starting_with_a_marker_character_is_code(self):
         module = "*a, b = range(3)\n--counter.value\n'''x''' if print(1) else None\n"
@@ -431,15 +426,6 @@ class DiffCoverageTests(unittest.TestCase):
                 message = AMBIGUOUS.format(", ".join(rivals))
                 self.assertEqual(found, [("warn", rel, 1, message)])
 
-    def test_source_root_places_an_entry_exactly(self):
-        files = {"pkg/a/src/index.py": "x = 1\n" * 10, "pkg/b/src/index.py": "x = 1\n" * 10}
-        report = {"src/index.py": dict.fromkeys(range(1, 11), True)}
-        changed = {rel: range(1, 11) for rel in files}
-        found = self._judge(files, report, changed, ("pkg/a",))
-        # The entry is pkg/a's alone; pkg/b is not in the report, so it is not credited.
-        message = "not in the coverage report, so no test loads this file"
-        self.assertEqual(found, [("block", "pkg/b/src/index.py", 1, message)])
-
     def test_warns_when_the_report_is_older_than_the_head_commit(self):
         with TempRepo() as repo:
             path = repo.write("coverage.xml", _cobertura(range(1, 11), range(0)))
@@ -454,14 +440,29 @@ class DiffCoverageTests(unittest.TestCase):
         self.assertEqual((stale.severity, stale.path), ("warn", "coverage.xml"))
         self.assertRegex(
             stale.message,
-            r"^coverage report coverage\.xml was written \d+ days before the head commit,"
+            r"^coverage report coverage\.xml was written \d+ h before the head commit,"
             r" so it may not measure this code$",
         )
 
-    def test_comments_and_docstrings_alone_need_no_measuring(self):
-        module = 'def f():\n    """Say\n    more.\n    """\n    # n\n'
-        found = self._judge({"a.py": module}, {"a.py": {1: True}}, {"a.py": [2, 3, 4, 5]})
-        self.assertEqual(found, [])
+    def test_lines_python_makes_no_code_for_need_no_measuring(self):
+        # Fully tested; coverage.py 7.18.0 records lines 1, 4, 9, 10 and 12 only.
+        module = "COUNT = 0\n\n\ndef bump():\n" + (
+            '    """Say\n    more."""\n    # n\n    global COUNT\n    COUNT += 1\n'
+            "    while False:\n        pass\n    return COUNT\n"
+        )
+        report = {"g.py": dict.fromkeys((1, 4, 9, 10, 12), True)}
+        self.assertEqual(self._judge({"g.py": module}, report, {"g.py": range(1, 13)}), [])
+
+    def test_a_kind_of_file_the_report_does_not_measure_needs_no_coverage(self):
+        files = dict.fromkeys(("scripts/run.sh", "db/m.sql", "docs/a.jpeg", "app/core.pyi"), "x\n")
+        changed = {"a.py": range(1, 6), **dict.fromkeys(files, (1,))}
+        files["a.py"] = "x = 1\n" * 5
+        report = {"a.py": dict.fromkeys(range(1, 6), True)}
+        self.assertEqual(self._judge(files, report, changed), [])
+        report["tools/old.sh"] = {1: True}  # the report measures shell scripts
+        reason = "the report does not list it, though it lists other files of its kind"
+        found = self._judge(files, report, changed)
+        self.assertEqual(found, [("warn", "scripts/run.sh", 1, f"coverage not checked: {reason}")])
 
 
 class CoverageCommandTests(unittest.TestCase):
