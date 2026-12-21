@@ -22,10 +22,17 @@ def _accepted(found: dict, by: str) -> dict:
 
 
 class AcceptedShownTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        """A branch with one warning, and that finding, which the tests accept in a copy."""
+        cls.pay = cls.enterClassContext(TempRepo())
+        with _env(ci=True):
+            _branch(cls.pay, PAY, base={CONFIG: STRICT})
+            (cls.debug,) = _found(cls.pay)
+
     def test_a_trailer_accepted_finding_of_any_rule_is_listed_in_every_format(self):
-        with TempRepo() as repo, _env(ci=True):
-            _branch(repo, PAY, base={CONFIG: STRICT})
-            (debug,) = _found(repo)
+        debug = self.debug
+        with TempRepo(like=self.pay) as repo, _env(ci=True):
             self.assertEqual((debug["rule"], debug["severity"]), ("debug-statements", "warn"))
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
             commit = _trailer(repo, debug)
@@ -51,9 +58,8 @@ class AcceptedShownTests(unittest.TestCase):
                 self.assertEqual(_found(repo), [shown])
 
     def test_the_job_summary_lists_every_accepted_finding_and_no_bare_count(self):
-        with TempRepo() as repo, _env(ci=True):
-            _branch(repo, PAY, base={CONFIG: STRICT})
-            (debug,) = _found(repo)
+        debug = self.debug
+        with TempRepo(like=self.pay) as repo, _env(ci=True):
             before = tasks.summary(repo.root, "", "main")
             commit = _trailer(repo, debug)
             shown = _accepted(debug, f'commit trailer in {commit} (reason given: "self")')
@@ -64,9 +70,8 @@ class AcceptedShownTests(unittest.TestCase):
             self.assertNotIn("accepted finding(s)", after)
 
     def test_a_trailer_that_matches_no_finding_is_not_in_the_job_summary(self):
-        with TempRepo() as repo, _env(ci=True):
-            _branch(repo, PAY, base={CONFIG: STRICT})
-            (debug,) = _found(repo)
+        debug = self.debug
+        with TempRepo(like=self.pay) as repo, _env(ci=True):
             _trailer(repo, {**debug, "fingerprint": "0" * 10})
             self.assertNotIn("accepted", tasks.summary(repo.root, "", "main"))
 
@@ -143,18 +148,16 @@ class AcceptedShownTests(unittest.TestCase):
         )
 
     def test_the_job_summary_says_so_when_the_findings_cannot_be_listed(self):
-        with TempRepo() as repo, _env(ci=True):
-            _branch(repo, PAY, base={CONFIG: STRICT})
-            _trailer(repo, *_found(repo))
+        with TempRepo(like=self.pay) as repo, _env(ci=True):
+            _trailer(repo, self.debug)
             with unittest.mock.patch("clerk_of_works.checks.run_all", side_effect=RuntimeError):
                 last = tasks.summary(repo.root, "", "main").splitlines()[-1]
         said = "- accepted findings could not be listed here; see the output of the check"
         self.assertEqual(last, said)
 
     def test_a_trailer_with_no_reason_names_only_its_commit(self):
-        with TempRepo() as repo, _env(ci=True):
-            _branch(repo, PAY, base={CONFIG: STRICT})
-            (debug,) = _found(repo)
+        debug = self.debug
+        with TempRepo(like=self.pay) as repo, _env(ci=True):
             line = f"{accept.TRAILER}: {debug['fingerprint']} debug-statements app/pay.py"
             repo.git("commit", "-q", "--allow-empty", "-m", f"accept\n\n{line}")
             commit = repo.git("rev-parse", "--short", "HEAD").strip()

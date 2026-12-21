@@ -82,6 +82,8 @@ text starts with ``{HEX}`` is written as the bytes that follow in hex, for real 
 
 from __future__ import annotations
 
+import atexit
+import functools
 import json
 import os
 import re
@@ -89,6 +91,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -298,12 +301,31 @@ def _write(root: Path, files: dict[str, str]) -> None:
             path.write_text(text, encoding="utf-8")
 
 
+_TEMPLATE_LOCK = threading.Lock()
+
+
+@functools.cache
+def _empty_repository() -> Path:
+    """A repository with no commits, made once: every case starts from a copy of it."""
+    folder = tempfile.mkdtemp(prefix="clerk-eval-template-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    root = Path(folder).resolve()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "eval@example.com")
+    _git(root, "config", "user.name", "Eval")
+    # After every commit git starts a `git maintenance` process, which no case needs.
+    _git(root, "config", "maintenance.auto", "false")
+    for sample in (root / ".git" / "hooks").glob("*.sample"):  # fewer files in every copy
+        sample.unlink()
+    return root
+
+
 def run_case(case: Case) -> Outcome:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
-        _git(root, "init", "-q", "-b", "main")
-        _git(root, "config", "user.email", "eval@example.com")
-        _git(root, "config", "user.name", "Eval")
+        with _TEMPLATE_LOCK:  # cases run in threads, and only the first makes it
+            template = _empty_repository()
+        shutil.copytree(template, root, dirs_exist_ok=True)
         config_parts: list[str] = []
         if case.packs:
             listed = ", ".join(json.dumps(p) for p in case.packs)

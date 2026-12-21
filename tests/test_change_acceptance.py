@@ -93,9 +93,15 @@ class ChangeSizeIdTests(unittest.TestCase):
 
 
 class ChangeSizeAcceptanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        """An oversized branch and its finding's id, which the tests accept in a copy."""
+        cls.big = cls.enterClassContext(_Repo())
+        cls.ident = _oversized(cls.big)
+
     def test_a_trailer_typed_in_a_commit_that_edits_a_line_accepts_the_change(self):
-        with _Repo() as repo:
-            ident = _oversized(repo)
+        ident = self.ident
+        with _Repo(like=self.big) as repo:
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
             # As in GitHub's web editor: a commit must change a file to carry the line.
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
@@ -109,8 +115,8 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             self.assertEqual(out.splitlines()[0], said)
 
     def test_it_stays_accepted_when_the_same_change_is_amended_or_rebased(self):
-        with _Repo() as repo:
-            ident = _oversized(repo)
+        ident = self.ident
+        with _Repo(like=self.big) as repo:
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
             repo.git("commit", "-q", "--amend", "-m", _accepts(ident, "Ryan: reworded"))
             self.assertEqual(_severities(repo), ["accepted"])
@@ -125,13 +131,12 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             ("another file", {"src/more.py": _lines(5)}),
             ("the same file, 500 lines longer", {"src/feature.py": _lines(1400)}),
         ):
-            with self.subTest(name), _Repo() as repo:
-                ident = _oversized(repo)
-                _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(ident))
+            with self.subTest(name), _Repo(like=self.big) as repo:
+                _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(self.ident))
                 _commit(repo, more, "grow")
                 [found] = _size(repo)
                 self.assertEqual(found["severity"], "block")
-                self.assertNotEqual(found["fingerprint"], ident)
+                self.assertNotEqual(found["fingerprint"], self.ident)
                 self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
 
     def test_a_one_line_edit_over_a_step_edge_ends_the_acceptance(self):
@@ -190,8 +195,7 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             self.assertEqual(_run(repo, "accept", "0123456789", "--reason", "x")[0], 2)
 
     def test_the_id_every_change_had_before_accepts_nothing(self):
-        with _Repo() as repo:
-            _oversized(repo)
+        with _Repo(like=self.big) as repo:
             _commit(repo, {"docs/notes.md": "One line, corrected.\n"}, _accepts(EVERY_CHANGE))
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
 

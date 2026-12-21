@@ -1162,11 +1162,16 @@ class BriefSpeedTests(unittest.TestCase):
     def test_brief_git_call_count_bounded(self):
         """team.brief() with 30 remote branches makes a bounded number of git calls."""
         with TeamRepos() as repos:
-            for i in range(30):
-                repos.bob.git("checkout", "-q", "-B", f"feat/branch-{i:02d}", "origin/main")
-                repos.bob.write(f"file_{i:02d}.py", f"branch {i}\n")
-                repos.bob.git("add", ".")
-                repos.bob.git("commit", "-q", "-m", f"feat/branch-{i:02d}")
+            # One git process makes all 30 branches: three for each is slow on Windows.
+            branches = "".join(
+                f"commit refs/heads/feat/branch-{i:02d}\n"
+                "committer bob <bob@example.com> now\n"
+                f"data <<END\nfeat/branch-{i:02d}\nEND\n"
+                "from refs/remotes/origin/main\n"
+                f"M 100644 inline file_{i:02d}.py\ndata <<END\nbranch {i}\nEND\n\n"
+                for i in range(30)
+            )
+            repos.bob.git("fast-import", "--quiet", "--date-format=now", data=branches)
             repos.bob.git("push", "-q", "origin", "--all")
             repos.alice.git("fetch", "-q", "origin")
             repos.alice.git("checkout", "-q", "-b", "feat/branch-00", "origin/feat/branch-00")

@@ -57,6 +57,9 @@ Fix any warning `clerk check` raises about code you changed: a warning left on e
 - Every new rule needs an entry in `rules.py` (for `clerk explain`), a row in `docs/reference/checks.md`, tests, and [eval cases](docs/how-to/add-an-eval-case.md): at least one it must catch and one clean change it must stay quiet on.
 - Run `mise run evals` before you open a pull request. Turn every tester report into a case. A real false block becomes a clean case and a real miss a caught case, or a `known_gap` until it is fixed. A check that can fail to run needs a `cannot_check` case: it passes only when Clerk says what it did not check.
 - **Tests must not sleep or wait on real timeouts longer than 1 s.** Patch the module constant (e.g. `gate.KILL_WAIT`, `mutation.TIMEOUT_FLOOR`) instead.
+- **Keep new tests fast on Windows.** Starting a process costs far more there than on Linux, and almost everything these tests wait for is git, so count the processes a test starts:
+  - Create repositories once per class, in `setUpClass`. Tests that only read share one; tests that change it each take a copy with `TempRepo(like=self.start)`, which starts no process.
+  - Avoid a git process per assertion. Run the command once and assert on what it printed; make many commits or branches with one `git fast-import`.
 
 ## AI-assisted contributions
 
