@@ -4,7 +4,7 @@ description: "Checks to run on every change to the clerk, drawn from real mistak
 icon: lucide/clipboard-check
 ---
 
-Every item here comes from a mistake that reached a pull request. Agents get the same list as steps in the [self-review skill](https://github.com/RyxnThompson/clerk-of-works/blob/main/.agents/skills/self-review/SKILL.md), to run before opening a pull request. [Product principles](../explanation/product-principles.md) explains the principles behind it.
+Every item here comes from a mistake that reached a pull request. Agents get the same list as steps in the [self-review skill](https://github.com/clerk-of-works-org/clerk-of-works/blob/main/.agents/skills/self-review/SKILL.md), to run before opening a pull request. [Product principles](../explanation/product-principles.md) explains the principles behind it.
 
 - **Every language.** Test a change in at least two languages other than Python. If a language cannot be covered, the rule's explanation says so and why.
 - **Real projects.** Run new or changed checks over real open-source projects and look for false alarms. Passing evals is necessary but not enough.

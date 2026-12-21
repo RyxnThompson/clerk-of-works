@@ -80,10 +80,10 @@ If you use any of these, please try it and tell us whether it worked, even if it
 
 ## Report what you find
 
-- **A wrong finding:** [report it here](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml). The check output prints this link too.
-- **A missed problem:** [report it here](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=missed-slop.yml).
-- **A crash, install problem or odd behaviour:** [report it here](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=bug.yml).
-- **A security problem:** report it privately, as [SECURITY.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/SECURITY.md) explains.
+- **A wrong finding:** [report it here](https://github.com/clerk-of-works-org/clerk-of-works/issues/new?template=false-positive.yml). The check output prints this link too.
+- **A missed problem:** [report it here](https://github.com/clerk-of-works-org/clerk-of-works/issues/new?template=missed-slop.yml).
+- **A crash, install problem or odd behaviour:** [report it here](https://github.com/clerk-of-works-org/clerk-of-works/issues/new?template=bug.yml).
+- **A security problem:** report it privately, as [SECURITY.md](https://github.com/clerk-of-works-org/clerk-of-works/blob/main/SECURITY.md) explains.
 
 ## Tell us how it went
 

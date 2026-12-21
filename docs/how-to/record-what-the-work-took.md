@@ -10,7 +10,7 @@ If each piece of work records what kind it was and what produced it, you can for
 
 Give every issue a type (feature, bug, hardening, docs, chore), a risk (red-line, high, normal, low) and a complexity (small, medium, large), from fixed lists so that code can read them later. Free text cannot be grouped.
 
-This repository does it with the [work item form](https://github.com/RyxnThompson/clerk-of-works/blob/main/.github/ISSUE_TEMPLATE/work-item.yml).
+This repository does it with the [work item form](https://github.com/clerk-of-works-org/clerk-of-works/blob/main/.github/ISSUE_TEMPLATE/work-item.yml).
 
 ## Record which model did it
 

@@ -217,7 +217,7 @@ def render_sarif(
             "driver": {
                 "name": "clerk-of-works",
                 "version": version,
-                "informationUri": "https://github.com/RyxnThompson/clerk-of-works",
+                "informationUri": "https://github.com/clerk-of-works-org/clerk-of-works",
                 "rules": descriptors,
             }
         },

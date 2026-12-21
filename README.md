@@ -1,7 +1,7 @@
 # Clerk of Works
 
-[![CI](https://github.com/RyxnThompson/clerk-of-works/actions/workflows/ci.yml/badge.svg)](https://github.com/RyxnThompson/clerk-of-works/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/RyxnThompson/clerk-of-works)](https://github.com/RyxnThompson/clerk-of-works/releases/latest)
+[![CI](https://github.com/clerk-of-works-org/clerk-of-works/actions/workflows/ci.yml/badge.svg)](https://github.com/clerk-of-works-org/clerk-of-works/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/clerk-of-works-org/clerk-of-works)](https://github.com/clerk-of-works-org/clerk-of-works/releases/latest)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENCE)
 
@@ -61,7 +61,7 @@ cd your-project
 clerk init                   # detects your agent, sets up hooks
 ```
 
-Requires Python 3.11 or newer. On Ubuntu 22.04 or WSL, the system Python is 3.10; use `uv tool install clerk-of-works`, `pipx install --python python3.11 clerk-of-works`, or `mise use -g pipx:clerk-of-works` instead. If your agent is started from a desktop app, check `clerk doctor` from inside it; see [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49).
+Requires Python 3.11 or newer. On Ubuntu 22.04 or WSL, the system Python is 3.10; use `uv tool install clerk-of-works`, `pipx install --python python3.11 clerk-of-works`, or `mise use -g pipx:clerk-of-works` instead. If your agent is started from a desktop app, check `clerk doctor` from inside it; see [#49](https://github.com/clerk-of-works-org/clerk-of-works/issues/49).
 
 `init` detects which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod` or a Makefile, and never overwrites your files. Your existing code will not block you: checks only look at what you change from now on.
 
@@ -119,7 +119,7 @@ The full [command reference](https://ryxnthompson.github.io/clerk-of-works/refer
 | Kiro                                       | `.kiro/hooks/clerk.json`, reads `AGENTS.md`, steering file                                 | Hook payload fields are not documented; not yet tested in a live session |
 | Any other agent                            | Git pre-commit hook and CI                                                                 | No agent hooks: checks run at commit and in CI                           |
 
-Every check also runs before each commit and in CI. Agent hooks are early feedback and best effort: a missing or crashed clerk never blocks work. CI is the enforcement layer. (Exception: Kiro Crew fails closed on any hook error or timeout, so run `clerk doctor` before enabling hooks there; see [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49) for a known gap in that check.)
+Every check also runs before each commit and in CI. Agent hooks are early feedback and best effort: a missing or crashed clerk never blocks work. CI is the enforcement layer. (Exception: Kiro Crew fails closed on any hook error or timeout, so run `clerk doctor` before enabling hooks there; see [#49](https://github.com/clerk-of-works-org/clerk-of-works/issues/49) for a known gap in that check.)
 
 ## Standards packs
 
