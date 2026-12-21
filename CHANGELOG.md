@@ -4,6 +4,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Security
+
+- Files an agent writes in a project no longer run as the developer. The background update check starts Python with `-P` from its cache folder, so a planted `json.py` is not imported; the hook launcher's last fallback sets `PYTHONSAFEPATH=1`, so a planted `clerk_of_works/` folder is not imported; and every git command the clerk runs passes `-c core.fsmonitor=false`, so a repository's `core.fsmonitor` program does not run. The update check now is off in the pre-commit hook, as the docs said: the hook launcher sets `CLERK_NO_UPDATE_CHECK=1`. Run `clerk init` to get the new launcher (#271).
+
 ## [0.8.0] - 2026-12-20
 
 ### Added

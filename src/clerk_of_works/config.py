@@ -10,6 +10,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from clerk_of_works import git
 from clerk_of_works.findings import Finding
 
 CONFIG_PATH = Path(".clerk") / "config.toml"
@@ -419,7 +420,7 @@ def find_root(start: Path | str) -> Path:
         start = Path(*start.parts[: start.parts.index(".git")])
     try:
         proc = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
+            git.command("rev-parse", "--show-toplevel"),
             cwd=start,
             capture_output=True,
             text=True,
@@ -474,7 +475,7 @@ def _committed_config(root: Path, ref: str) -> str | None:
     """The project config as committed at ``ref``, or None if it has none there."""
     try:
         proc = subprocess.run(
-            ["git", "show", f"{ref}:{CONFIG_PATH.as_posix()}"],
+            git.command("show", f"{ref}:{CONFIG_PATH.as_posix()}"),
             cwd=root,
             capture_output=True,
             timeout=10,
@@ -487,7 +488,7 @@ def _committed_config(root: Path, ref: str) -> str | None:
 def _resolves(root: Path, ref: str) -> bool:
     try:
         proc = subprocess.run(
-            ["git", "rev-parse", "--verify", "-q", f"{ref}^{{commit}}"],
+            git.command("rev-parse", "--verify", "-q", f"{ref}^{{commit}}"),
             cwd=root,
             capture_output=True,
             timeout=10,

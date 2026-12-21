@@ -84,7 +84,9 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
-_IDENTITY = ("-c", "user.name=clerk-of-works", "-c", "user.email=clerk@localhost")
+# No signing: a signed merge commit would run the gpg.program the repository names.
+_IDENTITY = ("-c", "user.name=clerk-of-works", "-c", "user.email=clerk@localhost",
+             "-c", "commit.gpgSign=false")  # fmt: skip
 
 
 def gate_commands(root: Path, config: Config) -> list[str]:
@@ -122,7 +124,7 @@ def environment(work: Path, root: Path) -> dict[str, str]:
 def merge_onto(work: Path, head: str, base: str) -> list[Finding]:
     try:
         proc = subprocess.run(
-            ["git", *_IDENTITY, "merge", "--no-ff", "--no-edit", "-q", head],
+            git.command(*_IDENTITY, "merge", "--no-ff", "--no-edit", "-q", head),
             cwd=work,
             capture_output=True,
             text=True,

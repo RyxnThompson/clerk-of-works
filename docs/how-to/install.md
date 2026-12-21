@@ -47,7 +47,7 @@ Like pip, the clerk tells you when a newer release is out, with the exact comman
 clerk: a new release is available: 0.7.1 -> 0.7.2. To update, run: pip install --upgrade clerk-of-works
 ```
 
-It looks at the release tags on the project's repository, or on the repository you installed from if you installed from git, using the access you already have. It checks at most once a day, in the background, so commands never wait for it. It stays quiet when you are offline, in CI, inside agent and git hooks, and when output is not going to a terminal. `clerk doctor` checks straight away. To turn it off, set `CLERK_NO_UPDATE_CHECK=1`.
+It looks at the release tags on the project's repository, or on the repository you installed from if you installed from git, using the access you already have. It checks at most once a day, in the background, so commands never wait for it. It stays quiet when you are offline, in CI, inside agent hooks and the git hooks `clerk init` installs (their launcher sets `CLERK_NO_UPDATE_CHECK=1`), and when output is not going to a terminal. `clerk doctor` checks straight away. To turn it off, set `CLERK_NO_UPDATE_CHECK=1`.
 
 ## Next
 
