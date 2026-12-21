@@ -73,7 +73,8 @@ Case format::
 
 Placeholders keep this repository's own checks quiet about its test data:
 ``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{FAKE_PASSWORD}``, ``{PRIVATE_KEY_HEADER}``,
-``{ALLOW_MARKER}``, ``{TODO}`` and ``{LINES:n}`` (n lines of filler code).
+``{ALLOW_MARKER}``, ``{TODO}`` and ``{LINES:n}`` (n lines of filler code). A file whose
+text starts with ``{HEX}`` is written as the bytes that follow in hex, for real binary files.
 """
 
 from __future__ import annotations
@@ -282,7 +283,10 @@ def _write(root: Path, files: dict[str, str]) -> None:
     for rel, text in files.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        if text.startswith("{HEX}"):  # bytes no text can hold: a real image or archive
+            path.write_bytes(bytes.fromhex(text[5:]))
+        else:
+            path.write_text(text, encoding="utf-8")
 
 
 def run_case(case: Case) -> Outcome:

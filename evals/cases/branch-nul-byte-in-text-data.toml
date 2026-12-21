@@ -1,0 +1,6 @@
+description = "A branch adds a data file that is text but for one NUL byte: it is read and said so"
+kind = "branch"
+expect = ["binary-text"]
+
+[after]
+"data/people.csv" = "id,name\n1,example\u0000\n{LINES:40}"

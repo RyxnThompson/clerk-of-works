@@ -248,6 +248,7 @@ DEFAULTS: dict[str, Any] = {
         "test-weakening": "warn",
         "todo-without-ticket": "warn",
         "debug-statements": "warn",
+        "binary-text": "warn",
         "swallowed-error": "warn",
         "invented-import": "warn",
         "complexity": "warn",

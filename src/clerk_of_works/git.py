@@ -34,6 +34,9 @@ class FileChange:
     truncated: bool = False
     # Where git saw the file moved from, if it was renamed.
     old_path: str = ""
+    # Set when git called the file binary for a NUL byte but it reads as text, so its
+    # lines were read as text: the line to report that at (see ``_drop_nul``).
+    nul: int = 0
 
     @property
     def size(self) -> int:
@@ -303,6 +306,32 @@ def raw_lines(data: bytes) -> list[tuple[int, str]]:
     ]
 
 
+def mostly_text(lines: list[tuple[int, str]]) -> bool:
+    """True when under 1% of the characters are undecodable or control characters."""
+    total = sum(len(text) for _, text in lines)
+    odd = sum(
+        1 for _, text in lines for c in text if c == "\ufffd" or (c < " " and c not in "\t\r")
+    )
+    return odd * 100 < total
+
+
+def _reads_as_text(data: bytes) -> bool:
+    """True when a file with a NUL byte is text all the same: a stray NUL in source,
+    or UTF-16. Judged on the reading the checks would get, with the NUL bytes dropped."""
+    data = data[:RAW_LIMIT].removeprefix(b"\xff\xfe").removeprefix(b"\xfe\xff")  # UTF-16 marks
+    text = data.replace(b"\0", b"").decode("utf-8", errors="replace")
+    return mostly_text(list(enumerate(text.split("\n"))))
+
+
+def _drop_nul(change: FileChange) -> None:
+    """Drop the NUL bytes from a file read as text though git calls it binary, and note
+    where to report it: its first added line holding one, else its first added line."""
+    holding = [n for n, text in change.added if "\0" in text] or [n for n, _ in change.added]
+    change.nul = holding[0] if holding else 1
+    change.added = [(n, text.replace("\0", "")) for n, text in change.added]
+    change.removed = [text.replace("\0", "") for text in change.removed]
+
+
 def _blob(root: Path, spec: str, limit: int | None = None) -> bytes:
     """A blob such as ``:path`` (staged) or ``HEAD:path``: one byte past RAW_LIMIT at
     most, which is enough to tell that the file is longer than the limit."""
@@ -368,30 +397,36 @@ def _marked(root: Path, commit: str, paths: list[str]) -> set[str]:
 def _unhide(
     root: Path, changes: list[FileChange], diff: list[str], source: str, trusted: str
 ) -> list[FileChange]:
-    """Diff again, as text, the files git called binary only because a git attribute
-    (``binary``, ``-diff``) the change itself brings said so, so a change cannot hide
-    its own lines. Attributes already committed at ``trusted`` (the base, or HEAD for
-    a commit) are the project's policy, like its config, and still apply.
+    """Diff again, as text, the files git called binary though they are text, so a
+    change cannot hide its own lines: a git attribute (``binary``, ``-diff``) the change
+    itself brings said so, or a NUL byte is in the first 8000 bytes of a file that still
+    reads as text. Attributes already committed at ``trusted`` (the base, or HEAD for a
+    commit) are the project's policy, like its config, and still apply.
 
-    ``diff`` is the git command that produced ``changes``. A file is really binary,
-    as git judges it without attributes, when a NUL byte is in its first 8000 bytes.
+    ``diff`` is the git command that produced ``changes``. Real binary data stays
+    binary, and keeps what was read of it for the secret scan.
     """
     hidden = [c.path for c in changes if c.binary and not c.deleted]
     kept = _marked(root, trusted, hidden)
     result = []
     for change in changes:
-        if (
-            change.path in hidden
-            and change.path not in kept
-            and b"\0" not in _content(root, change.path, source, _SNIFF)
-        ):
-            # Literal: a file name such as ":(glob)*" must not be read as a pattern.
-            redone = parse_diff(
-                run(root, "--literal-pathspecs", *diff, "--text", "--", change.path)
-            )
-            result.extend(redone or [change])
-        else:
+        if change.path not in hidden or change.path in kept:
             result.append(change)
+            continue
+        data = _content(root, change.path, source)
+        nul = b"\0" in data[:_SNIFF]
+        if nul and not _reads_as_text(data):
+            _set_raw(change, data)
+            result.append(change)
+            continue
+        # Literal: a file name such as ":(glob)*" must not be read as a pattern.
+        redone = parse_diff(run(root, "--literal-pathspecs", *diff, "--text", "--", change.path))
+        for again in redone if nul else []:
+            _drop_nul(again)
+            # The secret scan read all of such a file before, so it keeps the other lines.
+            new = {number for number, _ in again.added}
+            again.raw = [line for line in raw_lines(data[:RAW_LIMIT]) if line[0] not in new]
+        result.extend(redone or [change])
     return result
 
 
@@ -460,16 +495,20 @@ def _whole_file(root: Path, rel: str) -> FileChange:
         data = (root / rel).read_bytes()
     except OSError:
         return change
+    nul = b"\0" in data[:_SNIFF] and _reads_as_text(data)
+    binary = b"\0" in data[:_SNIFF] and not nul
     try:
         # Valid UTF-8 goes through every check, a stray NUL byte or not, as it always has.
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        if b"\0" in data[:_SNIFF]:
+        if binary:
             _set_raw(change, data)
             return change
         # One byte that is not UTF-8 (a Latin-1 accent, say) must not hide the whole file.
         text = data.decode("utf-8", errors="replace")
     change.added = [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line]
+    if nul:  # git would call it binary: the same reading, and report, as a tracked file
+        _drop_nul(change)
     return change
 
 
