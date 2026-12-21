@@ -10,7 +10,7 @@ Each check takes `"block"`, `"warn"` or `"off"` under `[checks]` in `.clerk/conf
 
 These always block, in every layer, and ignore config: `secrets`, `forbidden-files`, `protected-paths` and `hook-bypass`. Their exceptions are visible in the change itself; see [Handle a wrong finding](../how-to/handle-a-wrong-finding.md).
 
-A pack can add red lines of its own in `red_lines`, which projects using it cannot switch off or turn down. The `uk-public-sector` pack makes `a11y-img-alt` and `a11y-html-lang` red lines, because the accessibility regulations are a legal duty.
+A pack can add red lines of its own in `red_lines`, which projects using it cannot switch off or turn down, and which cannot be accepted with `clerk accept` or a trailer, as for the built-in red lines. The `uk-public-sector` pack makes `a11y-img-alt` and `a11y-html-lang` red lines, because the accessibility regulations are a legal duty.
 
 Three more rules have no severity setting: `loop-detected` (tuned under `[loops]`), `merge-gate` (it only runs when you ask, with `clerk merge-check`) and `ci-step` (the pre-push `ci` step could not judge a pushed branch, for example because it could not make a clean copy; it fails the push at the step's level).
 

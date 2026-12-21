@@ -5,6 +5,7 @@ import json
 import unittest
 
 from clerk_of_works import accept, findings, tasks
+from clerk_of_works.config import load
 from tests.helpers import TempRepo
 from tests.test_base_policy import CONFIG, PRINTS, _branch, _run
 from tests.test_own_acceptance import LOCAL, _env
@@ -105,7 +106,7 @@ class ListedAcceptanceTests(unittest.TestCase):
             self.assertEqual(_found(repo), [policy])
             _trailer(repo, policy)
             repo.git("reset", "-q", "--hard", "HEAD~1")  # now only in the reflog
-            by = accept.accepted_by(repo.root, "base", "main")
+            by = accept.accepted_by(load(repo.root), "base", "main")
             self.assertEqual(by[policy["fingerprint"]][0], "change-size")
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
 
@@ -117,7 +118,7 @@ class ListedAcceptanceTests(unittest.TestCase):
             _trailer(repo, policy)
             where = f'commit trailer in {first} (reason given: "self")'
             by = {policy["fingerprint"]: ("policy-change", where)}
-            self.assertEqual(accept.accepted_by(repo.root, "base", "main"), by)
+            self.assertEqual(accept.accepted_by(load(repo.root), "base", "main"), by)
 
     def test_the_grouped_view_still_shows_it_in_full_apart_from_one_that_blocks(self):
         todo = "".join(f"x{i} = {i}  # TO{'DO'} fix\n" for i in range(40))  # over 25 findings

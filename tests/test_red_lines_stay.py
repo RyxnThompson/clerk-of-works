@@ -1,13 +1,16 @@
 """Which findings an acceptance can clear, by every route the code offers, at commit,
 at pre-push and in CI (issue #199, step 5, which waits until all of these pass). A secret
-and a forbidden file are never cleared. An accepted finding of another rule stays listed
+and a forbidden file are never cleared, nor is a rule a standards pack makes a red line
+(issue #266). An accepted finding of another rule stays listed
 in every output, with what accepted it. The cases marked as expected failures are the gap."""
 
 import json
 import re
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from clerk_of_works import accept, tasks, trailers
+from clerk_of_works import accept, config, hooks, tasks, trailers
 from tests.helpers import FAKE_AWS_KEY, TempRepo
 from tests.test_ci_step import _push
 from tests.test_cli_commands import _run
@@ -15,9 +18,11 @@ from tests.test_own_acceptance import LOCAL, _env
 
 CONFIG = ".clerk/config.toml"
 POLICY = '[checks]\nci_fail_on = "warn"\n[team]\npre_push = ["ci"]\n'
+PACK = 'packs = ["uk-public-sector"]\n'  # its pack.toml names the rules it makes red lines
 CHECKED = '[provenance]\nrequire_checked = "block"\n'
 SECRET = {"app/settings.py": f'AWS_KEY = "{FAKE_AWS_KEY}"\n'}
 ENV_FILE = {".env": "MODE=live\n"}
+PAGE = {"page.html": '<img src="logo.png">\n'}
 PRINTS = {
     "app/pay.py": "def pay(amount):\n    print(amount)\n    return amount\n",
     "tests/test_pay.py": "from app.pay import pay\n\n\ndef test_pay():\n    assert pay(3) == 3\n",
@@ -93,6 +98,7 @@ PROTECTED = ("policy-change", "protected-paths")
 FINDINGS = {
     "a secret": (("secrets",), "app/settings.py", SECRET, POLICY),
     "a forbidden file": (("forbidden-files",), ".env", ENV_FILE, POLICY),
+    "a pack's red line": (("a11y-img-alt",), "page.html", PAGE, PACK + POLICY),
     "a protected path change": (PROTECTED, CONFIG, {CONFIG: POLICY + "[limits]\nx = 9\n"}, POLICY),
     "a commit made without the hooks": (("unchecked-commit",), "", {}, POLICY + CHECKED),
 }
@@ -141,8 +147,9 @@ class RedLinesStayTests(unittest.TestCase):
                 self.assertTrue(blocking(json.loads(out)["findings"]), out)
 
     def test_no_acceptance_names_a_red_line_and_counts(self):
+        no_packs = config.Config(Path(), {})
         for rule in ("secrets", "forbidden-files", "protected-paths", "hook-bypass"):
-            self.assertFalse(accept.acceptable(rule), rule)
+            self.assertFalse(accept.acceptable(rule, no_packs), rule)
 
     def test_every_expected_failure_names_a_case_that_runs(self):
         self.assertEqual(set(EXPECTED_FAILURES) - set(_cases()), set())
@@ -172,6 +179,105 @@ def _case(name: str, stage: str, route: str):
 for _name, _stage, _route in _cases():
     _words = f"{_name} stays blocking at {_stage} whatever the {_route} accepts"
     setattr(RedLinesStayTests, "test_" + re.sub(r"\W", "_", _words), _case(_name, _stage, _route))
+
+
+class PackRedLineTests(unittest.TestCase):
+    """A rule a pack makes a red line is one wherever a built-in red line is (issue #266).
+    The secret is the control: the same test, on a built-in red line."""
+
+    BOTH = ("a pack's red line", "a secret")
+
+    def test_one_test_says_what_is_a_red_line(self):
+        with TempRepo() as repo:
+            no_packs = config.load(repo.root)  # no config file at all
+            repo.write(CONFIG, PACK)
+            packed = config.load(repo.root)
+            declared = config.pack_red_lines("uk-public-sector")
+            self.assertIn(FINDINGS[self.BOTH[0]][0][0], declared)
+            for rule in declared:
+                self.assertEqual((no_packs.red_line(rule), packed.red_line(rule)), (False, True))
+                self.assertTrue(accept.acceptable(rule, no_packs), rule)
+                self.assertFalse(accept.acceptable(rule, packed), rule)
+            for rule in config.RED_LINES:
+                self.assertEqual((no_packs.red_line(rule), packed.red_line(rule)), (True, True))
+            self.assertFalse(packed.red_line("debug-statements"))
+            self.assertTrue(accept.acceptable("debug-statements", packed))
+
+    def test_a_red_line_of_one_pack_stays_one_whatever_another_pack_says(self):
+        packs = {
+            "strict": {"red_lines": ["debug-statements"]},
+            "lax": {"checks": {"debug-statements": "warn"}},  # no red_lines key
+        }
+
+        def settings(name: str) -> dict | None:
+            return json.loads(json.dumps(packs[name])) if name in packs else None
+
+        def reds(name: str) -> list[str]:
+            return list(packs.get(name, {}).get("red_lines", []))
+
+        patched = mock.patch.multiple(config, pack_settings=settings, pack_red_lines=reds)
+        named = {'"strict", "lax"': True, '"lax", "strict"': True, '"lax"': False, "": False}
+        for names, red in named.items():
+            with self.subTest(packs=names), patched, TempRepo() as repo:
+                repo.write(CONFIG, f"packs = [{names}]\n")
+                loaded = config.load(repo.root)
+                self.assertEqual(loaded.red_line("debug-statements"), red)
+                self.assertEqual(accept.acceptable("debug-statements", loaded), not red)
+                self.assertEqual(loaded.severity("debug-statements"), "block" if red else "warn")
+
+    def test_the_acceptance_command_refuses_it_and_records_nothing(self):
+        for name in self.BOTH:
+            rules, _, files, policy = FINDINGS[name]
+            with self.subTest(name), TempRepo() as repo:
+                _start(repo, files, "commit", policy)
+                ident = next(f["fingerprint"] for f in _found(repo, "commit") if f["rule"] in rules)
+                code, out, err = _run(repo, "accept", ident, "--reason", "self")
+                self.assertEqual(code, 2, out + err)
+                self.assertIn("this rule is a red line, so it cannot be accepted", out)
+                self.assertEqual(accept.pending(repo.root), [])
+
+    def test_the_end_of_turn_check_keeps_it_whatever_the_local_list_accepts(self):
+        for name in self.BOTH:
+            rules, _, files, policy = FINDINGS[name]
+            with self.subTest(name), TempRepo() as repo:
+                _start(repo, files, "commit", policy)
+                repo.write(LOCAL, _entries(_found(repo, "commit")))
+                state = hooks.SessionState(repo.root / "s.json")
+                event = hooks.normalise("claude", {})
+                result = hooks.on_stop(event, config.load(repo.root), state)
+                self.assertIn(f"[block] {rules[0]}:", result.block_reason)
+
+    def test_the_summary_does_not_list_it_as_accepted(self):
+        for name in self.BOTH:
+            rules, _, files, policy = FINDINGS[name]
+            for route in ("local list", "trailer"):
+                with self.subTest(name, route=route), TempRepo() as repo:
+                    _start(repo, files, "ci", policy)
+                    _accept_all(repo, route, "ci", files)
+                    summary = tasks.summary(repo.root, "", "main")
+                    self.assertNotIn(f"[accepted] {rules[0]}:", summary)
+
+    def test_pre_push_judges_by_the_base_when_the_working_tree_drops_the_pack(self):
+        rules, _, files, policy = FINDINGS[self.BOTH[0]]
+        with TempRepo() as repo:
+            _start(repo, files, "pre-push", policy)
+            repo.write(LOCAL, _entries(_found(repo, "pre-push")))
+            repo.write(CONFIG, POLICY)  # not committed: only the working tree loses the pack
+            code, out = _check(repo, "pre-push")
+            self.assertNotEqual(code, 0, out)
+            self.assertIn(f"[block] {rules[0]}:", out)
+
+    def test_the_block_message_does_not_offer_acceptance(self):
+        for name in self.BOTH:
+            rules, _, files, policy = FINDINGS[name]
+            with self.subTest(name), TempRepo() as repo:
+                _start(repo, files, "commit", policy)
+                code, out = _check(repo, "commit", "text")
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"[block] {rules[0]}:", out)
+                self.assertIn("Red lines cannot be accepted.", out)
+                self.assertNotIn("a person can accept it", out)
+                self.assertNotIn("clerk accept", out)
 
 
 class AcceptedStaysListedTests(unittest.TestCase):

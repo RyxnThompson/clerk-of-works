@@ -5,6 +5,7 @@ import unittest
 import unittest.mock
 
 from clerk_of_works import accept, caught, tasks
+from clerk_of_works.config import load
 from tests.helpers import TempRepo
 from tests.test_base_policy import CONFIG, PRINTS, _branch, _run
 from tests.test_listed_acceptance import PAY_TEST, REVIEW, STRICT, _found, _trailer
@@ -97,7 +98,7 @@ class AcceptedShownTests(unittest.TestCase):
             long = {"id": "a" * 10, "rule": "todo-comments", "reason": "two\n  lines " + "x" * 200}
             none = {"id": "b" * 10, "rule": "todo-comments"}
             repo.write(LOCAL, json.dumps([long, none]))
-            by = accept.accepted_by(repo.root, "staged", None)
+            by = accept.accepted_by(load(repo.root), "staged", None)
             where = f"the local list {LOCAL}"
             reason = "two lines " + "x" * 110
             self.assertEqual(len(reason), 120)
@@ -111,7 +112,7 @@ class AcceptedShownTests(unittest.TestCase):
         with TempRepo() as repo:
             entry = {"id": "a" * 10, "rule": "todo-comments", "reason": reason}
             repo.write(LOCAL, json.dumps([entry]))
-            by = accept.accepted_by(repo.root, "staged", None)
+            by = accept.accepted_by(load(repo.root), "staged", None)
         shown = "ok' (x)(http://e.example) (!-- 'c' ?(2K?"
         self.assertEqual(by["a" * 10][1], f'the local list {LOCAL} (reason given: "{shown}")')
 
@@ -128,7 +129,7 @@ class AcceptedShownTests(unittest.TestCase):
             lines = "\n".join(f"{accept.TRAILER}: {value}" for value in values)
             repo.git("commit", "-q", "--allow-empty", "-m", f"accept\n\n{lines}")
             commit = repo.git("rev-parse", "--short", "HEAD").strip()
-            by = accept.accepted_by(repo.root, "base", "main")
+            by = accept.accepted_by(load(repo.root), "base", "main")
         where = f"commit trailer in {commit}"
         self.assertEqual(
             [by[letter * 10][1] for letter in "abcde"],

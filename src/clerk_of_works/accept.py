@@ -11,8 +11,9 @@ The clerk cannot tell who wrote either, so no output says that a person did.
 Agents cannot run `clerk accept`, edit the local file or write the trailer (see
 hooks.guard_command).
 
-Red lines (secrets, forbidden files, protected paths, hook bypasses) cannot be
-accepted this way. CI cannot tell who wrote a trailer, so a forged one must not
+Red lines (secrets, forbidden files, protected paths, hook bypasses, and any rule a
+standards pack the config names makes one: ``Config.red_line``) cannot be accepted
+this way. CI cannot tell who wrote a trailer, so a forged one must not
 be able to let a secret through. Those need a change a reviewer can see: a
 `clerk:allow-secret` comment, or `secrets_allow` / `forbidden_allow` in config.
 
@@ -32,7 +33,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from clerk_of_works import git
-from clerk_of_works.config import RED_LINES
+from clerk_of_works.config import Config
 from clerk_of_works.findings import ACCEPTED, Finding
 from clerk_of_works.git import FileChange
 
@@ -95,8 +96,10 @@ def trailer_lines(root: Path) -> list[str]:
     return values
 
 
-def acceptable(rule: str) -> bool:
-    return rule not in RED_LINES
+def acceptable(rule: str, config: Config) -> bool:
+    """Whether an acceptance may clear ``rule`` under ``config``: never a red line, built
+    in or a pack's. There is no default config, so no caller can leave the packs out."""
+    return not config.red_line(rule)
 
 
 def _because(reason: object) -> str:
@@ -114,19 +117,19 @@ def _reason(line: str) -> str:
     return line[start + 2 : -1] if line.endswith(")") and start != -1 else ""
 
 
-def _trailers(root: Path, base: str, head: str = "HEAD") -> dict[str, tuple[str, str]]:
+def _trailers(config: Config, base: str, head: str = "HEAD") -> dict[str, tuple[str, str]]:
     """{id: (rule, what accepted it)} from the trailers of the branch's commits,
     ``base..head`` (``head`` is the pushed commit in the pre-push check). A commit is one
     NUL-ended record, its short hash on the first line. As git lists the newest first,
     the oldest commit to name an id is the one kept, with the reason its trailer gives."""
     form = f"--format=%h%n%(trailers:key={TRAILER},valueonly,separator=%x0a)"
-    log = git.run(root, "log", "-z", form, f"{base}..{head}", check=False)
+    log = git.run(config.root, "log", "-z", form, f"{base}..{head}", check=False)
     accepted = {}
     for record in log.split("\0"):
         commit, _, values = record.strip("\n").partition("\n")
         for line in values.splitlines():
             parts = line.split()
-            if len(parts) >= 2 and _ID.match(parts[0]) and acceptable(parts[1]):
+            if len(parts) >= 2 and _ID.match(parts[0]) and acceptable(parts[1], config):
                 where = f"commit trailer in {commit}{_because(_reason(line[:_LONGEST]))}"
                 accepted[parts[0]] = (parts[1], where)
     return accepted
@@ -143,17 +146,19 @@ def _marked(finding: Finding, by: str) -> Finding:
 def apply(
     findings: list[Finding],
     accepted: dict[str, str],
+    config: Config,
     by: dict[str, tuple[str, str]] | None = None,
 ) -> tuple[list[Finding], list[Finding]]:
     """Split findings into those in the report and those an acceptance drops from it.
 
-    An acceptance counts only for the rule it names, and never for a red line. Given
+    An acceptance counts only for the rule it names, and never for a red line of
+    ``config``, the one the findings were judged by. Given
     ``by`` (see ``accepted_by``), an accepted finding stays in the report, marked
     accepted with what accepted it, in the place it had.
     """
 
     def taken(f: Finding) -> bool:
-        return accepted.get(f.fingerprint) == f.rule and acceptable(f.rule)
+        return accepted.get(f.fingerprint) == f.rule and acceptable(f.rule, config)
 
     sources = {ident: what for ident, (_, what) in (by or {}).items()}
     standing, skipped = [], []
@@ -199,22 +204,24 @@ def tracked(root: Path) -> str:
 
 
 def accepted_by(
-    root: Path, mode: str, base: str | None, ci: bool = False, head: str = "HEAD"
+    config: Config, mode: str, base: str | None, ci: bool = False, head: str = "HEAD"
 ) -> dict[str, tuple[str, str]]:
-    """{id: (rule, what accepted it)} that count for this check. Where a branch is judged
+    """{id: (rule, what accepted it)} that count for this check, read from the repository
+    at ``config.root``; ``config`` is the one the check judges by. Where a branch is judged
     (against a base, or in CI), a list the branch committed does not: it would be
     accepting itself. ``head`` is the branch's commit (the pushed one in pre-push)."""
+    root = config.root
     judged = mode == "base" or ci
     local = [] if judged and tracked(root) else pending(root)
     where = f"the local list {LOCAL.as_posix()}"
     accepted = {e["id"]: (str(e.get("rule", "")), where + _because(e.get("reason"))) for e in local}
     if mode == "base" and base:
-        accepted.update(_trailers(root, base, head))
+        accepted.update(_trailers(config, base, head))
     return accepted
 
 
 def accepted_for(
-    root: Path, mode: str, base: str | None, ci: bool = False, head: str = "HEAD"
+    config: Config, mode: str, base: str | None, ci: bool = False, head: str = "HEAD"
 ) -> dict[str, str]:
     """{id: rule} that count for this check (see ``accepted_by``)."""
-    return {ident: rule for ident, (rule, _) in accepted_by(root, mode, base, ci, head).items()}
+    return {ident: rule for ident, (rule, _) in accepted_by(config, mode, base, ci, head).items()}

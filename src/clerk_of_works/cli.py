@@ -56,6 +56,7 @@ class CheckReport:
     ran: int
     fail_on: str
     mode: str
+    config: Config  # the one the findings were judged by: it says which are red lines
     verbose_plan: tuple[list[str], dict[str, str]] | None = None
     files_checked: int = 0
     lines_checked: int = 0
@@ -324,10 +325,10 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     is_audit = mode == "all"
     is_branch = mode == "base"
     findings, ran = checks.run_all(changes, config, audit=is_audit, branch=is_branch)
-    by = accept.accepted_by(root, mode, args.base, ci=_in_ci())
+    by = accept.accepted_by(config, mode, args.base, ci=_in_ci())
     accepted = {ident: rule for ident, (rule, _) in by.items()}
     # An accepted finding stays in the report, in every format, with what accepted it.
-    findings, _ = accept.apply(findings, accepted, by)
+    findings, _ = accept.apply(findings, accepted, config, by)
     if mode == "staged":  # what the commit hook runs; an accepted finding was not caught
         caught.record(config.root, [f for f in findings if f.severity != ACCEPTED], "commit")
     elif not _in_ci():  # a person or agent checking their own work; accepted ones are skipped
@@ -335,7 +336,7 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     verbose_plan: tuple[list[str], dict[str, str]] | None = None
     if args.verbose:
         verbose_plan = checks.check_plan(config, audit=is_audit, branch=is_branch)
-    report = CheckReport(ran, fail_on, mode, verbose_plan, files_checked, lines_checked)
+    report = CheckReport(ran, fail_on, mode, config, verbose_plan, files_checked, lines_checked)
     _print_findings(args, findings, report)
     if verbose_plan and args.format == "text":
         will_run, skipped_checks = verbose_plan
@@ -386,20 +387,20 @@ def _print_findings(
         return
     print("Run `clerk explain <rule>` to see why a rule exists and how to fix it.")
     if report.mode in ("staged", "worktree"):
-        _print_exception_hints([f.rule for f in findings if fails(f, "block")])
+        _print_exception_hints([f.rule for f in findings if fails(f, "block")], report.config)
     if has_blocking(findings, report.fail_on) and not has_blocking(findings):
         print("Strict mode: warnings fail this check.")
     print(f"Finding wrong? Report it: {REPORT_URL}")
 
 
-def _print_exception_hints(blocking_rules: list[str]) -> None:
+def _print_exception_hints(blocking_rules: list[str], config: Config) -> None:
     """Say how a person gets past a wrong blocking finding, which differs for red lines."""
-    if any(accept.acceptable(rule) for rule in blocking_rules):
+    if any(accept.acceptable(rule, config) for rule in blocking_rules):
         print(
             "If a blocking finding is wrong, a person can accept it for the next commit: "
             'clerk accept <id> --reason "why". It is recorded in the commit.'
         )
-    if any(not accept.acceptable(rule) for rule in blocking_rules):
+    if any(not accept.acceptable(rule, config) for rule in blocking_rules):
         print(
             "Red lines cannot be accepted. For a value that is not a real secret, add the "
             "comment `clerk:allow-secret` to its line, or list the file in [paths] "
@@ -791,7 +792,7 @@ def _accept(args: argparse.Namespace, root: Path) -> int:
         changes = git.collect(config.root, mode, base)
         findings, _ = checks.run_all(changes, config, branch=mode == "base")
         match = [f for f in findings if f.fingerprint == args.id]
-        if match and not accept.acceptable(match[0].rule):
+        if match and not accept.acceptable(match[0].rule, config):
             forbidden = match[0].rule == "forbidden-files"
             print(_FORBIDDEN_FILE_HELP if forbidden else _FLAGGED_VALUE_HELP)
             return 2

@@ -97,7 +97,8 @@ def judge(root: Path, base: str, sha: str) -> tuple[list[Finding], str]:
     files, and the working tree may hold another branch or uncommitted work.
     """
     # Read from the real repository before the copy hides git's hook variables from git.
-    by = accept.accepted_by(root, "base", base, ci=True, head=sha)  # as CI applies them
+    policy = load(root, ref=base)  # the base's rules, which say what no trailer can clear
+    by = accept.accepted_by(policy, "base", base, ci=True, head=sha)  # as CI applies them
     with contextlib.ExitStack() as stack:
         try:
             work = stack.enter_context(git.temp_worktree(root, sha, "clerk-ci-"))
@@ -107,7 +108,7 @@ def judge(root: Path, base: str, sha: str) -> tuple[list[Finding], str]:
         changes = git.collect(work, "base", base)
         findings, _ = checks.run_all(changes, judged, branch=True)
         accepted = {ident: rule for ident, (rule, _) in by.items()}
-        findings, _ = accept.apply(findings, accepted, by)
+        findings, _ = accept.apply(findings, accepted, judged, by)
         return findings + coverage_gate(work, root, judged, changes), fail_level(judged)
 
 
