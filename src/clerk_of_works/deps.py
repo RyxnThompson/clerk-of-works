@@ -74,10 +74,28 @@ def _json_deps(path: str, added: list[tuple[int, str]]) -> list[Dependency]:
     return found
 
 
+_URL = re.compile(r"[a-z][a-z0-9+.-]*://[^\s'\"]+", re.I)
+
+
+def _without_user(text: str) -> str:
+    """Text with the user part (often a token) taken out of every URL in it."""
+
+    def strip(match: re.Match[str]) -> str:
+        try:
+            parts = urllib.parse.urlsplit(match[0])
+        except ValueError:  # such as a bad IPv6 host: drop everything before the last @
+            return re.sub(r"(//)[^/]*@", r"\1", match[0], count=1)
+        if "@" not in parts.netloc:
+            return match[0]
+        return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+    return _URL.sub(strip, text)
+
+
 def _requirements(path: str, added: list[tuple[int, str]]) -> list[Dependency]:
     found = []
     for number, text in added:
-        stripped = text.strip()
+        stripped = _without_user(text.strip())
         if not stripped or stripped.startswith(("#", "-")):
             continue
         if "://" in stripped or stripped.startswith(("git+", "./", "../", "/")):
@@ -192,6 +210,7 @@ def _terraform(root: Path | None, path: str, added: list[tuple[int, str]]) -> li
         if block.kind not in ("module", "provider"):
             continue
         line, source = block.attributes.get("source", (block.line, ""))
+        source = _without_user(source)
         if block.kind == "provider" and not source:
             source = f"hashicorp/{block.name}"  # Terraform's default namespace
         if not source or terraform.is_local(source) or not new & {block.line, line}:

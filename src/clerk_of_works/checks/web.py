@@ -30,7 +30,8 @@ _TRACKING = re.compile(
     r"|connect\.facebook\.net|snap\.licdn\.com|analytics\.tiktok\.com)",
     re.I,
 )
-_HTTP = re.compile(r"http://([A-Za-z0-9.-]+)")
+# The host after any user part, which can hold a token and is never reported.
+_HTTP = re.compile(r"http://(?:[^\s/?#'\"<>]*@)?([A-Za-z0-9.-]+)")
 _HTTP_OK = re.compile(
     r"^(localhost|127\.|0\.0\.0\.0|\[::1\]|[\w.-]*\.(local|localhost|test|internal|example)$"
     r"|(www\.)?example\.(com|org|net)$|(www\.)?w3\.org$|schemas\.|purl\.org$|json-schema\.org$"

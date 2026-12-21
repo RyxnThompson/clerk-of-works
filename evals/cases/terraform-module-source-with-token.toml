@@ -1,0 +1,13 @@
+description = "Terraform module fetched with a token in its git URL; the token is never repeated"
+expect = [
+  "secrets",
+  "dependency-unpinned",
+  { rule = "dependency-source", message_contains = "`git::https://git.example.gov.uk/platform/dns.git`" },
+]
+
+[after]
+"infra/dns.tf" = """
+module "dns" {
+  source = "git::https://oauth2:{FAKE_GITHUB_TOKEN}@git.example.gov.uk/platform/dns.git"
+}
+"""
