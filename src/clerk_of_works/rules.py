@@ -105,11 +105,12 @@ RULES: dict[str, dict[str, str]] = {
     },
     "binary-text": {
         "what": "A text file has a NUL byte in its first 8000 bytes (a stray one in source, "
-        "or UTF-16), so git and code review show it as a binary file with no lines.",
+        "or UTF-16 that is mostly ASCII), so git and code review show it as a binary file "
+        "with no lines.",
         "why": "A reviewer cannot read what they are not shown. The clerk reads such a file "
         "as text, so the other checks still see its lines, and says so here.",
         "fix": "Remove the NUL byte, or save the file as UTF-8. Real binary files (images, "
-        "archives, compiled code) are not reported.",
+        "compressed archives, compiled code) are not reported.",
     },
     "agents-md-size": {
         "what": "AGENTS.md is longer than the limit (default 100 lines).",

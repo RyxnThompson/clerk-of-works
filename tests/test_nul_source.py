@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import os
 import unittest
 import zlib
@@ -15,7 +16,7 @@ from unittest import mock
 
 from clerk_of_works import checks, cli, git
 from clerk_of_works.config import load
-from tests.helpers import TempRepo
+from tests.helpers import FAKE_AWS_KEY, TempRepo
 
 PAY = b"// \0\nfunction pay(amount) {\n  console.log(amount);\n  return amount;\n}\n"
 SHELL = b"# \0\n" + b"".join(b"echo %d\n" % i for i in range(900))
@@ -96,6 +97,23 @@ class NulByteTests(unittest.TestCase):
                     changes = git.collect(repo.root, mode, "main" if mode == "base" else None)
                     self.assertEqual([(c.binary, c.added) for c in changes], [(True, [])] * 2)
 
+    def test_binary_data_that_is_valid_utf8_is_not_reported_in_any_mode(self):
+        for mode in MODES:
+            with self.subTest(mode), TempRepo() as repo:
+                _put(repo, {"disk.img": b"\0" * 4096 + b"\1\2\3" * 10}, mode)
+                self.assertEqual(_found(repo, mode), [])
+
+    def test_a_key_on_an_unchanged_line_of_a_file_with_a_nul_is_still_caught(self):
+        key = f'KEY = "{FAKE_AWS_KEY}"\n'.encode()
+        for mode in MODES[:3]:
+            with self.subTest(mode), TempRepo() as repo:
+                _put(repo, {"run.sh": b"# \0\n" + key + b"echo one\n"}, "staged")
+                repo.git("commit", "-q", "-m", "base")
+                _put(repo, {"run.sh": b"# \0\n" + key + b"echo two\n"}, mode)
+                self.assertEqual(
+                    _found(repo, mode), [("secrets", "run.sh", 2), ("binary-text", "run.sh", 3)]
+                )
+
     def test_a_nul_inside_a_line_is_dropped_from_what_the_checks_read(self):
         with TempRepo() as repo:
             _put(repo, {"app/pay.js": b"let a = 1;\ncon\0sole.log(a);\n"}, "staged")
@@ -111,9 +129,10 @@ class NulByteTests(unittest.TestCase):
             self.assertEqual((change.added, change.nul), ([(3, "echo two")], 3))
 
     def test_utf16_text_is_read_and_reported(self):
-        text = "function pay(a) {\n  console.log(a);\n}\n".encode("utf-16-le")
-        for mode in MODES[:3]:
-            with self.subTest(mode), TempRepo() as repo:
+        plain = "function pay(a) {\n  console.log(a);\n}\n"
+        texts = (plain.encode("utf-16-le"), plain.encode("utf-16"))  # without and with a mark
+        for mode, text in itertools.product(MODES[:3], texts):
+            with self.subTest(mode=mode, marked=len(text) % 4), TempRepo() as repo:
                 _put(repo, {"app/pay.js": text, **TESTED}, mode)
                 self.assertEqual(
                     _found(repo, mode),

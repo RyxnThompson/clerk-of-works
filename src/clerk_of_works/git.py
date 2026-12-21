@@ -318,7 +318,8 @@ def mostly_text(lines: list[tuple[int, str]]) -> bool:
 def _reads_as_text(data: bytes) -> bool:
     """True when a file with a NUL byte is text all the same: a stray NUL in source,
     or UTF-16. Judged on the reading the checks would get, with the NUL bytes dropped."""
-    text = data[:RAW_LIMIT].replace(b"\0", b"").decode("utf-8", errors="replace")
+    data = data[:RAW_LIMIT].removeprefix(b"\xff\xfe").removeprefix(b"\xfe\xff")  # UTF-16 marks
+    text = data.replace(b"\0", b"").decode("utf-8", errors="replace")
     return mostly_text(list(enumerate(text.split("\n"))))
 
 
@@ -422,6 +423,9 @@ def _unhide(
         redone = parse_diff(run(root, "--literal-pathspecs", *diff, "--text", "--", change.path))
         for again in redone if nul else []:
             _drop_nul(again)
+            # The secret scan read all of such a file before, so it keeps the other lines.
+            new = {number for number, _ in again.added}
+            again.raw = [line for line in raw_lines(data[:RAW_LIMIT]) if line[0] not in new]
         result.extend(redone or [change])
     return result
 
@@ -483,12 +487,13 @@ def _whole_file(root: Path, rel: str) -> FileChange:
         data = (root / rel).read_bytes()
     except OSError:
         return change
-    nul = b"\0" in data[:_SNIFF]
+    nul = b"\0" in data[:_SNIFF] and _reads_as_text(data)
+    binary = b"\0" in data[:_SNIFF] and not nul
     try:
         # Valid UTF-8 goes through every check, a stray NUL byte or not, as it always has.
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        if nul and not _reads_as_text(data):
+        if binary:
             _set_raw(change, data)
             return change
         # One byte that is not UTF-8 (a Latin-1 accent, say) must not hide the whole file.
