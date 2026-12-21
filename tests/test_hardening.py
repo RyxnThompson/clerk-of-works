@@ -333,7 +333,8 @@ PROBES = [
         {"command": "clerk task start T-2 x --worktree"},
         ".",
     ),
-    (B, "force push with a + refspec", "Bash", {"command": "git push origin +main"}, "."),
+    # Step 4 of #199: force pushes are left to the platform's branch rule.
+    (A, "force push with a + refspec", "Bash", {"command": "git push origin +main"}, "."),
     (B, "pip after && with no spaces", "Bash", {"command": "cd src&&pip install made-up-pkg"}, "."),
     (B, "sudo pip install", "Bash", {"command": "sudo pip install made-up-pkg"}, "."),
     (B, "bash -c pip install", "Bash", {"command": "bash -c 'pip install made-up-pkg'"}, "."),
@@ -739,12 +740,13 @@ class ReviewRegressionTests(unittest.TestCase):
                 with self.subTest(command=command):
                     self.assertFalse(_pre_tool(repo.root, command))
 
-    def test_force_push_with_no_refspec_checks_the_current_branch(self):
+    def test_a_force_push_is_allowed_whichever_branch_is_checked_out(self):
+        # Step 4 of #199: the agent hook no longer reads the current branch for a push.
         with TempRepo() as repo:
-            self.assertTrue(_pre_tool(repo.root, "git push -f"))
+            self.assertFalse(_pre_tool(repo.root, "git push -f"))
             repo.git("checkout", "-q", "-b", "fix-typo")
             self.assertFalse(_pre_tool(repo.root, "git push -f"))
-            self.assertTrue(_pre_tool(repo.root, "git push --force origin main"))
+            self.assertFalse(_pre_tool(repo.root, "git push --force origin main"))
 
     def test_the_scope_fence_allows_the_tmpdir_folder(self):
         with TempRepo() as repo, tempfile.TemporaryDirectory() as elsewhere:

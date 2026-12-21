@@ -44,7 +44,6 @@ _CONTENT_KEYS = (
     "content", "new_string", "new_str", "file_text", "text", "contents", "newContent", "new_source"
 )  # fmt: skip
 _COMMAND_KEYS = ("command", "cmd", "script")
-_PROTECTED_BRANCHES = {"main", "master", "trunk"}
 # A Clerk-Accepted trailer at the start of a line, as in a commit message.
 _ACCEPT_TRAILER = re.compile(r"(?im)^clerk-accepted\s*[:=]")
 _TRAILER_FORGE = re.compile(r"(?i)clerk-accepted\s*[:=]|trailer\.[^\s=]*\.key|interpret-trailers")
@@ -235,7 +234,7 @@ def _forged_acceptance() -> Finding:
 def guard_command(event: Event, config: Config) -> list[Finding]:
     command, base = event.command, event.base(config)
     simples = shell.commands(command, base)
-    findings = _hook_bypass(command, simples, config)
+    findings = _hook_bypass(command, simples)
     findings += _people_only(command, simples, config)
     findings += _shell_guard(simples, config)
     if not findings and shell.feeds_a_shell(simples):
@@ -259,39 +258,12 @@ def _bypass(message: str, fix: str = "fix the failing check instead of bypassing
     return Finding("hook-bypass", "block", message, fix=fix)
 
 
-def _hook_bypass(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
-    findings = []
-    if any(_force_pushes_protected(s, config) for s in simples):
-        findings.append(
-            _bypass("force push to a protected branch", "push to a branch and open a pull request")
-        )
+def _hook_bypass(command: str, simples: list[shell.Simple]) -> list[Finding]:
+    # Force pushes are not read from command text (#199, step 4): the hosting
+    # platform's branch rule refuses them, whoever runs the command.
     if _TRAILER_FORGE.search(command) and not _only_searches(simples):
-        findings.append(_forged_acceptance())
-    return findings
-
-
-def _force_pushes_protected(simple: shell.Simple, config: Config) -> bool:
-    if not simple.words or shell.program(simple.words[0]) != "git":
-        return False
-    sub, args = shell.git_subcommand(simple.words[1:])
-    if sub != "push":
-        return False
-    refspecs = [a for a in args if not a.startswith("-")][1:]  # the first is the remote
-    forced = any(
-        a == "--mirror" or a.startswith("--force") or re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*", a)
-        for a in args
-    ) or any(r.startswith("+") for r in refspecs)
-    if not forced:
-        return False
-    if "--all" in args or "--mirror" in args:
-        return True
-    if not refspecs:  # pushes the current branch
-        branch = git.run(
-            simple.cwd or config.root, "rev-parse", "--abbrev-ref", "HEAD", check=False
-        )
-        refspecs = [branch.strip()]
-    targets = {r.lstrip("+").split(":")[-1].removeprefix("refs/heads/") for r in refspecs}
-    return bool(targets & _PROTECTED_BRANCHES)
+        return [_forged_acceptance()]
+    return []
 
 
 def _people_only(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
