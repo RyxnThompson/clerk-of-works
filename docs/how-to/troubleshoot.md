@@ -16,7 +16,7 @@ Activate the virtual environment it was installed into, or open a new terminal. 
 
 ## The agent's hooks do nothing
 
-If your agent is started from a desktop app (VS Code, Kiro IDE or WSL remote), it may not inherit your shell's PATH, so the hook launcher cannot find `clerk` and the guardrails silently switch off. Ask the agent to run `clerk doctor`. See [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49).
+If your agent is started from a desktop app (VS Code, Kiro IDE or WSL remote), it may not inherit your shell's PATH, so the hook launcher cannot find `clerk` and the guardrails silently switch off. Ask the agent to run `clerk doctor`. See [#49](https://github.com/clerk-of-works-org/clerk-of-works/issues/49).
 
 On Windows, Claude Code needs Git for Windows to run the agent hooks. See [Install on Windows](install.md#install-on-windows).
 

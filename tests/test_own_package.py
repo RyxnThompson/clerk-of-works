@@ -23,7 +23,7 @@ FALSE_BLOCKS_173 = [
     "cd clerk-of-works && pip uninstall -y requests",
     "cd clerk-of-works && uv remove requests",
     "pip show clerk-of-works; pip uninstall -y requests",
-    "git clone https://github.com/RyxnThompson/clerk-of-works && pip uninstall -y requests",
+    "git clone https://github.com/clerk-of-works-org/clerk-of-works && pip uninstall -y requests",
     "pip install -e clerk-of-works",
     "uv --directory clerk-of-works add requests",
     "poetry -C clerk-of-works add requests",

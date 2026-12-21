@@ -15,7 +15,7 @@ You need Python 3.11 or newer and git. Git 2.38 or newer gives conflict detectio
 | Use uv                                                      | `uv tool install clerk-of-works`                                                                                                                                                                   |
 | Use mise                                                    | `mise use -g pipx:clerk-of-works`                                                                                                                                                                  |
 | Are on Ubuntu 22.04 or WSL, where the system Python is 3.10 | `uv tool install clerk-of-works`, `pipx install --python python3.11 clerk-of-works` or `mise use -g pipx:clerk-of-works`                                                                           |
-| Want the latest unreleased code                             | `pip install "clerk-of-works @ git+https://github.com/RyxnThompson/clerk-of-works"` (or `git+ssh://git@github.com/...` over SSH)                                                                   |
+| Want the latest unreleased code                             | `pip install "clerk-of-works @ git+https://github.com/clerk-of-works-org/clerk-of-works"` (or `git+ssh://git@github.com/...` over SSH)                                                                   |
 | Work inside a department mirror, such as Artifactory        | `pip install clerk-of-works` through the mirror as usual, and set `CLERK_PACKAGE` in your pipeline if it installs differently. See [Work on a restricted network](work-on-a-restricted-network.md) |
 
 Check it worked:
@@ -24,7 +24,7 @@ Check it worked:
 clerk doctor
 ```
 
-If your agent is started from a desktop app (VS Code, Kiro IDE or WSL remote), run `clerk doctor` from inside the agent's terminal too. Desktop apps may not pass on your shell's PATH, so the hook launcher cannot find `clerk` and the guardrails silently switch off. See [#49](https://github.com/RyxnThompson/clerk-of-works/issues/49).
+If your agent is started from a desktop app (VS Code, Kiro IDE or WSL remote), run `clerk doctor` from inside the agent's terminal too. Desktop apps may not pass on your shell's PATH, so the hook launcher cannot find `clerk` and the guardrails silently switch off. See [#49](https://github.com/clerk-of-works-org/clerk-of-works/issues/49).
 
 ## Install on Windows
 

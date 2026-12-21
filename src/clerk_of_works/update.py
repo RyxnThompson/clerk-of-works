@@ -27,7 +27,7 @@ from pathlib import Path
 from clerk_of_works import __version__, git
 
 DIST = "clerk-of-works"
-DEFAULT_SOURCE = "https://github.com/RyxnThompson/clerk-of-works.git"
+DEFAULT_SOURCE = "https://github.com/clerk-of-works-org/clerk-of-works.git"
 # Installed from PyPI rather than git: releases are still read from the tags on
 # DEFAULT_SOURCE, but the upgrade command is a plain `pip install --upgrade`.
 PYPI = "pypi"

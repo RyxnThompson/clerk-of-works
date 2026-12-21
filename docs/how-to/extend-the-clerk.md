@@ -34,4 +34,4 @@ Create a folder in `packs/` with a `pack.toml` of settings, any red lines it add
 
 ## Before you open a pull request
 
-Go through the [review checklist](../reference/review-checklist.md), then follow [CONTRIBUTING.md](https://github.com/RyxnThompson/clerk-of-works/blob/main/CONTRIBUTING.md).
+Go through the [review checklist](../reference/review-checklist.md), then follow [CONTRIBUTING.md](https://github.com/clerk-of-works-org/clerk-of-works/blob/main/CONTRIBUTING.md).
