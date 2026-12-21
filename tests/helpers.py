@@ -74,10 +74,14 @@ class TempRepo:
         self._tmp.cleanup()
 
     def git(self, *args: str, data: str | None = None) -> str:
+        if data is not None:  # as bytes: text mode would turn "\n" into "\r\n" on Windows
+            done = subprocess.run(
+                ["git", *args], cwd=self.root, check=True, capture_output=True, input=data.encode()
+            )
+            return done.stdout.decode()
         return subprocess.run(
-            ["git", *args], cwd=self.root, check=True, capture_output=True, input=data,
-            text=True, encoding="utf-8",
-        ).stdout  # fmt: skip
+            ["git", *args], cwd=self.root, check=True, capture_output=True, text=True
+        ).stdout
 
     def write(self, rel: str, text: str) -> Path:
         path = self.root / rel
