@@ -6,7 +6,7 @@ name: loop-guard
 
 on:
   pull_request_review:
-    types: [submitted, edited] # edited, so correcting a block clears its label
+    types: [submitted, edited, dismissed] # so a corrected or withdrawn review counts
   pull_request:
     types: [opened, edited]
 
@@ -30,6 +30,7 @@ jobs:
       issues: write # creates a label the first time it is used
     steps:
       # The base branch's guard, never the pull request's copy. No pull request code runs.
+      # GitHub does take this workflow file from the pull request, so review any change to it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}

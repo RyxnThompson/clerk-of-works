@@ -7,6 +7,8 @@ max_fix_rounds = 2
 trusted_authors = ["RyxnThompson", "ryxn-agent"]
 # Pull requests from these accounts have no session behind them, so no report or brief.
 exempt_authors = ["dependabot[bot]"]
+# How a brief's comment must start.
+brief_header = "**Brief `brief-"
 # Older names of this repository that a brief link may still use.
 former_repositories = ["RyxnThompson/clerk-of-works"]
 # The account the workflow comments as. The guard edits only this account's comment.

@@ -20,8 +20,8 @@ python3 -m tools.loop_guard.cli --repository clerk-of-works-org/clerk-of-works -
 | Label | When |
 | --- | --- |
 | `loop:round-N` | N reviews said `changes`. |
-| `loop:not-converging` | The blocking count did not strictly fall, a third review said `changes`, or a `loop-review` block is missing or unreadable. |
-| `loop:ready` | The newest review says `ready`, for the current head, and CI is green. |
+| `loop:not-converging` | The blocking count did not strictly fall, a third review said `changes` (this stays even if a later one says `ready`), or a `loop-review` block is missing or unreadable. |
+| `loop:ready` | The newest review says `ready`, was not dismissed, names the current head in `head-reviewed`, and CI is green. |
 | `loop:escalated` | A `loop-report` or `loop-review` block does not link to its brief, or there is no `loop-report`. Only a person removes this label. |
 
 A malformed field that is not `verdict`, `blocking`, `round` or `brief`, or a `guard:` line that is not `installed from main`, gets a line in the comment and no label.
@@ -30,10 +30,16 @@ A malformed field that is not `verdict`, `blocking`, `round` or `brief`, or a `g
 
 - Only text from `trusted_authors` counts.
 - An empty review (a reply to a thread) and an approval without a block are not rounds.
-- An unreadable review is corrected by editing it, by a new review of the same commit, or by a comment from the same account with the corrected block. A comment does not start a run, so it is read at the next one.
+- A comment with a `loop-review` block counts as a review of the commit its `head-reviewed` names. A comment does not start a run, so it is read at the next one.
+- An unreadable review is corrected by editing it, or by a newer block for the same commit.
+- A person's ordinary review with text and no block counts as unreadable. Sessions and people share accounts, so the guard cannot tell them apart.
+- Every `changes` review counts as a round, even two of the same commit.
 
 ## Limits
 
 - It judges one pull request at a time. A replacement pull request starts again at round one.
 - A push or a finished CI run does not start it. If CI finishes after a `ready` review, or commits arrive after `loop:ready`, the label is out of date until the next review or edit, or until someone re-runs the check.
+- `loop:ready` speaks only for the review and CI. A pull request can carry it and `loop:escalated` together.
+- A `loop-report` in a comment is newer than the one in the description, even if the description was edited later. Correct the comment.
 - It runs the guard from the commit the pull request is based on. A pull request opened before this folder existed fails the check until its base moves.
+- GitHub takes the workflow file itself from the pull request, so a branch in this repository can change it for its own run. The code owner's review of `.github/` is what protects it.

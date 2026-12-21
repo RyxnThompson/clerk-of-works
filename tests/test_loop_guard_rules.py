@@ -193,17 +193,78 @@ class StrictParseTests(unittest.TestCase):
         decision = decide(replace(pull, reviews=(first, pull.reviews[1])))
         self.assertEqual(decision, rules.Decision(frozenset({"loop:ready"}), (), ()))
 
-    def test_comment_corrects_only_an_unreadable_review(self):
+    def test_comment_corrects_an_unreadable_review_of_the_same_commit(self):
         fix = rules.Entry(AGENT, NOW.replace(hour=20), review_body("ready", "0"))
-        unreadable = series(review_body("fine", "0"), comments=(fix,))
-        self.assertEqual(decide(unreadable).labels, {"loop:ready"})
-        readable = series(review_body("changes", "2"), comments=(fix,))
-        self.assertEqual(decide(readable).labels, {"loop:round-1"})
+        pull = series(review_body("fine", "0"), comments=(fix,))
+        self.assertEqual(decide(pull).labels, {"loop:ready"})
+        other = replace(fix, body=review_body("ready", "0", head_reviewed="b" * 40))
+        self.assertEqual(decide(replace(pull, comments=(other,))).labels, frozenset())
 
-    def test_only_the_reviewers_account_can_correct_by_comment(self):
-        fix = rules.Entry("RyxnThompson", NOW.replace(hour=20), review_body("ready", "0"))
-        decision = decide(series(review_body("fine", "0"), comments=(fix,)))
-        self.assertEqual(decision.labels, {"loop:not-converging"})
+    def test_inline_code_does_not_open_a_fence(self):
+        body = "```foo``` is the option\n" + review_body("ready", "0")
+        self.assertEqual(decide(series(body)).labels, {"loop:ready"})
+
+    def test_a_line_with_text_does_not_close_a_fence(self):
+        quoted = "```text\n```loop-review\nverdict: ready\nblocking: 0\n```"
+        self.assert_unreadable(quoted)
+
+
+class ReadyTests(unittest.TestCase):
+    """Ways a pull request must not be marked ready."""
+
+    def assert_not_ready(self, pull, *labels):
+        self.assertEqual(decide(pull).labels, set(labels))
+
+    def test_block_that_names_another_commit(self):
+        # The engineer pushed while the review was being written.
+        self.assert_not_ready(series(review_body("ready", "0", head_reviewed="b" * 40)))
+
+    def test_block_that_names_no_commit(self):
+        for body in (
+            without(review_body("ready", "0"), "head-reviewed"),
+            review_body("ready", "0", head_reviewed=""),
+            review_body("ready", "0", head_reviewed="a"),
+        ):
+            with self.subTest(body=body):
+                self.assert_not_ready(series(body))
+
+    def test_short_commit_id_of_the_head(self):
+        pull = series(review_body("ready", "0", head_reviewed="a" * 7))
+        self.assert_not_ready(pull, "loop:ready")
+
+    def test_dismissed_review(self):
+        pull = series(review_body("ready", "0"))
+        dismissed = replace(pull.reviews[0], state="DISMISSED")
+        self.assert_not_ready(replace(pull, reviews=(dismissed,)))
+
+    def test_later_request_for_changes_without_a_block(self):
+        pull = series(review_body("ready", "0"), "")
+        refusal = replace(pull.reviews[1], state="CHANGES_REQUESTED")
+        self.assert_not_ready(
+            replace(pull, reviews=(pull.reviews[0], refusal)), "loop:not-converging"
+        )
+
+    def test_ready_after_the_round_limit_still_needs_a_person(self):
+        pull = series(
+            *(review_body(blocking=n) for n in ("4", "3", "2")), review_body("ready", "0")
+        )
+        self.assert_not_ready(pull, "loop:round-3", "loop:not-converging")
+
+    def test_newer_review_posted_as_a_comment(self):
+        # The review of pull request 270 was posted this way.
+        later = rules.Entry(AGENT, NOW.replace(hour=20), review_body(blocking="9"))
+        pull = series(review_body("ready", "0"), comments=(later,))
+        self.assert_not_ready(pull, "loop:round-1", "loop:not-converging")
+
+    def test_review_block_shown_in_a_brief(self):
+        brief = rules.Entry(AGENT, NOW, "**Brief `brief-1`**\n" + review_body("ready", "0"))
+        self.assert_not_ready(series(comments=(brief,)))
+
+    def test_reviews_are_read_in_time_order(self):
+        pull = series(review_body("ready", "0"), review_body(blocking="1"))
+        self.assert_not_ready(
+            replace(pull, reviews=pull.reviews[::-1]), "loop:round-1", "loop:not-converging"
+        )
 
 
 class OtherFieldTests(unittest.TestCase):
@@ -274,11 +335,12 @@ class BriefLinkTests(unittest.TestCase):
 
     def test_comment_that_is_not_a_brief(self):
         link = BRIEF.replace("900", "902")
-        self.assert_escalated(rules.NOT_A_BRIEF, body=report_body(brief=link))
+        why = "The linked comment does not start with the brief header, `` **Brief `brief- ``."
+        self.assert_escalated(why, body=report_body(brief=link))
 
     def test_brief_written_by_a_stranger(self):
         link = BRIEF.replace("900", "903")
-        self.assert_escalated(rules.NOT_A_BRIEF, body=report_body(brief=link))
+        self.assert_escalated(rules.NOT_TRUSTED, body=report_body(brief=link))
 
     def test_review_block_is_checked_too(self):
         decision = decide(series(without(review_body(), "brief")))
@@ -290,7 +352,7 @@ class BriefLinkTests(unittest.TestCase):
         decision = decide(series(body="Just a description"))
         self.assertEqual(decision.labels, {"loop:escalated"})
         self.assertEqual(decision.problems, (rules.NO_REPORT,))
-        self.assertEqual(decision.notes, (rules.GUARD,))
+        self.assertEqual(decision.notes, ())
 
     def test_newest_report_wins_and_a_brief_is_not_a_report(self):
         older = rules.Entry(AGENT, NOW.replace(hour=10), report_body())
@@ -299,6 +361,18 @@ class BriefLinkTests(unittest.TestCase):
         )
         pull = series(body=report_body(brief=""), comments=(older, brief))
         self.assertEqual(decide(pull), rules.Decision(frozenset(), (), ()))
+
+    def test_newest_report_is_by_time_and_from_a_trusted_account(self):
+        good = rules.Entry(AGENT, NOW.replace(hour=12), report_body())
+        bad = rules.Entry(AGENT, NOW.replace(hour=11), report_body(brief=""))
+        stranger = rules.Entry("stranger", NOW.replace(hour=13), report_body(brief=""))
+        for comments in ((good, bad, stranger), (stranger, bad, good)):
+            with self.subTest(authors=[comment.author for comment in comments]):
+                self.assertEqual(decide(series(comments=comments)).labels, frozenset())
+
+    def test_brief_in_the_older_style_is_not_a_report(self):
+        brief = rules.Entry(AGENT, NOW, "**brief-297-r1** (now)\n" + report_body(brief=""))
+        self.assertEqual(decide(series(comments=(brief,))).labels, frozenset())
 
     def test_exempt_pull_request(self):
         opened = datetime(2026, 12, 20, 22, 26, 59, tzinfo=UTC)
@@ -328,6 +402,9 @@ class GuardLineTests(unittest.TestCase):
     def test_branch_copy_is_a_comment_only(self):
         copies = (
             "branch copy, .venv/bin/clerk",
+            "clerk 0.8.0, installed from this branch (mise run setup)",
+            "should be installed from main, but ran the branch copy",
+            "never installed from main",
             "not installed from main",
             "installed from main-fixes",
             "installed from maintenance",

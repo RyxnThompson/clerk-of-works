@@ -144,6 +144,14 @@ class RunTests(unittest.TestCase):
         run(github)
         self.assertEqual(github.writes[0][2], {"labels": ["loop:escalated"]})
 
+    def test_other_errors_reading_the_brief_are_not_a_missing_comment(self):
+        error = urllib.error.HTTPError("u", 500, "Server Error", {}, None)
+        with (
+            mock.patch.object(FakeGitHub, "call", side_effect=error),
+            self.assertRaises(urllib.error.HTTPError),
+        ):
+            FakeGitHub().find_comment(900)
+
     def test_reads_every_page_of_reviews(self):
         replies = [review("") for _ in range(100)]
         github = FakeGitHub([*replies, review("no block", at="2026-12-22T11:00:00Z")])
@@ -260,9 +268,37 @@ class WorkflowDraftTests(unittest.TestCase):
         self.assertEqual(refs, ["${{ github.event.pull_request.base.sha }}"])
         self.assertIn("persist-credentials: false", self.text)
 
-    def test_asks_only_for_two_write_permissions(self):
-        granted = re.findall(r"^\s+([a-z-]+): (?:read|write)\b", self.text, re.MULTILINE)
-        self.assertEqual(granted, ["pull-requests", "issues"])
+    def settings(self):
+        """The workflow without its comments and blank lines."""
+        lines = (line.partition(" #")[0].rstrip() for line in self.text.splitlines())
+        return [line for line in lines if line and not line.startswith("#")]
+
+    def test_triggers_permissions_and_condition_are_exact(self):
+        settings = self.settings()
+        event = "github.event"
+        self.assertEqual(
+            settings[1:18],
+            [
+                "on:",
+                "  pull_request_review:",
+                "    types: [submitted, edited, dismissed]",
+                "  pull_request:",
+                "    types: [opened, edited]",
+                "permissions: {}",
+                "concurrency:",
+                "  group: loop-guard-${{ github.event.pull_request.number }}",
+                "  cancel-in-progress: false",
+                "jobs:",
+                "  loop-guard:",
+                f"    if: {event}.pull_request.base.ref == {event}.repository.default_branch",
+                "    runs-on: ubuntu-latest",
+                "    timeout-minutes: 5",
+                "    permissions:",
+                "      pull-requests: write",
+                "      issues: write",
+            ],
+        )
+        self.assertEqual(settings[18], "    steps:")
 
     def test_scripts_contain_no_event_values(self):
         scripts = re.findall(r"^\s+(?:- )?run: (.+)$", self.text, re.MULTILINE)

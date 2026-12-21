@@ -15,7 +15,7 @@ UNREADABLE = (
     "**Convergence rule:** the newest review has no readable `loop-review` block, so it counts as "
     "not converging. It needs one block with `verdict` exactly `ready` or `changes`, `blocking` a "
     "whole number (0 when ready) and `round`, if given, a whole number. Please edit the review, or "
-    "submit a new one, with the corrected block."
+    "submit a new one of the same commit, with the corrected block."
 )
 PREVIOUS_UNREADABLE = (
     "**Convergence rule:** the review before the newest has no readable `loop-review` block, so "
@@ -31,7 +31,7 @@ TOO_MANY_ROUNDS = (
 )
 NO_REPORT = (
     "**Brief rule:** no `loop-report` block in the description or a comment, so nothing links to "
-    "the brief."
+    "the brief or names the guard."
 )
 BRIEF = "**Brief rule:** the newest `{kind}` block must link to its brief. {why}"
 NO_LINK = "Its `brief:` is missing or is not a link to one GitHub comment."
@@ -39,9 +39,11 @@ NO_COMMENT = "The linked comment does not exist."
 ELSEWHERE = (
     "The linked comment is not on the block's issue or this pull request, in this repository."
 )
-NOT_A_BRIEF = "The linked comment is not a brief posted by a trusted account."
+NOT_TRUSTED = "The linked comment was not posted by a trusted account."
+NOT_A_BRIEF = "The linked comment does not start with the brief header, {header}."
 GUARD = (
-    "**Guard rule:** the newest `loop-report` does not say its guard was `installed from main`. "
+    "**Guard rule:** the `guard:` line of the newest `loop-report` must start `installed from "
+    "main` (a `clerk <version>,` before it is fine). "
     "CI still judges this pull request with main's Clerk."
 )
 MALFORMED = "**Block format:** `{key}` in the newest `{kind}` is missing or malformed. Use {want}."
@@ -53,15 +55,16 @@ FOOTER = (
     "The guard never removes `loop:escalated`; a person does."
 )
 
-BRIEF_HEADER = "**Brief `brief-"
-_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+# A backtick fence's opening line holds no other backtick, so inline code is not a fence.
+_FENCE = re.compile(r" {0,3}(?:(`{3,})([^`]*)|(~{3,})(.*))")
 _KEY = re.compile(r"[a-z][a-z0-9-]*")
 _WHOLE = re.compile(r"[0-9]{1,6}")
 _LINK = re.compile(
     r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(?:issues|pull)/([0-9]{1,9})"
     r"#issuecomment-([0-9]{1,18})"
 )
-_FROM_MAIN = re.compile(r"(?<!not )\binstalled from main(?![\w/-])", re.IGNORECASE)
+_COMMIT = re.compile(r"[0-9a-f]{7,40}")
+_FROM_MAIN = re.compile(r"(?:clerk [0-9.]+,? )?installed from main(?![\w/-]).*")
 _NUMBER = (_WHOLE, "a whole number")
 _FINDINGS = re.compile(r"high=[0-9]+ medium=[0-9]+ low=[0-9]+ nit=[0-9]+")
 # Fields reported in a comment when malformed. Unknown fields are ignored.
@@ -69,7 +72,7 @@ _OTHER_FIELDS = {
     "loop-review": {
         "pr": _NUMBER,
         "issue": _NUMBER,
-        "head-reviewed": (re.compile(r"[0-9a-f]{7,40}"), "a commit id"),
+        "head-reviewed": (_COMMIT, "a commit id"),
         "findings": (_FINDINGS, "`high=0 medium=0 low=0 nit=0`"),
     },
     "loop-report": {"issue": _NUMBER, "round": _NUMBER},
@@ -83,6 +86,7 @@ class Config:
     max_fix_rounds: int
     trusted_authors: list[str]
     exempt_authors: list[str]
+    brief_header: str
     former_repositories: list[str]
     comment_author: str
     own_check: str
@@ -133,8 +137,8 @@ class Decision:
 
 @dataclass(frozen=True)
 class _Review:
-    author: str
     commit: str
+    dismissed: bool
     block: Fields | None  # None when the review has no block
 
     @property
@@ -154,6 +158,11 @@ class _Review:
     @property
     def blocking(self) -> int:
         return int(self.block["blocking"])
+
+    def stands_for(self, head: str) -> bool:
+        """True when the review is of this commit, by GitHub's record and by its own block."""
+        named = self.block.get("head-reviewed", "")
+        return not self.dismissed and _same_commit(self.commit, head) and _same_commit(named, head)
 
 
 def render(text: str) -> str:
@@ -211,13 +220,12 @@ def decide(
         report = _newest_report(pull, config)
         if report is not None:
             blocks["loop-report"] = report
+            from_main = _FROM_MAIN.fullmatch(report.get("guard", ""))
+            if not from_main and pull.created_at >= config.exempt_before["guard"]:
+                notes.append(GUARD)
         elif pull.created_at >= config.exempt_before["brief"]:
             problems.append(NO_REPORT)
             labels.add(config.labels["escalated"])
-        if pull.created_at >= config.exempt_before["guard"] and not _FROM_MAIN.search(
-            (report or {}).get("guard", "")
-        ):
-            notes.append(GUARD)
     for kind, block in blocks.items():
         why = _brief_problem(block, pull, config, repository, find_comment)
         if why and pull.created_at >= config.exempt_before["brief"]:
@@ -235,55 +243,70 @@ def _convergence(pull: Pull, reviews: list[_Review], config: Config) -> tuple[se
     changes = sum(review.asks_for_changes for review in reviews)
     if changes:
         labels.add(f"{config.labels['round']}{changes}")
+    if changes > config.max_fix_rounds:  # stays, even if a later review says ready
+        problems.append(TOO_MANY_ROUNDS.format(changes=changes, limit=config.max_fix_rounds))
     if not newest.readable:
         problems.append(UNREADABLE)
     elif newest.asks_for_changes:
-        problems += _loop_problems(reviews, changes, config.max_fix_rounds)
-    elif pull.ci_green and newest.commit == pull.head:
+        problems += _count_problems(reviews)
+    elif not problems and pull.ci_green and newest.stands_for(pull.head):
         labels.add(config.labels["ready"])
     if problems:
         labels.add(config.labels["not_converging"])
     return labels, problems
 
 
-def _loop_problems(reviews: list[_Review], changes: int, limit: int) -> list[str]:
-    problems = []
-    if changes > limit:
-        problems.append(TOO_MANY_ROUNDS.format(changes=changes, limit=limit))
-    if len(reviews) > 1:
-        before, after = reviews[-2:]
-        if not before.readable:
-            problems.append(PREVIOUS_UNREADABLE)
-        elif after.blocking >= before.blocking:
-            problems.append(NOT_FALLING.format(before=before.blocking, after=after.blocking))
-    return problems
+def _count_problems(reviews: list[_Review]) -> list[str]:
+    if len(reviews) < 2:
+        return []
+    before, after = reviews[-2:]
+    if not before.readable:
+        return [PREVIOUS_UNREADABLE]
+    if after.blocking >= before.blocking:
+        return [NOT_FALLING.format(before=before.blocking, after=after.blocking)]
+    return []
 
 
 def _reviews(pull: Pull, config: Config) -> list[_Review]:
     """The reviews that count, oldest first, with corrected blocks in place of unreadable ones."""
     found: list[_Review] = []
     for entry in sorted((*pull.reviews, *pull.comments), key=lambda entry: entry.at):
-        if entry.author not in config.trusted_authors:
-            continue
         block = _only_block(entry.body, "loop-review")
-        last = found[-1] if found and not found[-1].readable else None
-        if not entry.state:  # a comment: it can only correct its author's unreadable review
-            if block is not None and last and last.author == entry.author:
-                found[-1] = _Review(last.author, last.commit, block)
+        if entry.author not in config.trusted_authors or not _is_review(entry, block):
             continue
-        if block is None and (not entry.body.strip() or entry.state == "APPROVED"):
-            continue  # a reply to a review thread, or a person's own approval
-        if last and last.commit == entry.commit:
+        # A comment has no commit of its own, so its block has to name one.
+        commit = entry.commit or (block or {}).get("head-reviewed", "")
+        if found and not found[-1].readable and _same_commit(found[-1].commit, commit):
             found.pop()
-        found.append(_Review(entry.author, entry.commit, block))
+        found.append(_Review(commit, entry.state == "DISMISSED", block))
     return found
+
+
+def _is_review(entry: Entry, block: Fields | None) -> bool:
+    if block is not None:
+        return bool(entry.state) or not _is_brief(entry)
+    if not entry.state or entry.state == "APPROVED":
+        return False  # a plain comment, or a person's own approval
+    # GitHub records a reply to a review thread as a review with no text.
+    return bool(entry.body.strip()) or entry.state == "CHANGES_REQUESTED"
+
+
+def _is_brief(entry: Entry) -> bool:
+    """True for a brief in any style. Briefs show empty blocks for the session to fill in."""
+    return entry.body.lower().startswith(("**brief", "**`brief"))
+
+
+def _same_commit(one: str, other: str) -> bool:
+    """Compare commit ids when either may be shortened."""
+    if not (_COMMIT.fullmatch(one) and _COMMIT.fullmatch(other)):
+        return False
+    return one.startswith(other) or other.startswith(one)
 
 
 def _newest_report(pull: Pull, config: Config) -> Fields | None:
     description = Entry(pull.author, pull.created_at, pull.body)
     for entry in (*sorted(pull.comments, key=lambda entry: entry.at, reverse=True), description):
-        # A brief shows an empty loop-report for the session to fill in.
-        if entry.author in config.trusted_authors and not entry.body.startswith("**Brief"):
+        if entry.author in config.trusted_authors and not _is_brief(entry):
             block = _only_block(entry.body, "loop-report")
             if block is not None:
                 return block
@@ -311,8 +334,11 @@ def _brief_problem(
         return NO_COMMENT
     if comment.issue != int(link[2]):
         return ELSEWHERE
-    trusted = comment.author in config.trusted_authors
-    return "" if trusted and comment.body.startswith(BRIEF_HEADER) else NOT_A_BRIEF
+    if comment.author not in config.trusted_authors:
+        return NOT_TRUSTED
+    if not comment.body.startswith(config.brief_header):
+        return NOT_A_BRIEF.format(header=f"`` {config.brief_header} ``")
+    return ""
 
 
 def _malformed(kind: str, block: Fields) -> list[str]:
@@ -338,13 +364,14 @@ def _blocks(body: str, kind: str) -> list[Fields]:
     fields: Fields | None = None
     for line in body.splitlines():
         match = _FENCE.fullmatch(line)
+        marks, info = ((match[1] or match[3]), (match[2] or match[4] or "")) if match else ("", "")
         if not fence:
-            if match:
-                fence = match[1]
-                fields = {} if match[2].strip() == kind else None
+            if marks:
+                fence = marks
+                fields = {} if info.strip() == kind else None
                 if fields is not None:
                     found.append(fields)
-        elif match and match[1].startswith(fence) and not match[2].strip():
+        elif marks.startswith(fence) and not info.strip():
             fence, fields = "", None
         elif fields is not None:
             _add_field(fields, line)
