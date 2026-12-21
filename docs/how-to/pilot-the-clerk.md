@@ -68,15 +68,15 @@ Work as normal. When something feels wrong, report it there and then (see [How t
 
 If you use any of these, please try it and tell us whether it worked, even if it did.
 
-| Area                                               | How to try it                                                                                                                         |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Kiro, live                                         | `clerk init --agents kiro`, then ask Kiro to edit `.clerk/config.toml`. It should be blocked                                          |
-| GitHub Copilot, live (CLI, cloud agent or VS Code) | `clerk init --agents copilot`, then the same test                                                                                     |
-| Windows                                            | Any of the above on Windows. Run `clerk doctor` first                                                                                 |
-| GitLab pipeline                                    | `clerk init --ci gitlab`, open a merge request, and check the Code Quality widget                                                     |
-| Azure DevOps pipeline                              | `clerk init --ci azure`, then run the pipeline                                                                                        |
-| SSH install from a private mirror in CI            | Follow [Install the clerk in CI from a private mirror](work-on-a-restricted-network.md#install-the-clerk-in-ci-from-a-private-mirror) |
-| Your stack's coverage and mutation                 | `clerk coverage` and `clerk mutate` on a Java, .NET, Node or Go project                                                               |
+| Area                                               | How to try it                                                                                                                                                           |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kiro, live                                         | `clerk init --agents kiro`, then ask Kiro to edit `.clerk/config.toml`. It should be blocked                                                                            |
+| GitHub Copilot, live (CLI, cloud agent or VS Code) | `clerk init --agents copilot`, then the same test                                                                                                                       |
+| Windows                                            | Any of the above on Windows. Run `clerk doctor` first                                                                                                                   |
+| GitLab pipeline                                    | Not yet run on GitLab by this project. `clerk init --ci gitlab`, open a merge request with a blocking finding, check the job fails and the Code Quality widget shows it |
+| Azure DevOps pipeline                              | Not yet run on Azure by this project. `clerk init --ci azure`, then run the pipeline on a change with a blocking finding and check the build fails                      |
+| SSH install from a private mirror in CI            | Follow [Install the clerk in CI from a private mirror](work-on-a-restricted-network.md#install-the-clerk-in-ci-from-a-private-mirror)                                   |
+| Your stack's coverage and mutation                 | `clerk coverage` and `clerk mutate` on a Java, .NET, Node or Go project                                                                                                 |
 
 ## Report what you find
 

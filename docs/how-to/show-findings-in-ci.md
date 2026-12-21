@@ -31,11 +31,15 @@ To check every workflow file once, not just changed ones: `pip install zizmor`, 
 
 `clerk init --ci gitlab` adds a merge request job that writes a Code Quality report (`clerk check --format codequality`), so findings appear in the merge request's Code Quality widget on every GitLab tier. GitLab Ultimate can also ingest SARIF.
 
+This project has not yet run the GitLab template on GitLab. Its tests run the job's check script with `sh -e`, as the runner does, but check the result of your first merge request.
+
 To show diff coverage in the merge request too, add your Cobertura report as `artifacts:reports:coverage_report`.
 
 ## Azure DevOps
 
 `clerk init --ci azure` adds a pipeline that publishes SARIF in the `CodeAnalysisLogs` artifact, which the SARIF SAST Scans Tab extension displays. For Azure Repos, make it a build validation policy on `main` so it runs on every pull request.
+
+This project has not yet run the Azure template on Azure Pipelines. Its tests run the check script with bash, as Azure does, but check the result of your first run.
 
 ## Jenkins and other CI
 

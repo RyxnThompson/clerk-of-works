@@ -11,7 +11,7 @@ This guide sets up the clerk for one person and gives a day-to-day loop. You rar
 ```sh
 pipx install clerk-of-works     # or pip, uv tool or mise; see Install the clerk
 cd your-project
-clerk init --ci github          # or gitlab, azure; adds the pipeline as well as the hooks
+clerk init --ci github          # or gitlab, azure (not yet run on those platforms); adds the pipeline as well as the hooks
 clerk doctor                    # check everything is connected
 git add -A && git commit -m "Add clerk-of-works"
 ```
