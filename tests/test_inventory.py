@@ -7,6 +7,7 @@ import dataclasses
 import io
 import json
 import os
+import stat
 import subprocess
 import unittest
 from unittest import mock
@@ -85,6 +86,17 @@ class InventoryTests(unittest.TestCase):
         outside = {"GIT_EXTERNAL_DIFF": str(tool), "GIT_DIFF_OPTS": "--unified=9"}
         with injected(f"diff.external={tool}", "diff.noprefix=true", **outside):
             self.assertEqual(self.judged(), [("secrets", "block", "app.py")])
+
+    def test_safe_directory_from_the_environment_still_reaches_git(self) -> None:
+        self.repo.stage("app.cfg", KEY_LINE)
+        other_owner = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}  # git 2.35.2 and later
+        with injected(f"safe.directory={self.repo.root.as_posix()}", **other_owner):
+            alone = {**os.environ, "GIT_CONFIG_COUNT": "0"}
+            refused = subprocess.run(
+                ["git", "status"], cwd=self.repo.root, capture_output=True, env=alone
+            )
+            self.assertIn(b"dubious ownership", refused.stderr)  # the setting is what lets git in
+            self.assertEqual(self.judged(), [("secrets", "block", "app.cfg")])
 
     def test_failed_read_tree_is_a_blocking_finding_not_empty_attributes(self) -> None:
         self.repo.stage("app.py", "x = 1\n")
@@ -170,13 +182,17 @@ class InventoryTests(unittest.TestCase):
                 with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
                     code = cli.main(["-C", str(self.repo.root), name, "--base", "main"])
                 self.assertEqual(code, 2)
-                self.assertIn("could not be read (git-failed: git merge-base", said.getvalue())
+                self.assertIn(
+                    "(git-failed: git merge-base failed with exit code 1)\n", said.getvalue()
+                )
 
     def test_unreadable_object_blocks_under_its_own_path(self) -> None:
         self.repo.stage("ok.py", "x = 1\n")
         self.repo.stage("gone.py", "y = 2\n")
         blob = self.repo.git("rev-parse", ":gone.py").strip()
-        (self.repo.root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        loose = self.repo.root / ".git" / "objects" / blob[:2] / blob[2:]
+        loose.chmod(stat.S_IWRITE)  # git writes it read-only, which Windows will not unlink
+        loose.unlink()
         changes = git.collect(self.repo.root, "staged")
         got = [(c.path, c.unchecked.split(":")[0], c.added) for c in changes]
         self.assertEqual(got, [("gone.py", "unreadable-object", []), ("ok.py", "", [(1, "x = 1")])])

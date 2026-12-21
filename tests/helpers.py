@@ -75,8 +75,9 @@ class TempRepo:
 
     def git(self, *args: str, data: str | None = None) -> str:
         return subprocess.run(
-            ["git", *args], cwd=self.root, check=True, capture_output=True, text=True, input=data
-        ).stdout
+            ["git", *args], cwd=self.root, check=True, capture_output=True, input=data,
+            text=True, encoding="utf-8",
+        ).stdout  # fmt: skip
 
     def write(self, rel: str, text: str) -> Path:
         path = self.root / rel

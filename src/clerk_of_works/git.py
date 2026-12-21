@@ -488,7 +488,8 @@ def _plumb(root: Path, *args: str) -> bytes:
         raise GitError(f"git {args[0]} timed out after {_TIMEOUT}s") from None
     if proc.returncode != 0:
         said = proc.stderr.decode("utf-8", "replace").strip().splitlines()[:1]
-        raise GitError(f"git {args[0]} failed with exit code {proc.returncode}: {' '.join(said)}")
+        failed = f"git {args[0]} failed with exit code {proc.returncode}"
+        raise GitError(": ".join([failed, *said]))
     return proc.stdout
 
 
