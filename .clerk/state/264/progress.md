@@ -1,0 +1,4 @@
+# 264: Loop guard: count review rounds and flag a fix loop that is not converging
+
+- 2026-12-21 23:21 UTC: Tests written first (tests/test_loop_guard_rules.py, fixtures from recorded reviews). Next: tools/loop_guard/rules.py (pure), guard.py (GitHub layer), config.toml, draft loop-guard.yml, dry run, gates, PR.
+- 2026-12-21 23:23 UTC: Built tools/loop_guard (rules.py, guard.py, config.toml, README, draft loop-guard.yml) with 70 tests; dry run on #252/#255/#258/#300-#303 done; zizmor clean on the draft. Next: gates, fresh-reviewer self-review, PR with loop-report. Lint does not cover tools/: ask Ryan to add it to .mise/config.toml.

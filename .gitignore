@@ -96,6 +96,9 @@
 
 !/tests/
 !/tests/*.py
+!/tests/fixtures/
+!/tests/fixtures/loop_guard/
+!/tests/fixtures/loop_guard/*.json
 
 !/evals/
 !/evals/*.py
@@ -104,6 +107,13 @@
 
 !/scripts/
 !/scripts/*.py
+
+!/tools/
+!/tools/loop_guard/
+!/tools/loop_guard/*.py
+!/tools/loop_guard/README.md
+!/tools/loop_guard/config.toml
+!/tools/loop_guard/loop-guard.yml
 
 # endregion
 

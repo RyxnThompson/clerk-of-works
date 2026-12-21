@@ -1,0 +1,43 @@
+# Draft, does nothing here. A person must copy to `.github/workflows/loop-guard.yml` to turn it on.
+#
+# Labels a pull request's fix loop and posts one comment when it needs a person.
+# It never merges, approves, closes or edits code. Rules: tools/loop_guard/config.toml.
+name: loop-guard
+
+on:
+  pull_request_review:
+    types: [submitted, edited] # edited, so correcting a block clears its label
+  pull_request:
+    types: [opened, edited]
+
+# Nothing by default. Reading code and checks needs no permission while the repository is
+# public; if it becomes private, the job also needs contents and checks set to read.
+permissions: {}
+
+# One run at a time for each pull request, so two runs cannot both post a comment.
+concurrency:
+  group: loop-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  loop-guard:
+    # Another base branch could hold a changed guard. Retargeting to main sends `edited`.
+    if: github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # labels and the comment, on a pull request
+      issues: write # creates a label the first time it is used
+    steps:
+      # The base branch's guard, never the pull request's copy. No pull request code runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      # Event values arrive as variables, never pasted into the script. A fork's read-only
+      # token cannot write, so this step then fails rather than passing in silence.
+      - name: Check the loop
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 -m tools.loop_guard.cli

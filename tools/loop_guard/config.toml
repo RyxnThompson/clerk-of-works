@@ -1,0 +1,26 @@
+# The loop guard's rules. Only a person changes this file.
+
+# Fix rounds allowed on one pull request. One more "changes" review stops the loop.
+max_fix_rounds = 2
+# Accounts whose reviews, reports and briefs count. Anyone can comment on a public
+# repository, so text from other accounts is ignored.
+trusted_authors = ["RyxnThompson", "ryxn-agent"]
+# Pull requests from these accounts have no session behind them, so no report or brief.
+exempt_authors = ["dependabot[bot]"]
+# Older names of this repository that a brief link may still use.
+former_repositories = ["RyxnThompson/clerk-of-works"]
+# The account the workflow comments as. The guard edits only this account's comment.
+comment_author = "github-actions[bot]"
+# The guard's own check, left out when deciding whether CI is green.
+own_check = "loop-guard"
+
+# Pull requests opened before these times are exempt from the check.
+[exempt_before]
+brief = 2026-12-20T22:27:00Z
+guard = 2026-12-21T20:36:00Z
+
+[labels]
+round = "loop:round-" # the number of "changes" reviews follows
+not_converging = "loop:not-converging"
+ready = "loop:ready"
+escalated = "loop:escalated"
