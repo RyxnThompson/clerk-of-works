@@ -14,7 +14,7 @@ Commands marked **people only** are blocked for agents, however they are spelled
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `clerk init`                              | Sets up the clerk in this project: agent hooks, git hooks, `AGENTS.md` and `.clerk/config.toml`. Never overwrites your files and is safe to re-run |
 | `clerk init --agents claude,kiro,copilot` | Sets up only the named agents (default: detect)                                                                                                    |
-| `clerk init --ci github`                  | Also adds a pipeline: `github`, `gitlab` or `azure`                                                                                                |
+| `clerk init --ci github`                  | Also adds a pipeline: `github`, `gitlab` or `azure`. The GitLab and Azure templates have not yet been run on those platforms by this project       |
 | `clerk init --pack uk-public-sector`      | Adds a standards pack. Repeatable                                                                                                                  |
 | `clerk init --dry-run`                    | Shows what would change and changes nothing                                                                                                        |
 | `clerk init --init-git`                   | Creates a git repository first if needed                                                                                                           |
@@ -39,13 +39,13 @@ Commands marked **people only** are blocked for agents, however they are spelled
 
 These take `--base REF` (default: `[team] base`) to compare with a branch. `coverage`, `deps` and `scan` also take `--worktree` for uncommitted changes only.
 
-| Command          | What it does                                                                                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `clerk coverage` | Reads the coverage report your tests wrote (Cobertura, JaCoCo or LCOV) and judges only the lines you changed. `--report PATH` names the report                                             |
+| Command          | What it does                                                                                                                                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clerk coverage` | Reads the coverage report your tests wrote (Cobertura, JaCoCo or LCOV) and judges only the lines you changed. `--report PATH` names the report                                                                                |
 | `clerk caught`   | Counts what the clerk caught before CI, by layer, rule and severity, as markdown for a pull request. `--since REF` leaves out lines logged before this branch left REF (the merge base). Counts only: no paths, lines or text |
-| `clerk mutate`   | Makes up to 10 small deliberate bugs in your committed changes, in a throwaway copy, and lists any your tests miss. `--max N` changes the limit                                            |
-| `clerk deps`     | Looks up each new dependency on PyPI, npm, crates.io, the Go proxy or the Terraform Registry, and flags names that do not exist or are brand new                                           |
-| `clerk scan`     | Runs Semgrep on the lines you changed and reports injection, unsafe deserialisation, weak cryptography and similar flaws. `--all` audits the whole repository. Needs `pip install semgrep` |
+| `clerk mutate`   | Makes up to 10 small deliberate bugs in your committed changes, in a throwaway copy, and lists any your tests miss. `--max N` changes the limit                                                                               |
+| `clerk deps`     | Looks up each new dependency on PyPI, npm, crates.io, the Go proxy or the Terraform Registry, and flags names that do not exist or are brand new                                                                              |
+| `clerk scan`     | Runs Semgrep on the lines you changed and reports injection, unsafe deserialisation, weak cryptography and similar flaws. `--all` audits the whole repository. Needs `pip install semgrep`                                    |
 
 ## Exceptions and approvals
 

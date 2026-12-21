@@ -1,13 +1,15 @@
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from clerk_of_works import setup
 from clerk_of_works.findings import Finding, render_codequality
-from tests.helpers import SH, TempRepo
+from tests.helpers import FAKE_AWS_KEY, SH, TempRepo
 
 
 class CodeQualityTests(unittest.TestCase):
@@ -147,10 +149,6 @@ class InstallStepTests(unittest.TestCase):
             self.assertNotIn("ssh-keyscan", script, name)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def _step_script(name: str, step: str) -> str:
     """The shell lines of one named step's `run: |` block, without YAML indentation."""
     lines = setup.template(name).splitlines()
@@ -203,3 +201,125 @@ class WorkflowSecurityStepTests(unittest.TestCase):
     def test_only_changed_workflows_are_checked(self):
         _, calls = self._run({".github/workflows/new deploy.yml": "name: new\n"})
         self.assertEqual(calls.strip(), ".github/workflows/new deploy.yml")
+
+
+def _azure_check_script() -> str:
+    """The Azure "Check changes" script, with Azure's own macro substituted as Azure does."""
+    lines = setup.template("azure-pipelines.yml").splitlines()
+    end = next(i for i, ln in enumerate(lines) if ln.strip() == "displayName: Check changes")
+    start = max(i for i in range(end) if lines[i].strip() == "- script: |") + 1
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    return "\n".join(ln[indent:] for ln in lines[start:end])
+
+
+def _gitlab_check_script() -> str:
+    """The GitLab job's `script:` block, without YAML indentation."""
+    lines = setup.template("gitlab-ci.yml").splitlines()
+    start = lines.index("  script:") + 2  # skip the "- |" line
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    script = []
+    for ln in lines[start:]:
+        if ln.strip() and len(ln) - len(ln.lstrip()) < indent:
+            break
+        script.append(ln[indent:])
+    return "\n".join(script)
+
+
+class CheckStepExitTests(unittest.TestCase):
+    """Each template's check step, run as its platform runs it, fails on a blocking finding.
+
+    The real clerk runs `clerk check`. `pip` and `clerk scan` are stand-ins that pass,
+    as they would on a change Semgrep finds nothing in, so a later passing command
+    cannot be what decides the step's result.
+    """
+
+    def _run(
+        self, shell: list[str], script: str, env: dict[str, str]
+    ) -> subprocess.CompletedProcess[str]:
+        with TempRepo() as repo, tempfile.TemporaryDirectory() as tools:
+            repo.git("remote", "add", "origin", str(repo.root))
+            repo.git("fetch", "-q", "origin", "main")
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.stage("app.py", f'KEY = "{FAKE_AWS_KEY}"\n')
+            repo.git("commit", "-q", "-m", "add a key")
+            stubs = {
+                "pip": "exit 0",
+                "clerk": (
+                    'if [ "$1" = scan ]; then exit 0; fi\n'
+                    f'exec "{sys.executable}" -m clerk_of_works "$@"'
+                ),
+            }
+            for tool, body in stubs.items():
+                fake = Path(tools, tool)
+                fake.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                fake.chmod(0o755)
+            script = script.replace("$(Build.ArtifactStagingDirectory)", tools)
+            full_env = {**os.environ, **env, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"}
+            for name in ("SYSTEM_PULLREQUEST_TARGETBRANCH", "CI_MERGE_REQUEST_TARGET_BRANCH_NAME"):
+                full_env.setdefault(name, "")
+            return subprocess.run(
+                [*shell, script],
+                cwd=repo.root,
+                env=full_env,
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+            )
+
+    def _assert_blocked(self, proc: subprocess.CompletedProcess[str]) -> None:
+        self.assertIn("[block] secrets", proc.stdout + proc.stderr)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn(FAKE_AWS_KEY, proc.stdout + proc.stderr)
+
+    def _bash(self) -> str:
+        bash = shutil.which("bash")
+        if bash is None:
+            self.skipTest("no bash available")
+        return bash
+
+    def test_azure_step_fails_on_a_blocking_finding(self):
+        # Azure runs a script step as `bash --noprofile --norc <file>`: no -e.
+        for target in ("refs/heads/main", ""):  # pull request, then push
+            with self.subTest(target=target or "push"):
+                proc = self._run(
+                    [self._bash(), "--noprofile", "--norc", "-c"],
+                    _azure_check_script(),
+                    {"SYSTEM_PULLREQUEST_TARGETBRANCH": target},
+                )
+                self._assert_blocked(proc)
+
+    def test_gitlab_step_fails_on_a_blocking_finding(self):
+        # GitLab's runner starts every job script with errexit set.
+        if SH is None:
+            self.skipTest("no POSIX shell available")
+        for target in ("main", ""):
+            with self.subTest(target=target or "push"):
+                proc = self._run(
+                    [SH, "-ec"],
+                    _gitlab_check_script(),
+                    {"CI_MERGE_REQUEST_TARGET_BRANCH_NAME": target},
+                )
+                self._assert_blocked(proc)
+
+    def test_github_step_fails_on_a_blocking_finding(self):
+        # GitHub Actions runs `run:` steps with `bash -e -o pipefail`.
+        for event in ("pull_request", "push"):
+            with self.subTest(event=event):
+                proc = self._run(
+                    [self._bash(), "--noprofile", "--norc", "-eo", "pipefail", "-c"],
+                    _step_script("github-workflow.yml", "Check changes"),
+                    {"EVENT_NAME": event, "BASE_REF": "main"},
+                )
+                self._assert_blocked(proc)
+
+    def test_azure_sarif_report_never_fails_the_step_by_itself(self):
+        script = _azure_check_script()
+        self.assertTrue(script.startswith("set -e\n"), script)
+        self.assertNotIn("set -u", script)
+        report = [ln for ln in script.splitlines() if "|| true" in ln]
+        self.assertEqual(len(report), 1, report)
+        self.assertIn("--format sarif", report[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

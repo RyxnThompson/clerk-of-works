@@ -113,7 +113,7 @@ If your agent is started from a desktop app (VS Code, Kiro IDE or WSL remote), a
 clerk init --ci github   # or gitlab, or azure
 ```
 
-This adds a pipeline that runs the same checks on every pull request, plus a security scan of changed code with Semgrep and, on GitHub, a check of any changed workflow files with zizmor. Commit it and open a pull request to see it run. If an agent's hooks ever fail, this is the backstop.
+This adds a pipeline that runs the same checks on every pull request, plus a security scan of changed code with Semgrep and, on GitHub, a check of any changed workflow files with zizmor. Commit it and open a pull request to see it run. If an agent's hooks ever fail, this is the backstop. The GitLab and Azure templates have not yet been run on those platforms by this project. Their tests run each check script under the platform's shell, but check the result of your first run.
 
 ## What you have now
 

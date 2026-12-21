@@ -54,7 +54,7 @@ Large audits are summarised by rule. Add `--full` to see every finding.
 clerk init --ci github   # or gitlab, or azure
 ```
 
-See [Show findings in CI](show-findings-in-ci.md) for what each platform displays.
+The GitLab and Azure templates have not yet been run on those platforms by this project. Their tests run each check script under the platform's shell, but check the result of your first run. See [Show findings in CI](show-findings-in-ci.md) for what each platform displays.
 
 ## Apply UK public sector standards
 

@@ -3,6 +3,8 @@
 # Repos, add this pipeline as a build validation branch policy on main so
 # it runs on every pull request. Findings are published as SARIF in the
 # CodeAnalysisLogs artifact, which the SARIF SAST Scans Tab extension shows.
+# Not yet run on Azure Pipelines by the Clerk of Works project: its tests run
+# the check script with bash as Azure does. Check the first run's result.
 trigger:
   branches:
     include: [main]
@@ -41,6 +43,9 @@ steps:
       # Azure only passes secret variables to scripts when mapped explicitly.
       CLERK_SSH_KEY: $(CLERK_SSH_KEY)
   - script: |
+      set -e
+      # Azure runs scripts without -e, so the last command decided the step's
+      # result. Not -u: the next line tests a variable unset outside pull requests.
       if [ -n "$SYSTEM_PULLREQUEST_TARGETBRANCH" ]; then
         BASE="origin/${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
       else
