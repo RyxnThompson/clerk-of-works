@@ -31,15 +31,17 @@ from clerk_of_works import (
     trailers,
     update,
 )
-from clerk_of_works.checks import files
+from clerk_of_works.checks import files, secrets
 from clerk_of_works.config import Config, available_packs, find_root, load
 from clerk_of_works.findings import (
     ACCEPTED,
+    AllowMarker,
     fails,
     has_blocking,
     render_codequality,
     render_json,
     render_junit,
+    render_markers,
     render_sarif,
     render_summary,
     render_text,
@@ -60,6 +62,11 @@ class CheckReport:
     verbose_plan: tuple[list[str], dict[str, str]] | None = None
     files_checked: int = 0
     lines_checked: int = 0
+    markers: tuple[AllowMarker, ...] = ()  # information, not findings: no exit code
+
+    @property
+    def marker_note(self) -> str:
+        return render_markers(list(self.markers), "present" if self.mode == "all" else "added")
 
 
 def _add_task_parser(sub: argparse._SubParsersAction) -> None:
@@ -337,6 +344,9 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     if args.verbose:
         verbose_plan = checks.check_plan(config, audit=is_audit, branch=is_branch)
     report = CheckReport(ran, fail_on, mode, config, verbose_plan, files_checked, lines_checked)
+    # Collected apart from the findings, so no allow list, trailer or acceptance clears one.
+    old = None if is_audit else (lambda c: git.old_raw(config.root, mode, args.base, c))
+    report.markers = tuple(secrets.added_markers(changes, old))
     _print_findings(args, findings, report)
     if verbose_plan and args.format == "text":
         will_run, skipped_checks = verbose_plan
@@ -352,10 +362,12 @@ def _print_findings(
     findings: list,
     report: CheckReport,
 ) -> None:
+    markers, note = list(report.markers), report.marker_note
+    verb = "present" if report.mode == "all" else "added"
+
     def _json() -> str:
-        doc = json.loads(
-            render_json(findings, report.ran, report.files_checked, report.lines_checked)
-        )
+        counts = (report.ran, report.files_checked, report.lines_checked)
+        doc = json.loads(render_json(findings, *counts, markers=markers))
         if report.verbose_plan:
             doc["ran"] = report.verbose_plan[0]
             doc["skipped"] = report.verbose_plan[1]
@@ -363,12 +375,14 @@ def _print_findings(
 
     formats = {
         "json": _json,
-        "sarif": lambda: render_sarif(findings, rules.RULES, __version__),
-        "codequality": lambda: render_codequality(findings),
-        "junit": lambda: render_junit(findings, report.ran, report.fail_on),
+        "sarif": lambda: render_sarif(findings, rules.RULES, __version__, markers, verb),
+        "codequality": lambda: render_codequality(findings, markers, verb),
+        "junit": lambda: render_junit(findings, report.ran, report.fail_on, note),
     }
     if args.format in formats:
         print(formats[args.format]())
+        if note:  # in the CI log as well, where the report itself goes to a file
+            print(note, file=sys.stderr)
         return
     if len(findings) > SUMMARY_THRESHOLD and not args.full:
         print(render_summary(findings, report.ran))
@@ -383,6 +397,8 @@ def _print_findings(
                 lines_checked=report.lines_checked,
             )
         )
+    if note:
+        print(note)
     if not findings:
         return
     print("Run `clerk explain <rule>` to see why a rule exists and how to fix it.")

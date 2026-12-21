@@ -1,0 +1,11 @@
+description = "Two markers in one file are both reported, and a line holding two formats names both"
+kind = "branch"
+expect = []
+markers = ["app/keys.txt:1 (AWS access key pattern)", "app/keys.txt:3 (AWS access key pattern, GitHub token pattern)"]
+
+[after]
+"app/keys.txt" = """
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+plain = 1
+BOTH = "{FAKE_AWS_KEY} {FAKE_GITHUB_TOKEN}"  # {ALLOW_MARKER}
+"""

@@ -14,6 +14,12 @@ from dataclasses import asdict, dataclass
 ACCEPTED = "accepted"
 
 
+def _printable(text: str) -> str:
+    """A carriage return, line break or escape sequence in a change's own text must not
+    overwrite or conceal the line where it is read."""
+    return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in text)
+
+
 @dataclass(frozen=True)
 class Finding:
     rule: str
@@ -30,9 +36,38 @@ class Finding:
         fix = f" | fix: {self.fix}" if self.fix else ""
         ident = f" | id: {self.fingerprint}" if show_id and self.fingerprint else ""
         line = f"{prefix}[{self.severity}] {self.rule}: {self.message}{fix}{ident}"
-        # Paths and messages can hold a change's own text. A carriage return, line break
-        # or escape sequence in it must not overwrite or conceal the line where it is read.
-        return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in line)
+        # Paths and messages can hold a change's own text.
+        return _printable(line)
+
+
+MARKER_STATUS = "unapproved"  # nothing in a branch can approve a marker (see #135)
+
+
+@dataclass(frozen=True)
+class AllowMarker:
+    """A secret-allow marker a change adds. Information for a reviewer, never a finding:
+    it has no severity and no exit code. It holds the names of the secret formats on
+    the line and nothing of the line itself."""
+
+    path: str
+    line: int
+    kinds: tuple[str, ...] = ()
+
+    def render(self) -> str:
+        what = ", ".join(f"{kind} pattern" for kind in self.kinds) or "no pattern detected"
+        return _printable(f"{self.path}:{self.line} ({what})")
+
+    def as_dict(self) -> dict:
+        return {**asdict(self), "kinds": list(self.kinds), "status": MARKER_STATUS}
+
+
+def render_markers(markers: list[AllowMarker], verb: str = "added") -> str:
+    """One line for the summary, or "" with no markers."""
+    if not markers:
+        return ""
+    noun = "marker" if len(markers) == 1 else "markers"
+    listed = ", ".join(m.render() for m in markers)
+    return f"clerk: {len(markers)} secret-allow {noun} {verb}, {MARKER_STATUS}: {listed}"
 
 
 def _counts(findings: list[Finding]) -> str:
@@ -89,12 +124,14 @@ def render_json(
     checks_run: int,
     files_checked: int = 0,
     lines_checked: int = 0,
+    markers: list[AllowMarker] | None = None,
 ) -> str:
     doc: dict = {
         "checks_run": checks_run,
         "files_checked": files_checked,
         "lines_checked": lines_checked,
         "findings": [asdict(f) for f in findings],
+        "allow_markers": [m.as_dict() for m in markers or []],
     }
     return json.dumps(doc, indent=2)
 
@@ -116,7 +153,24 @@ def _sarif_result(finding: Finding) -> dict:
     }
 
 
-def render_sarif(findings: list[Finding], rules: dict[str, dict[str, str]], version: str) -> str:
+def _sarif_notification(marker: AllowMarker, verb: str) -> dict:
+    """A marker as a tool notification: SARIF's place for what is reported but is no result."""
+    location = {"artifactLocation": {"uri": marker.path}, "region": {"startLine": marker.line}}
+    return {
+        "descriptor": {"id": "secret-allow-marker"},
+        "level": "note",
+        "message": {"text": render_markers([marker], verb).removeprefix("clerk: ")},
+        "locations": [{"physicalLocation": location}],
+    }
+
+
+def render_sarif(
+    findings: list[Finding],
+    rules: dict[str, dict[str, str]],
+    version: str,
+    markers: list[AllowMarker] | None = None,
+    verb: str = "added",
+) -> str:
     """SARIF 2.1.0, the format GitHub code scanning, Azure DevOps and many IDEs read."""
     used = sorted({f.rule for f in findings})
     descriptors = [
@@ -139,15 +193,33 @@ def render_sarif(findings: list[Finding], rules: dict[str, dict[str, str]], vers
         },
         "results": [_sarif_result(f) for f in findings],
     }
+    if markers:
+        notes = [_sarif_notification(m, verb) for m in markers]
+        run["invocations"] = [{"executionSuccessful": True, "toolExecutionNotifications": notes}]
     return json.dumps({"$schema": SARIF_SCHEMA, "version": "2.1.0", "runs": [run]}, indent=2)
 
 
 _CODEQUALITY_SEVERITY = {"block": "critical", "warn": "minor", ACCEPTED: "info"}
 
 
-def render_codequality(findings: list[Finding]) -> str:
+def _codequality_note(marker: AllowMarker, verb: str) -> dict:
+    """The format holds issues only, so a marker is one at its lowest level, "info"."""
+    text = render_markers([marker], verb).removeprefix("clerk: ")
+    key = f"secret-allow-marker|{marker.path}|{marker.line}".encode()
+    return {
+        "description": text,
+        "check_name": "secret-allow-marker",
+        "fingerprint": hashlib.sha256(key).hexdigest(),
+        "severity": "info",
+        "location": {"path": marker.path or ".", "lines": {"begin": marker.line or 1}},
+    }
+
+
+def render_codequality(
+    findings: list[Finding], markers: list[AllowMarker] | None = None, verb: str = "added"
+) -> str:
     """GitLab Code Quality report (a subset of the CodeClimate format), free on every tier."""
-    issues = []
+    issues = [_codequality_note(m, verb) for m in markers or []]
     seen: dict[str, int] = {}
     for finding in sorted(findings, key=lambda f: (f.path or "", f.line or 0)):
         text = finding.message + (f" Fix: {finding.fix}" if finding.fix else "")
@@ -176,7 +248,9 @@ def has_blocking(findings: list[Finding], fail_on: str = "block") -> bool:
     return any(fails(f, fail_on) for f in findings)
 
 
-def render_junit(findings: list[Finding], checks_run: int, fail_on: str = "block") -> str:
+def render_junit(
+    findings: list[Finding], checks_run: int, fail_on: str = "block", note: str = ""
+) -> str:
     """JUnit XML, which Jenkins, GitLab, Azure DevOps and most CI systems display."""
     from xml.sax.saxutils import escape, quoteattr
 
@@ -201,6 +275,8 @@ def render_junit(findings: list[Finding], checks_run: int, fail_on: str = "block
         f'  <testsuite name="clerk-of-works" tests="{max(len(findings), 1)}" '
         f'failures="{len(failing)}" errors="0">'
     )
+    if note:  # information for the reader, such as added allow markers: not a test case
+        cases.append(f"    <system-out>{escape(note)}</system-out>")
     return "\n".join(
         ['<?xml version="1.0" encoding="UTF-8"?>', "<testsuites>", header, *cases,
          "  </testsuite>", "</testsuites>"]

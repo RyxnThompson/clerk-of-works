@@ -1,0 +1,21 @@
+description = "A marked line moved unchanged to another file is not reported as added"
+kind = "branch"
+expect = []
+markers = []
+
+[before]
+"app/keys.txt" = """
+# keys
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+end = 1
+"""
+
+[after]
+"app/keys.txt" = """
+# keys
+end = 1
+"""
+"app/moved.txt" = """
+# moved
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+"""

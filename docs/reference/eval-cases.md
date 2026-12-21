@@ -18,18 +18,21 @@ Known gaps are reported, not failed. If one starts being caught, the run says so
 
 ## Keys
 
-| Key           | Meaning                                                                                                                                      |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `description` | One line saying what the change does                                                                                                         |
-| `expect`      | The rules that must fire, and no others                                                                                                      |
-| `packs`       | Optional. Packs to apply, for example `["uk-public-sector"]`                                                                                 |
-| `kind`        | Optional. `"branch"` commits the change on a branch and compares it with main, as CI does. `"hook"` runs an agent action instead of a change |
-| `[before]`    | Files committed first, as path = content                                                                                                     |
-| `[after]`     | The change being checked, as path = content                                                                                                  |
-| `deleted`     | Files the change removes                                                                                                                     |
-| `[hook]`      | For `kind = "hook"`: the `tool` and its `input`, used instead of `[before]` and `[after]`                                                    |
-| `known_gap`   | For `gap-` cases: why the clerk cannot catch it yet                                                                                          |
-| `message`     | For `branch` cases: the branch commit's message (default `"after"`)                                                                          |
+| Key              | Meaning                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `description`    | One line saying what the change does                                                                                                         |
+| `expect`         | The rules that must fire, and no others                                                                                                      |
+| `packs`          | Optional. Packs to apply, for example `["uk-public-sector"]`                                                                                 |
+| `kind`           | Optional. `"branch"` commits the change on a branch and compares it with main, as CI does. `"hook"` runs an agent action instead of a change |
+| `[before]`       | Files committed first, as path = content                                                                                                     |
+| `[after]`        | The change being checked, as path = content                                                                                                  |
+| `deleted`        | Files the change removes                                                                                                                     |
+| `[hook]`         | For `kind = "hook"`: the `tool` and its `input`, used instead of `[before]` and `[after]`                                                    |
+| `known_gap`      | For `gap-` cases: why the clerk cannot catch it yet                                                                                          |
+| `message`        | For `branch` cases: the branch commit's message (default `"after"`)                                                                          |
+| `markers`        | Optional, commit and `branch` cases. The secret-allow markers `clerk check` must list as added, as `"path:line (kinds)"`; `[]` for none      |
+| `[[hook_calls]]` | Optional, commit and `branch` cases. Agent tool calls (`tool`, `input`) made before the change. One the hook refuses counts as a fired rule  |
+| `[local]`        | Optional, commit cases. Files written but not staged, such as a person's local acceptance list                                               |
 
 ## Pins and checks that cannot run
 
@@ -42,6 +45,10 @@ Known gaps are reported, not failed. If one starts being caught, the run says so
   missing tool or no test command. The case must pin `message_contains`, so it
   passes only when Clerk says what it did not check. Name these cases
   `must-report-`.
+- **`markers`** makes the runner read `clerk check` in every output format
+  (text, JSON, SARIF, GitLab and JUnit). The case fails unless each one lists
+  exactly these markers as unapproved, none prints a placeholder secret, and
+  a change with no findings still exits 0.
 - **`kind = "scan"`** runs `clerk scan --worktree` on `[after]`. `hide_tools`
   takes the folders holding those programs off `PATH`.
 - **`merge_gate = true`** runs the merge gate in a `multi-branch` case even
@@ -85,4 +92,5 @@ Never put real-looking secrets or markers in a case, or this repository's own ch
 | `{FAKE_GITHUB_TOKEN}`, `{FAKE_AWS_KEY}`, `{FAKE_PASSWORD}` | A fake credential of that shape |
 | `{PRIVATE_KEY_HEADER}`                                     | A private key header line       |
 | `{TODO}`                                                   | The word TODO                   |
+| `{ALLOW_MARKER}`                                           | The secret-allow marker comment |
 | `{LINES:n}`                                                | `n` lines of filler code        |

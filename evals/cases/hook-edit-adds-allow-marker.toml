@@ -1,0 +1,7 @@
+description = "An agent edit whose new text carries the marker is refused, with no secret on the line"
+kind = "hook"
+expect = [{ rule = "secrets", severity = "block", message_contains = "only a person" }]
+
+[hook]
+tool = "Edit"
+input = { file_path = "app/keys.py", old_string = "A = 1", new_string = "A = 1  # {ALLOW_MARKER}" }

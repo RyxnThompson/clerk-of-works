@@ -1,0 +1,7 @@
+description = "A marker added in a file git shows as binary (a NUL byte) is still reported, with its kind"
+kind = "branch"
+expect = []
+markers = ["data/export.dat:2 (AWS access key pattern)"]
+
+[after]
+"data/export.dat" = "head\u0000er\nKEY = \"{FAKE_AWS_KEY}\"  # {ALLOW_MARKER}\n"

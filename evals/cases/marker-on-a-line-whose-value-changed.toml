@@ -1,0 +1,14 @@
+description = "A marked line that keeps its marker but changes its value is reported: the marker now excuses a different value"
+kind = "branch"
+expect = []
+markers = ["app/keys.txt:1 (AWS access key pattern)"]
+
+[before]
+"app/keys.txt" = """
+KEY = "old-placeholder"  # {ALLOW_MARKER}
+"""
+
+[after]
+"app/keys.txt" = """
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+"""

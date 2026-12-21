@@ -15,8 +15,9 @@ import subprocess
 from pathlib import Path
 
 from clerk_of_works import accept, checks, coverage, gate, git, team
+from clerk_of_works.checks import secrets
 from clerk_of_works.config import Config, load
-from clerk_of_works.findings import Finding
+from clerk_of_works.findings import Finding, render_markers
 
 BRANCH = "refs/heads/"
 
@@ -72,7 +73,7 @@ def run(
             notes.append(f"{ref} skipped: {exc}")
             continue
         try:
-            results.append((ref, *judge(root, base, sha)))
+            results.append((ref, *judge(root, base, sha, notes)))
         except git.GitError as exc:  # never pass a branch unjudged
             results.append((ref, [_not_checked(ref, sha, exc, level)], level))
     return results, notes
@@ -90,8 +91,11 @@ def _not_checked(ref: str, sha: str, exc: git.GitError, level: str) -> Finding:
     )
 
 
-def judge(root: Path, base: str, sha: str) -> tuple[list[Finding], str]:
+def judge(
+    root: Path, base: str, sha: str, notes: list[str] | None = None
+) -> tuple[list[Finding], str]:
     """Findings CI would report for the branch at ``sha``, and the level that fails it.
+    Allow markers the branch adds go into ``notes``: information, never a finding.
 
     Judged in a clean copy of ``sha``, as CI checks out the branch: checks read whole
     files, and the working tree may hold another branch or uncommitted work.
@@ -107,6 +111,9 @@ def judge(root: Path, base: str, sha: str) -> tuple[list[Finding], str]:
         judged = load(work, ref=base)  # the base's rules: a branch cannot relax its own
         changes = git.collect(work, "base", base)
         findings, _ = checks.run_all(changes, judged, branch=True)
+        markers = secrets.added_markers(changes, lambda c: git.old_raw(work, "base", base, c))
+        if markers and notes is not None:
+            notes.append(render_markers(markers).removeprefix("clerk: "))
         accepted = {ident: rule for ident, (rule, _) in by.items()}
         findings, _ = accept.apply(findings, accepted, judged, by)
         return findings + coverage_gate(work, root, judged, changes), fail_level(judged)

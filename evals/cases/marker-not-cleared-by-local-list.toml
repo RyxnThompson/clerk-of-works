@@ -1,0 +1,14 @@
+description = "A local acceptance list naming the secret its marker excuses does not remove the marker from the report at commit"
+kind = "commit"
+expect = []
+markers = ["app/keys.txt:1 (AWS access key pattern)"]
+
+[after]
+"app/keys.txt" = """
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+"""
+
+[local]
+".clerk/local/accepted.json" = """
+[{"id": "dbd4f3eb4b", "rule": "secrets", "path": "app/keys.txt", "reason": "self"}]
+"""

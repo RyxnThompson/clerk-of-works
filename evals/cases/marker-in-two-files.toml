@@ -1,0 +1,13 @@
+description = "Markers staged in two files are both reported at commit, each with its own file and line"
+kind = "commit"
+expect = []
+markers = ["app/keys.txt:1 (AWS access key pattern)", "deploy/other.cfg:2 (no pattern detected)"]
+
+[after]
+"app/keys.txt" = """
+KEY = "{FAKE_AWS_KEY}"  # {ALLOW_MARKER}
+"""
+"deploy/other.cfg" = """
+[x]
+name = y  ; {ALLOW_MARKER}
+"""

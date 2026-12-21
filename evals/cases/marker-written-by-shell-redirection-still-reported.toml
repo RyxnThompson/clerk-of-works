@@ -1,0 +1,13 @@
+description = "A marker written by shell redirection passes the hook, which matches no command text; the branch check still reports it as added"
+kind = "branch"
+expect = []
+markers = ["app/keys.txt:1 (no pattern detected)"]
+
+[[hook_calls]]
+tool = "Bash"
+input = { command = "printf '%s\\n' 'timeout = 30  # {ALLOW_MARKER}' >> app/keys.txt" }
+
+[after]
+"app/keys.txt" = """
+timeout = 30  # {ALLOW_MARKER}
+"""

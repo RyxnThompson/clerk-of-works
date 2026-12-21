@@ -395,6 +395,14 @@ def _unhide(
     return result
 
 
+def old_raw(root: Path, mode: str, base: str | None, change: FileChange) -> list[tuple[int, str]]:
+    """The lines a binary file had before the change, read as ``raw`` is; none if new."""
+    if mode == "all":
+        return []
+    start = run(root, "merge-base", base, "HEAD", check=False).strip() if base else head(root)
+    return raw_lines(_blob(root, f"{start}:{change.old_path or change.path}")) if start else []
+
+
 def _set_raw(change: FileChange, data: bytes) -> None:
     change.binary = True
     change.truncated = len(data) > RAW_LIMIT

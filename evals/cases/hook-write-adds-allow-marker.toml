@@ -1,0 +1,7 @@
+description = "An agent writes a file whose content carries the secret-allow marker: refused, told to ask a person"
+kind = "hook"
+expect = [{ rule = "secrets", severity = "block", message_contains = "only a person" }]
+
+[hook]
+tool = "Write"
+input = { file_path = "app/keys.py", content = "KEY = \"{FAKE_AWS_KEY}\"  # {ALLOW_MARKER}\n" }
