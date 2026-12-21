@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 import unittest
 from pathlib import Path
 
@@ -59,6 +60,15 @@ class ReportParsingTests(unittest.TestCase):
     def test_rejects_broken_report(self):
         with self.assertRaises(coverage.ReportError):
             self._load("<coverage><unclosed>", "coverage.xml")
+
+    def test_reads_a_report_saved_with_a_byte_order_mark(self):
+        report = self._load("\ufeff" + _cobertura(range(1, 3), range(3, 4)), "coverage.xml")
+        self.assertEqual(report["app/core.py"], {1: True, 2: True, 3: False})
+
+    def test_rejects_a_report_in_a_format_it_does_not_know(self):
+        for text in ("<html><body>coverage</body></html>", "", "{}\n", "TN:\nend_of_record\n"):
+            with self.subTest(text=text), self.assertRaises(coverage.ReportError):
+                self._load(text, "coverage.xml")
 
 
 class DiffCoverageTests(unittest.TestCase):
@@ -324,13 +334,74 @@ class DiffCoverageTests(unittest.TestCase):
         ]
         changes = [FileChange("app/core.py", added=[(n, m) for n, m in enumerate(markers, 1)])]
         findings = coverage.diff_coverage(changes, {"app/core.py": {}}, self.config)
-        self.assertEqual([f.line for f in findings], list(range(1, 12)))
+        exclusions = [f for f in findings if f.message.startswith("coverage exclusion")]
+        self.assertEqual([f.line for f in exclusions], list(range(1, 12)))
 
-    def test_zero_executable_lines_does_not_divide_by_zero(self):
+    def test_every_changed_line_excluded_is_not_checked_and_blocks(self):
+        # The report lists the file but measures none of its changed lines.
         report = {"app/core.py": {}}
-        self.assertEqual(
-            coverage.diff_coverage([_change("app/core.py", range(1, 11))], report, self.config), []
+        [finding] = coverage.diff_coverage(
+            [_change("app/core.py", range(1, 11))], report, self.config
         )
+        self.assertEqual((finding.severity, finding.line), ("block", 1))
+        self.assertTrue(finding.message.startswith("coverage not checked:"), finding.message)
+        self.assertIn("app/core.py", finding.message)
+
+    def test_comments_and_docstrings_alone_need_no_measuring(self):
+        with TempRepo() as repo:
+            repo.write("app/core.py", 'def f():\n    """Say\n    more.\n    """\n    # n\n')
+            change = FileChange(
+                "app/core.py",
+                added=[(2, '    """Say'), (3, "    more."), (4, '    """'), (5, "    # n")],
+            )
+            config = load(repo.root)
+            report = {"app/core.py": {1: True}}
+            self.assertEqual(coverage.diff_coverage([change], report, config), [])
+
+    def test_one_entry_matching_two_changed_files_is_credited_to_neither(self):
+        report = {"src/index.py": {n: n <= 5 for n in range(1, 11)}}
+        changes = [
+            _change("pkg/a/src/index.py", range(1, 11)),
+            _change("pkg/b/src/index.py", range(1, 11)),
+        ]
+        findings = coverage.diff_coverage(changes, report, self.config)
+        [ambiguous] = [f for f in findings if "could be any of" in f.message]
+        self.assertEqual(ambiguous.severity, "block")
+        self.assertIn("pkg/a/src/index.py, pkg/b/src/index.py", ambiguous.message)
+        # Credited to neither file, so no percentage is worked out from it.
+        self.assertEqual(findings, [ambiguous])
+
+    def test_source_root_places_an_entry_exactly(self):
+        with TempRepo() as repo:
+            for pkg in ("a", "b"):
+                repo.write(f"pkg/{pkg}/src/index.py", "x = 1\n" * 10)
+            text = _cobertura(range(1, 11), range(0)).replace("app/core.py", "src/index.py")
+            text = text.replace("/work/project/src", str(repo.root / "pkg/a"))
+            report = coverage.load_report(repo.write("coverage.xml", text))
+            changes = [
+                _change("pkg/a/src/index.py", range(1, 11)),
+                _change("pkg/b/src/index.py", range(1, 11)),
+            ]
+            findings = coverage.diff_coverage(changes, report, load(repo.root))
+        # The entry is pkg/a's alone; pkg/b is not in the report, so it is not credited.
+        self.assertEqual([f.path for f in findings], ["pkg/b/src/index.py"])
+        self.assertIn("not in the coverage report", findings[0].message)
+
+    def test_warns_when_the_report_is_older_than_the_head_commit(self):
+        with TempRepo() as repo:
+            path = repo.write("coverage.xml", _cobertura(range(1, 11), range(0)))
+            repo.write("app/core.py", "x = 1\n" * 10)
+            repo.git("add", "app")
+            repo.git("commit", "-q", "-m", "core")
+            os.utime(path, (1_000_000_000, 1_000_000_000))
+            report = coverage.load_report(path)
+            findings = coverage.diff_coverage(
+                [_change("app/core.py", range(1, 11))], report, load(repo.root)
+            )
+        [stale] = findings
+        self.assertEqual(stale.severity, "warn")
+        self.assertIn(f"coverage report {path} was written", stale.message)
+        self.assertIn("days before the head commit", stale.message)
 
 
 class CoverageCommandTests(unittest.TestCase):
@@ -360,6 +431,20 @@ class CoverageCommandTests(unittest.TestCase):
                 code = cli.main(["-C", str(repo.root), "coverage"])
             self.assertEqual(code, 1, out.getvalue())
             self.assertIn("app/omitted.py", out.getvalue())
+
+    def test_fails_on_an_untested_report_saved_with_a_byte_order_mark(self):
+        with TempRepo() as repo:
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write("app/core.py", "".join(f"x{n} = {n}\n" for n in range(1, 11)))
+            repo.git("add", "-A")
+            repo.git("commit", "-q", "-m", "core")
+            repo.write("coverage.xml", "\ufeff" + _cobertura(range(1, 6), range(6, 11)))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                code = cli.main(["-C", str(repo.root), "coverage"])
+            self.assertEqual(code, 1, out.getvalue())
+            self.assertIn("50% of changed lines are tested (5/10)", out.getvalue())
+            self.assertNotIn("well tested", out.getvalue())
 
     def test_explains_when_no_report(self):
         with TempRepo() as repo:
