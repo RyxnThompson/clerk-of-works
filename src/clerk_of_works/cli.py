@@ -889,7 +889,9 @@ COMMANDS = {
 
 # Where people report a finding they think is wrong. Shown only to people, never in
 # agent hook output, so it costs no model tokens.
-REPORT_URL = "https://github.com/clerk-of-works-org/clerk-of-works/issues/new?template=false-positive.yml"
+REPORT_URL = (
+    "https://github.com/clerk-of-works-org/clerk-of-works/issues/new?template=false-positive.yml"
+)
 
 # Problems the user can fix: shown as one line, exit code 2, never a traceback.
 USER_ERRORS = (git.GitError, tasks.TaskError, coverage.ReportError, OSError)
