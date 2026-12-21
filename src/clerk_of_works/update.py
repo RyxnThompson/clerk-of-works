@@ -8,7 +8,9 @@ mirror, over SSH or HTTPS, with whatever access the person already has.
 It never slows a command down: commands only read a small cache, and a stale
 cache is refreshed by a detached background process, at most once a day. It
 never prompts for credentials, stays silent when offline, and is off in CI, in
-agent and git hooks, for editable installs and when CLERK_NO_UPDATE_CHECK is set.
+agent hooks, for editable installs and when CLERK_NO_UPDATE_CHECK is set. In git
+hooks it is off because the hook launcher sets CLERK_NO_UPDATE_CHECK=1 for the
+pre-commit check (pre-push and trailers are quiet commands).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ import time
 from importlib import metadata
 from pathlib import Path
 
-from clerk_of_works import __version__
+from clerk_of_works import __version__, git
 
 DIST = "clerk-of-works"
 DEFAULT_SOURCE = "https://github.com/RyxnThompson/clerk-of-works.git"
@@ -72,7 +74,11 @@ def latest_tag(source: str, run=subprocess.run) -> str:
     }
     try:
         proc = run(
-            ["git", "ls-remote", "--tags", "--refs", DEFAULT_SOURCE if source == PYPI else source],
+            git.command(
+                # Programs a repository's config names to fetch passwords are not run.
+                *("-c", "credential.helper=", "-c", "core.askPass="),
+                *("ls-remote", "--tags", "--refs", DEFAULT_SOURCE if source == PYPI else source),
+            ),
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
@@ -171,8 +177,13 @@ def _refresh_in_background(source: str) -> None:
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    # -P and the cache folder as the working folder: the project's own files (a
+    # json.py, a clerk_of_works/ folder, its git config) must not be what runs.
+    folder = cache_file().parent
+    folder.mkdir(parents=True, exist_ok=True)
     subprocess.Popen(
-        [sys.executable, "-m", "clerk_of_works.update", source],
+        [sys.executable, "-P", "-m", "clerk_of_works.update", source],
+        cwd=folder,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

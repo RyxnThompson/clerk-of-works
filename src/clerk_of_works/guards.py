@@ -28,7 +28,7 @@ import tempfile
 from dataclasses import replace
 from pathlib import Path
 
-from clerk_of_works import deps, shell, tasks
+from clerk_of_works import deps, git, shell, tasks
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -347,7 +347,7 @@ def _ignored(root: Path, rel: str) -> bool:
     for candidate in (rel, rel.rstrip("/") + "/"):
         try:
             proc = subprocess.run(
-                ["git", "check-ignore", "-q", "--no-index", "--", candidate],
+                git.command("check-ignore", "-q", "--no-index", "--", candidate),
                 cwd=root,
                 capture_output=True,
                 timeout=30,

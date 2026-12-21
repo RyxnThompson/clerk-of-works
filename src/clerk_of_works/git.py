@@ -84,10 +84,30 @@ def _hook_variables_removed() -> Iterator[None]:
         os.environ.update(saved)
 
 
+# A repository's config can name a program that git runs on its own. core.fsmonitor
+# runs on almost any command that reads the working tree, and gpg.program on any
+# commit when commit.gpgSign is set, so a project could make Clerk run its code.
+# Every git call Clerk makes is built here, with them switched off.
+SAFE_SETTINGS = ("-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false")
+# diff.external and a diff driver's textconv run programs on `git diff`.
+SAFE_DIFF = ("--no-ext-diff", "--no-textconv")
+
+
+def command(*args: str) -> list[str]:
+    """The argument list for a git command, with the settings that run programs off."""
+    words = list(args)
+    at = 0
+    while words[at : at + 1] == ["-c"]:
+        at += 2
+    if words[at : at + 1] == ["diff"]:
+        words[at + 1 : at + 1] = SAFE_DIFF
+    return ["git", *SAFE_SETTINGS, *words]
+
+
 def succeeds(root: Path, *args: str) -> bool:
     """True when the git command exits 0. Output is discarded."""
     try:
-        proc = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=_TIMEOUT)
+        proc = subprocess.run(command(*args), cwd=root, capture_output=True, timeout=_TIMEOUT)
     except subprocess.TimeoutExpired:
         return False
     return proc.returncode == 0
@@ -101,7 +121,7 @@ def _exec(root: Path, *args: str, timeout: int = _TIMEOUT) -> tuple[int | None, 
     """
     try:
         proc = subprocess.run(
-            ["git", *args],
+            command(*args),
             cwd=root,
             capture_output=True,
             text=True,
@@ -137,7 +157,7 @@ def run(root: Path, *args: str, check: bool = True, timeout: int = _TIMEOUT) -> 
 def is_repo(root: Path) -> bool:
     try:
         proc = subprocess.run(
-            ["git", "rev-parse", "--is-inside-work-tree"],
+            command("rev-parse", "--is-inside-work-tree"),
             cwd=root,
             capture_output=True,
             text=True,
@@ -337,7 +357,7 @@ def _blob(root: Path, spec: str, limit: int | None = None) -> bytes:
     most, which is enough to tell that the file is longer than the limit."""
     try:
         with subprocess.Popen(
-            ["git", "cat-file", "blob", spec],
+            command("cat-file", "blob", spec),
             cwd=root,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -383,7 +403,7 @@ def _marked(root: Path, commit: str, paths: list[str]) -> set[str]:
 
         def git(*args: str, data: str = "") -> subprocess.CompletedProcess[str]:
             return subprocess.run(
-                ["git", *args], cwd=root, env=env, input=data, capture_output=True,
+                command(*args), cwd=root, env=env, input=data, capture_output=True,
                 text=True, encoding="utf-8", errors="replace", timeout=_TIMEOUT,
             )  # fmt: skip
 

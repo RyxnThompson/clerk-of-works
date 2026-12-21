@@ -507,7 +507,7 @@ def _ci(root: Path, ci: str) -> list[Action]:
 def apply(root: Path, actions: list[Action]) -> None:
     for action in actions:
         if action.kind == "run":
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(git.command("init", "-q"), cwd=root, check=True)
         elif action.kind in ("create", "update", "append"):
             path = root / action.path
             path.parent.mkdir(parents=True, exist_ok=True)

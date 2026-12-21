@@ -222,7 +222,7 @@ def add(
     human = accountable(root)
     if human:
         args += ["--trailer", f"{HUMAN_TRAILER}: {human}"]
-    command = ["git", "interpret-trailers", "--in-place", "--if-exists", "doNothing"]
+    command = git.command("interpret-trailers", "--in-place", "--if-exists", "doNothing")
     # A slow git should not fail the commit: the trailers are a label, not a check.
     with contextlib.suppress(subprocess.TimeoutExpired):
         # A list of arguments with no shell, so the model name cannot inject a command.

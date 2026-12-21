@@ -122,7 +122,7 @@ def environment(work: Path, root: Path) -> dict[str, str]:
 def merge_onto(work: Path, head: str, base: str) -> list[Finding]:
     try:
         proc = subprocess.run(
-            ["git", *_IDENTITY, "merge", "--no-ff", "--no-edit", "-q", head],
+            git.command(*_IDENTITY, "merge", "--no-ff", "--no-edit", "-q", head),
             cwd=work,
             capture_output=True,
             text=True,
