@@ -402,7 +402,7 @@ def _marked(root: Path, commit: str, paths: list[str]) -> set[str]:
     if not commit or not paths:
         return set()
     with tempfile.TemporaryDirectory() as tmp:
-        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        env = {**os.environ, **_REAL_OBJECTS, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
 
         def git(*args: str, data: str = "") -> subprocess.CompletedProcess[str]:
             return subprocess.run(
@@ -455,12 +455,9 @@ def _unhide(
 
 
 # Settings from outside the repository that change what a diff prints.
-_DIFF_VARIABLES = (
-    "GIT_EXTERNAL_DIFF",
-    "GIT_DIFF_OPTS",
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_PARAMETERS",
-)
+_DIFF_VARIABLES = ("GIT_EXTERNAL_DIFF", "GIT_DIFF_OPTS")
+# What a commit stores, not what refs/replace/ says to show in its place.
+_REAL_OBJECTS = {"GIT_NO_REPLACE_OBJECTS": "1"}
 _RAW_ENTRY = re.compile(r"^:(\d{6}) (\d{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])\d*$")
 _GITLINK = "160000"
 
@@ -482,6 +479,7 @@ def _plumb(root: Path, *args: str) -> bytes:
     """Output of a git command the inventory depends on. Any failure is an error, never
     empty output. GIT_INDEX_FILE stays: `git commit <path>` commits a temporary index."""
     env = {name: value for name, value in os.environ.items() if name not in _DIFF_VARIABLES}
+    env.update(_REAL_OBJECTS)
     try:
         proc = subprocess.run(
             command(*args), cwd=root, env=env, capture_output=True, timeout=_TIMEOUT
@@ -489,7 +487,8 @@ def _plumb(root: Path, *args: str) -> bytes:
     except subprocess.TimeoutExpired:
         raise GitError(f"git {args[0]} timed out after {_TIMEOUT}s") from None
     if proc.returncode != 0:
-        raise GitError(f"git {args[0]} failed with exit code {proc.returncode}")
+        said = proc.stderr.decode("utf-8", "replace").strip().splitlines()[:1]
+        raise GitError(f"git {args[0]} failed with exit code {proc.returncode}: {' '.join(said)}")
     return proc.stdout
 
 
@@ -506,7 +505,7 @@ def inventory(root: Path, mode: str, base: str | None = None) -> list[Entry]:
     entries = []
     for meta in names:
         match = _RAW_ENTRY.match(meta)
-        paths = [next(names, ""), *([next(names, "")] if meta[-4:-3] in ("R", "C") else [])]
+        paths = [next(names, ""), *([next(names, "")] if match and match[5] in "RC" else [])]
         if match is None or "" in paths:
             raise GitError(f"git {args[0]} printed an entry that cannot be read")
         old_mode, new_mode, old_id, new_id, status = match.groups()

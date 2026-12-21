@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import io
 import json
 import os
 import subprocess
 import unittest
 from unittest import mock
 
-from clerk_of_works import accept, checks, git
+from clerk_of_works import accept, checks, cli, git
 from clerk_of_works.config import load
 from clerk_of_works.findings import Finding, render_json
 from tests.helpers import FAKE_AWS_KEY, TempRepo
@@ -99,8 +101,9 @@ class InventoryTests(unittest.TestCase):
 
     def test_unusual_file_names_are_each_inspected_under_their_own_name(self) -> None:
         names = ["a b.py", "new\nline.py", "q\"uote's.py", "caf\u00e9/\u65e5\u672c.py"]
-        for name in names:
-            self.repo.stage(name, "x = 1\n")
+        blob = self.repo.git("hash-object", "-w", "--stdin", data="x = 1\n").strip()
+        listed = "".join(f"100644 {blob}\t{name}\0" for name in names)
+        self.repo.git("update-index", "-z", "--index-info", data=listed)  # no file: any OS
         self.assertEqual(self.judged(), [])
         changes = git.collect(self.repo.root, "staged")
         self.assertEqual(
@@ -136,3 +139,82 @@ class InventoryTests(unittest.TestCase):
         docs = json.loads(render_json([want, other], 1))["findings"]
         self.assertEqual(docs[0], dataclasses.asdict(want))
         self.assertEqual(set(docs[0]) - set(docs[1]), {"check", "reason", "completeness"})
+
+    def test_replace_refs_cannot_swap_what_is_read_staged_or_on_a_branch(self) -> None:
+        self.repo.stage("app.cfg", KEY_LINE)
+        real = self.repo.git("rev-parse", ":app.cfg").strip()
+        clean = self.repo.git("hash-object", "-w", "--stdin", data='k = "nothing"\n').strip()
+        self.repo.git("replace", real, clean)
+        self.assertEqual(self.judged(), [("secrets", "block", "app.cfg")])
+        self.repo.git("checkout", "-q", "-b", "feature")
+        self.repo.git("commit", "-q", "-m", "key")
+        self.assertEqual(self.judged("base"), [("secrets", "block", "app.cfg")])
+
+    def test_replaced_attributes_cannot_mark_a_file_not_to_diff(self) -> None:
+        self.repo.stage(".gitattributes", "# none\n")
+        self.repo.git("commit", "-q", "-m", "attributes")
+        hide = self.repo.git("hash-object", "-w", "--stdin", data="* -diff\n").strip()
+        self.repo.git("replace", self.repo.git("rev-parse", "HEAD:.gitattributes").strip(), hide)
+        self.repo.stage("app.py", "x = 1\n")
+        got = [(c.path, c.binary, c.added) for c in git.collect(self.repo.root, "staged")]
+        self.assertEqual(got, [("app.py", False, [(1, "x = 1")])])
+
+    def test_commands_that_read_a_branch_fail_when_it_cannot_be_read(self) -> None:
+        self.repo.git("checkout", "-q", "--orphan", "feature")
+        self.repo.stage("app.py", KEY_LINE)
+        self.repo.git("commit", "-q", "-m", "no merge base")
+        self.repo.write("coverage.xml", "<coverage/>\n")  # `coverage` looks for it first
+        for name in ("deps", "scan", "coverage", "mutate"):
+            said = io.StringIO()
+            with self.subTest(name):
+                with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
+                    code = cli.main(["-C", str(self.repo.root), name, "--base", "main"])
+                self.assertEqual(code, 2)
+                self.assertIn("could not be read (git-failed: git merge-base", said.getvalue())
+
+    def test_unreadable_object_blocks_under_its_own_path(self) -> None:
+        self.repo.stage("ok.py", "x = 1\n")
+        self.repo.stage("gone.py", "y = 2\n")
+        blob = self.repo.git("rev-parse", ":gone.py").strip()
+        (self.repo.root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        changes = git.collect(self.repo.root, "staged")
+        got = [(c.path, c.unchecked.split(":")[0], c.added) for c in changes]
+        self.assertEqual(got, [("gone.py", "unreadable-object", []), ("ok.py", "", [(1, "x = 1")])])
+        self.assertEqual(self.judged(), [("not-checked", "block", "gone.py")])
+
+    def test_malformed_inventory_or_failed_git_is_never_read_as_no_changes(self) -> None:
+        self.repo.stage("app.py", KEY_LINE)
+        real = git._plumb
+        no_path = b":000000 100644 " + b"0" * 40 + b" " + b"1" * 40 + b" A\0"
+        for raw in (b":100644 bad\0app.py\0", no_path):
+
+            def fake(root, *args, raw=raw):
+                return raw if "--raw" in args else real(root, *args)
+
+            with self.subTest(raw), mock.patch.object(git, "_plumb", fake):
+                changes = git.collect(self.repo.root, "staged")
+            want = "git-failed: git diff-index printed an entry that cannot be read"
+            self.assertEqual([(c.path, c.unchecked) for c in changes], [("", want)])
+        with self.assertRaisesRegex(git.GitError, "^git cat-file failed with exit code 128: fatal"):
+            git._plumb(self.repo.root, "cat-file", "blob", "0" * 40)
+
+    def test_modified_file_keeps_line_numbers_and_endings_under_outside_settings(self) -> None:
+        lines = [f"v{n} = {n}" for n in range(1, 31)]
+        (self.repo.root / "app.py").write_bytes("\r\n".join(lines).encode() + b"\r\n")
+        self.repo.git("add", "app.py")
+        self.repo.git("commit", "-q", "-m", "crlf")
+        lines[9], lines[20] = "ten = 10", KEY_LINE.strip()
+        (self.repo.root / "app.py").write_bytes("\r\n".join(lines).encode() + b"\r\n")
+        self.repo.git("add", "app.py")
+        outside = {"GIT_DIFF_OPTS": "--unified=9", "GIT_EXTERNAL_DIFF": "false"}
+        with injected("diff.noprefix=true", "diff.interHunkContext=9", "diff.context=9", **outside):
+            (change,) = git.collect(self.repo.root, "staged")
+            self.assertEqual(change.added, [(10, "ten = 10"), (21, KEY_LINE.strip())])
+            self.assertEqual(change.removed, ["v10 = 10", "v21 = 21"])
+            self.assertEqual(self.judged(), [("secrets", "block", "app.py")])
+
+    def test_submodule_pointer_reads_as_git_prints_it(self) -> None:
+        commit = self.repo.git("rev-parse", "HEAD").strip()
+        self.repo.git("update-index", "--add", "--cacheinfo", f"160000,{commit},sub")
+        (change,) = git.collect(self.repo.root, "staged")
+        self.assertEqual((change.path, change.added), ("sub", [(1, f"Subproject commit {commit}")]))

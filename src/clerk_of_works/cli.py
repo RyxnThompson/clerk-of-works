@@ -601,7 +601,9 @@ def _branch_changes(root: Path, config, base: str | None, worktree: bool = False
     if worktree:
         return git.collect(root, "worktree")
     changes = git.collect(root, "base", team.resolve_base(root, base, config))
-    return [c for c in changes if not c.unchecked]  # `clerk check` reports those
+    if unread := [c.unchecked for c in changes if c.unchecked]:
+        raise git.GitError(f"the branch's changes could not be read ({unread[0]})")
+    return changes
 
 
 def _team(args: argparse.Namespace, root: Path) -> int:

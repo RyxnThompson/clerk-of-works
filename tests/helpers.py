@@ -73,9 +73,9 @@ class TempRepo:
     def __exit__(self, *exc: object) -> None:
         self._tmp.cleanup()
 
-    def git(self, *args: str) -> str:
+    def git(self, *args: str, data: str | None = None) -> str:
         return subprocess.run(
-            ["git", *args], cwd=self.root, check=True, capture_output=True, text=True
+            ["git", *args], cwd=self.root, check=True, capture_output=True, text=True, input=data
         ).stdout
 
     def write(self, rel: str, text: str) -> Path:
