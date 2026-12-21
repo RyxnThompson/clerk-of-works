@@ -60,13 +60,22 @@ class PreToolTests(unittest.TestCase):
             code, _, _ = _run(repo, "claude", "pre-tool", _write(path, "x"))
             self.assertEqual(code, 2)
 
-    def test_force_pushing_a_protected_branch_is_blocked(self):
+    def test_a_force_push_is_not_judged_by_its_text(self):
+        # Step 4 of #199: the hosting platform's branch rule refuses it, not the agent hook.
         with TempRepo() as repo:
-            command = "git push --force origin main"
-            payload = {"tool_name": "Bash", "tool_input": {"command": command}}
-            code, _, err = _run(repo, "claude", "pre-tool", payload)
-            self.assertEqual(code, 2)
-            self.assertIn("hook-bypass", err)
+            for command in (
+                "git push --force origin main",
+                "git push origin +main",
+                "git push --mirror origin",
+                "git push -f",
+                "git push --force-with-lease origin HEAD:refs/heads/master",
+                "git push -f origin fix-main-page",
+            ):
+                with self.subTest(command=command):
+                    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+                    code, _, err = _run(repo, "claude", "pre-tool", payload)
+                    self.assertEqual(code, 0)
+                    self.assertNotIn("hook-bypass", err)
 
     def test_a_command_that_skips_git_hooks_is_not_judged_by_its_text(self):
         # Step 3 of #199: `clerk check --base` reports the commit it makes instead.

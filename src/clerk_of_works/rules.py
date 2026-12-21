@@ -29,12 +29,13 @@ RULES: dict[str, dict[str, str]] = {
         "team rules.",
     },
     "hook-bypass": {
-        "what": "Force-pushing to a main branch, or an agent running a people-only command "
-        "such as `clerk accept` or writing a Clerk-Accepted line. A command that skips or "
-        "redirects git hooks is not blocked before it runs: `unchecked-commit` reports the "
-        "commit it makes.",
+        "what": "An agent running a people-only command such as `clerk accept`, or writing "
+        "a Clerk-Accepted line. A command that skips or redirects git hooks is not blocked "
+        "before it runs: `unchecked-commit` reports the commit it makes. A force push is not "
+        "blocked either: the hosting platform's branch rule refuses it, if you have turned "
+        "it on.",
         "why": "Bypassing a failing check hides the problem instead of fixing it.",
-        "fix": "Fix what the check found, or push to a branch and open a pull request.",
+        "fix": "Fix what the check found.",
     },
     "policy-change": {
         "what": "A branch changes the clerk config (.clerk/config.toml), adds git attributes "
