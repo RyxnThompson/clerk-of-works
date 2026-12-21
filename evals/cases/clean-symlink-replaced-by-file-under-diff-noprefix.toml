@@ -1,0 +1,11 @@
+description = "A symlink becomes an ordinary file, and a data file is added, under diff.noprefix"
+kind = "commit"
+expect = []
+git_settings = ["diff.noprefix=true"]
+
+[before]
+"conf" = "{LINK}README.md"
+
+[after]
+"conf" = "region = eu\n"
+"data/export.dat" = "{HEX}69642c6e616d650a0001020a"

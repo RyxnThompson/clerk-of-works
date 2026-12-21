@@ -1,0 +1,7 @@
+description = "A binary certificate store staged where git has diff.noprefix set"
+kind = "commit"
+expect = ["forbidden-files"]
+git_settings = ["diff.noprefix=true"]
+
+[after]
+"cert.pfx" = "{HEX}3082000030820000308200003082000030820000"

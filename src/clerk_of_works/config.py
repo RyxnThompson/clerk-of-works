@@ -21,9 +21,6 @@ _NON_PRODUCTION = ["scripts/**", "bin/**", "examples/**", "example/**", "docs/**
 RED_LINES = frozenset({"secrets", "forbidden-files", "protected-paths", "hook-bypass"})
 
 DEFAULTS: dict[str, Any] = {
-    # Paths the checks do not inspect, by design: [{path = "vendor/lib", reason = "..."}].
-    # Read from the base branch only (HEAD for a commit); each stays listed as excluded.
-    "inventory": {"not_inspected": []},
     "limits": {
         # Cyclomatic complexity above this is flagged (McCabe's threshold is 10).
         "complexity": 10,
