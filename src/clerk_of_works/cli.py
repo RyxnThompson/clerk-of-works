@@ -62,6 +62,7 @@ class CheckReport:
     verbose_plan: tuple[list[str], dict[str, str]] | None = None
     files_checked: int = 0
     lines_checked: int = 0
+    partial: int = 0  # files only partly read (a binary file past the scan limit)
     markers: tuple[AllowMarker, ...] = ()  # information, not findings: no exit code
 
     @property
@@ -344,6 +345,7 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     if args.verbose:
         verbose_plan = checks.check_plan(config, audit=is_audit, branch=is_branch)
     report = CheckReport(ran, fail_on, mode, config, verbose_plan, files_checked, lines_checked)
+    report.partial = sum(1 for c in changes if c.truncated)
     # Collected apart from the findings, so no allow list, trailer or acceptance clears one.
     old = None if is_audit else (lambda c: git.old_raw(config.root, mode, args.base, c))
     report.markers = tuple(secrets.added_markers(changes, old))
@@ -367,7 +369,7 @@ def _print_findings(
 
     def _json() -> str:
         counts = (report.ran, report.files_checked, report.lines_checked)
-        doc = json.loads(render_json(findings, *counts, markers=markers))
+        doc = json.loads(render_json(findings, *counts, markers=markers, partial=report.partial))
         if report.verbose_plan:
             doc["ran"] = report.verbose_plan[0]
             doc["skipped"] = report.verbose_plan[1]
@@ -395,6 +397,7 @@ def _print_findings(
                 show_ids=True,
                 files_checked=report.files_checked,
                 lines_checked=report.lines_checked,
+                partial=report.partial,
             )
         )
     if note:
@@ -600,7 +603,8 @@ def _branch_changes(root: Path, config, base: str | None, worktree: bool = False
     """What this branch changes compared with its base, or uncommitted work only."""
     if worktree:
         return git.collect(root, "worktree")
-    return git.collect(root, "base", team.resolve_base(root, base, config))
+    changes = git.collect(root, "base", team.resolve_base(root, base, config))
+    return [c for c in changes if not c.unchecked]  # `clerk check` reports those
 
 
 def _team(args: argparse.Namespace, root: Path) -> int:

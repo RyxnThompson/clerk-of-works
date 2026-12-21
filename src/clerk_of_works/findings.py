@@ -13,6 +13,10 @@ from dataclasses import asdict, dataclass, replace
 
 # The severity of a finding that was accepted and stays in the report (see accept.apply).
 ACCEPTED = "accepted"
+# The severity of a path the base branch's config lists as not inspected by design: it
+# stays in every report and never fails a check (see checks.not_checked).
+EXCLUDED = "excluded"
+NOT_CHECKED = "not-checked"
 MASK = "***"
 _URL_USER = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s?#'\"<>]*@", re.I)
 
@@ -46,6 +50,11 @@ class Finding:
     line: int = 0
     fix: str = ""
     fingerprint: str = ""  # stable id a person can accept once (see accept.py)
+    # For rule not-checked: the check that could not finish, why (a fixed list of
+    # reasons), and how much of the scope it read: "partial" or "none".
+    check: str = ""
+    reason: str = ""
+    completeness: str = ""
 
     def render(self, show_id: bool = False) -> str:
         where = f"{self.path}:{self.line}" if self.line else self.path
@@ -89,8 +98,21 @@ def render_markers(markers: list[AllowMarker], verb: str = "added") -> str:
 def _counts(findings: list[Finding]) -> str:
     blocks = sum(1 for f in findings if f.severity == "block")
     accepted = sum(1 for f in findings if f.severity == ACCEPTED)
-    tail = f", {accepted} accepted" if accepted else ""
-    return f"{blocks} blocking, {len(findings) - blocks - accepted} warnings{tail}"
+    excluded = sum(1 for f in findings if f.severity == EXCLUDED)
+    tail = (f", {accepted} accepted" if accepted else "") + (
+        f", {excluded} excluded" if excluded else ""
+    )
+    return f"{blocks} blocking, {len(findings) - blocks - accepted - excluded} warnings{tail}"
+
+
+def inspection(findings: list[Finding], files: int, partial: int = 0) -> dict[str, int]:
+    """How many changed files were fully inspected, partly inspected, not inspected
+    because inspection failed, and excluded by the base branch's policy."""
+    ours = [f for f in findings if f.rule == NOT_CHECKED]
+    excluded = sum(1 for f in ours if f.severity == EXCLUDED)
+    none = len(ours) - excluded
+    return {"full": files - partial - none - excluded, "partial": partial, "none": none,
+            "excluded": excluded}  # fmt: skip
 
 
 def render_text(
@@ -99,11 +121,16 @@ def render_text(
     show_ids: bool = False,
     files_checked: int = 0,
     lines_checked: int = 0,
+    partial: int = 0,
 ) -> str:
     scope = ""
     if files_checked:
         f_word = "file" if files_checked == 1 else "files"
         l_word = "added line" if lines_checked == 1 else "added lines"
+        split = inspection(findings, files_checked, partial)
+        if split["full"] != files_checked:  # never one count that reads as "all inspected"
+            f_word += (": {full} fully inspected, {partial} partially inspected, "
+                       "{none} not inspected, {excluded} excluded").format(**split)  # fmt: skip
         scope = f" ({files_checked} {f_word}, {lines_checked} {l_word})"
     if not findings:
         return f"clerk: {checks_run} checks passed{scope}"
@@ -135,18 +162,26 @@ def render_summary(findings: list[Finding], checks_run: int, top: int = 3) -> st
     return "\n".join(lines)
 
 
+def _as_dict(finding: Finding) -> dict:
+    """A finding for JSON. Only a not-checked finding has check, reason and completeness."""
+    doc = asdict(_masked(finding))
+    return {k: v for k, v in doc.items() if v or k not in ("check", "reason", "completeness")}
+
+
 def render_json(
     findings: list[Finding],
     checks_run: int,
     files_checked: int = 0,
     lines_checked: int = 0,
     markers: list[AllowMarker] | None = None,
+    partial: int = 0,
 ) -> str:
     doc: dict = {
         "checks_run": checks_run,
         "files_checked": files_checked,
         "lines_checked": lines_checked,
-        "findings": [asdict(_masked(f)) for f in findings],
+        "inspection": inspection(findings, files_checked, partial),
+        "findings": [_as_dict(f) for f in findings],
         "allow_markers": [m.as_dict() for m in markers or []],
     }
     return json.dumps(doc, indent=2)

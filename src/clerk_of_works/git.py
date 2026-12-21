@@ -37,6 +37,9 @@ class FileChange:
     # Set when git called the file binary for a NUL byte but it reads as text, so its
     # lines were read as text: the line to report that at (see ``_drop_nul``).
     nul: int = 0
+    # Set when the file could not be inspected: "<reason>: <detail>" (see ``inventory``).
+    # An empty path then means the whole change. No check reads such a file's lines.
+    unchecked: str = ""
 
     @property
     def size(self) -> int:
@@ -408,7 +411,8 @@ def _marked(root: Path, commit: str, paths: list[str]) -> set[str]:
             )  # fmt: skip
 
         if git("read-tree", commit).returncode != 0:
-            return set()
+            # Unknown is not "no attributes": that would read every hidden file as text.
+            raise GitError(f"git read-tree {commit} failed, so its git attributes are unread")
         out = git("check-attr", "--cached", "--stdin", "-z", "diff", data="\0".join(paths)).stdout
     fields = out.split("\0")
     return {fields[i] for i in range(0, len(fields) - 2, 3) if fields[i + 2] == "unset"}
@@ -448,6 +452,131 @@ def _unhide(
             again.raw = [line for line in raw_lines(data[:RAW_LIMIT]) if line[0] not in new]
         result.extend(redone or [change])
     return result
+
+
+# Settings from outside the repository that change what a diff prints.
+_DIFF_VARIABLES = (
+    "GIT_EXTERNAL_DIFF",
+    "GIT_DIFF_OPTS",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+)
+_RAW_ENTRY = re.compile(r"^:(\d{6}) (\d{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])\d*$")
+_GITLINK = "160000"
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One changed path in git's raw inventory: what it was and what it becomes."""
+
+    status: str
+    path: str
+    old_mode: str
+    new_mode: str
+    old_id: str
+    new_id: str
+    old_path: str = ""
+
+
+def _plumb(root: Path, *args: str) -> bytes:
+    """Output of a git command the inventory depends on. Any failure is an error, never
+    empty output. GIT_INDEX_FILE stays: `git commit <path>` commits a temporary index."""
+    env = {name: value for name, value in os.environ.items() if name not in _DIFF_VARIABLES}
+    try:
+        proc = subprocess.run(
+            command(*args), cwd=root, env=env, capture_output=True, timeout=_TIMEOUT
+        )
+    except subprocess.TimeoutExpired:
+        raise GitError(f"git {args[0]} timed out after {_TIMEOUT}s") from None
+    if proc.returncode != 0:
+        raise GitError(f"git {args[0]} failed with exit code {proc.returncode}")
+    return proc.stdout
+
+
+def inventory(root: Path, mode: str, base: str | None = None) -> list[Entry]:
+    """Every path a commit ("staged") or a branch ("base") changes, from git's plumbing:
+    every status, with both object ids. Nothing here depends on how a diff is printed."""
+    if mode == "staged":
+        args = ["diff-index", "--cached", head(root) or EMPTY_TREE]
+    else:
+        start = _plumb(root, "merge-base", str(base), "HEAD").decode().strip()
+        args = ["diff-tree", "-r", start, "HEAD"]
+    fields = _plumb(root, *args, "--raw", "-z", "--no-abbrev", "-M").decode("utf-8", "replace")
+    names = iter(fields.split("\0")[:-1])
+    entries = []
+    for meta in names:
+        match = _RAW_ENTRY.match(meta)
+        paths = [next(names, ""), *([next(names, "")] if meta[-4:-3] in ("R", "C") else [])]
+        if match is None or "" in paths:
+            raise GitError(f"git {args[0]} printed an entry that cannot be read")
+        old_mode, new_mode, old_id, new_id, status = match.groups()
+        old_path = paths[0] if len(paths) == 2 else ""
+        entries.append(Entry(status, paths[-1], old_mode, new_mode, old_id, new_id, old_path))
+    return entries
+
+
+def _numbered(data: bytes) -> list[tuple[int, str]]:
+    """A blob's lines as a diff against nothing would give them."""
+    lines = data.decode("utf-8", errors="replace").split("\n")
+    return list(enumerate(lines[:-1] if lines[-1] == "" else lines, start=1))
+
+
+def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
+    """The lines ``entry`` changes, read from the two objects it names."""
+    change = FileChange(entry.path, deleted=entry.status == "D", old_path=entry.old_path)
+    if entry.status not in "ACDMRT":
+        change.unchecked = f"unknown-git-status: git reports status {entry.status}"
+        return change
+    sides = [(entry.old_mode, entry.old_id), (entry.new_mode, entry.new_id)]
+    # A submodule's commit is not in this repository: its line reads as git prints it.
+    links = [[(1, f"Subproject commit {i}")] if m == _GITLINK else None for m, i in sides]
+    old, new = (
+        b"" if link or not int(mode) else _plumb(root, "cat-file", "blob", ident)
+        for link, (mode, ident) in zip(links, sides, strict=True)
+    )
+    nul = b"\0" in new[:_SNIFF]
+    gone_binary = change.deleted and b"\0" in old[:_SNIFF]
+    if entry.path in marked or gone_binary or (nul and not _reads_as_text(new)):
+        change.binary = True
+        if not change.deleted:
+            _set_raw(change, new)
+        return change
+    if any(links) or "000000" in (entry.old_mode, entry.new_mode):
+        change.added = links[1] or _numbered(new)
+        change.removed = [text for _, text in links[0] or _numbered(old)]
+    elif old != new:
+        pinned = ("--no-color", "-U0", "--inter-hunk-context=0", "--text", "--src-prefix=a/")
+        patch = _plumb(root, "diff", *pinned, "--dst-prefix=b/", entry.old_id, entry.new_id)
+        parsed = parse_diff(patch.decode("utf-8", errors="replace"))
+        if len(parsed) != 1:
+            raise GitError("git diff printed a patch that cannot be read")
+        change.added, change.removed = parsed[0].added, parsed[0].removed
+    # As universal newlines read a CRLF file before; a lone carriage return now stays.
+    change.added = [(n, text.removesuffix("\r")) for n, text in change.added]
+    change.removed = [text.removesuffix("\r") for text in change.removed]
+    if nul:
+        _drop_nul(change)
+        new_lines = {number for number, _ in change.added}
+        change.raw = [line for line in raw_lines(new[:RAW_LIMIT]) if line[0] not in new_lines]
+    return change
+
+
+def _collect_objects(root: Path, mode: str, base: str | None) -> list[FileChange]:
+    """Staged and base modes: each inventoried path is inspected from its objects, or
+    comes back ``unchecked`` with the reason. It is never dropped and never read as empty."""
+    try:
+        entries = inventory(root, mode, base)
+        trusted = base if mode == "base" else head(root)
+        marked = _marked(root, trusted or "", [e.path for e in entries if e.status != "D"])
+    except (GitError, subprocess.TimeoutExpired) as exc:
+        return [FileChange("", unchecked=f"git-failed: {exc}")]
+    changes = []
+    for entry in entries:
+        try:
+            changes.append(_inspect(root, entry, marked))
+        except GitError as exc:
+            changes.append(FileChange(entry.path, unchecked=f"unreadable-object: {exc}"))
+    return changes
 
 
 def old_raw(root: Path, mode: str, base: str | None, change: FileChange) -> list[tuple[int, str]]:
@@ -545,14 +674,12 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
         changes = _unhide(root, parse_diff(run(root, *command)), command, source, trusted)
         return fill_raw(root, changes, source)
 
-    if mode == "staged":
-        return _diff("index", head(root), "--cached", head(root) or EMPTY_TREE)
     if mode == "worktree":
         return _diff("worktree", head(root), head(root) or EMPTY_TREE) + _untracked(root)
-    if mode == "base":
-        if not base:
-            raise GitError("--base needs a ref, for example origin/main")
-        return _diff("HEAD", base, f"{base}...HEAD")
+    if mode == "base" and not base:
+        raise GitError("--base needs a ref, for example origin/main")
+    if mode in ("staged", "base"):
+        return _collect_objects(root, mode, base)
     if mode == "all":
         return [_whole_file(root, rel) for rel in ls_files(root)]
     raise GitError(f"unknown mode: {mode}")

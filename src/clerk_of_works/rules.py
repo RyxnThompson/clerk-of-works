@@ -103,6 +103,15 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Remove it or use your logger. Files whose job is printing, such as a CLI, can "
         "be listed under paths.debug_allow in .clerk/config.toml.",
     },
+    "not-checked": {
+        "what": "A changed path could not be inspected: git reported a status the clerk does "
+        "not know, a git command failed, or an object could not be read.",
+        "why": "A pass must mean the change was read. A path nobody read is said, and "
+        "blocks, rather than counted as checked.",
+        "fix": "Make the change readable to git and check again. A path that cannot be "
+        "inspected by design is listed, with a reason, under [inventory] not_inspected "
+        "on the base branch; it is then reported as excluded.",
+    },
     "binary-text": {
         "what": "A text file has a NUL byte in its first 8000 bytes (a stray one in source, "
         "or UTF-16 that is mostly ASCII), so git and code review show it as a binary file "
