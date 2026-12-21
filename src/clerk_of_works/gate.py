@@ -84,9 +84,7 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
-# No signing: a signed merge commit would run the gpg.program the repository names.
-_IDENTITY = ("-c", "user.name=clerk-of-works", "-c", "user.email=clerk@localhost",
-             "-c", "commit.gpgSign=false")  # fmt: skip
+_IDENTITY = ("-c", "user.name=clerk-of-works", "-c", "user.email=clerk@localhost")
 
 
 def gate_commands(root: Path, config: Config) -> list[str]:

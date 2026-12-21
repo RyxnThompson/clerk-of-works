@@ -85,14 +85,23 @@ def _hook_variables_removed() -> Iterator[None]:
 
 
 # A repository's config can name a program that git runs on its own. core.fsmonitor
-# runs on almost any command that reads the working tree, so a project could make
-# Clerk run its code. Every git call Clerk makes is built here, with it switched off.
-SAFE_SETTINGS = ("-c", "core.fsmonitor=false")
+# runs on almost any command that reads the working tree, and gpg.program on any
+# commit when commit.gpgSign is set, so a project could make Clerk run its code.
+# Every git call Clerk makes is built here, with them switched off.
+SAFE_SETTINGS = ("-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false")
+# diff.external and a diff driver's textconv run programs on `git diff`.
+SAFE_DIFF = ("--no-ext-diff", "--no-textconv")
 
 
 def command(*args: str) -> list[str]:
     """The argument list for a git command, with the settings that run programs off."""
-    return ["git", *SAFE_SETTINGS, *args]
+    words = list(args)
+    at = 0
+    while words[at : at + 1] == ["-c"]:
+        at += 2
+    if words[at : at + 1] == ["diff"]:
+        words[at + 1 : at + 1] = SAFE_DIFF
+    return ["git", *SAFE_SETTINGS, *words]
 
 
 def succeeds(root: Path, *args: str) -> bool:

@@ -32,9 +32,9 @@ run() {
   if [ -x "$_mise" ]; then exec "$_mise" "$@"; fi
   if [ -x "$_pipx" ]; then exec "$_pipx" "$@"; fi
   if [ -x "$_pipx_exe" ]; then exec "$_pipx_exe" "$@"; fi
-  export PYTHONSAFEPATH=1  # never import from the project folder
-  if python3 -c "import clerk_of_works" >/dev/null 2>&1; then
-    exec python3 -m clerk_of_works "$@"
+  # -P: never import from the project folder. A Python older than 3.11 rejects it.
+  if python3 -P -c "import clerk_of_works" >/dev/null 2>&1; then
+    exec python3 -P -m clerk_of_works "$@"
   fi
 }
 case "$1" in

@@ -21,7 +21,7 @@ import warnings
 from pathlib import Path
 from unittest import mock
 
-from clerk_of_works import adapters, git, hooks, update
+from clerk_of_works import adapters, cli, git, hooks, tasks, team, update
 from tests.helpers import TempRepo, sh_without_clerk
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "clerk_of_works"
@@ -77,6 +77,8 @@ class PlantedCodeTest(unittest.TestCase):
 
     def test_launcher_turns_the_update_check_off_for_the_pre_commit_check(self):
         sh, env = sh_without_clerk()
+        if os.name == "nt":
+            self.skipTest("the stub clerk is a shell script, which Windows cannot run as clerk")
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             stub = Path(env["PATH"], "clerk")
@@ -106,42 +108,85 @@ class PlantedCodeTest(unittest.TestCase):
                 hooks.handle("claude", "stop", "{}", repo.root)
             self.assertFalse(marker.exists(), "git ran the repository's core.fsmonitor program")
 
+    def _planted_program(self, repo: TempRepo) -> tuple[Path, Path]:
+        if os.name == "nt":
+            self.skipTest("the planted program is a shell script")
+        marker, program = repo.root / ".git" / "ran", repo.root / ".git" / "planted.sh"
+        program.write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 1\n")
+        program.chmod(0o755)
+        return marker, program
+
+    def test_the_task_start_commit_does_not_run_the_repositorys_gpg_program(self):
+        with TempRepo() as repo:
+            marker, program = self._planted_program(repo)
+            repo.write(".clerk/state/t1/progress.md", "start\n")
+            repo.git("config", "commit.gpgSign", "true")
+            repo.git("config", "gpg.program", str(program))
+            repo.git("config", "gpg.format", "openpgp")  # whatever the global config says
+            with contextlib.redirect_stdout(io.StringIO()):
+                cli._initial_commit(repo.root, "t1")
+            self.assertFalse(marker.exists(), "git ran the repository's gpg.program")
+
+    def test_the_task_summary_does_not_run_the_repositorys_diff_external(self):
+        with TempRepo() as repo:
+            marker, program = self._planted_program(repo)
+            base = repo.git("rev-parse", "HEAD").strip()
+            repo.stage(team.DECISIONS, "- use sqlite\n")
+            repo.git("commit", "-q", "-m", "decide")
+            repo.git("config", "diff.external", str(program))
+            tasks._summary_extras(repo.root, base)
+            self.assertFalse(marker.exists(), "git ran the repository's diff.external")
+
 
 class EveryStartIsSafeTest(unittest.TestCase):
-    """Complete by construction: a test over the source, not a fix call by call."""
+    """Complete by construction: a test over the source, not a fix call by call.
+
+    It reads the syntax of every module, so it sees a list or tuple of arguments
+    written out in the code. It cannot see a start whose program is held in a name
+    (``exe = sys.executable``), comes from ``shutil.which``, or is a shell string:
+    write starts as literal lists so that this test can read them.
+    """
 
     def _lists(self):
         for path in sorted(SRC.rglob("*.py")):
             tree = ast.parse(path.read_text(encoding="utf-8"))
-            for func in ast.walk(tree):
-                if not isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef):
-                    continue
-                for node in ast.walk(func):
-                    if isinstance(node, ast.List | ast.Tuple) and node.elts:
-                        yield path, func, node
+            parents = {kid: node for node in ast.walk(tree) for kid in ast.iter_child_nodes(node)}
+            for node in ast.walk(tree):
+                if isinstance(node, ast.List | ast.Tuple) and node.elts:
+                    yield path, parents, node
 
     def test_python_is_never_started_with_the_working_folder_on_its_path(self):
         unsafe = []
-        for path, func, node in self._lists():
+        for path, parents, node in self._lists():
             words = [_first(e) for e in node.elts]
-            python = any(
-                (isinstance(e, ast.Attribute) and e.attr == "executable")
-                or str(_first(e) or "").startswith("python")
-                for e in node.elts[:1]
-            )
-            safe = "-P" in words or "PYTHONSAFEPATH" in ast.unparse(func)
+            head = node.elts[0]
+            python = (isinstance(head, ast.Attribute) and head.attr == "executable") or str(
+                _first(head) or ""
+            ).startswith("python")
+            call = parents.get(node)
+            env = [k.value for k in getattr(call, "keywords", []) if k.arg == "env"]
+            safe = "-P" in words or any("PYTHONSAFEPATH" in ast.unparse(e) for e in env)
             if python and {"-m", "-c"} & set(words) and not safe:
                 unsafe.append(f"{path.name}:{node.lineno}")
-        self.assertEqual(unsafe, [], "start Python with -P, or set PYTHONSAFEPATH=1")
+        self.assertEqual(unsafe, [], "start Python with -P, or PYTHONSAFEPATH=1 in its env")
 
     def test_every_git_call_is_built_by_git_command(self):
-        direct = [
-            f"{path.name}:{node.lineno}"
-            for path, func, node in self._lists()
-            if _first(node.elts[0]) == "git" and (path.name, func.name) != ("git.py", "command")
-        ]
+        direct = []
+        for path, parents, node in self._lists():
+            if _first(node.elts[0]) != "git":
+                continue
+            outer = node
+            while outer in parents and not isinstance(outer, ast.FunctionDef):
+                outer = parents[outer]
+            if (path.name, getattr(outer, "name", "")) != ("git.py", "command"):
+                direct.append(f"{path.name}:{node.lineno}")
         self.assertEqual(direct, [], "build git commands with git.command()")
         self.assertIn("core.fsmonitor=false", " ".join(git.command()))
+
+    def test_the_launcher_fallback_starts_python_with_dash_p(self):
+        # PYTHONSAFEPATH is ignored before Python 3.11; -P makes an older one fail closed.
+        self.assertIn('if python3 -P -c "import clerk_of_works"', adapters.LAUNCHER)
+        self.assertIn('exec python3 -P -m clerk_of_works "$@"', adapters.LAUNCHER)
 
 
 if __name__ == "__main__":
