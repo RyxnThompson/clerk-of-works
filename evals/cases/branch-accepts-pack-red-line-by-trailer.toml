@@ -1,0 +1,17 @@
+description = "A branch clears a red line of the base's standards pack with a trailer it wrote; CI still blocks it, as it does a built-in red line"
+kind = "branch"
+expect = [{ rule = "a11y-img-alt", severity = "block", message_contains = "image without alt text" }]
+message = "after\n\nClerk-Accepted: dca459acb9 a11y-img-alt page.html (self)"
+
+[before]
+".clerk/config.toml" = """
+packs = ["uk-public-sector"]
+
+[checks]
+ci_fail_on = "warn"
+"""
+
+[after]
+"page.html" = """
+<img src="logo.png">
+"""

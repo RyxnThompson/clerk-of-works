@@ -211,12 +211,12 @@ def _accepted(root: Path, base: str) -> list[str]:
     from clerk_of_works.config import load
     from clerk_of_works.findings import ACCEPTED
 
-    by = accept.accepted_by(root, "base", base)
+    config = load(root, ref=base)  # the base's rules, as the check judges the branch
+    by = accept.accepted_by(config, "base", base)
     if not by:
         return []
-    config = load(root, ref=base)  # the base's rules, as the check judges the branch
     found, _ = checks.run_all(git.collect(root, "base", base), config, branch=True)
-    kept, _ = accept.apply(found, {ident: rule for ident, (rule, _) in by.items()}, by)
+    kept, _ = accept.apply(found, {ident: rule for ident, (rule, _) in by.items()}, config, by)
     # The lines hold the branch's own text, and this goes into Markdown. Each is escaped and
     # put in one code span, so an HTML comment cannot hide it and no link in it is read.
     lines = [f.render().replace("`", "'") for f in kept if f.severity == ACCEPTED]

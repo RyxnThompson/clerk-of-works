@@ -5,6 +5,7 @@ import unittest
 import unittest.mock
 
 from clerk_of_works import accept, git
+from clerk_of_works.config import load
 from tests.helpers import TempRepo
 from tests.test_base_policy import PRINTS, _branch, _run
 
@@ -52,7 +53,7 @@ class CommittedAcceptanceTests(unittest.TestCase):
         with TempRepo() as repo, _env(ci=False):
             _branch(repo, {LOCAL: SELF, "app/pay.py": PRINTS})
             self.assertEqual(accept.tracked(repo.root), LOCAL)
-            self.assertEqual(accept.accepted_for(repo.root, "base", "main"), {})
+            self.assertEqual(accept.accepted_for(load(repo.root), "base", "main"), {})
             found = _findings(repo, "--base", "main")
             self.assertEqual([f["rule"] for f in found], ["policy-change", "debug-statements"])
             self.assertEqual(found[0], _reported(LOCAL))
@@ -65,8 +66,10 @@ class CommittedAcceptanceTests(unittest.TestCase):
             _branch(repo, {"app/pay.py": PRINTS})
             repo.write(LOCAL, SELF)
             self.assertEqual(accept.tracked(repo.root), "")
-            self.assertEqual(accept.accepted_for(repo.root, "base", "main"), ACCEPTED)
-            self.assertEqual(accept.accepted_for(repo.root, "staged", None, ci=True), ACCEPTED)
+            self.assertEqual(accept.accepted_for(load(repo.root), "base", "main"), ACCEPTED)
+            self.assertEqual(
+                accept.accepted_for(load(repo.root), "staged", None, ci=True), ACCEPTED
+            )
             self.assertEqual(_accepted(repo, "--base", "main"), LISTED)
             repo.git("reset", "-q", "--soft", "main")  # pay.py is staged, not committed
             self.assertEqual(_accepted(repo, "--staged"), LISTED)
@@ -76,7 +79,7 @@ class CommittedAcceptanceTests(unittest.TestCase):
             _branch(repo, {LOCAL: SELF})
             repo.write("app/pay.py", PRINTS)
             with _env(ci=False):
-                self.assertEqual(accept.accepted_for(repo.root, "worktree", None), ACCEPTED)
+                self.assertEqual(accept.accepted_for(load(repo.root), "worktree", None), ACCEPTED)
                 self.assertEqual(_accepted(repo, "--worktree"), LISTED)
             with _env(ci=True):
                 rules = [f["rule"] for f in _findings(repo, "--worktree")]
@@ -94,7 +97,7 @@ class CommittedAcceptanceTests(unittest.TestCase):
         with TempRepo() as repo, _env(ci=False):
             _branch(repo, {"app/pay.py": PRINTS}, base={LOCAL: "[\n]\n"})
             repo.write(LOCAL, "[\n" + json.dumps(ENTRY) + "\n]\n")
-            self.assertEqual(accept.accepted_for(repo.root, "base", "main"), {})
+            self.assertEqual(accept.accepted_for(load(repo.root), "base", "main"), {})
             repo.git("commit", "-q", "-a", "-m", "accept myself")
             found = _findings(repo, "--base", "main")
             self.assertEqual([f["rule"] for f in found], ["policy-change", "debug-statements"])
@@ -125,14 +128,14 @@ class CommittedAcceptanceTests(unittest.TestCase):
             repo.git("init", "-q")
             repo.stage(LOCAL, SELF)
             self.assertEqual(accept.tracked(repo.root), "")
-            self.assertEqual(accept.accepted_for(repo.root, "base", "main"), ACCEPTED)
+            self.assertEqual(accept.accepted_for(load(repo.root), "base", "main"), ACCEPTED)
 
     def test_when_git_does_not_answer_the_list_is_not_trusted(self):
         with TempRepo() as repo:
             repo.write(LOCAL, SELF)
             with unittest.mock.patch.object(git, "run_with_code", return_value=(None, "")):
                 self.assertEqual(accept.tracked(repo.root), LOCAL)
-                self.assertEqual(accept.accepted_for(repo.root, "base", None), {})
+                self.assertEqual(accept.accepted_for(load(repo.root), "base", None), {})
 
 
 if __name__ == "__main__":

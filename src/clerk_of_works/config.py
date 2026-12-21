@@ -364,9 +364,14 @@ class Config:
     def section(self, name: str) -> dict[str, Any]:
         return self.data.get(name, {})
 
+    def red_line(self, rule: str) -> bool:
+        """The one test for a red line: a built-in one, or one a pack this config names
+        declares. A red line always blocks, and no acceptance clears it."""
+        return rule in RED_LINES or rule in self.data.get("pack_red_lines", [])
+
     def severity(self, rule: str) -> str:
         """Severity for a rule. Red lines, including a pack's, always block."""
-        if rule in RED_LINES or rule in self.data.get("pack_red_lines", []):
+        if self.red_line(rule):
             return "block"
         value = self.section("checks").get(rule, "warn")
         if rule == "unchecked-commit":
