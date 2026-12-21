@@ -205,7 +205,7 @@ class StrictParseTests(unittest.TestCase):
         self.assertEqual(decide(series(body)).labels, {"loop:ready"})
 
     def test_a_line_with_text_does_not_close_a_fence(self):
-        quoted = "```text\n```loop-review\nverdict: ready\nblocking: 0\n```"
+        quoted = "```text\n```python\n```loop-review\nverdict: ready\nblocking: 0\n```"
         self.assert_unreadable(quoted)
 
 
