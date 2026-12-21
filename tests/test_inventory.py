@@ -118,7 +118,10 @@ class InventoryTests(unittest.TestCase):
         names = ["a b.py", "new\nline.py", "q\"uote's.py", "caf\u00e9/\u65e5\u672c.py"]
         blob = self.repo.git("hash-object", "-w", "--stdin", data="x = 1\n").strip()
         listed = "".join(f"100644 {blob}\t{name}\0" for name in names)
-        self.repo.git("update-index", "-z", "--index-info", data=listed)  # no file: any OS
+        # No file is written, so any OS can hold them; git on Windows needs telling so.
+        anywhere = ("-c", "core.protectNTFS=false")
+        self.repo.git(*anywhere, "update-index", "-z", "--index-info", data=listed)
+        self.assertEqual(set(names) - set(self.repo.git("ls-files", "-z").split("\0")), set())
         self.assertEqual(self.judged(), [])
         changes = git.collect(self.repo.root, "staged")
         self.assertEqual(
