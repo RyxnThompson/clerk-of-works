@@ -121,7 +121,8 @@ class InventoryTests(unittest.TestCase):
         # No file is written, so any OS can hold them; git on Windows needs telling so.
         anywhere = ("-c", "core.protectNTFS=false")
         self.repo.git(*anywhere, "update-index", "-z", "--index-info", data=listed)
-        self.assertEqual(set(names) - set(self.repo.git("ls-files", "-z").split("\0")), set())
+        held = self.repo.git("ls-files", "-z", data="").split("\0")  # data: read as UTF-8
+        self.assertEqual(set(names) - set(held), set())
         self.assertEqual(self.judged(), [])
         changes = git.collect(self.repo.root, "staged")
         self.assertEqual(
