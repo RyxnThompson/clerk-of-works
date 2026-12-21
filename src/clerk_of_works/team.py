@@ -911,7 +911,10 @@ def unpushed_warning(root: Path, config: Config | None = None) -> str:
         detail = f"{n} unpushed commit{'s' if n != 1 else ''}"
     else:
         detail = f"{n} commit{'s' if n != 1 else ''} on an untracked branch"
-    return f"clerk: branch {untrusted(current)} has {detail}; the next session or a teammate will not see them"
+    return (
+        f"clerk: branch {untrusted(current)} has {detail}; "
+        "the next session or a teammate will not see them"
+    )
 
 
 # --- full merge gate ---------------------------------------------------------
