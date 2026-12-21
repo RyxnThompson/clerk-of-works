@@ -401,18 +401,18 @@ def _not_measured(
     changes: list[FileChange],
     keys: dict[str, str | None],
     report: Report,
-    root: Path,
-    severity: str,
+    config: Config,
     measured: int,
 ) -> list[Finding]:
     """Changed code lines in files the report lists, none of them measured: no pass."""
+    severity = config.severity("diff-coverage")
     if measured or severity == "off":
         return []
     unmeasured = [
         (change.path, number)
         for change in changes
         if keys.get(change.path) and change.path.endswith(CODE_SUFFIXES)
-        for number in _unmeasured(change, report[keys[change.path] or ""], root)
+        for number in _unmeasured(change, report[keys[change.path] or ""], config.root)
     ]
     if not unmeasured:
         return []
@@ -480,7 +480,7 @@ def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> 
         total += len(executable)
         if missed:
             gaps.append((change.path, missed))
-    findings[:0] = _not_measured(changes, keys, report, config.root, severity, total)
+    findings[:0] = _not_measured(changes, keys, report, config, total)
     if severity == "off" or total < settings["min_lines"] or total == 0:
         return findings
     percent = round(100 * covered / total)
