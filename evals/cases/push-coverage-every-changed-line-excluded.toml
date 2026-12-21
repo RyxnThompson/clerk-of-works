@@ -4,27 +4,14 @@ expect = ["diff-coverage"]
 
 [before]
 ".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
 [team]
 pre_push = ["ci"]
-
 [coverage]
 command = "git show HEAD:fixture.xml > coverage.xml"
 """
 "fixture.xml" = "<?xml version=\"1.0\" ?><coverage><packages><package><classes><class filename=\"app/pay.py\"><lines></lines></class></classes></package></packages></coverage>\n"
 
 [after]
-"app/pay.py" = """
-def pay(amount):
-    total = amount
-    total = total + 1
-    total = total - 1
-    total = total * 1
-    return total
-"""
-"tests/test_pay.py" = """
-from app.pay import pay
-
-
-def test_pay():
-    assert pay(3) == 3
-"""
+"app/pay.py" = "{LINES:6}"

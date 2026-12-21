@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import ast
 import re
-import time
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
@@ -30,8 +29,7 @@ from clerk_of_works.paths import matches_any
 
 
 class Report(dict[str, dict[int, bool]]):
-    """File path -> {line number: covered}, with the file it was read from and, for
-    Cobertura, the source roots its paths are relative to."""
+    """File path -> {line number: covered}; its file, and Cobertura's <source> roots."""
 
     path: Path | None = None
     sources: tuple[str, ...] = ()
@@ -67,8 +65,9 @@ SECTION = re.compile(r"\s*\[+([^\]]+)\]+\s*$")
 TYPE_ONLY = re.compile(
     r"(?:export\s+)?(?:declare|type|interface)\s|import\s+type\s|//|/\*|\*|\}|\s*$"
 )
-# Lines no coverage tool measures in any language: blank lines and comments.
-COMMENT = ("#", "//", "/*", "*", "--", ";", "'''", '"""', "<!--")
+# Files that hold no code a test could run, so need no coverage.
+TEXT = {"", ".md", ".rst", ".txt", ".adoc", ".toml", ".yaml", ".yml", ".json", ".ini", ".cfg"}
+TEXT |= {".lock", ".xml", ".html", ".css", ".svg", ".png", ".jpg", ".gif", ".csv", ".in"}
 
 
 class ReportError(Exception):
@@ -274,67 +273,39 @@ def _runnable(change: FileChange) -> bool:
     return True
 
 
-def _placed(report: Report, root: Path) -> dict[str, str]:
-    """Repository paths of the report's entries, joined exactly onto its source roots
-    (Cobertura's <source>) or the repository root: no guessing from path endings."""
-    found: dict[str, str] = {}
+def _ends(key: str, path: str) -> bool:
+    """Could report entry ``key`` be the file at ``path``, judged by how the paths end?"""
+    key = key.lstrip("./")
+    return key == path or key.endswith("/" + path) or path.endswith("/" + key)
+
+
+def _placements(report: Report, root: Path) -> dict[str, set[str]]:
+    """The files each entry lands on, joined onto the repository root or a <source> root."""
+    found: dict[str, set[str]] = {}
     base = root.resolve()
     for source in ("", *getattr(report, "sources", ())):
         for key in report:
             path = (base / source / key).resolve()
             if path.is_relative_to(base) and path.is_file():
-                found.setdefault(path.relative_to(base).as_posix(), key)
+                found.setdefault(key, set()).add(path.relative_to(base).as_posix())
     return found
 
 
-def _match(
-    changes: list[FileChange], report: Report, root: Path, tests: list[str]
-) -> tuple[dict[str, str | None], dict[str, list[str]]]:
-    """The report entry for each changed file that is not a test, and the entries more
-    than one changed file could be. An entry placed exactly is credited only to that
-    file; one found by its ending is credited to none of the files that share it."""
-    placed = _placed(report, root)
-    taken = set(placed.values())
-    keys: dict[str, str | None] = {}
-    by_key: dict[str, list[str]] = {}
-    for change in changes:
-        if change.deleted or not change.added or matches_any(change.path, tests):
-            continue
-        key = placed.get(change.path) or report_key(report, change.path)
-        keys[change.path] = None if key in taken and placed.get(change.path) != key else key
-        if keys[change.path] is not None:
-            by_key.setdefault(key, []).append(change.path)
-    shared = {key: paths for key, paths in by_key.items() if len(paths) > 1}
-    for paths in shared.values():
-        for path in paths:
-            del keys[path]
-    return keys, shared
-
-
-def _ambiguous(shared: dict[str, list[str]], report: Report, severity: str) -> list[Finding]:
-    if severity == "off":
-        return []
-    return [
-        Finding(
-            "diff-coverage",
-            severity,
-            f"coverage not checked: report entry {key} could be any of {', '.join(paths)},"
-            f" so it is credited to none of them{_describe(report)}",
-            path=paths[0],
-            fix="write the report with paths relative to the repository root, or with"
-            " <source> roots, so each entry names one file",
-        )
-        for key, paths in shared.items()
-    ]
-
-
-def _describe(report: Report) -> str:
-    """Which report was read, and how old it is."""
-    path = getattr(report, "path", None)
-    if path is None:
-        return ""
-    seconds = max(0, time.time() - path.stat().st_mtime)
-    return f" (read {path}, written {_age(seconds)} ago)"
+def _entry(
+    report: Report, rel: str, placed: dict[str, set[str]], files: list[str]
+) -> tuple[str | None, list[str]]:
+    """The entry credited to changed file ``rel``, or the rivals that make it not unique.
+    An entry placed exactly is credited only if it lands on ``rel`` alone. Otherwise one
+    entry must end like ``rel``, and only one file in the repository like that entry."""
+    exact = [key for key, paths in placed.items() if rel in paths]
+    if exact:
+        rivals = sorted({*exact[1:], *placed[exact[0]]} - {rel})
+        return (exact[0], []) if not rivals else (None, rivals)
+    entries = [key for key in report if key not in placed and _ends(key, rel)]
+    if len(entries) != 1:
+        return None, entries
+    alike = [f for f in files if _ends(entries[0], f)]
+    return (entries[0], []) if len(alike) <= 1 else (None, alike)
 
 
 def _age(seconds: float) -> str:
@@ -344,90 +315,90 @@ def _age(seconds: float) -> str:
     return f"{int(seconds)} s"
 
 
-def _stale(report: Report, root: Path, severity: str) -> list[Finding]:
+def _stale(report: Report, root: Path) -> list[Finding]:
     """A report older than the head commit may measure older code."""
     path = getattr(report, "path", None)
-    if path is None or severity == "off":
+    head = run(root, "log", "-1", "--format=%ct", check=False).strip() if path else ""
+    if path is None or not head.isdigit() or int(head) <= path.stat().st_mtime:
         return []
-    head = run(root, "log", "-1", "--format=%ct", check=False).strip()
-    if not head.isdigit():
-        return []
-    behind = int(head) - path.stat().st_mtime
-    if behind <= 0:
-        return []
+    try:
+        name = path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        name = str(path)
+    behind = _age(int(head) - path.stat().st_mtime)
+    message = f"coverage report {name} was written {behind} before the head commit"
     return [
         Finding(
             "diff-coverage",
             "warn",
-            f"coverage report {path} was written {_age(behind)} before the head commit,"
-            " so it may not measure this code",
+            message + ", so it may not measure this code",
+            path=name,
             fix="run the tests again to write a fresh report",
         )
     ]
 
 
-def _unmeasured(change: FileChange, lines: dict[int, bool], root: Path) -> list[int]:
-    """Changed lines that look like code yet the report does not measure."""
-    if not _runnable(change):
-        return []
-    docs = _docstrings(root / change.path) if change.path.endswith(".py") else set()
-    return [
-        number
-        for number, text in change.added
-        if number not in lines
-        and number not in docs
-        and text.strip()
-        and not text.strip().startswith(COMMENT)
-    ]
-
-
-def _docstrings(path: Path) -> set[int]:
-    """Line numbers of a Python file's docstrings, which coverage tools never measure."""
+def _statements(path: Path) -> dict[int, int] | None:
+    """Each code line of a Python file mapped to the first line of the innermost statement
+    holding it, which is the line coverage tools record. Comments, blank lines, docstrings
+    and `else:` lines, which no tool records, map to nothing. None if it is not there."""
     try:
-        tree = ast.parse(path.read_bytes())
-    except (OSError, SyntaxError, ValueError):
-        return set()
-    return {
-        number
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Expr)
-        and isinstance(node.value, ast.Constant)
-        and isinstance(node.value.value, str)
-        for number in range(node.lineno, (node.end_lineno or node.lineno) + 1)
-    }
+        tree = ast.parse(path.read_bytes())  # SyntaxError and ValueError go to the caller
+    except OSError:
+        return None
+    first: dict[int, int] = {}
+    for node in ast.walk(tree):
+        bare = isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+        if not isinstance(node, (ast.stmt, ast.ExceptHandler)) or bare:
+            continue
+        start = min([node.lineno, *(d.lineno for d in getattr(node, "decorator_list", []))])
+        body = getattr(node, "body", None)
+        end = body[0].lineno - 1 if body else node.end_lineno or node.lineno
+        first.update((n, start) for n in range(start, end + 1))  # inner statements come later
+    return first
 
 
-def _not_measured(
-    changes: list[FileChange],
-    keys: dict[str, str | None],
-    report: Report,
-    config: Config,
-    measured: int,
-) -> list[Finding]:
-    """Changed code lines in files the report lists, none of them measured: no pass."""
-    severity = config.severity("diff-coverage")
-    if measured or severity == "off":
-        return []
-    unmeasured = [
-        (change.path, number)
-        for change in changes
-        if keys.get(change.path) and change.path.endswith(CODE_SUFFIXES)
-        for number in _unmeasured(change, report[keys[change.path] or ""], config.root)
-    ]
-    if not unmeasured:
-        return []
-    files = sorted({path for path, _ in unmeasured})
-    finding = Finding(
-        "diff-coverage",
-        severity,
-        f"coverage not checked: the report lists {', '.join(files)} but measures"
-        f" none of the {len(unmeasured)} changed code lines{_describe(report)}",
-        path=unmeasured[0][0],
-        line=unmeasured[0][1],
-        fix="remove coverage exclusions from these lines and test them, or write"
-        " the report again from this commit's tests",
+def _measured(change: FileChange, lines: dict[int, bool], root: Path) -> tuple[dict, str]:
+    """The changed lines the report measures, {line: covered}, and why the rest are not."""
+    try:
+        first = _statements(root / change.path) if change.path.endswith(".py") else None
+    except (SyntaxError, ValueError):
+        return {}, "it does not parse as Python, so its lines cannot be matched to the report"
+    if first is None:
+        hits = {n: lines[n] for n, _ in change.added if n in lines}
+        why = "the report measures none of its changed lines, and Clerk cannot tell"
+        return hits, "" if hits else why + " code from comments in this language"
+    code = [n for n, _ in change.added if n in first]
+    hits = {n: lines[first[n]] for n in code if first[n] in lines}
+    if len(hits) == len(code):
+        return hits, ""
+    return hits, (
+        f"the report measures {len(hits)} of its {len(code)} changed code lines;"
+        " the rest are excluded, or the report is of other code"
     )
-    return [finding]
+
+
+def _not_checked(change: FileChange, reason: str, fix: str) -> Finding:
+    message = f"coverage not checked: {reason}"
+    return Finding("diff-coverage", "warn", message, change.path, change.added[0][0], fix)
+
+
+AMBIGUOUS_FIX = "write report paths from the repository root, or give <source> roots"
+REPORT_FIX = "remove coverage exclusions from these lines and test them, or write the report again"
+
+
+def _judge(
+    change: FileChange, report: Report, key: str | None, rivals: list[str], config: Config
+) -> tuple[list[Finding], dict[int, bool]]:
+    """Findings for one changed code file, and its measured changed lines."""
+    if rivals:
+        reason = f"it matches more than one report entry or file ({', '.join(rivals)})"
+        return [_not_checked(change, reason, AMBIGUOUS_FIX)], {}
+    if key is None:
+        reason = "the report does not list it, and Clerk does not know this kind of file"
+        return [_not_checked(change, reason, "check the report covers it")], {}
+    hits, reason = _measured(change, report[key], config.root)
+    return ([_not_checked(change, reason, REPORT_FIX)] if reason else []), hits
 
 
 def _missing(
@@ -455,33 +426,35 @@ def _missing(
 def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> list[Finding]:
     settings = config.section("coverage")
     severity = config.severity("diff-coverage")
+    if severity == "off":
+        return []
     covered = total = 0
     gaps: list[tuple[str, list[int]]] = []
-    findings: list[Finding] = []
+    findings = _stale(report, config.root)
     anchors = _anchors(changes, report, config.root)
-    keys, shared = _match(changes, report, config.root, config.section("paths")["tests"])
-    findings += _ambiguous(shared, report, severity) + _stale(report, config.root, severity)
+    placed = _placements(report, config.root)
+    files = run(config.root, "ls-files", "-z", check=False).split("\0")
+    tests = config.section("paths")["tests"]
     for change in changes:
-        if change.path not in keys:
+        if change.deleted or not change.added or matches_any(change.path, tests):
             continue
-        code = severity != "off" and change.path.endswith(CODE_SUFFIXES)
-        if severity != "off":
-            findings += _settings_exclusions(change, config.root)
-        if code:
-            findings += _exclusions(change)
-        lines = report.get(keys[change.path])  # None when not listed
-        if lines is None:
-            if code:
-                findings.append(_missing(change, report, severity, anchors))
+        findings += _settings_exclusions(change, config.root)
+        key, rivals = _entry(report, change.path, placed, files)
+        known = change.path.endswith(CODE_SUFFIXES)
+        if not (known or key or rivals or PurePosixPath(change.path).suffix not in TEXT):
             continue
-        executable = [n for n, _ in change.added if n in lines]
-        missed = [n for n in executable if not lines[n]]
-        covered += len(executable) - len(missed)
-        total += len(executable)
+        findings += _exclusions(change)
+        if known and key is None and not rivals:
+            findings.append(_missing(change, report, severity, anchors))
+            continue
+        found, hits = _judge(change, report, key, rivals, config)
+        findings += found
+        missed = sorted(n for n, hit in hits.items() if not hit)
+        covered += len(hits) - len(missed)
+        total += len(hits)
         if missed:
             gaps.append((change.path, missed))
-    findings[:0] = _not_measured(changes, keys, report, config, total)
-    if severity == "off" or total < settings["min_lines"] or total == 0:
+    if total < settings["min_lines"] or total == 0:
         return findings
     percent = round(100 * covered / total)
     if percent >= settings["warn_below"]:

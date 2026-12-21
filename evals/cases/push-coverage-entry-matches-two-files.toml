@@ -4,35 +4,15 @@ expect = ["diff-coverage"]
 
 [before]
 ".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
 [team]
 pre_push = ["ci"]
-
 [coverage]
 command = "git show HEAD:fixture.xml > coverage.xml"
 """
-"fixture.xml" = "<?xml version=\"1.0\" ?><coverage><packages><package><classes><class filename=\"src/index.py\"><lines><line number=\"2\" hits=\"1\"/><line number=\"3\" hits=\"1\"/><line number=\"4\" hits=\"1\"/><line number=\"5\" hits=\"1\"/><line number=\"6\" hits=\"1\"/><line number=\"7\" hits=\"1\"/></lines></class></classes></package></packages></coverage>\n"
+"fixture.xml" = "<?xml version=\"1.0\" ?><coverage><packages><package><classes><class filename=\"src/index.py\"><lines><line number=\"1\" hits=\"1\"/><line number=\"2\" hits=\"1\"/><line number=\"3\" hits=\"1\"/><line number=\"4\" hits=\"1\"/><line number=\"5\" hits=\"1\"/><line number=\"6\" hits=\"1\"/></lines></class></classes></package></packages></coverage>\n"
 
 [after]
-"pkg/a/src/index.py" = """
-def pay(amount):
-    total = amount
-    total = total + 1
-    total = total - 1
-    total = total * 1
-    return total
-"""
-"tests/test_pay.py" = """
-from app.pay import pay
-
-
-def test_pay():
-    assert pay(3) == 3
-"""
-"pkg/b/src/index.py" = """
-def pay(amount):
-    total = amount
-    total = total + 1
-    total = total - 1
-    total = total * 1
-    return total
-"""
+"pkg/a/src/index.py" = "{LINES:6}"
+"pkg/b/src/index.py" = "{LINES:6}"
