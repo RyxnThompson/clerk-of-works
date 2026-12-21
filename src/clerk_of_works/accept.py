@@ -34,7 +34,7 @@ from pathlib import Path
 
 from clerk_of_works import git
 from clerk_of_works.config import Config
-from clerk_of_works.findings import ACCEPTED, Finding
+from clerk_of_works.findings import ACCEPTED, NOT_CHECKED, Finding
 from clerk_of_works.git import FileChange
 
 LOCAL = Path(".clerk") / "local" / "accepted.json"
@@ -98,8 +98,9 @@ def trailer_lines(root: Path) -> list[str]:
 
 def acceptable(rule: str, config: Config) -> bool:
     """Whether an acceptance may clear ``rule`` under ``config``: never a red line, built
-    in or a pack's. There is no default config, so no caller can leave the packs out."""
-    return not config.red_line(rule)
+    in or a pack's, and never a path that was not checked: CI cannot tell who wrote a
+    trailer. There is no default config, so no caller can leave the packs out."""
+    return not config.red_line(rule) and rule != NOT_CHECKED
 
 
 def _because(reason: object) -> str:

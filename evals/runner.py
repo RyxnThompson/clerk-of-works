@@ -26,7 +26,10 @@ Case format::
     linked_worktree = true     # optional, push cases: push from a linked worktree, with
                                # the variables git gives its hook there
 
-    [before]                   # files committed first (commit cases)
+    git_settings = ["diff.noprefix=true"]  # optional: git config the checks run under
+
+    [before]                   # files committed first (commit cases). "{LINK}README.md"
+                               # as the text makes the path a symlink to README.md
     "tests/test_pay.py" = "..."
 
     [branch_before]            # optional, commit cases: committed on a branch after [before]
@@ -139,6 +142,7 @@ class Case:
     hide_tools: list[str] = field(default_factory=list)
     merge_gate: bool = False
     linked_worktree: bool = False
+    git_settings: list[str] = field(default_factory=list)
     markers: list[str] | None = None
     hook_calls: list[dict] = field(default_factory=list)
     local: dict[str, str] = field(default_factory=dict)
@@ -246,6 +250,7 @@ def load_cases(folder: Path = CASES) -> list[Case]:
                 hide_tools=list(data.get("hide_tools", [])),
                 merge_gate=data.get("merge_gate", False),
                 linked_worktree=data.get("linked_worktree", False),
+                git_settings=list(data.get("git_settings", [])),
                 before={k: _fill(v) for k, v in data.get("before", {}).items()},
                 after={k: _fill(v) for k, v in data.get("after", {}).items()},
                 hook=_fill_all(data.get("hook", {})),
@@ -283,7 +288,11 @@ def _write(root: Path, files: dict[str, str]) -> None:
     for rel, text in files.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        if text.startswith("{HEX}"):  # bytes no text can hold: a real image or archive
+        if path.is_symlink():  # the change replaces the link; it does not write through it
+            path.unlink()
+        if text.startswith("{LINK}"):
+            path.symlink_to(text[6:])
+        elif text.startswith("{HEX}"):  # bytes no text can hold: a real image or archive
             path.write_bytes(bytes.fromhex(text[5:]))
         else:
             path.write_text(text, encoding="utf-8")
@@ -313,6 +322,8 @@ def run_case(case: Case) -> Outcome:
         _write(root, {"README.md": "# eval\n", **case.before})
         _git(root, "add", "-A")
         _git(root, "commit", "-q", "-m", "before")
+        for setting in case.git_settings:
+            _git(root, "config", *setting.split("=", 1))
         config = load(root)
         if case.kind == "hook":
             fired, found = _run_hook(root, case.hook, config)

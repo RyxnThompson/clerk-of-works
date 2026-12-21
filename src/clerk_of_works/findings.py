@@ -13,6 +13,8 @@ from dataclasses import asdict, dataclass, replace
 
 # The severity of a finding that was accepted and stays in the report (see accept.apply).
 ACCEPTED = "accepted"
+# The rule for a changed path that could not be inspected (see checks.not_checked).
+NOT_CHECKED = "not-checked"
 MASK = "***"
 _URL_USER = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s?#'\"<>]*@", re.I)
 
@@ -46,6 +48,11 @@ class Finding:
     line: int = 0
     fix: str = ""
     fingerprint: str = ""  # stable id a person can accept once (see accept.py)
+    # For rule not-checked: the check that could not finish, why (a fixed list of
+    # reasons), and how much of the scope it read: "partial" or "none".
+    check: str = ""
+    reason: str = ""
+    completeness: str = ""
 
     def render(self, show_id: bool = False) -> str:
         where = f"{self.path}:{self.line}" if self.line else self.path
@@ -135,6 +142,12 @@ def render_summary(findings: list[Finding], checks_run: int, top: int = 3) -> st
     return "\n".join(lines)
 
 
+def _as_dict(finding: Finding) -> dict:
+    """A finding for JSON. Only a not-checked finding has check, reason and completeness."""
+    doc = asdict(_masked(finding))
+    return {k: v for k, v in doc.items() if v or k not in ("check", "reason", "completeness")}
+
+
 def render_json(
     findings: list[Finding],
     checks_run: int,
@@ -146,7 +159,7 @@ def render_json(
         "checks_run": checks_run,
         "files_checked": files_checked,
         "lines_checked": lines_checked,
-        "findings": [asdict(_masked(f)) for f in findings],
+        "findings": [_as_dict(f) for f in findings],
         "allow_markers": [m.as_dict() for m in markers or []],
     }
     return json.dumps(doc, indent=2)

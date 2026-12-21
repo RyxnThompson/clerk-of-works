@@ -600,7 +600,10 @@ def _branch_changes(root: Path, config, base: str | None, worktree: bool = False
     """What this branch changes compared with its base, or uncommitted work only."""
     if worktree:
         return git.collect(root, "worktree")
-    return git.collect(root, "base", team.resolve_base(root, base, config))
+    changes = git.collect(root, "base", team.resolve_base(root, base, config))
+    if unread := [c.unchecked for c in changes if c.unchecked]:
+        raise git.GitError(f"the branch's changes could not be read ({unread[0]})")
+    return changes
 
 
 def _team(args: argparse.Namespace, root: Path) -> int:

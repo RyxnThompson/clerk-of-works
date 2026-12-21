@@ -1,0 +1,9 @@
+description = "A tracked symlink becomes a regular file holding a key (a type change)"
+kind = "commit"
+expect = ["secrets"]
+
+[before]
+"conf" = "{LINK}README.md"
+
+[after]
+"conf" = 'aws_key = "{FAKE_AWS_KEY}"\n'

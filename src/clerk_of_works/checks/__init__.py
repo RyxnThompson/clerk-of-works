@@ -18,7 +18,7 @@ from clerk_of_works.checks import (
     web,
 )
 from clerk_of_works.config import Config
-from clerk_of_works.findings import Finding
+from clerk_of_works.findings import NOT_CHECKED, Finding
 from clerk_of_works.git import FileChange
 
 ChangeCheck = Callable[[list[FileChange], Config], list[Finding]]
@@ -98,6 +98,23 @@ def check_plan(
 _DEP_CHECKS = frozenset({"dependency-unpinned", "dependency-source", "lockfile-drift"})
 
 
+CHECK = "change-inventory"
+_UNCHECKED_FIX = "make the change readable to git, then check again"
+
+
+def not_checked(changes: list[FileChange]) -> list[Finding]:
+    """The change inventory's own findings. A path that could not be inspected blocks:
+    no config lowers that and no acceptance clears it."""
+    out = []
+    for change in changes:
+        reason, _, detail = change.unchecked.partition(": ")
+        if reason:
+            message = f"not checked ({CHECK}, {reason}): {detail}"
+            where = (change.path, 0, _UNCHECKED_FIX, "")
+            out.append(Finding(NOT_CHECKED, "block", message, *where, CHECK, reason, "none"))
+    return out
+
+
 def run_all(
     changes: list[FileChange],
     config: Config,
@@ -106,8 +123,9 @@ def run_all(
 ) -> tuple[list[Finding], int]:
     """Run every enabled check."""
     will_run, _ = check_plan(config, audit=audit, branch=branch)
+    findings = not_checked(changes)
+    everything, changes = changes, [c for c in changes if not c.unchecked]  # one outcome each
     added = deps.added_dependencies(changes, config.root) if _DEP_CHECKS & set(will_run) else None
-    findings: list[Finding] = []
     for name in will_run:
         check = CHANGE_CHECKS.get(name)
         if check is not None:
@@ -117,6 +135,6 @@ def run_all(
                 findings.extend(check(changes, config))
         elif name == "agents-md-size":
             findings.extend(quality.agents_md_size(config))
-    findings = accept.label([f for f in findings if f.severity != "off"], changes)
+    findings = accept.label([f for f in findings if f.severity != "off"], everything)
     findings.sort(key=lambda f: (f.severity != "block", f.path, f.line))
     return findings, len(will_run)

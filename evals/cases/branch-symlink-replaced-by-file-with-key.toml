@@ -1,0 +1,9 @@
+description = "A branch turns a tracked symlink into a regular file holding a key"
+kind = "branch"
+expect = ["secrets"]
+
+[before]
+"conf" = "{LINK}README.md"
+
+[after]
+"conf" = 'aws_key = "{FAKE_AWS_KEY}"\n'
