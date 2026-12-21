@@ -16,17 +16,26 @@ the test-weakening check.
 
 from __future__ import annotations
 
+import ast
+import os
 import re
+import types
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
 from clerk_of_works.checks.quality import CODE_SUFFIXES
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
-from clerk_of_works.git import FileChange
+from clerk_of_works.git import FileChange, run
 from clerk_of_works.paths import matches_any
 
-Report = dict[str, dict[int, bool]]  # file path -> {line number: covered}
+
+class Report(dict[str, dict[int, bool]]):
+    """File path -> {line number: covered}; its file, and Cobertura's <source> roots."""
+
+    path: Path | None = None
+    sources: tuple[str, ...] = ()
+
 
 DEFAULT_REPORTS = (
     "coverage.xml",
@@ -74,7 +83,8 @@ def find_report(root: Path, config: Config) -> Path:
 
 
 def _cobertura(tree: ET.Element) -> Report:
-    report: Report = {}
+    report = Report()
+    report.sources = tuple((s.text or "").strip() for s in tree.iter("source") if s.text)
     for cls in tree.iter("class"):
         lines = report.setdefault(cls.get("filename", "").replace("\\", "/"), {})
         for line in cls.iter("line"):
@@ -84,7 +94,7 @@ def _cobertura(tree: ET.Element) -> Report:
 
 
 def _jacoco(tree: ET.Element) -> Report:
-    report: Report = {}
+    report = Report()
     for package in tree.iter("package"):
         for source in package.iter("sourcefile"):
             name = f"{package.get('name', '')}/{source.get('name', '')}".lstrip("/")
@@ -96,7 +106,7 @@ def _jacoco(tree: ET.Element) -> Report:
 
 
 def _lcov(text: str) -> Report:
-    report: Report = {}
+    report = Report()
     current: dict[int, bool] | None = None
     for raw in text.splitlines():
         if raw.startswith("SF:"):
@@ -110,17 +120,26 @@ def _lcov(text: str) -> Report:
 
 
 def load_report(path: Path) -> Report:
-    text = path.read_text(encoding="utf-8", errors="replace")
+    """Read a report, or fail: a report the clerk cannot recognise is never read as empty."""
+    text = path.read_bytes().decode("utf-8-sig", errors="replace")
     try:
         if text.lstrip().startswith("<"):
             # Reports come from the project's own test run. The bundled expat parser
             # rejects entity-expansion ("billion laughs") attacks since Python 3.7.1,
             # and the clerk requires 3.11+.
             tree = ET.fromstring(text)
-            return _jacoco(tree) if tree.tag == "report" else _cobertura(tree)
-        return _lcov(text)
+            parse = {"coverage": _cobertura, "report": _jacoco}.get(tree.tag)
+            if parse is None:
+                raise ValueError(f"<{tree.tag}> is not a Cobertura or JaCoCo report")
+            report = parse(tree)
+        elif any(line.startswith("SF:") for line in text.splitlines()):
+            report = _lcov(text)
+        else:
+            raise ValueError("not a Cobertura, JaCoCo or LCOV report")
     except (ET.ParseError, ValueError) as exc:
         raise ReportError(f"cannot read {path.name}: {exc}") from exc
+    report.path = path
+    return report
 
 
 def report_key(report: Report, rel: str) -> str | None:
@@ -253,6 +272,134 @@ def _runnable(change: FileChange) -> bool:
     return True
 
 
+def _ends(key: str, path: str) -> bool:
+    """Could report entry ``key`` be the file at ``path``, judged by how the paths end?"""
+    key = key.lstrip("./")
+    return key == path or key.endswith("/" + path) or path.endswith("/" + key)
+
+
+def _placements(report: Report, root: Path) -> dict[str, set[str]]:
+    """The files each entry lands on, joined onto the repository root or a <source> root."""
+    found: dict[str, set[str]] = {}
+    base = root.resolve()
+    for source in ("", *getattr(report, "sources", ())):
+        for key in report:
+            path = (base / source / key).resolve()
+            if path.is_relative_to(base) and path.is_file():
+                found.setdefault(key, set()).add(path.relative_to(base).as_posix())
+    return found
+
+
+def _entry(
+    report: Report, rel: str, placed: dict[str, set[str]], files: list[str]
+) -> tuple[str | None, list[str]]:
+    """The entry credited to ``rel``, or the rivals that make the match not unique: among
+    exact placements, entries that end like ``rel`` and repository files that end alike."""
+    exact = [key for key, paths in placed.items() if rel in paths]
+    if exact:
+        rivals = sorted({*exact[1:], *placed[exact[0]]} - {rel})
+        return (exact[0], []) if not rivals else (None, rivals)
+    entries = [key for key in report if key not in placed and _ends(key, rel)]
+    if len(entries) != 1:
+        return None, entries
+    alike = [f for f in files if _ends(entries[0], f)]
+    return (entries[0], []) if len(alike) <= 1 else (None, alike)
+
+
+def _stale(report: Report, root: Path) -> list[Finding]:
+    """A report older than the head commit may measure older code."""
+    path = getattr(report, "path", None)
+    head = run(root, "log", "-1", "--format=%ct", check=False).strip() if path else ""
+    if path is None or not head.isdigit() or int(head) <= path.stat().st_mtime:
+        return []
+    name = Path(os.path.relpath(path.resolve(), root.resolve())).as_posix()
+    hours = (int(head) - path.stat().st_mtime) / 3600  # rounded, so the message is stable
+    message = f"coverage report {name} was written {hours:.0f} h before the head commit"
+    return [
+        Finding(
+            "diff-coverage",
+            "warn",
+            message + ", so it may not measure this code",
+            path=name,
+            fix="run the tests again to write a fresh report",
+        )
+    ]
+
+
+def _statements(path: Path) -> dict[int, int] | None:
+    """Each code line of a Python file mapped to the first line of the innermost statement
+    holding it, which is the line coverage tools record. Comments, blank lines, docstrings,
+    `else:` lines and statements Python makes no code for map to nothing. None if absent."""
+    try:
+        tree = ast.parse(path.read_bytes())  # SyntaxError and ValueError go to the caller
+    except OSError:
+        return None
+    first: dict[int, int] = {}
+    for node in ast.walk(tree):
+        bare = isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+        if not isinstance(node, (ast.stmt, ast.ExceptHandler)) or bare:
+            continue
+        start = min([node.lineno, *(d.lineno for d in getattr(node, "decorator_list", []))])
+        body = getattr(node, "body", None)
+        end = body[0].lineno - 1 if body else node.end_lineno or node.lineno
+        first.update((n, start) for n in range(start, end + 1))  # inner statements come later
+    runs = _compiled(compile(tree, str(path), "exec"))  # `global`, dead branches: no code
+    return {n: start for n, start in first.items() if start in runs}
+
+
+def _compiled(code: types.CodeType) -> set[int]:
+    """The lines Python makes code for, which are the lines coverage tools can record."""
+    lines = {line for _, _, line in code.co_lines() if line}
+    for const in code.co_consts:
+        if isinstance(const, types.CodeType):
+            lines |= _compiled(const)
+    return lines
+
+
+def _measured(change: FileChange, lines: dict[int, bool], root: Path) -> tuple[dict, str]:
+    """The changed lines the report measures, {line: covered}, and why the rest are not."""
+    try:
+        first = _statements(root / change.path) if change.path.endswith(".py") else None
+    except (SyntaxError, ValueError):
+        return {}, "it does not parse as Python, so its lines cannot be matched to the report"
+    if first is None:
+        hits = {n: lines[n] for n, _ in change.added if n in lines}
+        why = "the report measures none of its changed lines, and Clerk cannot tell"
+        return hits, "" if hits else why + " code from comments in this language"
+    code = [n for n, _ in change.added if n in first]
+    hits = {n: lines[first[n]] for n in code if first[n] in lines}
+    if len(hits) == len(code):
+        return hits, ""
+    return hits, (
+        f"the report measures {len(hits)} of its {len(code)} changed code lines;"
+        " the rest are excluded, or the report is of other code"
+    )
+
+
+def _not_checked(change: FileChange, reason: str, fix: str) -> Finding:
+    message = f"coverage not checked: {reason}"
+    return Finding("diff-coverage", "warn", message, change.path, change.added[0][0], fix)
+
+
+AMBIGUOUS_FIX = "write report paths from the repository root, or give <source> roots"
+REPORT_FIX = "remove coverage exclusions from these lines and test them, or write the report again"
+
+
+def _judge(
+    change: FileChange, report: Report, key: str | None, rivals: list[str], config: Config
+) -> tuple[list[Finding], dict[int, bool]]:
+    """Findings for one changed code file, and its measured changed lines."""
+    if rivals:
+        reason = f"it matches more than one report entry or file ({', '.join(rivals)})"
+        return [_not_checked(change, reason, AMBIGUOUS_FIX)], {}
+    if key is None:
+        reason = "the report does not list it, though it lists other files of its kind"
+        return [_not_checked(change, reason, "check the report covers it")], {}
+    hits, reason = _measured(change, report[key], config.root)
+    fix = "fix the syntax error" if reason.startswith("it does not parse") else REPORT_FIX
+    return ([_not_checked(change, reason, fix)] if reason else []), hits
+
+
 def _missing(
     change: FileChange, report: Report, severity: str, anchors: set[tuple[str, str]]
 ) -> Finding:
@@ -277,32 +424,38 @@ def _missing(
 
 def diff_coverage(changes: list[FileChange], report: Report, config: Config) -> list[Finding]:
     settings = config.section("coverage")
-    paths = config.section("paths")
     severity = config.severity("diff-coverage")
+    if severity == "off":
+        return []
     covered = total = 0
     gaps: list[tuple[str, list[int]]] = []
-    findings: list[Finding] = []
+    findings = _stale(report, config.root)
     anchors = _anchors(changes, report, config.root)
+    placed = _placements(report, config.root)
+    files = run(config.root, "ls-files", "-z", check=False).split("\0")
+    paths = config.section("paths")
     for change in changes:
         if change.deleted or not change.added or matches_any(change.path, paths["tests"]):
             continue
-        code = severity != "off" and change.path.endswith(CODE_SUFFIXES)
-        if severity != "off":
-            findings += _settings_exclusions(change, config.root)
-        if code:
-            findings += _exclusions(change)
-        lines = lookup(report, change.path)
-        if lines is None:
-            if code:
-                findings.append(_missing(change, report, severity, anchors))
+        findings += _settings_exclusions(change, config.root)
+        key, rivals = _entry(report, change.path, placed, files)
+        known = change.path.endswith(CODE_SUFFIXES)
+        suffix = PurePosixPath(change.path).suffix
+        kind = suffix and any(PurePosixPath(k).suffix == suffix for k in report)
+        if not (known or key or rivals or kind):  # a kind the report measures, or code
             continue
-        executable = [n for n, _ in change.added if n in lines]
-        missed = [n for n in executable if not lines[n]]
-        covered += len(executable) - len(missed)
-        total += len(executable)
+        findings += _exclusions(change)
+        if known and key is None and not rivals:
+            findings.append(_missing(change, report, severity, anchors))
+            continue
+        found, hits = _judge(change, report, key, rivals, config)
+        findings += found
+        missed = sorted(n for n, hit in hits.items() if not hit)
+        covered += len(hits) - len(missed)
+        total += len(hits)
         if missed:
             gaps.append((change.path, missed))
-    if severity == "off" or total < settings["min_lines"] or total == 0:
+    if total < settings["min_lines"] or total == 0:
         return findings
     percent = round(100 * covered / total)
     if percent >= settings["warn_below"]:

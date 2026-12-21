@@ -1,0 +1,15 @@
+description = "A mostly untested branch's coverage report is saved with a byte-order mark, so main read it as empty and passed"
+kind = "push"
+expect = ["diff-coverage"]
+
+[before]
+".clerk/config.toml" = """
+[team]
+pre_push = ["ci"]
+[coverage]
+command = "git show HEAD:fixture.xml > coverage.xml"
+"""
+"fixture.xml" = "\uFEFF<?xml version=\"1.0\" ?><coverage><packages><package><classes><class filename=\"app/pay.py\"><lines><line number=\"1\" hits=\"1\"/><line number=\"2\" hits=\"1\"/><line number=\"3\" hits=\"0\"/><line number=\"4\" hits=\"0\"/><line number=\"5\" hits=\"0\"/><line number=\"6\" hits=\"0\"/></lines></class></classes></package></packages></coverage>\n"
+
+[after]
+"app/pay.py" = "{LINES:6}"

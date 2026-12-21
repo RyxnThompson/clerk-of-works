@@ -1,6 +1,8 @@
 import contextlib
 import io
+import os
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from clerk_of_works import cli, coverage
@@ -16,6 +18,15 @@ COBERTURA = """<?xml version="1.0" ?>
 JACOCO = """<report name="x"><package name="gov/app"><sourcefile name="Core.java">
 <line nr="3" mi="0" ci="2"/><line nr="4" mi="3" ci="0"/></sourcefile></package></report>
 """
+NOT_MEASURED = (
+    "coverage not checked: the report measures {} of its {} changed code lines;"
+    " the rest are excluded, or the report is of other code"
+)
+OTHER_LANGUAGE = (
+    "coverage not checked: the report measures none of its changed lines,"
+    " and Clerk cannot tell code from comments in this language"
+)
+AMBIGUOUS = "coverage not checked: it matches more than one report entry or file ({})"
 LCOV = "TN:\nSF:/abs/web/src/util.ts\nDA:1,1\nDA:2,0\nDA:3,4\nend_of_record\n"
 
 
@@ -59,6 +70,15 @@ class ReportParsingTests(unittest.TestCase):
     def test_rejects_broken_report(self):
         with self.assertRaises(coverage.ReportError):
             self._load("<coverage><unclosed>", "coverage.xml")
+
+    def test_reads_a_report_saved_with_a_byte_order_mark(self):
+        report = self._load("\ufeff" + _cobertura(range(1, 3), range(3, 4)), "coverage.xml")
+        self.assertEqual(report["app/core.py"], {1: True, 2: True, 3: False})
+
+    def test_rejects_a_report_in_a_format_it_does_not_know(self):
+        for text in ("<html><body>coverage</body></html>", "", "{}\n", "TN:\nend_of_record\n"):
+            with self.subTest(text=text), self.assertRaises(coverage.ReportError):
+                self._load(text, "coverage.xml")
 
 
 class DiffCoverageTests(unittest.TestCase):
@@ -281,7 +301,7 @@ class DiffCoverageTests(unittest.TestCase):
         self.assertEqual(coverage.diff_coverage(changes, report, config), [])
 
     def test_reports_coverage_exclusion_added_on_changed_lines(self):
-        report = {"app/core.py": {n: True for n in range(1, 11)}, "web/util.ts": {1: True}}
+        report = {"app/core.py": {n: True for n in range(1, 11)}, "web/util.ts": {4: True}}
         pragma = "# pragma" + ": no cover"
         changes = [
             FileChange(
@@ -324,13 +344,125 @@ class DiffCoverageTests(unittest.TestCase):
         ]
         changes = [FileChange("app/core.py", added=[(n, m) for n, m in enumerate(markers, 1)])]
         findings = coverage.diff_coverage(changes, {"app/core.py": {}}, self.config)
-        self.assertEqual([f.line for f in findings], list(range(1, 12)))
+        exclusions = [f for f in findings if f.message.startswith("coverage exclusion")]
+        self.assertEqual([f.line for f in exclusions], list(range(1, 12)))
 
-    def test_zero_executable_lines_does_not_divide_by_zero(self):
-        report = {"app/core.py": {}}
-        self.assertEqual(
-            coverage.diff_coverage([_change("app/core.py", range(1, 11))], report, self.config), []
+    def _judge(self, files: dict, report: dict, changed: dict, sources=()) -> list[tuple]:
+        with TempRepo() as repo:
+            for rel, text in files.items():
+                repo.write(rel, text)
+            repo.git("add", "-A")
+            report = coverage.Report(report)
+            report.sources = sources
+            changes = [
+                FileChange(rel, added=[(n, files[rel].splitlines()[n - 1]) for n in numbers])
+                for rel, numbers in changed.items()
+            ]
+            found = coverage.diff_coverage(changes, report, load(repo.root))
+        return [(f.severity, f.path, f.line, f.message) for f in found]
+
+    def test_later_lines_of_a_measured_python_statement_are_measured(self):
+        # Line sets as coverage.py 7.18.0 records them: each statement's first line only.
+        module = (
+            'S = (\n    ".py",\n    ".js",\n)\nx = max(\n    1,\n    2,\n)\n\n\ndef f():\n'
+            "    return (\n        1\n        + 2\n    )\n"
         )
+        report = {"m.py": {1: True, 5: True, 11: True, 12: True}}
+        for line in (3, 6, 14):
+            with self.subTest(line=line):
+                self.assertEqual(self._judge({"m.py": module}, report, {"m.py": [line]}), [])
+
+    def test_a_line_coverage_py_excludes_is_not_checked(self):
+        # coverage.py 7.18.0 leaves an `if TYPE_CHECKING:` block out of the report.
+        module = "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from os import path\n"
+        found = self._judge({"t.py": module}, {"t.py": {1: True}}, {"t.py": [4]})
+        self.assertEqual(found, [("warn", "t.py", 4, NOT_MEASURED.format(0, 1))])
+
+    def test_python_code_starting_with_a_marker_character_is_code(self):
+        module = "*a, b = range(3)\n--counter.value\n'''x''' if print(1) else None\n"
+        found = self._judge({"a.py": module}, {"a.py": {}}, {"a.py": [1, 2, 3]})
+        self.assertEqual(found, [("warn", "a.py", 1, NOT_MEASURED.format(0, 3))])
+
+    def test_other_languages_with_nothing_measured_are_not_checked(self):
+        files = {
+            "app/f.go": "\tx := 1\n" * 10,
+            "app/V.swift": "let x = 1\n" * 3,
+            "web/a.js": "/* step 1 */ globalThis.total = 1;\n;(function () {})()\n",
+            "src/lib.rs": "#[inline] pub fn f() -> i32 { 1 }\n",
+        }
+        report = {rel: {} for rel in files}
+        changed = {rel: range(1, len(text.splitlines()) + 1) for rel, text in files.items()}
+        found = self._judge(files, report, changed)
+        self.assertEqual(found, [("warn", rel, 1, OTHER_LANGUAGE) for rel in files])
+
+    def test_lcov_and_jacoco_entries_with_no_changed_line_measured_are_not_checked(self):
+        lcov = coverage._lcov("SF:web/util.js\nDA:1,1\nend_of_record\n")
+        jacoco = coverage._jacoco(ET.fromstring(JACOCO))
+        for rel, report in (("web/util.js", lcov), ("gov/app/Core.java", jacoco)):
+            with self.subTest(rel=rel):
+                found = self._judge({rel: "x\n" * 9}, report, {rel: [9]})
+                self.assertEqual(found, [("warn", rel, 9, OTHER_LANGUAGE)])
+
+    def test_each_file_is_judged_on_its_own(self):
+        files = {"a.py": "x = 1\n" * 5, "b.py": "y = 2\n" * 30}
+        report = {"a.py": dict.fromkeys(range(1, 6), True), "b.py": {}}
+        found = self._judge(files, report, {"a.py": range(1, 6), "b.py": range(1, 31)})
+        self.assertEqual(found, [("warn", "b.py", 1, NOT_MEASURED.format(0, 30))])
+
+    def test_an_entry_is_credited_only_when_its_match_is_unique(self):
+        code = "x = 1\n" * 10
+        covered, untested = dict.fromkeys(range(1, 11), True), dict.fromkeys(range(1, 11), False)
+        two_entries = {"/ci/other/src/index.py": covered, "/ci/mine/src/index.py": untested}
+        both = {"pkg/a/src/index.py": code, "pkg/b/src/index.py": code}
+        cases = [
+            ({"src/index.py": code}, two_entries, "src/index.py", (), list(two_entries)),
+            (both, {"src/index.py": covered}, "pkg/a/src/index.py", (), list(both)),
+            (both, {"index.py": covered}, "pkg/b/src/index.py", ("pkg/a/src", "pkg/b/src"),
+             ["pkg/a/src/index.py"]),
+        ]  # fmt: skip
+        for files, report, rel, sources, rivals in cases:
+            with self.subTest(rel=rel, sources=sources):
+                found = self._judge(files, report, {rel: range(1, 11)}, sources)
+                message = AMBIGUOUS.format(", ".join(rivals))
+                self.assertEqual(found, [("warn", rel, 1, message)])
+
+    def test_warns_when_the_report_is_older_than_the_head_commit(self):
+        with TempRepo() as repo:
+            path = repo.write("coverage.xml", _cobertura(range(1, 11), range(0)))
+            repo.write("app/core.py", "x = 1\n" * 10)
+            repo.git("add", "app")
+            repo.git("commit", "-q", "-m", "core")
+            os.utime(path, (1_000_000_000, 1_000_000_000))
+            report = coverage.load_report(path)
+            [stale] = coverage.diff_coverage(
+                [_change("app/core.py", range(1, 11))], report, load(repo.root)
+            )
+        self.assertEqual((stale.severity, stale.path), ("warn", "coverage.xml"))
+        self.assertRegex(
+            stale.message,
+            r"^coverage report coverage\.xml was written \d+ h before the head commit,"
+            r" so it may not measure this code$",
+        )
+
+    def test_lines_python_makes_no_code_for_need_no_measuring(self):
+        # Fully tested; coverage.py 7.18.0 records lines 1, 4, 9, 10 and 12 only.
+        module = "COUNT = 0\n\n\ndef bump():\n" + (
+            '    """Say\n    more."""\n    # n\n    global COUNT\n    COUNT += 1\n'
+            "    while False:\n        pass\n    return COUNT\n"
+        )
+        report = {"g.py": dict.fromkeys((1, 4, 9, 10, 12), True)}
+        self.assertEqual(self._judge({"g.py": module}, report, {"g.py": range(1, 13)}), [])
+
+    def test_a_kind_of_file_the_report_does_not_measure_needs_no_coverage(self):
+        files = dict.fromkeys(("scripts/run.sh", "db/m.sql", "docs/a.jpeg", "app/core.pyi"), "x\n")
+        changed = {"a.py": range(1, 6), **dict.fromkeys(files, (1,))}
+        files["a.py"] = "x = 1\n" * 5
+        report = {"a.py": dict.fromkeys(range(1, 6), True)}
+        self.assertEqual(self._judge(files, report, changed), [])
+        report["tools/old.sh"] = {1: True}  # the report measures shell scripts
+        reason = "the report does not list it, though it lists other files of its kind"
+        found = self._judge(files, report, changed)
+        self.assertEqual(found, [("warn", "scripts/run.sh", 1, f"coverage not checked: {reason}")])
 
 
 class CoverageCommandTests(unittest.TestCase):

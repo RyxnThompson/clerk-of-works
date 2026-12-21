@@ -1,0 +1,17 @@
+description = "The coverage report lists the changed file but every changed line is excluded, so nothing was measured"
+kind = "push"
+expect = ["diff-coverage"]
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+[team]
+pre_push = ["ci"]
+[coverage]
+command = "git show HEAD:fixture.xml > coverage.xml"
+"""
+"fixture.xml" = "<?xml version=\"1.0\" ?><coverage><packages><package><classes><class filename=\"app/pay.py\"><lines></lines></class></classes></package></packages></coverage>\n"
+
+[after]
+"app/pay.py" = "{LINES:6}"

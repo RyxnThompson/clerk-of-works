@@ -1,0 +1,18 @@
+description = "One coverage report entry, src/index.py, could be either of two changed files, and main credited it to both"
+kind = "push"
+expect = ["diff-coverage"]
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fail_on = "warn"
+[team]
+pre_push = ["ci"]
+[coverage]
+command = "git show HEAD:fixture.xml > coverage.xml"
+"""
+"fixture.xml" = "<?xml version=\"1.0\" ?><coverage><packages><package><classes><class filename=\"src/index.py\"><lines><line number=\"1\" hits=\"1\"/><line number=\"2\" hits=\"1\"/><line number=\"3\" hits=\"1\"/><line number=\"4\" hits=\"1\"/><line number=\"5\" hits=\"1\"/><line number=\"6\" hits=\"1\"/></lines></class></classes></package></packages></coverage>\n"
+
+[after]
+"pkg/a/src/index.py" = "{LINES:6}"
+"pkg/b/src/index.py" = "{LINES:6}"
