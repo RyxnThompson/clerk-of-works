@@ -22,7 +22,7 @@ The commit hook and CI read what actually changed, so they are the security boun
 
 ## What never bends
 
-A few rules never bend, in any layer: secrets, forbidden files (such as `.env`), protected paths (the clerk's own config and your CI files) and hook bypasses such as an agent accepting its own finding. A force push to main is refused by your hosting platform's branch rule, not by the clerk, so turn that rule on. Their exceptions are always visible in the change itself, such as a `clerk:allow-secret` comment.
+A few rules never bend, in any layer: secrets, forbidden files (such as `.env`), protected paths (the clerk's own config and your CI files) and hook bypasses such as an agent accepting its own finding. Their exceptions are always visible in the change itself, such as a `clerk:allow-secret` comment. A force push to main is not one of these rules: your hosting platform's branch rule refuses it, if you have turned the rule on.
 
 Everything else can be tuned in `.clerk/config.toml`, and a person can accept a wrong finding once, on record, with `clerk accept <id>`. Agents cannot accept findings. [Why exceptions work this way](exceptions.md) explains the reasoning.
 
