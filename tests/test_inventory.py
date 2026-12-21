@@ -89,13 +89,16 @@ class InventoryTests(unittest.TestCase):
 
     def test_safe_directory_from_the_environment_still_reaches_git(self) -> None:
         self.repo.stage("app.cfg", KEY_LINE)
-        other_owner = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}  # git 2.35.2 and later
+        # git 2.35.2 and later. The machine's own git config may already trust every folder.
+        other_owner = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_NOSYSTEM": "1"}
+        other_owner["GIT_CONFIG_GLOBAL"] = os.devnull
         with injected(f"safe.directory={self.repo.root.as_posix()}", **other_owner):
             alone = {**os.environ, "GIT_CONFIG_COUNT": "0"}
             refused = subprocess.run(
                 ["git", "status"], cwd=self.repo.root, capture_output=True, env=alone
             )
-            self.assertIn(b"dubious ownership", refused.stderr)  # the setting is what lets git in
+            if b"dubious ownership" not in refused.stderr:
+                self.skipTest("this git does not refuse the repository without the setting")
             self.assertEqual(self.judged(), [("secrets", "block", "app.cfg")])
 
     def test_failed_read_tree_is_a_blocking_finding_not_empty_attributes(self) -> None:
