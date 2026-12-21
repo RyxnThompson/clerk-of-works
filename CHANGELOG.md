@@ -241,7 +241,7 @@ Phase 2: teams, quality gates, supply chain, platforms and standards packs.
 - `SECURITY.md`, `CONTRIBUTING.md` and this changelog.
 - A guide for testers, and issue forms for wrong findings, missed problems and bugs. The check output links to the wrong-finding form.
 - `clerk doctor` checks for Git Bash on Windows, which Claude Code needs to run hooks.
-- Install over SSH, using your GitHub key, so the private repository needs no token: `pip install "clerk-of-works @ git+ssh://git@github.com/RyxnThompson/clerk-of-works.git"`.
+- Install over SSH, using your GitHub key, so the private repository needs no token: `pip install "clerk-of-works @ git+ssh://git@github.com/clerk-of-works-org/clerk-of-works.git"`.
 - Pipelines from `init --ci` install over SSH when a `CLERK_SSH_KEY` secret (a read-only deploy key) is set, trusting only GitHub's published host keys.
 
 ### Changed
@@ -266,14 +266,14 @@ Phase 1: the core.
 - Adapters for Claude Code, Kiro and GitHub Copilot; git pre-commit hook; GitHub Actions template.
 - `clerk init`, `doctor`, `explain` and `uninstall`, for new and existing projects.
 
-[Unreleased]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.8.0...HEAD
-[0.8.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.2...v0.8.0
-[0.7.2]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.1...v0.7.2
-[0.7.1]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.7.0...v0.7.1
-[0.7.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/RyxnThompson/clerk-of-works/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/RyxnThompson/clerk-of-works/releases/tag/v0.4.0
-[0.3.0]: https://github.com/RyxnThompson/clerk-of-works/commit/4f827eb
-[0.2.0]: https://github.com/RyxnThompson/clerk-of-works/commit/2d3d20e
-[0.1.0]: https://github.com/RyxnThompson/clerk-of-works/commit/705f86a
+[Unreleased]: https://github.com/clerk-of-works-org/clerk-of-works/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/clerk-of-works-org/clerk-of-works/compare/v0.7.2...v0.8.0
+[0.7.2]: https://github.com/clerk-of-works-org/clerk-of-works/compare/v0.7.1...v0.7.2
+[0.7.1]: https://github.com/clerk-of-works-org/clerk-of-works/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/clerk-of-works-org/clerk-of-works/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/clerk-of-works-org/clerk-of-works/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/clerk-of-works-org/clerk-of-works/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/clerk-of-works-org/clerk-of-works/releases/tag/v0.4.0
+[0.3.0]: https://github.com/clerk-of-works-org/clerk-of-works/commit/4f827eb
+[0.2.0]: https://github.com/clerk-of-works-org/clerk-of-works/commit/2d3d20e
+[0.1.0]: https://github.com/clerk-of-works-org/clerk-of-works/commit/705f86a

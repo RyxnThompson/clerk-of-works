@@ -52,4 +52,4 @@ Set it to `"warn"` or `"off"` under `[checks]` in `.clerk/config.toml`. The four
 
 ## Report it
 
-Please [report the wrong finding](https://github.com/RyxnThompson/clerk-of-works/issues/new?template=false-positive.yml) so it gets fixed for everyone. The check output prints this link too.
+Please [report the wrong finding](https://github.com/clerk-of-works-org/clerk-of-works/issues/new?template=false-positive.yml) so it gets fixed for everyone. The check output prints this link too.

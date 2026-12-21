@@ -23,10 +23,10 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Changelog = "https://github.com/RyxnThompson/clerk-of-works/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/clerk-of-works-org/clerk-of-works/blob/main/CHANGELOG.md"
 Documentation = "https://ryxnthompson.github.io/clerk-of-works/"
-Issues = "https://github.com/RyxnThompson/clerk-of-works/issues"
-Source = "https://github.com/RyxnThompson/clerk-of-works"
+Issues = "https://github.com/clerk-of-works-org/clerk-of-works/issues"
+Source = "https://github.com/clerk-of-works-org/clerk-of-works"
 
 [project.scripts]
 clerk = "clerk_of_works.cli:main"
