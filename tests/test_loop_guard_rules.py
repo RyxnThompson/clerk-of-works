@@ -223,6 +223,10 @@ class StrictParseTests(unittest.TestCase):
             with self.subTest(body=body[:12]):
                 self.assert_unreadable(body)
 
+    def test_html_comment_shown_in_a_fence_hides_nothing(self):
+        body = "```html\n<!--\n```\n" + review_body("ready", "0")
+        self.assertEqual(decide(series(body)).labels, {"loop:ready"})
+
     def test_block_after_an_html_comment_is_read(self):
         body = "<!-- one line -->\n<!--\ntwo\n-->\n" + review_body("ready", "0")
         self.assertEqual(decide(series(body)).labels, {"loop:ready"})
@@ -261,6 +265,12 @@ class ReadyTests(unittest.TestCase):
             comment = rules.Entry(AGENT, NOW, review_body("ready", "0", head_reviewed=head))
             with self.subTest(head=head):
                 self.assert_not_ready(series(comments=(comment,)))
+
+    def test_review_github_recorded_on_another_commit(self):
+        # Its block names the head, but GitHub's own record does not.
+        pull = series(review_body("ready", "0"))
+        elsewhere = replace(pull.reviews[0], commit="b" * 40)
+        self.assert_not_ready(replace(pull, reviews=(elsewhere,)))
 
     def test_push_after_a_ready_review(self):
         pull = series(review_body("ready", "0"))
