@@ -110,7 +110,8 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             commit = repo.git("rev-parse", "--short", "HEAD").strip()
             said = f"[accepted] change-size: accepted by commit trailer in {commit} (reason given: "
             said += '"Ryan: reviewed in full"), and the clerk cannot tell who wrote it; 901 '
-            said += "changed lines across 2 files (warn above 400, block above 800) | fix: "
+            said += "source lines and 0 test lines across 2 files (warn above 400, block above 800"
+            said += "; tests not counted) | fix: "
             said += "a reviewer checks this change before merging"
             self.assertEqual(out.splitlines()[0], said)
 
@@ -149,7 +150,8 @@ class ChangeSizeAcceptanceTests(unittest.TestCase):
             [over] = _size(repo)
             self.assertEqual(
                 over["message"],
-                "1201 changed lines across 1 files (warn above 400, block above 800)",
+                "1201 source lines and 0 test lines across 1 files (warn above 400, block above "
+                "800; tests not counted)",
             )
             self.assertEqual(over["severity"], "block")
             self.assertNotEqual(over["fingerprint"], at_edge["fingerprint"])

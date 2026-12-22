@@ -57,13 +57,27 @@ def _is_code(path: str) -> bool:
     return path.endswith(CODE_SUFFIXES)
 
 
+def _left_out(changes: list[FileChange], config: Config) -> str:
+    """What the line counts leave out, so that none of them reads as zero unexplained."""
+    excluded = config.section("limits")["change_exclude"]
+    gone, hidden = 0, 0
+    for change in changes:
+        if not matches_any(change.path, excluded):
+            gone += change.deleted
+        elif not change.deleted:
+            hidden += is_test(change.path, config)
+    note = f", not counting {gone} deleted files" if gone else ""
+    if hidden:
+        note += f", leaving out {hidden} test files matched by change_exclude"
+    return note
+
+
 def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     limits = config.section("limits")
     kept = [c for c in changes if not matches_any(c.path, limits["change_exclude"])]
     # Removing a whole file is reviewed in seconds, not line by line, so it does
     # not count. Lines removed from files that remain still count.
     counted = [c for c in kept if not c.deleted]
-    removed_files = len(kept) - len(counted)
     tests = sum(c.size for c in counted if is_test(c.path, config))
     source = sum(c.size for c in counted) - tests
     # The files whose lines are judged against the limits.
@@ -78,9 +92,9 @@ def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     severity = config.severity(rule)
     if severity == "block" and total <= limits["change_block_lines"]:
         severity = "warn"
-    deleted = f", not counting {removed_files} deleted files" if removed_files else ""
+    left_out = _left_out(changes, config)
     message = (
-        f"{source} source lines and {tests} test lines across {len(counted)} files{deleted} "
+        f"{source} source lines and {tests} test lines across {len(counted)} files{left_out} "
         f"(warn above {limits['change_warn_lines']}, block above {limits['change_block_lines']}; "
         f"tests {'not counted' if source_only else 'counted'})"
     )

@@ -92,6 +92,20 @@ class CountingTests(unittest.TestCase):
                 "(warn above 400, block above 800; tests not counted)",
             )
 
+    def test_tests_dropped_by_change_exclude_are_named_so_zero_is_explained(self):
+        for mode, said in (("source", "not counted"), ("all", "counted")):
+            with self.subTest(mode), TempRepo() as repo:
+                repo.write(
+                    ".clerk/config.toml",
+                    f'[limits]\nchange_count = "{mode}"\nchange_exclude = ["tests/**"]\n',
+                )
+                [finding] = _found(repo, _change("src/a.py", 410), _change("tests/test_a.py", 520))
+                self.assertEqual(
+                    finding.message,
+                    "410 source lines and 0 test lines across 1 files, leaving out 1 test files "
+                    f"matched by change_exclude (warn above 400, block above 800; tests {said})",
+                )
+
 
 class ConfigValueTests(unittest.TestCase):
     def test_an_unknown_value_is_reported_and_tests_are_counted(self):
