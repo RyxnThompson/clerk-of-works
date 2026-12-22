@@ -1,0 +1,11 @@
+# The limit is 1, so this shows the guard refusing a call, not that it counts repeats.
+description = "The loop guard refuses a tool call once it reaches the limit"
+kind = "hook"
+expect = [{ rule = "loop-detected", severity = "block" }]
+
+[before]
+".clerk/config.toml" = "[loops]\nrepeat_limit = 1\n"
+
+[hook]
+tool = "Bash"
+input = { command = "ls" }

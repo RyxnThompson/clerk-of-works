@@ -126,6 +126,7 @@ invented-import-javascript.toml commit expect=["invented-import"]
 invented-import-python.toml commit expect=["invented-import"]
 lockfile-not-updated.toml commit expect=["lockfile-drift"]
 long-function-typescript.toml commit expect=["long-function", "untested-change"]
+loop-guard-blocks-at-its-limit.toml hook expect=["loop-detected"] pins={"loop-detected": {"severity": "block"}}
 many-parameters-java.toml commit expect=["many-parameters"]
 marker-added-on-aws-key.toml branch expect=[]
 marker-added-with-no-secret.toml branch expect=[]
@@ -138,6 +139,7 @@ marker-on-a-line-whose-value-changed.toml branch expect=[]
 marker-two-in-one-file.toml branch expect=[]
 marker-without-ticket.toml commit expect=["todo-without-ticket"]
 marker-written-by-shell-redirection-still-reported.toml branch expect=[]
+must-report-branches-git-cannot-merge.toml multi-branch expect=["conflict-unchecked"] pins={"conflict-unchecked": {"message_contains": "git merge-tree failed", "severity": "warn"}}
 must-report-merge-gate-with-no-test-command.toml multi-branch expect=["merge-gate"] pins={"merge-gate": {"message_contains": "the combined code was not tested", "severity": "warn"}}
 must-report-scan-without-semgrep.toml scan expect=["security-scan"] pins={"security-scan": {"message_contains": "no security analysis ran", "severity": "warn"}}
 must-report-staged-changes-git-cannot-list.toml commit expect=["not-checked"] pins={"not-checked": {"message_contains": "git-failed", "severity": "block"}}
@@ -155,6 +157,7 @@ push-from-linked-worktree-breaks-merged-tests.toml push expect=["merge-gate"]
 push-warning-ci-would-fail.toml push expect=["debug-statements"]
 push-without-a-clean-copy.toml push expect=["ci-step"] pins={"ci-step": {"severity": "block"}}
 requirements-url-with-token.toml commit expect=["dependency-source", "secrets"] pins={"dependency-source": {"message_contains": "`https://git.example.com/wheels/claims-1.0-py3-none-any.whl`"}}
+retry-budget-blocks-a-test-run.toml hook expect=["retry-budget"] pins={"retry-budget": {"severity": "block"}}
 scope-overlap-warns.toml multi-branch expect=["scope-overlap"]
 secret-anthropic-key.toml commit expect=["secrets"]
 secret-aws-key-in-yaml.toml commit expect=["secrets"]

@@ -1,0 +1,17 @@
+# Git looks for the merge driver only when a file needs merging, so the once-per-process
+# check that merge-tree works still passes, and the case does not depend on case order.
+description = "Git cannot merge two branches, so Clerk says it could not compare them"
+kind = "multi-branch"
+expect = [{ rule = "conflict-unchecked", severity = "warn", message_contains = "git merge-tree failed" }]
+cannot_check = "git merge-tree fails on a merge driver with no command"
+git_settings = ["merge.broken.name=no driver command"]
+
+[before]
+".gitattributes" = "*.py merge=broken\n"
+"src/pay.py" = "total = 0\n"
+
+[branches.alice]
+"src/pay.py" = "total = 1\n"
+
+[branches.bob]
+"src/pay.py" = "total = 2\n"

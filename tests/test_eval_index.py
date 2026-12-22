@@ -17,17 +17,14 @@ NOT_RULES = {"scope-overlap"}
 
 # Rules with no case that catches them, each with why the runner cannot make one.
 EXCEPTIONS = {
-    "loop-detected": "each tool call gets fresh session state, so no call is ever a repeat",
-    "retry-budget": "needs failed test runs after a tool call; the runner only sends pre-tool",
     "mutation": "only `clerk mutate` reports it, and no kind of case runs that",
     "overlap": "only `clerk overlap` and the pre-push `overlap` step report it; a push case "
     "has no other branch on a remote, and multi-branch cases do not call it",
-    "conflict-unchecked": "needs `git merge-tree` to fail after it was found to work; a git "
-    "setting that breaks it also fails that check, which runs once in each process",
     "dependency-missing": "'does not exist' needs a registry to say so, and a case must not "
     "depend on the network",
     "dependency-new": "needs a registry's release dates, and a case must not depend on the network",
-    "security-issue": "only Semgrep finds these, and the cases run where it is not installed",
+    "security-issue": "only Semgrep finds these, and a case must pass where it may be missing: "
+    "CI's Windows job installs without it",
 }
 
 HOW_TO_REFRESH = (
@@ -102,7 +99,17 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(index.problems(self.folder), expected)
 
     def test_the_committed_list_matches_the_committed_cases(self):
-        self.assertEqual(index.problems(), "")
+        if found := index.problems():  # assertEqual would cut a long message off
+            self.fail(found)
+
+    def test_the_committed_list_check_names_every_case_however_many_are_gone(self):
+        names = [f"gone-{n:02}.toml" for n in range(25)]
+        self.put(self.line_a, self.line_b, *(f"{name} commit expect=[]" for name in names))
+        with mock.patch.object(index, "CASES", self.folder), self.assertRaises(AssertionError) as e:
+            self.test_the_committed_list_matches_the_committed_cases()
+        said = str(e.exception)
+        self.assertEqual([name for name in names if name not in said], [])
+        self.assertIn(HOW_TO_REFRESH, said)
 
     def test_the_written_list_is_sorted_with_unfilled_placeholders(self):
         self.assertEqual(self.listed, f"{self.line_a}\n{self.line_b}\n".encode())
