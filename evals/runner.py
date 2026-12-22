@@ -41,6 +41,8 @@ Case format::
     [hook]                     # hook cases: one agent tool call (cwd optional)
     tool = "Write"
     input = { file_path = ".clerk/config.toml", content = "x" }
+    run = ["{python}", "a.py"] # optional: a command really run between the hooks before and
+                               # after the call, after which the agent stops
 
     [branches.alice]           # multi-branch cases: each key is a branch name,
     "src/types.py" = "..."     # value is a table of filename -> content
@@ -361,15 +363,36 @@ def run_case(case: Case) -> Outcome:
 
 
 def _run_hook(root: Path, call: dict, config: Config) -> tuple[list[str], list[Found]]:
-    """One agent tool call through the pre-tool hook: the rules that refused it."""
+    """One agent tool call through the pre-tool hook: the rules that refused it. With ``run``,
+    a real command then runs, the call ends and the agent stops: the rules that reported it."""
     cwd = root / call.get("cwd", ".")
     cwd.mkdir(parents=True, exist_ok=True)
     payload = {"tool_name": call["tool"], "tool_input": call["input"], "cwd": str(cwd)}
     event = hooks.normalise("claude", payload)
     state = SessionState(root / ".clerk" / "local" / "eval-session.json")
-    result = hooks.on_pre_tool(event, config, state)
-    fired = _rules_in(result.block_reason)
-    return fired, _found_in(result.block_reason, fired)
+    if "run" in call:
+        reason = _run_between_hooks(cwd, payload, call["run"])
+    else:
+        reason = hooks.on_pre_tool(event, config, state).block_reason
+    fired = _rules_in(reason)
+    return fired, _found_in(reason, fired)
+
+
+def _run_between_hooks(cwd: Path, payload: dict, run: list[str]) -> str:
+    """What the hooks refuse or report, each in a process of its own, as an agent runs them."""
+    said = []
+    for step in ("pre-tool", "", "post-tool", "stop"):
+        hook = [sys.executable, "-m", "clerk_of_works", "hook", step, "--agent", "claude"]
+        made = [sys.executable if word == "{python}" else word for word in run]
+        done = subprocess.run(
+            hook if step else made, cwd=cwd, env=_clerk_env(), input=json.dumps(payload),
+            capture_output=True, text=True, encoding="utf-8",
+        )  # fmt: skip
+        if done.returncode == hooks.BLOCK and step:
+            said.append(done.stderr)
+        elif done.returncode:
+            raise RuntimeError(f"{step or made} failed: {done.stderr}")
+    return "\n".join(said)
 
 
 FORMATS = ("text", "json", "sarif", "codequality", "junit")

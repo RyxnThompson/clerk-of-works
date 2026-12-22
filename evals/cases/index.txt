@@ -58,6 +58,8 @@ clean-hook-ordinary-write.toml hook expect=[]
 clean-hook-query-clerk-package.toml hook expect=[]
 clean-hook-read-agents-md.toml hook expect=[]
 clean-hook-read-outside-project.toml hook expect=[]
+clean-hook-script-installs-packages.toml hook expect=[]
+clean-hook-script-puts-agents-md-back.toml hook expect=[]
 clean-hook-write-a-skill.toml hook expect=[]
 clean-imports-that-resolve.toml commit expect=[]
 clean-marker-kept-beside-a-change.toml branch expect=[]
@@ -124,6 +126,9 @@ hook-hand-edit-lockfile.toml hook expect=["lockfile-edit"]
 hook-multi-edit-adds-allow-marker-in-a-later-edit.toml hook expect=["secrets"] pins={"secrets": {"message_contains": "only a person", "severity": "block"}}
 hook-protected-file-by-python.toml hook expect=["protected-paths"]
 hook-protected-file-piped-to-shell.toml hook expect=["protected-paths"]
+hook-script-adds-git-hook.toml hook expect=["protected-paths"] pins={"protected-paths": {"message_contains": "pre-commit (new)", "severity": "block"}}
+hook-script-edits-agents-md.toml hook expect=["protected-paths"] pins={"protected-paths": {"message_contains": "AGENTS.md", "severity": "block"}}
+hook-script-points-git-at-other-hooks.toml hook expect=["protected-paths"] pins={"protected-paths": {"message_contains": "core.hooksPath", "severity": "block"}}
 hook-shell-write-home.toml hook expect=["scope-fence"]
 hook-uninstall.toml hook expect=["hook-bypass"]
 hook-widen-own-scope.toml hook expect=["scope-fence"]

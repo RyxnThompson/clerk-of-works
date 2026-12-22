@@ -23,10 +23,13 @@ RULES: dict[str, dict[str, str]] = {
     },
     "protected-paths": {
         "what": "An attempt to change the clerk rules, agent hooks and settings, agent "
-        "instruction files (AGENTS.md, CLAUDE.md, steering), MCP servers or CI config.",
-        "why": "If an agent could edit its own guardrails, the guardrails would mean nothing.",
+        "instruction files (AGENTS.md, CLAUDE.md, steering), MCP servers or CI config. Or a "
+        "report, after a tool call or when the agent stops, that one of them, a git hook or "
+        "core.hooksPath is not as it was when the session began, whatever changed it.",
+        "why": "If an agent could edit its own guardrails, the guardrails would mean nothing. A "
+        "report accuses nobody: a merge or your own edit causes one too.",
         "fix": "A person makes this change and gets it reviewed, like any other change to "
-        "team rules.",
+        "team rules. After a report, check that you expected the change.",
     },
     "hook-bypass": {
         "what": "An agent running a people-only command such as `clerk accept`, or typing "

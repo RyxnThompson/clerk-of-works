@@ -53,6 +53,13 @@ class SessionState:
     log_head_at_last_log: str = ""
     caught_seen: list[str] = field(default_factory=list)  # finding ids already in caught.jsonl
     model: str = ""  # as the agent's own hook payload reported it, for AI-Assisted-By
+    # What outcome.py has said about changes, by path: after a call, and holding a stop.
+    watching: bool = False  # the session has looked, so its first look should be there
+    record_lost: bool = False
+    changes_said: dict[str, str] = field(default_factory=dict)
+    changes_held: dict[str, str] = field(default_factory=dict)
+    clerk_hooks: dict[str, str] = field(default_factory=dict)  # git hooks clerk installed since
+    holds: int = 0  # stops held in a row
 
     def is_duplicate(self, key: str, agent: str, window: float = DUPLICATE_WINDOW_SECONDS) -> bool:
         """The same event delivered again through another agent's hook config.
