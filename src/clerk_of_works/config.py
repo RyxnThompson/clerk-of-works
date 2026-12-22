@@ -36,6 +36,9 @@ DEFAULTS: dict[str, Any] = {
         "duplicate_lines": 6,
         "change_warn_lines": 400,
         "change_block_lines": 800,
+        # "source": test files ([paths] tests) do not count towards the two limits above,
+        # so a limit is never cheapest to meet by writing fewer tests. "all" counts them.
+        "change_count": "source",
         "change_exclude": [
             "*.lock",
             "package-lock.json",
@@ -530,4 +533,8 @@ def load(root: Path | str = ".", ref: str | None = None) -> Config:
         if data["checks"].get(key) not in ("block", "warn"):
             warnings.append(f"checks.{key} must be 'block' or 'warn'; using 'block'")
             data["checks"][key] = "block"
+    if data["limits"]["change_count"] not in ("source", "all"):
+        # A typo must not relax the limit, so it gets the stricter of the two.
+        warnings.append("limits.change_count must be 'source' or 'all'; using 'all'")
+        data["limits"]["change_count"] = "all"
     return Config(root=root, data=data, warnings=warnings, ref=ref)

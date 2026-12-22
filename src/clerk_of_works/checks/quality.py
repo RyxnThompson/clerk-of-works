@@ -57,14 +57,33 @@ def _is_code(path: str) -> bool:
     return path.endswith(CODE_SUFFIXES)
 
 
+def _left_out(changes: list[FileChange], config: Config) -> str:
+    """What the line counts leave out, so that none of them reads as zero unexplained."""
+    excluded = config.section("limits")["change_exclude"]
+    gone, hidden = 0, 0
+    for change in changes:
+        if not matches_any(change.path, excluded):
+            gone += change.deleted
+        elif not change.deleted:
+            hidden += is_test(change.path, config)
+    note = f", not counting {gone} deleted files" if gone else ""
+    if hidden:
+        note += f", leaving out {hidden} test files matched by change_exclude"
+    return note
+
+
 def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     limits = config.section("limits")
     kept = [c for c in changes if not matches_any(c.path, limits["change_exclude"])]
     # Removing a whole file is reviewed in seconds, not line by line, so it does
     # not count. Lines removed from files that remain still count.
     counted = [c for c in kept if not c.deleted]
-    removed_files = len(kept) - len(counted)
-    total = sum(c.size for c in counted)
+    tests = sum(c.size for c in counted if is_test(c.path, config))
+    source = sum(c.size for c in counted) - tests
+    # The files whose lines are judged against the limits.
+    source_only = limits["change_count"] == "source"
+    judged = [c for c in counted if not (source_only and is_test(c.path, config))]
+    total = sum(c.size for c in judged)
     if total <= limits["change_warn_lines"]:
         return []
     rule = "change-size"
@@ -73,17 +92,19 @@ def change_size(changes: list[FileChange], config: Config) -> list[Finding]:
     severity = config.severity(rule)
     if severity == "block" and total <= limits["change_block_lines"]:
         severity = "warn"
-    deleted = f", not counting {removed_files} deleted files" if removed_files else ""
+    left_out = _left_out(changes, config)
     message = (
-        f"{total} changed lines across {len(counted)} files{deleted} "
-        f"(warn above {limits['change_warn_lines']}, block above {limits['change_block_lines']})"
+        f"{source} source lines and {tests} test lines across {len(counted)} files{left_out} "
+        f"(warn above {limits['change_warn_lines']}, block above {limits['change_block_lines']}; "
+        f"tests {'not counted' if source_only else 'counted'})"
     )
     fix = "split into smaller changes; review effectiveness drops beyond 200 to 400 lines"
     # The finding has no file or line to name it, so its id names this change: the files
-    # counted, and the size in steps of the warn limit. An acceptance then stays through
-    # a small edit, a rebase or an amend, and ends when the change grows or differs.
+    # judged, and their size in steps of the warn limit. An acceptance then stays through
+    # a small edit, a rebase or an amend, and ends when the change grows or differs. When
+    # tests are not counted, adding or editing them does not end it.
     steps = -(-total // max(1, limits["change_warn_lines"]))
-    key = "\0".join((rule, severity, str(steps), *sorted(c.path for c in counted)))
+    key = "\0".join((rule, severity, str(steps), *sorted(c.path for c in judged)))
     ident = hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
     return [Finding(rule, severity, message, fix=fix, fingerprint=ident)]
 

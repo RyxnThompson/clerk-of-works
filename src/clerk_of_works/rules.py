@@ -59,11 +59,14 @@ RULES: dict[str, dict[str, str]] = {
     },
     "change-size": {
         "what": "More changed lines than the team's limit (default: warn above 400, block above "
-        "800).",
+        "800). Test files are not counted by default, and the finding gives source and test "
+        "lines separately.",
         "why": "Studies of code review show reviewers find far fewer problems once a change "
-        "goes beyond 200 to 400 lines.",
-        "fix": "Split the work into smaller steps that each make sense on their own. Lockfiles "
-        "and snapshots do not count.",
+        "goes beyond 200 to 400 lines. A limit that counts tests is cheapest to meet by "
+        "writing fewer of them, so by default it never rewards writing fewer tests.",
+        "fix": "Split the work into smaller steps that each make sense on their own. Keep the "
+        'tests. Lockfiles and snapshots do not count. Set [limits] change_count = "all" to '
+        "count test files too.",
     },
     "test-weakening": {
         "what": "Assertions removed while source code changed, a test file deleted, or a test "
