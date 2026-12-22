@@ -19,7 +19,7 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the `round:
 ## Part 1: build
 
 1. If you have a tool to rename this session, rename it to exactly the `ENGINEER:` line. If not, say so in one sentence and carry on.
-2. **Check your model.** If it is not the one the brief names for you, do nothing more and tell Ryan. Record it as `model-start:`. Look it up again just before you post your block, and record that as `model:`. Claude Code can move a session to another model part-way. If it changed, say so under `escalate:`. Write only the model's id in the two model fields.
+2. **Check your model.** If it is not the one the brief names for you, do nothing more and tell Ryan. Record it as `model-start:`. Look it up again just before you post your block, and record that as `model:`. Claude Code can move a session to another model part-way. If it changed, say so under `escalate:`. Write the model and nothing else in the two model fields.
 3. Set up. Stop if any step fails.
    - Install main's Clerk as the guard: `python3 -m pip install --quiet --upgrade --force-reinstall --no-deps "git+https://github.com/clerk-of-works-org/clerk-of-works@main"`. Add `--break-system-packages` only if pip refuses without it.
    - If the repository name is refused, here or anywhere below, use `RyxnThompson/clerk-of-works`. Some sessions are refused one name and some the other.
@@ -50,8 +50,8 @@ issue: <n>
 pr: <pr>
 round: 0
 brief: <the Brief: link>
-model-start: <exact id when you began>
-model: <exact id now>
+model-start: <exact id when you began, or your Co-Authored-By name>
+model: <the same, looked up again now>
 session: <id, or unknown>
 guard: installed from main <commit>
 base: <origin/main commit you started from>
