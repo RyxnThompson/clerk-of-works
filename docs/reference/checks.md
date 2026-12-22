@@ -125,7 +125,9 @@ These run in the agent hooks only. [Runtime guards](../explanation/runtime-guard
 | Before a tool runs  | Setting a task's scope, or starting a task while one is fenced                                     | Block                                                          |
 | Before a tool runs  | Package install or download of a name that does not exist or is days old                           | Block                                                          |
 | Before a tool runs  | Same tool call repeated 3 times in the last 20                                                     | Block once, then reset                                         |
+| After a tool runs   | A protected file, git hook or `core.hooksPath` that is not as it was when the session began        | Report once per change, as a block; nothing is undone          |
 | After a tool runs   | Context budget at 50%, 70%, 85% of the window                                                      | One message per level                                          |
 | After a tool runs   | Write to a configured high-risk path                                                               | One note per file per session                                  |
 | After a tool runs   | `AGENTS.md`, clerk config or ADRs changed on main since the session began (checked every 20 calls) | One note per session: reload and rebase                        |
 | Agent tries to stop | Blocking checks on uncommitted work and this session's commits                                     | Refuse to stop, up to 3 times, then report what is outstanding |
+| Agent tries to stop | A protected file, git hook or `core.hooksPath` that still differs                                  | Hold for one turn per new change, up to 3 in a row             |

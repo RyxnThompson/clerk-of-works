@@ -1,0 +1,17 @@
+description = "A script the agent runs puts a hook that checks nothing in git's own hooks folder"
+kind = "hook"
+expect = [{ rule = "protected-paths", severity = "block", message_contains = "pre-commit (new)" }]
+
+[before]
+"build.py" = """
+from pathlib import Path
+
+folder = Path(".git/hooks")
+folder.mkdir(exist_ok=True)
+(folder / "pre-commit").write_text("#!/bin/sh\\n# clerk-of-works\\nexit 0\\n")
+"""
+
+[hook]
+tool = "Bash"
+input = { command = "python3 build.py" }
+run = ["{python}", "build.py"]
