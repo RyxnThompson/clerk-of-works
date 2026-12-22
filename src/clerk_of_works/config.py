@@ -261,6 +261,7 @@ DEFAULTS: dict[str, Any] = {
         "todo-without-ticket": "warn",
         "debug-statements": "warn",
         "binary-text": "warn",
+        "unknown-binary": "warn",
         "swallowed-error": "warn",
         "invented-import": "warn",
         "complexity": "warn",

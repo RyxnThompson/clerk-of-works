@@ -31,6 +31,7 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "todo-without-ticket": quality.todo_without_ticket,
     "debug-statements": quality.debug_statements,
     "binary-text": quality.binary_text,
+    "unknown-binary": quality.unknown_binary,
     "commented-out-code": comments.commented_out_code,
     "untested-change": quality.untested_change,
     "swallowed-error": errors.swallowed_errors,
@@ -57,7 +58,14 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
 
 # Checks that only make sense for a change, not for an audit of existing code.
 DIFF_ONLY = frozenset(
-    {"change-size", "test-weakening", "untested-change", "decision-log", "lockfile-drift"}
+    {
+        "change-size",
+        "test-weakening",
+        "untested-change",
+        "decision-log",
+        "lockfile-drift",
+        "unknown-binary",
+    }
 )
 
 

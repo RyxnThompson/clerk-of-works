@@ -1,0 +1,9 @@
+description = "A branch puts control bytes in a comment, so a source file stays binary and still runs"
+kind = "branch"
+expect = ["unknown-binary"]
+
+[before]
+"web/pay.js" = "// pay\n"
+
+[after]
+"web/pay.js" = "// \u0000\u0001\u0002\u0003\u0004\ndebugger;\n"

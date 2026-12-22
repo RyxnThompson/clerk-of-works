@@ -132,7 +132,15 @@ class UnreadableFileTests(unittest.TestCase):
             [
                 "data/big.dat [warn] secrets: only the first 64 bytes of this binary file were "
                 "scanned for secrets | fix: check the rest by hand; if the file is safe, a person "
-                "can list it in [paths] secrets_allow"
+                "can list it in [paths] secrets_allow",
+                *(
+                    f"data/{name}.dat [warn] unknown-binary: the clerk cannot read this file as "
+                    "text or match it to a known binary format that suits its name, so it was not "
+                    "checked, apart from the secret scan | fix: save it as UTF-8 text without the "
+                    "control bytes; or a person accepts this finding, or marks the path `binary` "
+                    "in .gitattributes on the main branch"
+                    for name in ("big", "small")
+                ),
             ],
         )
 

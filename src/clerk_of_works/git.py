@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import re
 import shutil
@@ -11,6 +12,8 @@ import tempfile
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from clerk_of_works import formats
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 _HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
@@ -32,6 +35,9 @@ class FileChange:
     raw: list[tuple[int, str]] = field(default_factory=list)
     # The file was longer than RAW_LIMIT, so ``raw`` is only its start.
     truncated: bool = False
+    # Set when such a file is in no format the clerk knows either (see ``formats``), and
+    # the project's attributes do not mark it: a hash of its whole content.
+    unknown: str = ""
     # Where git saw the file moved from, if it was renamed.
     old_path: str = ""
     # Set when git called the file binary for a NUL byte but it reads as text, so its
@@ -441,6 +447,7 @@ def _unhide(
         nul = b"\0" in data[:_SNIFF]
         if nul and not _reads_as_text(data):
             _set_raw(change, data)
+            _set_unknown(change, data, root / change.path if source == "worktree" else None)
             result.append(change)
             continue
         # Literal: a file name such as ":(glob)*" must not be read as a pattern.
@@ -560,6 +567,8 @@ def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
         change.binary = True
         if not change.deleted:
             _set_raw(change, new)
+            if entry.path not in marked:
+                _set_unknown(change, new)
         return change
     if any(links) or "000000" in (entry.old_mode, entry.new_mode):
         change.added = links[1] or _numbered(new)
@@ -613,6 +622,18 @@ def _set_raw(change: FileChange, data: bytes) -> None:
     change.raw = raw_lines(data[:RAW_LIMIT])
 
 
+def _set_unknown(change: FileChange, data: bytes, file: Path | None = None) -> None:
+    """Note a binary file in no known format. ``data`` is its content, or the start of
+    the content of ``file``: the hash covers all of it, however long."""
+    if formats.known(change.path, data):
+        return
+    digest = hashlib.sha256(data)
+    if file is not None and len(data) > RAW_LIMIT:
+        with contextlib.suppress(OSError), file.open("rb") as handle:
+            digest = hashlib.file_digest(handle, "sha256")
+    change.unknown = digest.hexdigest()
+
+
 def parse_diff(diff: str) -> list[FileChange]:
     """Parse a unified diff (ideally -U0) into per-file added and removed lines."""
     changes: list[FileChange] = []
@@ -647,9 +668,13 @@ def parse_diff(diff: str) -> list[FileChange]:
 
 
 def _untracked(root: Path) -> list[FileChange]:
-    changes = []
-    for rel in ls_files(root, "--others", "--exclude-standard"):
-        changes.append(_whole_file(root, rel))
+    names = ls_files(root, "--others", "--exclude-standard")
+    changes = [_whole_file(root, rel) for rel in names]
+    kept = _marked(root, head(root), [c.path for c in changes if c.unknown])
+    for change in changes:
+        # A link is not the file it names: git stores its target's name, which is text.
+        if change.path in kept or (root / change.path).is_symlink():
+            change.unknown = ""
     return changes
 
 
@@ -672,6 +697,7 @@ def _whole_file(root: Path, rel: str) -> FileChange:
     except UnicodeDecodeError:
         if binary:
             _set_raw(change, data)
+            _set_unknown(change, data)
             return change
         # One byte that is not UTF-8 (a Latin-1 accent, say) must not hide the whole file.
         text = data.decode("utf-8", errors="replace")
