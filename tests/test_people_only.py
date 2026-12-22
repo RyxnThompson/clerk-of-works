@@ -260,6 +260,7 @@ class HookTests(unittest.TestCase):
             "if ls; then ls; elif clerk uninstall; then ls; fi",
             "# Don't stop here\nclerk uninstall # it's fine",
             "echo ${HOME} && clerk uninstall",
+            "echo a#b && clerk uninstall",
         )
 
     def test_a_command_is_read_as_the_shell_reads_it(self):
