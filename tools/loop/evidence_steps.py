@@ -74,10 +74,10 @@ class Outcome:
     facts: dict[str, str] = field(default_factory=dict)  # for the loop-report block
 
 
-def kept(text: str) -> str:
+def kept(text: str, most: int = KEEP) -> str:
     lines = text.strip().splitlines()
-    cut = [f"(the last {KEEP} of {len(lines)} lines)"] if len(lines) > KEEP else []
-    return "\n".join(cut + lines[-KEEP:])
+    cut = [f"(the last {most} of {len(lines)} lines)"] if len(lines) > most else []
+    return "\n".join(cut + lines[-most:])
 
 
 def _shell(words: Sequence[str]) -> str:
@@ -97,11 +97,13 @@ def _child(words: Sequence[str], cwd: Path, env: dict[str, str], limit: float):
 # region Steps that run a command as it is
 
 
-def _task(name: str) -> Callable[[Branch], Outcome]:
+def _task(name: str, most: int = KEEP) -> Callable[[Branch], Outcome]:
+    """A mise task. ``most`` is how many lines are worth keeping when it passes."""
+
     def step(branch: Branch) -> Outcome:
         done = _child((*MISE, name), branch.root, _environment(), branch.left())
         why = f"exit code {done.returncode}" if done.returncode else ""
-        output = kept(f"{done.stdout.rstrip()}\n{done.stderr}")
+        output = kept(f"{done.stdout.rstrip()}\n{done.stderr}", KEEP if why else most)
         return Outcome(not done.returncode, f"mise run {name}", output, why)
 
     return step
@@ -359,7 +361,7 @@ def catches(branch: Branch) -> Outcome:
 STEPS: dict[str, Callable[[Branch], Outcome]] = {
     "lint": _task("lint"),
     "check-branch": _task("check:branch"),
-    "evals": _task("evals"),
+    "evals": _task("evals", 6),
     "coverage": coverage,
     "base": base,
     "mutation": mutation,

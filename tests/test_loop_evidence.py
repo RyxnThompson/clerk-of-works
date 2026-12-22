@@ -193,6 +193,14 @@ class RunningTests(EvidenceCase):
         self.assertEqual(lines[:2], ["(the last 40 of 100 lines)", "61"])
         self.assertEqual(lines[-2:], ["100", "lint: pass"])
 
+    def test_evals_that_pass_keep_only_their_summary(self):
+        self.stand_in("print('\\n'.join(str(n) for n in range(1, 31)))")
+        lines = self.call("evals")[1].splitlines()
+        self.assertEqual(lines[:2], ["(the last 6 of 30 lines)", "25"])
+        self.stand_in("print('\\n'.join(str(n) for n in range(1, 31))); sys.exit(1)")
+        self.commit()
+        self.assertEqual(self.call("evals")[1].splitlines()[:2], ["1", "2"])
+
 
 class CoverageTests(EvidenceCase):
     def test_a_pass_shows_the_test_count_and_the_coverage(self):
