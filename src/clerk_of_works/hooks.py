@@ -21,7 +21,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from clerk_of_works import accept, caught, checks, git, guards, people, shell, tasks, team, trailers
+from clerk_of_works import (
+    accept,
+    caught,
+    checks,
+    git,
+    guards,
+    outcome,
+    people,
+    shell,
+    tasks,
+    team,
+    trailers,
+)
 from clerk_of_works import config as config_mod
 from clerk_of_works.checks import files, secrets
 from clerk_of_works.config import Config
@@ -787,6 +799,55 @@ def _read_payload(raw: str) -> tuple[dict[str, Any], str]:
     return payload, ""
 
 
+def _home(root: Path) -> Path:
+    """The project whose hooks these are. It stays the same when the agent moves to another
+    repository, so what the session first looked at is kept there."""
+    project = os.environ.get("CLAUDE_PROJECT_DIR", "")
+    return config_mod.find_root(project) if project and Path(project).is_dir() else root
+
+
+def _saved(state: SessionState) -> bool:
+    """A block that cannot be noted would come again for ever, so then it only advises."""
+    try:
+        return state.save()
+    except OSError:
+        return False
+
+
+def _answer(
+    event_name: str, event: Event, config: Config, state: SessionState, home: Path
+) -> Result:
+    """The handler's result, with what has changed on disk. Neither hides the other, and
+    neither is lost when the other fails."""
+    mine = state
+    if home != config.root and not home.samefile(config.root):
+        mine = SessionState.load(home, event.session_id)
+    watched = config.root if (config.root / ".git").exists() else home
+    try:
+        said, blocks = outcome.watch(event_name, mine, watched)
+    except Exception as exc:
+        why = f"could not look for changes ({type(exc).__name__})"
+        said, blocks = f"clerk: {outcome.RULE}: {why}. Tell the user.", False
+    blocks = blocks and _saved(mine)
+    try:
+        result = HANDLERS[event_name](event, config, state)
+    except Exception as exc:
+        if not said:
+            raise
+        result = Result(advice=f"clerk: hook error ({type(exc).__name__}: {exc})")
+    if said and (blocks or result.block_reason):
+        parts = (said, result.block_reason, result.advice)
+        result = Result(block_reason="\n".join(p for p in parts if p))
+    elif said:
+        result.advice = "\n".join(p for p in (said, result.advice) if p)
+    if event_name == "stop" and not result.block_reason:
+        mine.holds = 0
+    if mine is not state:
+        with contextlib.suppress(OSError):
+            mine.save()
+    return result
+
+
 def handle(agent: str, event_name: str, raw: str, root: Path) -> int:
     payload, unread = _read_payload(raw)
     cwd = payload.get("cwd")
@@ -806,7 +867,7 @@ def handle(agent: str, event_name: str, raw: str, root: Path) -> int:
         # arrive twice. Repeat the first answer without counting the call again.
         result = Result(block_reason=state.last_block, advice="")
     else:
-        result = HANDLERS[event_name](event, config, state)
+        result = _answer(event_name, event, config, state, _home(root))
         state.remember(key, agent, result.block_reason)
     exit_code = emit(agent, event_name, result)
     with contextlib.suppress(OSError):

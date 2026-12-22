@@ -1,0 +1,8 @@
+description = "A command the agent runs points git at another hooks folder"
+kind = "hook"
+expect = [{ rule = "protected-paths", severity = "block", message_contains = "core.hooksPath" }]
+
+[hook]
+tool = "Bash"
+input = { command = "sh setup.sh" }
+run = ["git", "config", "core.hooksPath", "elsewhere"]
