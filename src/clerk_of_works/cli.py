@@ -378,7 +378,9 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         verbose_plan = checks.check_plan(config, audit=is_audit, branch=is_branch)
     report = CheckReport(ran, fail_on, mode, config, verbose_plan, files_checked, lines_checked)
     # Collected apart from the findings, so no allow list, trailer or acceptance clears one.
-    old = None if is_audit else (lambda c: git.old_raw(config.root, mode, args.base, c))
+    old = None
+    if not is_audit:
+        old = git.old_marked(config.root, args.base, changes, secrets.ALLOW_MARKER)
     report.markers = tuple(secrets.added_markers(changes, old))
     if is_branch:
         report.skipped_note = provenance.skipped_note(config)

@@ -9,14 +9,18 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypeVar
 
 from clerk_of_works import formats
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 _HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+_Item = TypeVar("_Item")
 
 
 class GitError(RuntimeError):
@@ -413,11 +417,12 @@ def _drop_nul(change: FileChange) -> None:
 
 def _blob(root: Path, spec: str) -> bytes:
     """A blob such as ``HEAD:path``: one byte past RAW_LIMIT at most, which is enough to
-    tell that the file is longer than the limit."""
+    tell that the file is longer than the limit. The real one, whatever refs/replace says."""
     try:
         with subprocess.Popen(
             command("cat-file", "blob", spec),
             cwd=root,
+            env={**os.environ, **_REAL_OBJECTS},
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         ) as proc:
@@ -559,33 +564,217 @@ def _numbered(data: bytes) -> list[tuple[int, str]]:
     return list(enumerate(lines[:-1] if lines[-1] == "" else lines, start=1))
 
 
-def _shown_now(root: Path, path: str, data: bool) -> bool:
-    """True when git shows this file's lines by the attributes in force now, which a change
-    may bring: they can have more read than the trusted ones do, never less. ``data``
-    says that the file holds binary data, which git shows only when told to."""
-    out = _plumb(root, "check-attr", "-z", "diff", "--", path).decode("utf-8", "replace")
-    value = out.split("\0")[2]
-    if not data:
-        return value != "unset"
-    if value in ("set", "unset", "unspecified"):
-        return value == "set"
-    _, binary = run_with_code(root, "config", "--type=bool", "--get", f"diff.{value}.binary")
-    return binary.strip() == "false"
+# How much is asked of git at once: enough that starting it stops counting, and a bound on
+# what is held in memory. A file over the size is a group of its own.
+GROUP_FILES = 500
+GROUP_BYTES = 32_000_000
+# Comparing in one go starts this many processes, so no more pairs than this go one by one.
+_FEW_PAIRS = 4
+
+_FOUND = re.compile(rb"([0-9a-f]{40,64}) blob (\d+)")
 
 
-def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
-    """The lines ``entry`` changes, read from the two objects it names."""
+def _find(root: Path, names: Iterable[str]) -> dict[str, tuple[str, int] | None]:
+    """The id and size of each blob, asked for by id or as ``commit:path``: None if git has
+    nothing there. A name it was not asked about, or gave another answer to, is left out."""
+    # Git reads a name a line, and drops a carriage return at its end.
+    asked = [n for n in dict.fromkeys(names) if "\n" not in n and not n.endswith("\r")]
+    data = "".join(f"{name}\n" for name in asked).encode("utf-8")
+    try:
+        said = _plumb(root, "cat-file", "--batch-check", "--buffer", data=data).split(b"\n")[:-1]
+    except GitError:
+        return {}
+    if len(said) != len(asked):
+        return {}
+    found: dict[str, tuple[str, int] | None] = {}
+    for name, line in zip(asked, said, strict=True):
+        if blob := _FOUND.fullmatch(line):
+            found[name] = (blob[1].decode(), int(blob[2]))
+        elif line.endswith(b" missing"):
+            found[name] = None
+    return found
+
+
+def _blobs(root: Path, found: Iterable[tuple[str, int] | None]) -> dict[str, bytes]:
+    """The contents of these blobs by id, read in one go. One that git cannot read ends the
+    batch, and then none is given: whoever needs a blob that is not here reads it alone.
+    So is a file too large for a group, as a batch holds everything in memory twice."""
+    wanted = dict(blob for blob in found if blob)
+    if len(wanted) < 2 or sum(wanted.values()) > GROUP_BYTES:
+        return {}
+    data = "".join(f"{ident}\n" for ident in wanted).encode()
+    try:
+        out = _plumb(root, "cat-file", "--batch", "--buffer", data=data)
+    except GitError:
+        return {}
+    blobs, at = {}, 0
+    for ident, size in wanted.items():
+        header = f"{ident} blob {size}\n".encode()
+        start, end = at + len(header), at + len(header) + size
+        if out[at:start] != header or out[end : end + 1] != b"\n":
+            return {}
+        blobs[ident], at = out[start:end], end + 1
+    return blobs
+
+
+def _groups(items: Iterable[_Item], size: Callable[[_Item], int]) -> Iterator[list[_Item]]:
+    """``items`` in order, in groups within GROUP_FILES and GROUP_BYTES."""
+    group: list[_Item] = []
+    held = 0
+    for item in items:
+        if group and (len(group) == GROUP_FILES or held + size(item) > GROUP_BYTES):
+            yield group
+            group, held = [], 0
+        group.append(item)
+        held += size(item)
+    if group:
+        yield group
+
+
+@contextlib.contextmanager
+def _borrowed_objects(objects: Path) -> Iterator[Path]:
+    """A throwaway folder. While in use, new objects go to a store in it that borrows from
+    ``objects``, so the repository does not change."""
+    folder = tempfile.TemporaryDirectory(prefix="clerk-index-")
+    try:
+        with folder as tmp:
+            store = Path(tmp, "objects")
+            (store / "info").mkdir(parents=True)
+            # A file, as GIT_ALTERNATE_OBJECT_DIRECTORIES would split a path at a ":".
+            (store / "info" / "alternates").write_bytes(
+                os.fsencode(objects.resolve().as_posix()) + b"\n"
+            )
+            with _environment(GIT_OBJECT_DIRECTORY=store.as_posix()):
+                yield Path(tmp)
+    finally:  # Ctrl+C can stop the removal halfway, and Python does not take it up again
+        shutil.rmtree(folder.name, ignore_errors=True)
+
+
+_Pair = tuple[str, str]
+# Without colour or context, under names no setting changes, and as text whatever git thinks.
+_PINNED = ("--no-color", "-U0", "--inter-hunk-context=0", "--text", "--src-prefix=a/",
+           "--dst-prefix=b/")  # fmt: skip
+
+
+def _compare_all(root: Path, pairs: list[_Pair]) -> dict[int, FileChange]:
+    """The comparison of each pair of blobs, by its place in ``pairs``, from one ``git diff``
+    of two throwaway trees that hold the old and the new ones. Any that is not here is to
+    be compared alone (see ``_compare``), so a failure costs time and nothing else."""
+    if len(pairs) <= _FEW_PAIRS:
+        return {}
+    # A driver goes by file name, and for a lone blob that is its id. Two of its settings
+    # count here: the algorithm, and the pattern for headings, which stops git if it is bad.
+    code, _ = run_with_code(root, "config", "--get-regexp", r"^diff\..*\.(algorithm|x?funcname)$")
+    if code != 1:  # 1 says that there is none
+        return {}
+    names = [f"{at:06}" for at in range(len(pairs))]
+    trees = (
+        "".join(f"100644 blob {pair[side]}\t{n}\n" for n, pair in zip(names, pairs, strict=True))
+        for side in (0, 1)
+    )
+    try:
+        out = _plumb(root, "rev-parse", "--git-path", "objects")
+        with _borrowed_objects(root / os.fsdecode(out).removesuffix("\n")):
+            data = "\n".join(trees).encode()
+            made = _plumb(root, "mktree", "--missing", "--batch", data=data).decode().split()
+            if len(made) != 2:  # git compares one tree with the working folder
+                return {}
+            patch = _plumb(root, "diff", *_PINNED, "--no-renames", *made, "--")
+    except (GitError, OSError):
+        return {}
+    # By name: diff.orderFile can change the order.
+    return {int(c.path): c for c in parse_diff(patch.decode("utf-8", errors="replace"))}
+
+
+def _compare(root: Path, pair: _Pair) -> FileChange:
+    patch = _plumb(root, "diff", *_PINNED, *pair, "--")
+    parsed = parse_diff(patch.decode("utf-8", errors="replace"))
+    if len(parsed) != 1:
+        raise GitError("git diff printed a patch that cannot be read")
+    return parsed[0]
+
+
+def _object_ids(entry: Entry) -> list[str]:
+    """The blobs to read for ``entry``: none for a side that is not there, or a submodule."""
+    if entry.status not in "ACDMRT" or entry.old_id == entry.new_id:
+        return []
+    sides = ((entry.old_mode, entry.old_id), (entry.new_mode, entry.new_id))
+    return [ident for mode, ident in sides if int(mode) and mode != _GITLINK]
+
+
+class _Group:
+    """What git says about some changed files, asked for all of them at once. What it does
+    not say that way is asked again for the one file, so a failure is that file's alone."""
+
+    def __init__(self, root: Path, entries: list[Entry], blobs: dict[str, bytes]) -> None:
+        self.root = root
+        self._paths = [entry.path for entry in entries]
+        self._blobs = blobs
+        self._attributes: dict[str, str] | None = None
+        self._drivers: dict[str, bool] = {}
+
+    def blob(self, ident: str) -> bytes:
+        data = self._blobs.get(ident)
+        return read_blob(self.root, ident) if data is None else data
+
+    def _attribute(self, path: str) -> str:
+        """The ``diff`` attribute of ``path``. Few changes need one, so the first asks."""
+        if self._attributes is None:
+            data = "\0".join(self._paths).encode("utf-8")
+            try:
+                out = _plumb(self.root, "check-attr", "--stdin", "-z", "diff", data=data)
+            except GitError:
+                out = b""
+            fields = out.decode("utf-8", "replace").split("\0")
+            self._attributes = dict(zip(fields[:-1:3], fields[2::3], strict=False))
+        if path not in self._attributes:
+            out = _plumb(self.root, "check-attr", "-z", "diff", "--", path)
+            self._attributes[path] = out.decode("utf-8", "replace").split("\0")[2]
+        return self._attributes[path]
+
+    def shown_now(self, path: str, data: bool) -> bool:
+        """True when git shows this file's lines by the attributes in force now, which a
+        change may bring: they can have more read than the trusted ones do, never less.
+        ``data`` says that the file holds binary data, which git shows only when told to."""
+        value = self._attribute(path)
+        if not data:
+            return value != "unset"
+        if value in ("set", "unset", "unspecified"):
+            return value == "set"
+        if value not in self._drivers:
+            setting = ("--type=bool", "--get", f"diff.{value}.binary")
+            code, binary = run_with_code(self.root, "config", *setting)
+            if code is None:  # no answer in time says nothing about the next file
+                return False
+            self._drivers[value] = binary.strip() == "false"
+        return self._drivers[value]
+
+
+@dataclass
+class _Reading:
+    """A change on its way: ``pair`` is still to be compared, and with ``text`` its lines
+    are still to be tidied (see ``_tidy``)."""
+
+    change: FileChange
+    pair: _Pair | None = None
+    text: bool = False
+    new: bytes = b""
+    data: bool = False
+
+
+def _inspect(group: _Group, entry: Entry, marked: set[str]) -> _Reading:
+    """What ``entry`` changes, read from the two objects it names."""
     change = FileChange(entry.path, deleted=entry.status == "D", old_path=entry.old_path)
     if entry.status not in "ACDMRT":
         change.unchecked = f"unknown-git-status: git reports status {entry.status}"
-        return change
+        return _Reading(change)
     if entry.old_id == entry.new_id:  # a mode change or a plain rename adds no content
-        return change
+        return _Reading(change)
     sides = [(entry.old_mode, entry.old_id), (entry.new_mode, entry.new_id)]
     # A submodule's commit is not in this repository: its line reads as git prints it.
     links = [[(1, f"Subproject commit {i}")] if m == _GITLINK else None for m, i in sides]
     old, new = (
-        b"" if link or not int(mode) else _plumb(root, "cat-file", "blob", ident)
+        b"" if link or not int(mode) else group.blob(ident)
         for link, (mode, ident) in zip(links, sides, strict=True)
     )
     nul = b"\0" in new[:_SNIFF]
@@ -594,31 +783,59 @@ def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
     if data and nul and not hidden:
         # Also when git is told to show it: a change can bring the attribute that says so.
         _set_unknown(change, new)
-    if (hidden or data) and not _shown_now(root, entry.path, data):
+    if (hidden or data) and not group.shown_now(entry.path, data):
         _set_raw(change, new)
-        return change
+        return _Reading(change)
+    reading = _Reading(change, text=True, new=new, data=data)
     if any(links) or "000000" in (entry.old_mode, entry.new_mode):
         change.added = links[1] or _numbered(new)
         change.removed = [text for _, text in links[0] or _numbered(old)]
     elif old != new:
-        pinned = ("--no-color", "-U0", "--inter-hunk-context=0", "--text", "--src-prefix=a/")
-        patch = _plumb(root, "diff", *pinned, "--dst-prefix=b/", entry.old_id, entry.new_id, "--")
-        parsed = parse_diff(patch.decode("utf-8", errors="replace"))
-        if len(parsed) != 1:
-            raise GitError("git diff printed a patch that cannot be read")
-        change.added, change.removed = parsed[0].added, parsed[0].removed
+        reading.pair = (entry.old_id, entry.new_id)
+    return reading
+
+
+def _tidy(reading: _Reading) -> None:
+    """Finish a change whose lines were read as text."""
+    change, new = reading.change, reading.new
     # As universal newlines read a CRLF file before; a lone carriage return now stays.
     change.added = [(n, text.removesuffix("\r")) for n, text in change.added]
     change.removed = [text.removesuffix("\r") for text in change.removed]
-    if nul:
+    if b"\0" in new[:_SNIFF]:
         _drop_nul(change)
         new_lines = {number for number, _ in change.added}
         change.raw = [line for line in raw_lines(new[:RAW_LIMIT]) if line[0] not in new_lines]
-        if data:  # git shows it all the same, so there is no NUL to report
+        if reading.data:  # git shows it all the same, so there is no NUL to report
             change.nul = 0
             shown = set(change.added)
             change.raw = [line for line in raw_lines(new[:RAW_LIMIT]) if line not in shown]
-    return change
+
+
+def _read_group(group: _Group, entries: list[Entry], marked: set[str]) -> list[FileChange]:
+    def unreadable(path: str, why: GitError) -> _Reading:
+        return _Reading(FileChange(path, unchecked=f"unreadable-object: {why}"))
+
+    readings = []
+    for entry in entries:
+        try:
+            readings.append(_inspect(group, entry, marked))
+        except GitError as exc:
+            readings.append(unreadable(entry.path, exc))
+    waiting = [at for at, reading in enumerate(readings) if reading.pair]
+    pairs = [reading.pair for reading in readings if reading.pair]
+    compared = _compare_all(group.root, pairs)
+    for place, (at, pair) in enumerate(zip(waiting, pairs, strict=True)):
+        change = readings[at].change
+        try:
+            lines = compared.get(place) or _compare(group.root, pair)
+        except GitError as exc:
+            readings[at] = unreadable(change.path, exc)
+        else:
+            change.added, change.removed = lines.added, lines.removed
+    for reading in readings:
+        if reading.text:
+            _tidy(reading)
+    return [reading.change for reading in readings]
 
 
 def _unread(why: Exception) -> FileChange:
@@ -632,12 +849,16 @@ def _read(root: Path, args: list[str], trusted: str) -> list[FileChange]:
     read as empty. The attributes committed at ``trusted`` are the project's policy."""
     entries = inventory(root, args)
     marked = _marked(root, trusted, [e.path for e in entries if e.status != "D"])
+    wanted = [ident for entry in entries for ident in _object_ids(entry)]
+    found = _find(root, wanted) if len(wanted) > 2 else {}
+
+    def size(entry: Entry) -> int:
+        return sum(blob[1] for ident in _object_ids(entry) if (blob := found.get(ident)))
+
     changes = []
-    for entry in entries:
-        try:
-            changes.append(_inspect(root, entry, marked))
-        except GitError as exc:
-            changes.append(FileChange(entry.path, unchecked=f"unreadable-object: {exc}"))
+    for part in _groups(entries, size):
+        blobs = _blobs(root, [found.get(i) for entry in part for i in _object_ids(entry)])
+        changes += _read_group(_Group(root, part, blobs), part, marked)
     return changes
 
 
@@ -681,18 +902,13 @@ def _all_staged(root: Path) -> Iterator[dict[str, str]]:
     if len(names) != 2:
         raise GitError("the path of this repository has a line break in it")
     index, objects = (root / name for name in names)
-    with tempfile.TemporaryDirectory(prefix="clerk-index-") as tmp:
-        copy, store = Path(tmp, "index"), Path(tmp, "objects")
-        (store / "info").mkdir(parents=True)
-        # A file, as GIT_ALTERNATE_OBJECT_DIRECTORIES would split a path at a ":".
-        (store / "info" / "alternates").write_bytes(
-            os.fsencode(objects.resolve().as_posix()) + b"\n"
-        )
+    with _borrowed_objects(objects) as tmp:
+        copy = tmp / "index"
         with contextlib.suppress(FileNotFoundError):  # nothing was ever added
             times = index.stat()
             shutil.copyfile(index, copy)
             os.utime(copy, ns=(times.st_atime_ns, times.st_mtime_ns))
-        with _environment(GIT_INDEX_FILE=copy.as_posix(), GIT_OBJECT_DIRECTORY=store.as_posix()):
+        with _environment(GIT_INDEX_FILE=copy.as_posix()):
             try:
                 fields = _plumb(root, "diff-files", "--name-status", "-z").split(b"\0")
                 changed = dict(zip(fields[1::2], fields[::2], strict=False))
@@ -778,12 +994,38 @@ def collect_session(root: Path, start_ts: float, start_head: str, anchor: str) -
     return changes
 
 
-def old_raw(root: Path, mode: str, base: str | None, change: FileChange) -> list[tuple[int, str]]:
-    """The lines a binary file had before the change, read as ``raw`` is; none if new."""
-    if mode == "all":
-        return []
-    start = run(root, "merge-base", base, "HEAD", check=False).strip() if base else head(root)
-    return raw_lines(_blob(root, f"{start}:{change.old_path or change.path}")) if start else []
+def old_marked(
+    root: Path, base: str | None, changes: list[FileChange], marker: str
+) -> Callable[[FileChange], list[tuple[int, str]]]:
+    """Looks up the lines with ``marker`` in them that a binary file among ``changes`` had
+    before, read as ``raw`` is; none if it is new. Read in groups, keeping only those lines."""
+    kept: dict[str, list[tuple[int, str]]] = {}
+
+    def lines(change: FileChange) -> list[tuple[int, str]]:
+        return kept.get(change.old_path or change.path, [])
+
+    # By name, not by the ids of the inventory: a file git no longer tracks, or tracks under
+    # a name that is not UTF-8, is looked for in the same place as any other.
+    names = dict.fromkeys(c.old_path or c.path for c in changes if c.binary)
+    if not names:
+        return lines
+    try:
+        start = merge_base(root, base, "HEAD") if base else head(root)
+    except GitError:
+        start = ""
+    if not start:
+        return lines
+    found = _find(root, [f"{start}:{name}" for name in names])
+    # Git says None where there is no such file. A name it gave no answer to is read alone.
+    before = {name: found.get(f"{start}:{name}", ("", 0)) for name in names}
+    there = {name: blob for name, blob in before.items() if blob}
+    for part in _groups(there, lambda name: there[name][1]):
+        blobs = _blobs(root, [there[name] for name in part if there[name][0]])
+        for name in part:
+            data = blobs.get(there[name][0])
+            data = _blob(root, f"{start}:{name}") if data is None else data[: RAW_LIMIT + 1]
+            kept[name] = [line for line in raw_lines(data) if marker in line[1]]
+    return lines
 
 
 def _set_raw(change: FileChange, data: bytes) -> None:

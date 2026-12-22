@@ -1,0 +1,11 @@
+{
+  "task": "339",
+  "title": "perf: the shared reader starts three git processes for each changed file, and a very large change is passed over in silence at Stop",
+  "features": [
+    {
+      "id": 1,
+      "description": "Batched reader gives the same answers as one-by-one, in few git processes",
+      "passes": true
+    }
+  ]
+}
