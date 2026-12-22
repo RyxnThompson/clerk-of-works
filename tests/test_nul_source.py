@@ -88,20 +88,30 @@ class NulByteTests(unittest.TestCase):
         self.assertIn("app/pay.js:3 [warn] debug-statements:", out.getvalue())
 
     def test_real_binary_files_stay_binary_and_quiet(self):
-        """Guard: an image and an archive are not text, whatever they are called."""
+        """Guard: an image and an archive are not text, and are in formats the clerk knows."""
         for mode in MODES:
             with self.subTest(mode), TempRepo() as repo:
-                _put(repo, {"logo.png": PNG, "dist/bundle.js": ZIP}, mode)
+                _put(repo, {"logo.png": PNG, "dist/bundle.zip": ZIP}, mode)
                 self.assertEqual(_found(repo, mode), [])
                 if mode != "all":
                     changes = git.collect(repo.root, mode, "main" if mode == "base" else None)
                     self.assertEqual([(c.binary, c.added) for c in changes], [(True, [])] * 2)
 
-    def test_binary_data_that_is_valid_utf8_is_not_reported_in_any_mode(self):
+    def test_an_archive_named_like_source_stays_binary_and_is_reported(self):
+        for mode in MODES:
+            with self.subTest(mode), TempRepo() as repo:
+                _put(repo, {"dist/bundle.js": ZIP}, mode)
+                expected = [] if mode == "all" else [("unknown-binary", "dist/bundle.js", 0)]
+                self.assertEqual(_found(repo, mode), expected)
+
+    def test_binary_data_that_is_valid_utf8_is_reported_as_unknown_when_not_read(self):
+        """A new file in the working folder is read as text, and --all is an audit."""
         for mode in MODES:
             with self.subTest(mode), TempRepo() as repo:
                 _put(repo, {"disk.img": b"\0" * 4096 + b"\1\2\3" * 10}, mode)
-                self.assertEqual(_found(repo, mode), [])
+                quiet = mode in ("worktree", "all")
+                expected = [] if quiet else [("unknown-binary", "disk.img", 0)]
+                self.assertEqual(_found(repo, mode), expected)
 
     def test_a_key_on_an_unchanged_line_of_a_file_with_a_nul_is_still_caught(self):
         key = f'KEY = "{FAKE_AWS_KEY}"\n'.encode()

@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import replace
 
 from clerk_of_works import git, team
+from clerk_of_works.checks.files import is_forbidden
 from clerk_of_works.code import read_masked
 from clerk_of_works.config import Config
 from clerk_of_works.findings import Finding
@@ -276,6 +278,28 @@ def binary_text(changes: list[FileChange], config: Config) -> list[Finding]:
         for change in changes
         if change.nul
     ]
+
+
+def unknown_binary(changes: list[FileChange], config: Config) -> list[Finding]:
+    """Changed files no check could read: not text, and in no format the clerk knows."""
+    findings = []
+    for change in changes:
+        if not change.unknown or is_forbidden(change.path, config):
+            continue
+        # There is no line to name what was accepted, so the id names the content: an
+        # acceptance ends when the file changes.
+        key = "\0".join(("unknown-binary", change.path, change.unknown))
+        found = config.finding(
+            "unknown-binary",
+            "the clerk cannot read this file as text or match it to a known binary format that "
+            "suits its name, so it was not checked, apart from the secret scan",
+            "save it as UTF-8 text without the control bytes; or a person accepts this finding, "
+            "or marks the path `binary` in .gitattributes on the main branch",
+            change.path,
+        )
+        ident = hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
+        findings.append(replace(found, fingerprint=ident))
+    return findings
 
 
 def agents_md_size(config: Config) -> list[Finding]:

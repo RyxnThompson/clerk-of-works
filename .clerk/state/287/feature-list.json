@@ -1,0 +1,5 @@
+{
+  "task": "287",
+  "title": "harden: a few control bytes keep a source file binary, so #206 can still be evaded",
+  "features": []
+}

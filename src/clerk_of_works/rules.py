@@ -132,6 +132,18 @@ RULES: dict[str, dict[str, str]] = {
         "fix": "Remove the NUL byte, or save the file as UTF-8. Real binary files (images, "
         "compressed archives, compiled code) are not reported.",
     },
+    "unknown-binary": {
+        "what": "A changed file is not text, and its start matches no binary format the clerk "
+        "knows: common images, fonts, PDF, archives, compiled programs and libraries, SQLite, "
+        "audio and video. A match does not count when the file's name ends like code or a "
+        "script, or its first line is `#!`.",
+        "why": "A few control bytes in a comment make git and code review show a source file as "
+        "binary, with no lines, and it still runs. Only the secret scan read this file, so the "
+        "clerk says so rather than let it pass as checked.",
+        "fix": "If it is source, save it as UTF-8 text without the control bytes. If it is real "
+        "data, a person can accept the finding, until the file changes again, or mark the path "
+        "`binary` in .gitattributes on the main branch.",
+    },
     "agents-md-size": {
         "what": "AGENTS.md is longer than the limit (default 100 lines).",
         "why": "Research found long context files make agents slower and more expensive "
