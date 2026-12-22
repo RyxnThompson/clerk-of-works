@@ -139,6 +139,7 @@ class PostTests(WorldCase):
             ("the answer contradicted itself", line(verdict="approve")),
             (secret, line(summary=f"It holds {FAKE_AWS_KEY}")),
             (secret, line(summary=quoted)),
+            (secret, line(summary=f"{quoted} clerk:allow-" + "secret")),
         ):
             with self.subTest(reason=reason, text=text[:80]):
                 self.assert_posts_nothing(reason, text)
@@ -404,12 +405,13 @@ class WorkflowTests(unittest.TestCase):
     def test_the_commands_start_without_the_package_installed(self):
         """As the runner does: only the checkout and PYTHONPATH."""
         root = FOLDER.parent.parent
-        said = "agent review stopped: this is a re-run, or not on main: start a new run there"
+        said = "agent review stopped: PR_NUMBER is not a pull request number"
         kept = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if name in os.environ}
         for name in ("review", "post"):
             with self.subTest(name=name):
                 command = [sys.executable, "-S", "-m", f"tools.agent_review.{name}"]
-                env = kept | {"PYTHONPATH": "src"}
+                run = {"GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ATTEMPT": "1"}
+                env = kept | run | {"PYTHONPATH": "src"}
                 done = subprocess.run(
                     command, cwd=root, env=env, capture_output=True, text=True, timeout=60
                 )

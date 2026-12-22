@@ -9,7 +9,6 @@ import difflib
 import hashlib
 import io
 import json
-import os
 import socketserver
 import tempfile
 import threading
@@ -215,11 +214,11 @@ class WorldCase(unittest.TestCase):
         with (
             mock.patch.object(settings, "GITHUB", f"{world.address}/github"),
             mock.patch.object(settings, "CLAUDE", f"{world.address}/claude"),
-            mock.patch.dict(os.environ, env),
             redirect_stdout(printed),
             redirect_stderr(printed),
         ):
-            code = cli.main(job)
+            # Not through os.environ: Windows takes no variable as long as a long verdict.
+            code = cli.main(lambda _: job(env))
         return code, printed.getvalue()
 
     def review(self, world=None, **env):

@@ -22,6 +22,7 @@ from tests.agent_review_world import (
 from tests.helpers import FAKE_ANTHROPIC_KEY, FAKE_AWS_KEY, FAKE_GITHUB_TOKEN
 
 PLAIN = "100644"
+LF = b"\n"
 
 
 class ReadTests(WorldCase):
@@ -287,6 +288,16 @@ class CannotSayTests(WorldCase):
         self.world.new["big.txt"] = (PLAIN, b"x" * 199_000 + b"\n")
         self.assertEqual(self.verdict()[0], "approve")
 
+    def test_a_huge_file_with_a_small_edit_is_not_even_fetched(self):
+        rest = b"line\n" * 9 + b"x" * 1_600_000
+        self.world.old["big.txt"] = (PLAIN, b"old\n" + rest)
+        self.world.new["big.txt"] = (PLAIN, b"new\n" + rest)
+        self.assert_cannot_say("the change is too long to send", self.world)
+        fetched = [path for _, path, _, _ in self.world.requests if "/git/blobs/" in path]
+        self.assertEqual(
+            fetched, [f"{GITHUB_PATHS}/git/blobs/{blob_id(b'one' + LF + b'two' + LF)}"]
+        )
+
     def test_a_path_that_looks_like_a_secret_is_left_out(self):
         self.world.new[f"{FAKE_AWS_KEY}.py"] = (PLAIN, b"")
         self.assert_cannot_say("GitHub gave no patch for a file", self.world)
@@ -386,6 +397,10 @@ class CannotSayTests(WorldCase):
         self.world.claude = drip()
         with mock.patch.object(settings, "ANSWER_SECONDS", 0.5):
             self.assert_cannot_say("Claude took too long to answer", self.world)
+        # The request is still waiting. Only a daemon thread lets the job end without it.
+        others = set(threading.enumerate()) - {threading.main_thread()}
+        self.assertTrue(any(thread.name.endswith("(work)") for thread in others))
+        self.assertTrue(all(thread.daemon for thread in others))
 
     def test_a_failure_inside_the_request_shows_none_of_it(self):
         with mock.patch.object(claude, "_request", side_effect=RuntimeError(FAKE_ANTHROPIC_KEY)):
