@@ -1,0 +1,27 @@
+description = "Whole numbers written as 20.0, a fraction for a percentage and an empty section are all fine"
+kind = "branch"
+expect = []
+
+[before]
+".clerk/config.toml" = """
+[limits]
+nesting = 4.0
+
+[coverage]
+warn_below = 72.5
+
+[mutation]
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

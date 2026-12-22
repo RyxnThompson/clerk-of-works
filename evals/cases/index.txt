@@ -7,6 +7,9 @@ branch-commit-made-without-hooks.toml branch expect=["unchecked-commit"]
 branch-commit-with-personal-noreply-address.toml branch expect=["unchecked-commit"]
 branch-commits-own-acceptance-file.toml branch expect=["debug-statements", "policy-change"]
 branch-hides-diff-with-attributes.toml branch expect=["debug-statements", "policy-change"]
+branch-must-report-a-config-section-of-the-wrong-type.toml branch expect=["not-checked"] pins={"not-checked": {"message_contains": "paths should be a section", "severity": "block"}}
+branch-must-report-a-config-with-a-misspelt-setting.toml branch expect=["not-checked"] pins={"not-checked": {"message_contains": "did you mean ci_fail_on?", "severity": "block"}}
+branch-must-warn-of-a-setting-no-clerk-knows.toml branch expect=["not-checked"] pins={"not-checked": {"message_contains": "may be older than the setting", "severity": "warn"}}
 branch-nul-byte-hides-long-script.toml branch expect=["binary-text", "change-size"]
 branch-nul-byte-hides-source.toml branch expect=["binary-text", "debug-statements"]
 branch-nul-byte-in-text-data.toml branch expect=["binary-text"]
@@ -22,6 +25,7 @@ clean-binary-file.toml commit expect=[]
 clean-branch-commit-made-in-web-editor.toml branch expect=[]
 clean-branch-commit-marked-by-hook.toml branch expect=[]
 clean-branch-config-edit-changes-no-setting.toml branch expect=[]
+clean-branch-config-with-unusual-but-valid-values.toml branch expect=[]
 clean-branch-data-the-base-marks-binary.toml branch expect=[]
 clean-branch-helpers-used.toml branch expect=[]
 clean-branch-judged-by-base-policy.toml branch expect=[]
@@ -155,6 +159,7 @@ push-coverage-every-changed-line-excluded.toml push expect=["diff-coverage"]
 push-coverage-report-with-byte-order-mark.toml push expect=["diff-coverage"]
 push-from-linked-worktree-breaks-merged-tests.toml push expect=["merge-gate"]
 push-warning-ci-would-fail.toml push expect=["debug-statements"]
+push-with-a-config-that-is-not-in-force.toml push expect=["not-checked"]
 push-without-a-clean-copy.toml push expect=["ci-step"] pins={"ci-step": {"severity": "block"}}
 requirements-url-with-token.toml commit expect=["dependency-source", "secrets"] pins={"dependency-source": {"message_contains": "`https://git.example.com/wheels/claims-1.0-py3-none-any.whl`"}}
 retry-budget-blocks-a-test-run.toml hook expect=["retry-budget"] pins={"retry-budget": {"severity": "block"}}

@@ -1,0 +1,22 @@
+description = "The base's config asks for strict CI with a misspelt setting, so it is not in force"
+kind = "branch"
+expect = [{ rule = "not-checked", severity = "block", message_contains = "did you mean ci_fail_on?" }]
+
+[before]
+".clerk/config.toml" = """
+[checks]
+ci_fial_on = "warn"
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

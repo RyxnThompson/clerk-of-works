@@ -1,0 +1,1 @@
+- `clerk check --worktree` with nothing to check writes a valid empty report for `--format sarif`, `junit` and `codequality`, not plain text (#279).

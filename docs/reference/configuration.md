@@ -19,6 +19,27 @@ Settings apply in order: built-in defaults, then [standards packs](#packs), then
 
 The clerk recognises CI from `CI` (set by GitHub, GitLab, Bitbucket and CircleCI), `TF_BUILD` (Azure Pipelines), `JENKINS_URL` and `TEAMCITY_VERSION`.
 
+## A setting the clerk cannot use
+
+A config the clerk cannot use, whole or in part, never passes unnoticed and never switches a guard off. The default stands in for the part that cannot be used, and only for that part: in a list, the bad item is dropped and the rest is kept. `clerk check` then reports a [`not-checked`](checks.md) finding for `.clerk/config.toml`. No setting lowers it and no acceptance clears it: a person corrects the file.
+
+| It blocks                                                                                                                 | It warns                               |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| The file cannot be read, is not UTF-8, is not valid TOML, or is a link                                                    | Any other name the clerk does not know |
+| A section that is not a table, or a value of the wrong type                                                               |                                        |
+| A value outside a fixed list: a severity, `fail_on`, `ci_fail_on`, `change_count`, `require_checked` or a `pre_push` step |                                        |
+| A `ticket_pattern` that is not a valid regular expression, or an unknown pack                                             |                                        |
+| A known name in the wrong place, such as `packs` under `[checks]`                                                         |                                        |
+| A name that looks like a misspelling of a known one, such as `fial_on`                                                    |                                        |
+
+An unknown name only warns, because the installed clerk may be older than the setting. Like any warning, it still fails a check where `fail_on` or `ci_fail_on` is `"warn"`.
+
+Counts must be whole numbers, though `20.0` is read as 20. Percentages, shares and lengths of time may be fractions. A byte order mark is fine. A wrong `change_count` or `require_checked` gets a stricter value than the default (`"all"` and `"warn"`), so a typo never relaxes it.
+
+On a branch (`--base`, and the pre-push `ci` step), the config reported on is the one merging would leave: the branch's own copy if it changed the file, otherwise the one at the tip of the base. So the branch that repairs a broken config is not blocked by it, only by `policy-change`.
+
+`clerk doctor` lists every problem. `scan`, `coverage`, `deps`, `mutate`, `overlap`, `merge-check` and `pre-push` print them on stderr and keep their exit codes. Agent hooks keep working on the defaults, and tell the agent once per session to tell you.
+
 ## Which config a branch is judged by
 
 `clerk check --base <ref>`, `clerk scan --base <ref>` and `clerk coverage --base <ref>` read `.clerk/config.toml` as committed at `<ref>`, not the copy on the branch, so a pull request cannot relax the rules CI judges it by. A change to the config is reported as [`policy-change`](checks.md#code-quality) instead. The config comes from the tip of `<ref>` (the rules in force now), while the diff starts where the branch left it. If `<ref>` cannot be read, the clerk says so and uses the default rules.
@@ -63,7 +84,7 @@ The red-line lists, `paths.protected` and `paths.forbidden`, can only grow: a `!
 | `[provenance]` | `require_checked` (`"off"`; `"warn"` or `"block"` reports commits in a branch with no `Clerk-Checked` line, see [`unchecked-commit`](checks.md)), `platform_committers` (`["noreply@github.com"]`; committer addresses a hosting platform gives commits made on its website, matched whole and ignoring case. Such a commit is named in a note, not reported. Your list replaces the default, and `[]` reports them)                                              |
 | `[team]`       | See [Team settings](#team-settings)                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
-`change_count` decides what [`change-size`](checks.md) measures. With `"source"`, the default, files matching `[paths] tests` are not counted, so the limit is never cheapest to meet by writing fewer tests. The built-in patterns are broad: `spec/**` and `**/*.spec.*` also match API specifications such as `openapi.spec.yaml`. Remove a pattern with `!` if it catches files that are not tests. Add your own test folders or data to `[paths] tests`; that list also drives `test-weakening`, `untested-change` and other checks, which treat matching files as tests. The finding gives source and test lines in both modes. Files matching `change_exclude` are in neither number; when some of them are test files, the finding says how many it left out. Any other value is reported as a warning and `"all"` is used. A value that is not text is reported and the default is used, as for other settings.
+`change_count` decides what [`change-size`](checks.md) measures. With `"source"`, the default, files matching `[paths] tests` are not counted, so the limit is never cheapest to meet by writing fewer tests. The built-in patterns are broad: `spec/**` and `**/*.spec.*` also match API specifications such as `openapi.spec.yaml`. Remove a pattern with `!` if it catches files that are not tests. Add your own test folders or data to `[paths] tests`; that list also drives `test-weakening`, `untested-change` and other checks, which treat matching files as tests. The finding gives source and test lines in both modes. Files matching `change_exclude` are in neither number; when some of them are test files, the finding says how many it left out. Any other text [blocks](#a-setting-the-clerk-cannot-use) and `"all"` is used meanwhile.
 
 `min_lines` does not apply to a changed file missing from the coverage report: [`diff-coverage`](checks.md) judges that whatever its size.
 

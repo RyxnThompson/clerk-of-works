@@ -1,0 +1,5 @@
+{
+  "task": "279",
+  "title": "fix: Clerk fails or passes silently on SHA-256 repositories, broken config values, unreadable hook input, FIFOs and clean worktrees",
+  "features": []
+}

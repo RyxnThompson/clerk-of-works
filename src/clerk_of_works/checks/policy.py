@@ -49,8 +49,8 @@ def _parsed(config: Config, commit: str) -> dict[str, Any] | None:
     if code != 0:
         return {}  # no config there
     try:
-        return _flat(tomllib.loads(text))
-    except tomllib.TOMLDecodeError:
+        return _flat(tomllib.loads(text.removeprefix("\ufeff")))
+    except (ValueError, RecursionError):
         return None
 
 

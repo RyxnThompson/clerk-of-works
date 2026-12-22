@@ -16,7 +16,7 @@ from pathlib import Path
 
 from clerk_of_works import accept, checks, coverage, gate, git, team
 from clerk_of_works.checks import secrets
-from clerk_of_works.config import Config, load
+from clerk_of_works.config import Config, load, merged
 from clerk_of_works.findings import Finding, render_markers
 
 BRANCH = "refs/heads/"
@@ -116,6 +116,7 @@ def judge(
             notes.append(render_markers(markers).removeprefix("clerk: "))
         accepted = {ident: rule for ident, (rule, _) in by.items()}
         findings, _ = accept.apply(findings, accepted, judged, by)
+        findings = checks.with_config(findings, merged(judged))
         return findings + coverage_gate(work, root, judged, changes), fail_level(judged)
 
 

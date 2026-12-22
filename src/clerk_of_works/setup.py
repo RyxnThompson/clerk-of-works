@@ -21,6 +21,7 @@ from pathlib import Path
 
 from clerk_of_works import adapters, git, stacks, team, update
 from clerk_of_works.config import CONFIG_PATH, Config, available_packs, load
+from clerk_of_works.findings import shown
 
 START, END = "<!-- clerk-of-works:start -->", "<!-- clerk-of-works:end -->"
 AGENTS_SECTION = f"""
@@ -914,7 +915,7 @@ def _setup_status(root: Path, config: Config, setup_hint: str) -> list[str]:
                 " install with pipx, uv tool or mise, or into .venv",
             )
         )
-    lines.extend(f"warn {w}" for w in config.warnings)
+    lines.extend(f"warn {shown(w)}" for w in config.warnings)
     packs = config.data.get("packs", [])
     lines.append(
         f"ok   standards packs: {', '.join(packs)}"

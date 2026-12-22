@@ -1,0 +1,1 @@
+- A task's `feature-list.json` with the wrong shape no longer stops the after-tool hook. `clerk task` commands say in one line that they cannot read it, and never rewrite it (#279).
