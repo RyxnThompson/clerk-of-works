@@ -1,60 +1,250 @@
 # Publishes each GitHub release to PyPI, with no stored password or token.
 # PyPI trusts this workflow directly (trusted publishing), and the upload is
 # signed with an attestation linking the package to this repository.
+#
+# Nothing is uploaded until the tag has been checked, the tests have passed on
+# it, and the built package has been installed and tried on Linux and Windows.
+#
+# Dry run: Actions, release, "Run workflow", and choose main. It builds, tests
+# and tries the package, and cannot upload. It does not show that a release is
+# ready: the tag, the changelog and the approval are checked only on a release.
 name: release
+run-name: release ${{ github.ref_name }} (${{ github.event_name }})
 
 on:
   release:
     types: [published]
-  # To publish an existing release by hand, give its tag, for example v0.4.0.
+  # From main: a dry run. From a release tag: publishes that release by hand.
+  # Any other branch is refused.
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag to publish
-        required: true
 
 permissions: {}
 
+# One run at a time for each tag or branch. A run that has started is not cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  # Builds before anything else runs, so no test or development tool can touch
+  # what is published.
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      version: ${{ steps.source.outputs.version }}
     steps:
+      # No `ref:` here. GitHub starts a release on the tag itself, so the default
+      # checkout is refs/tags/<tag> and a branch of the same name cannot take its
+      # place. Full history, to check the tag is on main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+          fetch-depth: 0
       # Installs the tools .mise/mise.lock records. No cache: a release must not
       # restore tools that another workflow saved.
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.10
           cache: false
-      - name: Build
-        run: mise exec -- uv build
-      - name: Check the version matches the tag
+      # These checks catch mistakes. They do not stop someone who can create a
+      # release tag, because the tag's own copy of this file is the one that
+      # runs. The tag ruleset and the pypi environment's approval do that.
+      - name: Check what is being released
+        id: source
         env:
-          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+          REF: ${{ github.ref }}
         run: |
-          version=$(mise exec -- python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
-          if [ "v$version" != "$TAG" ]; then
-            echo "pyproject.toml says $version but the tag is $TAG" >&2
-            exit 1
-          fi
+          set -euo pipefail
+          fail() { echo "release: $1" >&2; exit 1; }
+          project=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
+          package=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/clerk_of_works/__init__.py)
+          printf '%s\n' "$project" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' \
+            || fail "the version in pyproject.toml is not <number>.<number>.<number>"
+          [ "$package" = "$project" ] \
+            || fail "pyproject.toml says '$project' but src/clerk_of_works/__init__.py says '$package'"
+          case "$REF" in
+            refs/heads/main) echo "release: DRY RUN of main at $(git rev-parse HEAD). Nothing is uploaded." ;;
+            refs/tags/v*)
+              tag=${REF#refs/tags/}
+              [ "$tag" = "v$project" ] || fail "the version is $project but the tag is $tag"
+              [ "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$tag^{commit}")" ] \
+                || fail "the code checked out is not the tag $tag"
+              git fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+              git merge-base --is-ancestor HEAD refs/remotes/origin/main \
+                || fail "the tag $tag is not on main"
+              grep -Fq "## [$project] - " CHANGELOG.md \
+                || fail "CHANGELOG.md has no section for $project"
+              left=$(find changelog.d -type f ! -name .gitkeep | wc -l)
+              [ "$left" -eq 0 ] \
+                || fail "changelog fragments are left: run scripts/changelog.py $project --apply"
+              echo "release: $tag is on main at $(git rev-parse HEAD), and every version agrees"
+              ;;
+            *) fail "start this from a release tag, or from main for a dry run, not from $REF" ;;
+          esac
+          echo "version=$project" >> "$GITHUB_OUTPUT"
+      - name: Build
+        # Without the option, uv adds a .gitignore to dist.
+        run: mise exec -- uv build --no-create-gitignore
+      - name: Check the built files
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
+        run: |
+          set -euo pipefail
+          fail() { echo "release: $1" >&2; exit 1; }
+          wheel="clerk_of_works-$VERSION-py3-none-any.whl"
+          archive="clerk_of_works-$VERSION.tar.gz"
+          [ "$(ls -A dist | LC_ALL=C sort)" = "$(printf '%s\n' "$wheel" "$archive" | LC_ALL=C sort)" ] \
+            || fail "dist does not hold exactly $wheel and $archive"
+          # Every file in both archives is listed and compared with what git tracks:
+          # none missing, none added, and nothing that is not an ordinary file.
+          meta="clerk_of_works-$VERSION.dist-info"
+          top="clerk_of_works-$VERSION"
+          git ls-files src/clerk_of_works > "$RUNNER_TEMP/tracked"
+          [ -s "$RUNNER_TEMP/tracked" ] || fail "could not list the package's files"
+          {
+            sed 's#^src/##' "$RUNNER_TEMP/tracked"
+            printf '%s\n' "$meta/METADATA" "$meta/RECORD" "$meta/WHEEL" \
+              "$meta/entry_points.txt" "$meta/licenses/LICENCE"
+          } | LC_ALL=C sort > "$RUNNER_TEMP/wheel-wanted"
+          {
+            sed "s#^#$top/#" "$RUNNER_TEMP/tracked"
+            printf '%s\n' "$top/LICENCE" "$top/PKG-INFO" "$top/README.md" \
+              "$top/pyproject.toml" "$top/pyproject.toml.orig"
+          } | LC_ALL=C sort > "$RUNNER_TEMP/archive-wanted"
+          mise exec -- python -c "import sys, zipfile; print('\n'.join(n for n in zipfile.ZipFile(sys.argv[1]).namelist() if not n.endswith('/')))" \
+            "dist/$wheel" | LC_ALL=C sort > "$RUNNER_TEMP/wheel-holds"
+          # A folder is left out. A link or anything else odd is listed with a mark,
+          # so that it cannot match.
+          mise exec -- python -c "import sys, tarfile; print('\n'.join(m.name if m.isfile() else 'NOT A FILE: ' + m.name for m in tarfile.open(sys.argv[1]) if not m.isdir()))" \
+            "dist/$archive" | LC_ALL=C sort > "$RUNNER_TEMP/archive-holds"
+          diff "$RUNNER_TEMP/wheel-wanted" "$RUNNER_TEMP/wheel-holds" \
+            || fail "the wheel's files are not the files expected (< missing, > added)"
+          diff "$RUNNER_TEMP/archive-wanted" "$RUNNER_TEMP/archive-holds" \
+            || fail "the source archive's files are not the files expected (< missing, > added)"
+          sha256sum dist/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
           if-no-files-found: error
 
-  publish:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.10
+          cache: false
+      - name: Install
+        run: mise run setup
+      - name: Test
+        run: mise run test
+      - name: Evals
+        run: mise run evals
+
+  try:
+    # Installs the built package, never the source, into a new environment and
+    # uses it as a new user would.
+    name: try (${{ matrix.os }})
     needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      # Only for the tool versions in .mise. The package comes from the build job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.10
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Install the built package and use it
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          fail() { echo "release: $1" >&2; exit 1; }
+          fresh="$RUNNER_TEMP/fresh"
+          mise exec -- uv venv --no-config "$fresh"
+          mise exec -- uv pip install --no-config --python "$fresh" \
+            "dist/clerk_of_works-$VERSION-py3-none-any.whl"
+          bin="$fresh/bin"
+          if [ -d "$fresh/Scripts" ]; then bin="$fresh/Scripts"; fi
+          # On Windows, PATH needs /d/a/... and not D:\a\..., which has a ":" in it.
+          if command -v cygpath > /dev/null; then bin=$(cygpath -u "$bin"); fi
+          export PATH="$bin:$PATH"
+          # Windows programs end a line with \r\n, so \r is taken off before comparing.
+          said() { "$@" | tr -d '\r'; }
+
+          mkdir "$RUNNER_TEMP/trial"
+          cd "$RUNNER_TEMP/trial"
+          [ "$(said clerk --version)" = "clerk $VERSION" ] || fail "clerk --version is not $VERSION"
+          # The package that runs must be the one inside the new environment.
+          python -c "import clerk_of_works, pathlib, sys; sys.exit(pathlib.Path(sys.prefix).resolve() not in pathlib.Path(clerk_of_works.__file__).resolve().parents)" \
+            || fail "this ran a copy of clerk from outside the new environment"
+
+          git init --quiet --initial-branch main .
+          git config user.name "Release check"
+          git config user.email "release-check@example.invalid"
+          clerk init --agents claude
+          # `clerk doctor` exits 0 even when it lists something to fix, and here it
+          # always lists one: clerk is on no permanent PATH. So this checks one
+          # line only, that the commit hook is in place.
+          said clerk doctor > doctor.txt
+          cat doctor.txt
+          grep -q '^ok .*checks run before each commit' doctor.txt \
+            || fail "clerk doctor does not say that checks run before each commit"
+          rm doctor.txt
+          # The hook prints what it found and exits 0 either way.
+          [ "$(said sh .clerk/bin/hook probe)" = "clerk $VERSION" ] || fail "the hook cannot find clerk"
+
+          # Put together here, so that no text shaped like a key is in this file.
+          key="AKIA""Q7RZ3MXK2LPV9NWT"
+          printf 'aws_key = "%s"\n' "$key" > settings.py
+          git add settings.py
+          if refusal=$(git commit -m "add settings" 2>&1); then
+            fail "a commit holding a made-up key was allowed"
+          fi
+          case "$refusal" in
+            *"$key"*) fail "the refusal printed the key" ;;
+            *"] secrets:"*) ;;
+            *) printf '%s\n' "$refusal"; fail "the commit failed, but not for the key" ;;
+          esac
+          git rm --quiet --cached settings.py
+          rm settings.py
+
+          echo "x = 1" > clean.py
+          git add clean.py
+          git commit --quiet -m "add a clean file"
+          echo "release: the built package installs, refuses a key and allows a clean commit"
+
+  publish:
+    # Never on a dry run.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, test, try]
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # A protected environment: its settings can require a person to approve
-    # each upload before it runs.
+    # A protected environment: a person approves each upload before it runs.
     environment:
       name: pypi
       url: https://pypi.org/p/clerk-of-works
