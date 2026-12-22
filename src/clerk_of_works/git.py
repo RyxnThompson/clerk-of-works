@@ -576,7 +576,7 @@ _FOUND = re.compile(rb"([0-9a-f]{40,64}) blob (\d+)")
 
 def _find(root: Path, names: Iterable[str]) -> dict[str, tuple[str, int] | None]:
     """The id and size of each blob, asked for by id or as ``commit:path``: None if git has
-    no blob there. A name it was not asked about, or gave no answer to, is left out."""
+    nothing there. A name it was not asked about, or gave another answer to, is left out."""
     # Git reads a name a line, and drops a carriage return at its end.
     asked = [n for n in dict.fromkeys(names) if "\n" not in n and not n.endswith("\r")]
     data = "".join(f"{name}\n" for name in asked).encode("utf-8")
@@ -586,18 +586,21 @@ def _find(root: Path, names: Iterable[str]) -> dict[str, tuple[str, int] | None]
         return {}
     if len(said) != len(asked):
         return {}
-    blobs = (_FOUND.fullmatch(line) for line in said)
-    return {
-        name: (blob[1].decode(), int(blob[2])) if blob else None
-        for name, blob in zip(asked, blobs, strict=True)
-    }
+    found: dict[str, tuple[str, int] | None] = {}
+    for name, line in zip(asked, said, strict=True):
+        if blob := _FOUND.fullmatch(line):
+            found[name] = (blob[1].decode(), int(blob[2]))
+        elif line.endswith(b" missing"):
+            found[name] = None
+    return found
 
 
 def _blobs(root: Path, found: Iterable[tuple[str, int] | None]) -> dict[str, bytes]:
     """The contents of these blobs by id, read in one go. One that git cannot read ends the
-    batch, and then none is given: whoever needs a blob that is not here reads it alone."""
+    batch, and then none is given: whoever needs a blob that is not here reads it alone.
+    So is a file too large for a group, as a batch holds everything in memory twice."""
     wanted = dict(blob for blob in found if blob)
-    if len(wanted) < 2:
+    if len(wanted) < 2 or sum(wanted.values()) > GROUP_BYTES:
         return {}
     data = "".join(f"{ident}\n" for ident in wanted).encode()
     try:
@@ -655,12 +658,12 @@ def _compare_all(root: Path, pairs: list[_Pair]) -> dict[int, FileChange]:
     be compared alone (see ``_compare``), so a failure costs time and nothing else."""
     if len(pairs) <= _FEW_PAIRS:
         return {}
-    # A driver's algorithm goes by file name, and the trees' names are not a lone blob's.
-    code, _ = run_with_code(root, "config", "--get-regexp", r"^diff\..*\.algorithm$")
+    # A driver goes by file name, and for a lone blob that is its id. Two of its settings
+    # count here: the algorithm, and the pattern for headings, which stops git if it is bad.
+    code, _ = run_with_code(root, "config", "--get-regexp", r"^diff\..*\.(algorithm|x?funcname)$")
     if code != 1:  # 1 says that there is none
         return {}
-    # A name as long as an id, so that a pattern most likely takes both or neither.
-    names = [f"{at:040x}" for at in range(len(pairs))]
+    names = [f"{at:06}" for at in range(len(pairs))]
     trees = (
         "".join(f"100644 blob {pair[side]}\t{n}\n" for n, pair in zip(names, pairs, strict=True))
         for side in (0, 1)
@@ -676,7 +679,7 @@ def _compare_all(root: Path, pairs: list[_Pair]) -> dict[int, FileChange]:
     except (GitError, OSError):
         return {}
     # By name: diff.orderFile can change the order.
-    return {int(c.path, 16): c for c in parse_diff(patch.decode("utf-8", errors="replace"))}
+    return {int(c.path): c for c in parse_diff(patch.decode("utf-8", errors="replace"))}
 
 
 def _compare(root: Path, pair: _Pair) -> FileChange:

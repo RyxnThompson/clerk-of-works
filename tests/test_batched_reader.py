@@ -199,7 +199,12 @@ class BatchedReaderTests(BatchedTestCase):
             groups = [[e.path for e in g] for g in git._groups(entries, lambda e: sizes[e.path])]
             self.assertEqual(groups, [["f0", "f1", "f2"], ["f3"], ["f4", "f5"]])
             changes = self.same()
+            with counted() as ran:
+                git.collect(self.repo.root, "staged")
         self.assertEqual([len(c.added) for c in changes], [1, 1, 1, 1, 1, 1])
+        # Two groups in a batch each. The large file's two versions are read one at a time.
+        self.assertEqual(len([args for args in ran if args[:2] == BATCHES[1]]), 2)
+        self.assertEqual(len([args for args in ran if args[:2] == ("cat-file", "blob")]), 2)
 
     def test_two_files_with_the_same_contents_have_their_own_lines(self) -> None:
         self.commit({f"f{n}": b"a\nb\n" for n in range(6)})
@@ -284,11 +289,27 @@ class BatchedReaderTests(BatchedTestCase):
     def test_a_drivers_algorithm_means_one_by_one(self) -> None:
         self.commit({f"f{n}": b"%d\n" % n for n in range(6)})
         self.put({f"f{n}": b"%d\n!\n" % n for n in range(6)})
-        for setting, trees in (("diff.algorithm", 1), ("diff.a.b.algorithm", 0)):
+        for setting, trees in (
+            ("diff.algorithm", 1),
+            ("diff.a.b.algorithm", 0),
+            ("diff.b.xfuncname", 0),
+            ("diff.c.funcname", 0),
+        ):
             self.repo.git("config", setting, "patience")
             with self.subTest(setting), counted() as ran:
                 git.collect(self.repo.root, "staged")
                 self.assertEqual(len([args for args in ran if args[0] == "mktree"]), trees)
+            self.repo.git("config", "--unset", setting)
+
+    def test_a_setting_that_breaks_a_lone_comparison_still_does(self) -> None:
+        """Git takes attributes for a lone blob by its id, which no name in a tree matches."""
+        self.commit({f"f{n}": b"%d\n" % n for n in range(6)})
+        self.put({f"f{n}": b"%d\n!\n" % n for n in range(6)})
+        self.repo.git("config", "diff.foo.xfuncname", "(")
+        (self.repo.root / ".gitattributes").write_text("*[a-f]* diff=foo\n", encoding="utf-8")
+        self.assertEqual(
+            [c.unchecked.split(":")[0] for c in self.same()], ["unreadable-object"] * 6
+        )
 
     def test_relative_paths_in_a_subfolder_answer_as_one_by_one(self) -> None:
         self.commit({f"sub/f{n}": b"%d\n" % n for n in range(6)})
@@ -412,6 +433,23 @@ class OldMarkerTests(BatchedTestCase):
         none = "(no pattern detected)"
         want = f"clerk: 2 secret-allow markers added, unapproved: a.dat:10 {none}, b.dat:10 {none}"
         self.assertEqual(self.markers("--staged"), want)
+
+    def test_an_old_file_behind_a_tag_is_found_as_one_by_one(self) -> None:
+        names = ("a.dat", "b.dat")
+        self.commit({name: self.old(name) for name in names})
+        self.put({name: b"\0" + self.old(name) for name in names})
+        changes = git.collect(self.repo.root, "staged")
+        real = git._plumb
+
+        def tagged(root: Path, *args: str, data: bytes | None = None) -> bytes:
+            """Git's answer for a tree entry that names a tag of the file, not the file."""
+            out = real(root, *args, data=data)
+            return out.replace(b" blob ", b" tag ") if "--batch-check" in args else out
+
+        with mock.patch.object(git, "_plumb", tagged):
+            lines = git.old_marked(self.repo.root, None, changes, MARK)
+        want = [[(10, f"k = {name}  # {MARK}")] for name in names]
+        self.assertEqual([lines(change) for change in changes], want)
 
     def test_only_the_start_of_a_large_old_file_is_read(self) -> None:
         self.commit({name: self.old(name) for name in ("a.dat", "b.dat")})
