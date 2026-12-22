@@ -52,6 +52,14 @@ def _line(by: str) -> str:
 
 
 class ListedAcceptanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        """A branch that relaxes its policy, and the finding the tests accept in a copy."""
+        cls.relaxed = cls.enterClassContext(TempRepo())
+        with _env(ci=True):
+            _branch(cls.relaxed, {CONFIG: RELAXED})
+            (cls.policy,) = _found(cls.relaxed)
+
     def test_a_trailer_accepted_policy_change_stays_listed_in_ci_and_passes(self):
         with TempRepo() as repo, _env(ci=True):
             _branch(repo, PAY)
@@ -80,9 +88,8 @@ class ListedAcceptanceTests(unittest.TestCase):
                 self.assertEqual(_found(repo), [listed, other])
 
     def test_a_local_acceptance_is_listed_too_and_named(self):
-        with TempRepo() as repo, _env(ci=True):
-            _branch(repo, {CONFIG: RELAXED})
-            (policy,) = _found(repo)
+        policy = self.policy
+        with TempRepo(like=self.relaxed) as repo, _env(ci=True):
             entry = {"id": policy["fingerprint"], "rule": "policy-change", "reason": "r"}
             repo.write(LOCAL, json.dumps([entry]))
             by = f'the local list {LOCAL} (reason given: "r")'
@@ -99,9 +106,8 @@ class ListedAcceptanceTests(unittest.TestCase):
             self.assertNotIn("Strict mode", out)
 
     def test_a_trailer_for_another_rule_or_change_or_only_in_the_reflog_does_not_accept(self):
-        with TempRepo() as repo, _env(ci=True):
-            _branch(repo, {CONFIG: RELAXED})
-            (policy,) = _found(repo)
+        policy = self.policy
+        with TempRepo(like=self.relaxed) as repo, _env(ci=True):
             _trailer(repo, {**policy, "rule": "change-size"}, {**policy, "fingerprint": "0" * 10})
             self.assertEqual(_found(repo), [policy])
             _trailer(repo, policy)
@@ -111,9 +117,8 @@ class ListedAcceptanceTests(unittest.TestCase):
             self.assertEqual(_run(repo, "check", "--base", "main")[0], 1)
 
     def test_the_oldest_commit_that_accepts_is_the_one_named(self):
-        with TempRepo() as repo, _env(ci=True):
-            _branch(repo, {CONFIG: RELAXED})
-            (policy,) = _found(repo)
+        policy = self.policy
+        with TempRepo(like=self.relaxed) as repo, _env(ci=True):
             first = _trailer(repo, policy)
             _trailer(repo, policy)
             where = f'commit trailer in {first} (reason given: "self")'

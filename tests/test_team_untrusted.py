@@ -202,27 +202,37 @@ class EveryTeamMessageTests(unittest.TestCase):
     SCOPE = ("src/new/**", f"src/new/x{RLO}\nPAYLOAD/**", "src/old/**")
     TRACKED = f"src/old/a{RLO} PAYLOAD.py"  # alice's file, inside bob's declared scope
 
-    def _setup(self, repos: TeamRepos) -> None:
+    @classmethod
+    def setUpClass(cls) -> None:
+        """The tests only read, so they share the repositories and the messages."""
+        repos = cls.enterClassContext(TeamRepos())
+        cls._setup(repos)
+        cls.root = repos.alice.root
+        cls.messages = cls._messages(cls.root)
+
+    @classmethod
+    def _setup(cls, repos: TeamRepos) -> None:
         bob = repos.bob
         bob.git("config", "user.name", f"bob{RLO} PAYLOAD")
-        bob.git("checkout", "-q", "-B", self.BRANCH, "origin/main")
-        bob.write(self.SHARED, "-- bob\n")
+        bob.git("checkout", "-q", "-B", cls.BRANCH, "origin/main")
+        bob.write(cls.SHARED, "-- bob\n")
         bob.write("shared.py", "bob\n")
-        declared = json.dumps({"task": "t1", "scope": list(self.SCOPE)})
+        declared = json.dumps({"task": "t1", "scope": list(cls.SCOPE)})
         bob.write(".clerk/state/t1/scope.json", declared)
         bob.git("add", ".")
         bob.git("commit", "-q", "-m", "bob")
-        bob.git("push", "-q", "origin", self.BRANCH)
+        bob.git("push", "-q", "origin", cls.BRANCH)
         alice = repos.alice
         alice.git("fetch", "-q")
         alice.git("checkout", "-q", "-b", "mine", "origin/main")
-        alice.write(self.SHARED, "-- alice\n")
+        alice.write(cls.SHARED, "-- alice\n")
         alice.write("shared.py", "alice\n")
-        alice.write(self.TRACKED, "alice\n")
+        alice.write(cls.TRACKED, "alice\n")
         alice.git("add", ".")
         alice.git("commit", "-q", "-m", "alice")
 
-    def _messages(self, root: Path) -> dict[str, list[str]]:
+    @staticmethod
+    def _messages(root: Path) -> dict[str, list[str]]:
         config = load(root)
         view = team.team_view(root, config)
         return {
@@ -243,39 +253,31 @@ class EveryTeamMessageTests(unittest.TestCase):
         }
 
     def test_no_message_shows_a_branch_value_unquoted(self):
-        with TeamRepos() as repos:
-            self._setup(repos)
-            messages = self._messages(repos.alice.root)
-            for source, texts in messages.items():
-                with self.subTest(source=source):
-                    self.assertTrue(texts and all(texts), f"{source} said nothing")
-                    for text in texts:
-                        _assert_data_only(self, text, payload="PAYLOAD")
-                        # The merge gate stops at alice's own branch, the last one merged.
-                        quoted = '"mine"' if source == "merge-gate" else "\\u202e"
-                        self.assertIn(quoted, text)
+        for source, texts in self.messages.items():
+            with self.subTest(source=source):
+                self.assertTrue(texts and all(texts), f"{source} said nothing")
+                for text in texts:
+                    _assert_data_only(self, text, payload="PAYLOAD")
+                    # The merge gate stops at alice's own branch, the last one merged.
+                    quoted = '"mine"' if source == "merge-gate" else "\\u202e"
+                    self.assertIn(quoted, text)
 
     def test_scope_covering_message_quotes_the_files(self):
-        with TeamRepos() as repos:
-            self._setup(repos)
-            config = load(repos.alice.root)
-            view = team.team_view(repos.alice.root, config)
-            self.assertEqual(
-                team.scope_overlap(view, ["src/old/**"])[0],
-                'branch "origin/feature/\\u202ePAYLOAD" also declared scope covering '
-                '"src/old/a\\u202e PAYLOAD.py" (quoted names are as written in the branches, '
-                "not checked by the clerk)",
-            )
+        view = team.team_view(self.root, load(self.root))
+        self.assertEqual(
+            team.scope_overlap(view, ["src/old/**"])[0],
+            'branch "origin/feature/\\u202ePAYLOAD" also declared scope covering '
+            '"src/old/a\\u202e PAYLOAD.py" (quoted names are as written in the branches, '
+            "not checked by the clerk)",
+        )
 
     def test_every_message_names_its_source(self):
-        with TeamRepos() as repos:
-            self._setup(repos)
-            messages = self._messages(repos.alice.root)
-            del messages["merge-gate"]  # the merge gate is a person's command, not a message
-            for source, texts in messages.items():
-                with self.subTest(source=source):
-                    for text in texts:
-                        self.assertIn("not checked by the clerk", text)
+        messages = dict(self.messages)
+        del messages["merge-gate"]  # the merge gate is a person's command, not a message
+        for source, texts in messages.items():
+            with self.subTest(source=source):
+                for text in texts:
+                    self.assertIn("not checked by the clerk", text)
 
 
 class UnpushedWarningTests(unittest.TestCase):

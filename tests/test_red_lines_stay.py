@@ -72,10 +72,11 @@ def _entries(found: list[dict]) -> str:
     return json.dumps([{"id": f[keys[0]], "rule": f[keys[1]], "path": f[keys[2]]} for f in found])
 
 
-def _accept_all(repo: TempRepo, route: str, stage: str, files: dict[str, str]) -> None:
-    """Record an acceptance of every finding the stage reports, by ``route``. At commit
-    the record goes in an earlier commit of the branch and ``files`` are staged again."""
-    found = _found(repo, stage)
+def _accept_all(
+    repo: TempRepo, route: str, stage: str, files: dict[str, str], found: list[dict]
+) -> None:
+    """Record an acceptance of ``found``, every finding the stage reports, by ``route``. At
+    commit the record goes in an earlier commit of the branch and ``files`` are staged again."""
     if stage == "commit" and route != "local list":
         repo.git("reset", "-q")
     if route == "file on the branch":  # committed first: it changes the files of the change
@@ -120,8 +121,26 @@ EXPECTED_FAILURES |= {
 class RedLinesStayTests(unittest.TestCase):
     """One test for each finding, stage and route, added below the class."""
 
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.starts: dict[tuple[str, str], tuple[TempRepo, list[dict]]] = {}
+
+    @classmethod
+    def _started(cls, name: str, stage: str) -> tuple[TempRepo, list[dict]]:
+        """The change before any acceptance, and what the stage finds in it. Made once for
+        all the routes, which each accept in a copy."""
+        if (name, stage) not in cls.starts:
+            rules, _, files, policy = FINDINGS[name]
+            repo = cls.enterClassContext(TempRepo())
+            _start(repo, files, stage, policy)
+            if "unchecked-commit" in rules:
+                repo.stage("notes.md", "made without the hooks\n")
+                repo.git("commit", "-q", "-m", "no Clerk-Checked line")
+            cls.starts[name, stage] = repo, _found(repo, stage)
+        return cls.starts[name, stage]
+
     def _still_blocks(self, name: str, stage: str, route: str) -> None:
-        rules, path, files, policy = FINDINGS[name]
+        rules, path, files, _ = FINDINGS[name]
 
         def blocking(found: list[dict]) -> list[dict]:
             keys = ("rule", "path", "severity")
@@ -131,13 +150,10 @@ class RedLinesStayTests(unittest.TestCase):
                 if f[keys[0]] in rules and (f[keys[1]], f[keys[2]]) == (path, "block")
             ]
 
-        with TempRepo() as repo:
-            _start(repo, files, stage, policy)
-            if "unchecked-commit" in rules:
-                repo.stage("notes.md", "made without the hooks\n")
-                repo.git("commit", "-q", "-m", "no Clerk-Checked line")
-            self.assertTrue(blocking(_found(repo, stage)), "the finding to accept is not reported")
-            _accept_all(repo, route, stage, files)
+        start, found = self._started(name, stage)
+        self.assertTrue(blocking(found), "the finding to accept is not reported")
+        with TempRepo(like=start) as repo:
+            _accept_all(repo, route, stage, files, found)
             code, out = _check(repo, stage)
             self.assertNotEqual(code, 0, out)
             if stage == "pre-push":  # text: the finding's own line, still marked as blocking
@@ -253,7 +269,7 @@ class PackRedLineTests(unittest.TestCase):
             for route in ("local list", "trailer"):
                 with self.subTest(name, route=route), TempRepo() as repo:
                     _start(repo, files, "ci", policy)
-                    _accept_all(repo, route, "ci", files)
+                    _accept_all(repo, route, "ci", files, _found(repo, "ci"))
                     summary = tasks.summary(repo.root, "", "main")
                     self.assertNotIn(f"[accepted] {rules[0]}:", summary)
 
@@ -289,9 +305,10 @@ class AcceptedStaysListedTests(unittest.TestCase):
         for route, by in sources.items():
             with self.subTest(route=route), TempRepo() as repo:
                 _start(repo, PRINTS, "ci")
-                rules = {f["rule"] for f in _found(repo, "ci")}
+                found = _found(repo, "ci")
+                rules = {f["rule"] for f in found}
                 self.assertIn("debug-statements", rules)
-                _accept_all(repo, route, "ci", {})
+                _accept_all(repo, route, "ci", {}, found)
                 for fmt in FORMATS:
                     code, out = _check(repo, "ci", fmt)
                     self.assertEqual(code, 0, out)
@@ -306,7 +323,7 @@ class AcceptedStaysListedTests(unittest.TestCase):
     def test_a_list_the_branch_commits_accepts_nothing_and_is_reported(self):
         with TempRepo() as repo:
             _start(repo, PRINTS, "ci")
-            _accept_all(repo, "file on the branch", "ci", {})
+            _accept_all(repo, "file on the branch", "ci", {}, _found(repo, "ci"))
             code, out = _check(repo, "ci")
             found = [(f["rule"], f["severity"]) for f in json.loads(out)["findings"]]
             self.assertEqual(code, 1, out)

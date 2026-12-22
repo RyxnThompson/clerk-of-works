@@ -4,6 +4,7 @@ own secret scanning does not flag the test suite."""
 from __future__ import annotations
 
 import atexit
+import functools
 import os
 import shutil
 import subprocess
@@ -33,39 +34,53 @@ PRIVATE_KEY_HEADER = "-----BEGIN " + "RSA PRIVATE KEY-----"
 TODO_WORD = "TO" + "DO"
 
 
-_template_dir: Path | None = None
+def quiet_git(root: Path) -> None:
+    """Stop git starting a `git maintenance` process after every commit, merge and fetch:
+    a throwaway repository never needs one, and a process is slow to start on Windows."""
+    git_dir = root / ".git" if (root / ".git").is_dir() else root
+    with (git_dir / "config").open("a", encoding="utf-8", newline="\n") as config:
+        config.write("[maintenance]\n\tauto = false\n")
 
 
+def _scratch(prefix: str) -> Path:
+    """A folder that lasts until the test process ends."""
+    folder = tempfile.mkdtemp(prefix=prefix)
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return Path(folder).resolve()
+
+
+@functools.cache
 def _get_template() -> Path:
-    global _template_dir
-    if _template_dir is not None:
-        return _template_dir
-    tmp = tempfile.mkdtemp(prefix="clerk-template-")
-    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
-    root = Path(tmp)
+    root = _scratch("clerk-template-")
 
     def _run(*args: str) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
 
     _run("init", "-q", "-b", "main")
+    quiet_git(root)
+    for sample in (root / ".git" / "hooks").glob("*.sample"):  # fewer files in every copy
+        sample.unlink()
     _run("config", "user.email", "test@example.com")
     _run("config", "user.name", "Test")
     (root / "README.md").write_text("# test\n", encoding="utf-8")
     _run("add", ".")
     _run("commit", "-q", "-m", "init")
-    _template_dir = root
     return root
 
 
 class TempRepo:
-    """A throwaway git repository with one initial commit."""
+    """A throwaway git repository with one initial commit, or a copy of ``like``.
 
-    def __init__(self, init_git: bool = True) -> None:
+    A copy costs no git process, so a class whose tests change the repository can
+    prepare it once in ``setUpClass`` and give each test its own copy.
+    """
+
+    def __init__(self, init_git: bool = True, like: TempRepo | None = None) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name).resolve()
-        if init_git:
-            template = _get_template()
-            shutil.copytree(template, self.root, dirs_exist_ok=True)
+        if like is not None or init_git:
+            source = like.root if like is not None else _get_template()
+            shutil.copytree(source, self.root, dirs_exist_ok=True, symlinks=True)
 
     def __enter__(self) -> TempRepo:
         return self
@@ -94,28 +109,50 @@ class TempRepo:
         self.git("add", "-f", rel)
 
 
+def _clone(base: Path, who: str) -> TempRepo:
+    subprocess.run(["git", "clone", "-q", str(base / "origin.git"), str(base / who)], check=True)
+    repo = TempRepo(init_git=False)
+    repo.root = base / who
+    quiet_git(repo.root)
+    repo.git("config", "user.email", f"{who}@example.com")
+    repo.git("config", "user.name", who)
+    return repo
+
+
+@functools.cache
+def _get_team_template() -> Path:
+    """The folder TeamRepos copies: a bare origin and two clones that share one commit."""
+    base = _scratch("clerk-team-template-")
+    origin = base / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    quiet_git(origin)
+    alice, bob = _clone(base, "alice"), _clone(base, "bob")
+    alice.write("README.md", "# test\n")
+    alice.git("add", ".")
+    alice.git("commit", "-q", "-m", "init")
+    alice.git("push", "-q", "origin", "main")
+    bob.git("pull", "-q", "origin", "main")
+    for sample in base.glob("*/**/hooks/*.sample"):  # fewer files in every copy
+        sample.unlink()
+    return base
+
+
 class TeamRepos:
     """A bare origin with two clones, so tests see remote-only branches."""
 
     def __init__(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         base = Path(self._tmp.name).resolve()
+        shutil.copytree(_get_team_template(), base, dirs_exist_ok=True)
         self.origin = base / "origin.git"
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True)
-        self.alice = self._clone(base, "alice")
-        self.bob = self._clone(base, "bob")
-        self.alice.write("README.md", "# test\n")
-        self.alice.git("add", ".")
-        self.alice.git("commit", "-q", "-m", "init")
-        self.alice.git("push", "-q", "origin", "main")
-        self.bob.git("pull", "-q", "origin", "main")
+        self.alice = self._opened(base / "alice")
+        self.bob = self._opened(base / "bob")
 
-    def _clone(self, base: Path, who: str) -> TempRepo:
-        subprocess.run(["git", "clone", "-q", str(self.origin), str(base / who)], check=True)
+    def _opened(self, root: Path) -> TempRepo:
+        """The copied clone at ``root``, with its remote pointing at this copy's origin."""
         repo = TempRepo(init_git=False)
-        repo.root = base / who
-        repo.git("config", "user.email", f"{who}@example.com")
-        repo.git("config", "user.name", who)
+        repo.root = root
+        repo.git("config", "remote.origin.url", str(self.origin))
         return repo
 
     def bob_pushes(self, branch: str, files: dict[str, str]) -> None:

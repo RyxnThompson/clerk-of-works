@@ -74,10 +74,16 @@ def _command(script: str) -> str:
 
 
 class CiStepTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        """What the tests start from, each in its own copy."""
+        cls.policy = cls.enterClassContext(TempRepo())  # the policy, on main
+        _setup(cls.policy)
+        cls.debug = cls.enterClassContext(TempRepo(like=cls.policy))  # and a branch CI fails
+        _branch(cls.debug, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+
     def test_refuses_a_push_ci_would_fail_with_the_same_findings(self):
-        with TempRepo() as repo:
-            _setup(repo)
-            _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+        with TempRepo(like=self.debug) as repo:
             code, out, _ = _push(repo)
             with mock.patch.dict(os.environ, {"CI": "true"}):
                 ci_code, ci_out, _ = _run(repo, "check", "--base", "main", "--format", "json")
@@ -91,8 +97,7 @@ class CiStepTests(unittest.TestCase):
                 self.assertIn(f"| fix: {f['fix']}", out)
 
     def test_a_clean_branch_pushes(self):
-        with TempRepo() as repo:
-            _setup(repo)
+        with TempRepo(like=self.policy) as repo:
             _branch(repo, {"app/pay.py": CLEAN, "tests/test_pay.py": TEST})
             self.assertEqual(_push(repo)[:2], (0, ""))
 
@@ -105,8 +110,7 @@ class CiStepTests(unittest.TestCase):
             self.assertIn("[warn] debug-statements", out)
 
     def test_a_branch_cannot_relax_the_level_it_is_pushed_at(self):
-        with TempRepo() as repo:
-            _setup(repo)
+        with TempRepo(like=self.policy) as repo:
             relaxed = POLICY.format(level="block", extra="")
             _branch(repo, {".clerk/config.toml": relaxed, "app/pay.py": DEBUG,
                            "tests/test_pay.py": TEST})  # fmt: skip
@@ -115,9 +119,7 @@ class CiStepTests(unittest.TestCase):
             self.assertIn("debug-statements", out)
 
     def test_findings_go_to_the_catch_log_as_push(self):
-        with TempRepo() as repo:
-            _setup(repo)
-            _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+        with TempRepo(like=self.debug) as repo:
             _push(repo)
             entries = [e for e in caught.entries(repo.root) if e["rule"] == "debug-statements"]
             self.assertEqual([(e["severity"], e["layer"]) for e in entries], [("warn", "push")])
@@ -125,8 +127,7 @@ class CiStepTests(unittest.TestCase):
     def test_pushing_the_base_branch_itself_is_not_judged_as_a_branch(self):
         # CI judges pull requests against their base. A push to the base itself, such
         # as the commit that adds the clerk, is not one, so the step leaves it alone.
-        with TempRepo() as repo:
-            _setup(repo)
+        with TempRepo(like=self.policy) as repo:
             repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
             _branch(repo, {"app/pay.py": DEBUG})
             code, out, err = _push(repo, _line(repo, "feature", remote="main"))
@@ -136,25 +137,20 @@ class CiStepTests(unittest.TestCase):
             )
 
     def test_pushing_a_branch_while_another_is_checked_out_is_still_judged(self):
-        with TempRepo() as repo:
-            _setup(repo)
-            _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+        with TempRepo(like=self.debug) as repo:
             repo.git("checkout", "-q", "main")
             code, out, _ = _push(repo, _line(repo, "feature"))
             self.assertEqual(code, 1)
             self.assertIn("app/pay.py:2 [warn] debug-statements:", out)
 
     def test_a_clean_branch_pushes_while_the_checked_out_one_has_a_warning(self):
-        with TempRepo() as repo:
-            _setup(repo)
+        with TempRepo(like=self.policy) as repo:
             _branch(repo, {"app/pay.py": CLEAN, "tests/test_pay.py": TEST}, name="clean")
             _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
             self.assertEqual(_push(repo, _line(repo, "clean"))[:2], (0, ""))
 
     def test_tags_and_deletions_are_not_judged(self):
-        with TempRepo() as repo:
-            _setup(repo)
-            _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+        with TempRepo(like=self.debug) as repo:
             sha = repo.git("rev-parse", "HEAD").strip()
             repo.git("tag", "v1")
             tag = f"refs/tags/v1 {sha} refs/tags/v1 {ZERO}\n"
@@ -163,8 +159,7 @@ class CiStepTests(unittest.TestCase):
             self.assertEqual(_push(repo, deletion)[:2], (0, ""))
 
     def test_each_branch_is_judged_on_its_own(self):
-        with TempRepo() as repo:
-            _setup(repo)
+        with TempRepo(like=self.policy) as repo:
             _branch(repo, {"app/pay.py": CLEAN, "tests/test_pay.py": TEST}, name="clean")
             _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
             code, out, _ = _push(repo, _line(repo, "clean"), _line(repo, "feature"))
@@ -182,9 +177,7 @@ class CiStepTests(unittest.TestCase):
             def isatty(self) -> bool:
                 return True
 
-        with TempRepo() as repo:
-            _setup(repo)
-            _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+        with TempRepo(like=self.debug) as repo:
             with (
                 mock.patch("sys.stdin", Terminal()),
                 contextlib.redirect_stdout(io.StringIO()) as out,
@@ -196,9 +189,7 @@ class CiStepTests(unittest.TestCase):
     def test_no_refs_on_stdin_judges_the_checked_out_branch_and_says_so(self):
         # Empty input: a script, or an earlier step's command read git's lines first.
         # The push must not pass unjudged.
-        with TempRepo() as repo:
-            _setup(repo)
-            _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+        with TempRepo(like=self.debug) as repo:
             code, out, err = _run(repo, "pre-push", stdin="")
             self.assertEqual(code, 1)
             self.assertIn("app/pay.py:2 [warn] debug-statements:", out)
@@ -208,8 +199,7 @@ class CiStepTests(unittest.TestCase):
             self.assertIn(note, err)
 
     def test_a_clean_copy_that_cannot_be_made_refuses_and_names_what_was_not_checked(self):
-        with TempRepo() as repo:
-            _setup(repo)
+        with TempRepo(like=self.policy) as repo:
             _branch(repo, {"app/pay.py": CLEAN, "tests/test_pay.py": TEST})
             sha = repo.git("rev-parse", "HEAD").strip()
             fails = cli.git.GitError("could not lock worktree (fake)")
@@ -224,9 +214,7 @@ class CiStepTests(unittest.TestCase):
             )
 
     def test_trailers_are_read_from_the_pushed_commit_not_head(self):
-        with TempRepo() as repo:
-            _setup(repo)
-            _branch(repo, {"app/pay.py": DEBUG, "tests/test_pay.py": TEST})
+        with TempRepo(like=self.debug) as repo:
             sha = repo.git("rev-parse", "feature").strip()
             repo.git("checkout", "-q", "main")
             spy = mock.patch.object(cli.accept, "_trailers", wraps=cli.accept._trailers)
