@@ -1,0 +1,5 @@
+{
+  "task": "276",
+  "title": "bug: clerk init: writes hooks machine-wide under a global hooksPath, never runs after an existing hook's early exit, breaks commits when run in a subfolder, and follows symlinks out of the repository",
+  "features": []
+}

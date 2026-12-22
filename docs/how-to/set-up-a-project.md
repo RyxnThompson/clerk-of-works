@@ -33,12 +33,26 @@ What happens to things you already have:
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AGENTS.md` or `CLAUDE.md`          | Keeps your content and adds a short, clearly marked section at the end                                                                                                                 |
 | `.claude/settings.json`             | Keeps your settings and adds its hooks alongside yours                                                                                                                                 |
-| A git pre-commit hook               | Adds one line to it. If the hook uses `exec`, it tells you where to add the line instead                                                                                               |
-| Husky                               | Adds one line to `.husky/pre-commit`                                                                                                                                                   |
+| Git hooks of your own               | Adds a short block at the top of each hook it uses. See [Your own git hooks](#your-own-git-hooks)                                                                                      |
+| Husky                               | Adds the same block at the top of the files in `.husky/`                                                                                                                               |
 | The pre-commit framework            | Leaves your config alone and tells you the one entry to add                                                                                                                            |
 | CI (GitHub, GitLab, Azure, Jenkins) | Leaves it alone. Use `--ci github`, `--ci gitlab` or `--ci azure` for a ready-made pipeline. If you already have one, the clerk writes a separate file and tells you how to include it |
 
 Your existing code will not block you. Checks look only at what you change, so years of history do not suddenly fail.
+
+### Your own git hooks
+
+- The clerk's block goes straight after the `#!` line, so an early `exit` or `exec` in your hook cannot skip it. If the clerk refuses the commit or push, your commands do not run.
+- A `pre-push` hook still gets everything git sends it on standard input, and every hook still gets its arguments.
+- Your `prepare-commit-msg` and `commit-msg` hooks run after the clerk's, so they can still change the message, including the lines the clerk added.
+- The clerk leaves a hook unchanged, and says what to do, when the hook is not a shell script, is not executable (git ignores it) or is one file serving several hooks.
+
+### Where it writes
+
+`clerk init` writes only inside the repository. In a subfolder, it sets up the repository's top folder. It writes nothing at all, says why and exits 2 when:
+
+- **Git's hooks folder is outside the repository**, usually because `core.hooksPath` is set for the whole machine. It prints the command that gives this repository its own hooks folder. That also stops the machine-wide hooks running in this repository, so the clerk never runs it for you.
+- **A file it would write is a link to somewhere outside the repository.** Links that stay inside work, such as `AGENTS.md` linked to `CLAUDE.md`.
 
 ## Audit the whole codebase once
 
@@ -75,3 +89,5 @@ clerk uninstall
 ```
 
 This removes the hooks and generated files. It keeps `AGENTS.md`, `.clerk/config.toml` and task notes, because those may hold your own content. Delete them yourself if you want.
+
+Your own git hooks go back to how they were. Anything outside the repository, such as a machine-wide hook or the target of a link, is left alone and listed.

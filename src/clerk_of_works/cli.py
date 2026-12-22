@@ -442,6 +442,13 @@ def _ask(question: str) -> bool:
 
 
 def _init(args: argparse.Namespace, root: Path) -> int:
+    given = Path(args.root).resolve()
+    if root != given:
+        print(f"Using the top folder of this repository, {root}, not {given}.")
+    return _set_up(args, root)
+
+
+def _set_up(args: argparse.Namespace, root: Path) -> int:
     if args.agents:
         agents = [a.strip() for a in args.agents.split(",") if a.strip()]
         unknown = [a for a in agents if a not in AGENTS]
@@ -904,9 +911,7 @@ USER_ERRORS = (git.GitError, tasks.TaskError, coverage.ReportError, OSError)
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        root = Path(args.root).resolve()
-        if args.command != "init":  # init sets up the folder it is given
-            root = find_root(root)
+        root = find_root(args.root)
         return COMMANDS[args.command](args, root)
     except USER_ERRORS as exc:
         print(f"clerk: {exc}", file=sys.stderr)

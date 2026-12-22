@@ -194,7 +194,8 @@ class ExistingProjectTests(unittest.TestCase):
 
     def test_existing_plain_git_hook_is_extended(self):
         with TempRepo() as repo:
-            repo.write(".git/hooks/pre-commit", "#!/bin/sh\nnpm run lint\n")
+            hook = repo.write(".git/hooks/pre-commit", "#!/bin/sh\nnpm run lint\n")
+            hook.chmod(0o755)  # git ignores a hook that is not executable
             _init(repo, ["claude"])
             hook = (repo.root / ".git/hooks/pre-commit").read_text()
             self.assertIn("npm run lint", hook)
