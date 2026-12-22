@@ -4,7 +4,7 @@ description: "Use the clerk behind a proxy, with package mirrors and offline sec
 icon: lucide/network
 ---
 
-The clerk's core needs no network. Three things reach out: registry lookups for new packages, the update check and the Semgrep scan. Each gives up quietly after a short wait when offline, and says so. This page covers proxies, private mirrors and offline security rules.
+The clerk's core needs no network. Three things reach out: registry lookups for new packages, the update check and the Semgrep scan. The first two give up after a short wait when offline. The Semgrep scan can wait until `[security] timeout`, 600 seconds by default. Each says so. This page covers proxies, private mirrors and offline security rules.
 
 ## Use a proxy or TLS inspection
 
@@ -32,7 +32,7 @@ Never turn certificate checking off to make a tool work. That hides the inspecti
 semgrep_configs = [".clerk/semgrep/rules.yml"]
 ```
 
-If the rules cannot be fetched, the scan says so as a warning rather than passing silently. Telemetry is always off.
+If the rules cannot be fetched, the scan warns that it did not run, timed out or did not finish, and never says "no security issues found". The warning does not change the exit code, so read the output in CI. Telemetry is always off.
 
 ## Install the clerk in CI from a private mirror
 

@@ -1,0 +1,5 @@
+{
+  "task": "131",
+  "title": "harden: make the security scan fail loudly when it cannot load its rules",
+  "features": []
+}
