@@ -125,6 +125,14 @@ class HooksFolderTests(_Case):
                 self.assertNotEqual(self.commit_secret(), 0)
                 self.assertEqual(_snapshot(self.outside), {})
 
+    def test_command_given_overrides_a_setting_for_one_worktree(self):
+        self.repo.git("config", "extensions.worktreeConfig", "true")
+        self.repo.git("config", "--worktree", "core.hooksPath", str(self.outside))
+        command = self.command_in(self.assert_refused(self.root))
+        subprocess.run(command, shell=True, cwd=self.root, check=True)
+        self.init()
+        self.assertNotEqual(self.commit_secret(), 0)
+
     def test_command_given_in_a_linked_worktree_works_there(self):
         tree = self.folder() / "tree"
         self.repo.git("worktree", "add", "-q", str(tree))
@@ -394,6 +402,14 @@ class ExistingHookTests(_Case):
         self.assertEqual(self.doctor_line(), "ok")
         hook.chmod(0o644)
         self.assertEqual(self.doctor_line(), "fix")
+
+    @unittest.skipIf(os.name == "nt", "Git for Windows accepts a Windows line ending there")
+    def test_first_line_with_a_windows_ending_is_not_runnable(self):
+        for text in ("#!/bin/sh\r\necho a\r\n", "#!/bin/sh -e\r\necho a\r\n"):
+            with self.subTest(text):
+                hook = _hook(self.root, "pre-commit", text)
+                self.assertIn("Clerk is not installed there", self.init())
+                self.assertEqual(hook.read_bytes(), text.encode())
 
     def test_one_file_serving_two_hooks_is_left_unchanged(self):
         hook = _hook(self.root, "pre-commit", "#!/bin/sh\necho mine\n")

@@ -228,10 +228,12 @@ def _hooks_outside(root: Path) -> str:
     path = Path(os.path.abspath(own)).as_posix()
     quoted = f'"{path}"' if os.name == "nt" else shlex.quote(path)
     first = "" if git.is_repo(root) else "  git init\n"
+    source = git.run(root, "config", "--show-scope", "--get", "core.hooksPath", check=False)
+    scope = "--worktree " if source.startswith("worktree") else ""  # it beats a plain setting
     return (
         f"git runs hooks from {folder}, which is outside this repository."
         " To give this repository its own hooks folder, run:\n"
-        f"{first}  git config core.hooksPath {quoted}\n"
+        f"{first}  git config {scope}core.hooksPath {quoted}\n"
         "This stops machine-wide hooks running in this repository. Then run `clerk init` again."
     )
 
@@ -394,7 +396,9 @@ def _copilot(root: Path, also_claude: bool) -> list[Action]:
 
 
 # The first line of a hook that a POSIX-style shell runs.
-_SHELL = re.compile(r"#!\s*(\S*/)?(env\s+(-\S+\s+)*)?(\S*/)?(sh|bash|dash|ksh|zsh)(\.exe)?(\s.*)?")
+_SHELL = re.compile(
+    r"#!\s*(\S*/)?(env\s+(-\S+\s+)*)?(\S*/)?(sh|bash|dash|ksh|zsh)(\.exe)?([ \t][^\r]*)?"
+)
 
 
 def _read_hook(path: Path) -> str | None:
