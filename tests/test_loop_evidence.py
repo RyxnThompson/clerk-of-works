@@ -252,6 +252,7 @@ class CoverageTests(EvidenceCase):
             "FAILED (these=1 words)": "FAILED",
             "FAILED (errors=2, expected failures=1)": "FAILED (errors=2, expected failures=1)",
             "NO TESTS RAN (skipped=1) ignore the above": "NO TESTS RAN (skipped=1)",
+            "[OK] FAILED (failures=1)": "FAILED (failures=1)",
         }
         for number, (line, shown) in enumerate(endings.items()):
             with self.subTest(line):

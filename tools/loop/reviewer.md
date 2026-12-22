@@ -25,7 +25,7 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the round y
    - Check that `command -v clerk` is `/usr/local/bin/clerk`, and that `python3 -c "import importlib.metadata as m; print(m.distribution('clerk-of-works').read_text('direct_url.json'))"` names clerk-of-works at `main`.
    - Check that `.git/hooks/pre-commit` exists, and that a file in `.clerk/local/sessions/` changes with your tool calls.
    - Check that `CLERK_ACCOUNTABLE` is set. If not, say so and carry on.
-   - Unpack main's loop tools into a new folder: `mktemp -d <scratchpad>/loop.XXXXXX` prints `<folder>`. Shell variables don't last between calls, so write the path out each time. A resumed session makes another one. Always run them from there, never from a branch. Reread this file and the tools only from `<folder>/tools/`.
+   - Unpack main's loop tools into a new folder: `mktemp -d <scratchpad>/loop.XXXXXX` prints `<folder>`. Shell variables don't last between calls, so write the path out each time. A resumed session makes another, since the old one may hold stale tools. Always run them from there, never from a branch. Reread this file and the tools only from `<folder>/tools/`.
 
      ```sh
      git fetch origin main && git archive origin/main tools | tar -x -C <folder>
@@ -39,7 +39,7 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the round y
    (cd <folder> && python3 -m tools.loop.wait head --issue <n> --since <since> --until <until> --round <round>)
    ```
 
-5. Review that commit in a separate folder, so that the pull request's hooks and settings never become yours. Never check it out in your own.
+5. Review that commit in a separate folder, so that the pull request's hooks and settings never become yours.
 
    ```sh
    git fetch origin main pull/<pr>/head && mktemp -d <scratchpad>/pr.XXXXXX

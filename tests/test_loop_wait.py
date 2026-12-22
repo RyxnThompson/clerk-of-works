@@ -599,6 +599,20 @@ class CommandTests(unittest.TestCase):
         for found in parsed.values():
             self.assertEqual({str(options.checkout) for options in found}, {"checkout"})
 
+    def test_the_pull_request_opens_with_its_block(self):
+        """The loop guard escalates an agent's pull request that opens without one, for good."""
+        text = (ROOT / "tools/loop/engineer.md").read_text(encoding="utf-8")
+        written = text.index("Before you open it, write the evidence")
+        self.assertLess(written, text.index("tools.loop.evidence text"))
+        self.assertIn("leave out `--pr <pr>`", text)
+        self.assertNotIn("Once it is open, write the evidence", text)
+
+    def test_a_gate_that_still_fails_stops_the_engineer(self):
+        """`compare` cannot exit 0 after a failed gate, so there must be a way out."""
+        text = (ROOT / "tools/loop/engineer.md").read_text(encoding="utf-8")
+        gates = "`lint`, `check-branch`, `evals`, `coverage` or `base`"
+        self.assertIn(f"If {gates} still fails and your change cannot fix it, stop", text)
+
     def test_the_mise_commands_the_steps_replace_are_gone(self):
         for name in ("engineer.md", "reviewer.md"):
             text = (ROOT / "tools/loop" / name).read_text(encoding="utf-8")

@@ -27,7 +27,7 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the `round:
    - Check that `command -v clerk` is `/usr/local/bin/clerk`, and that `python3 -c "import importlib.metadata as m; print(m.distribution('clerk-of-works').read_text('direct_url.json'))"` names clerk-of-works at `main`.
    - Check that `.git/hooks/pre-commit` exists, and that a file in `.clerk/local/sessions/` changes with your tool calls.
    - Check that `CLERK_ACCOUNTABLE` is set. If not, say so and carry on.
-   - Unpack main's loop tools into a new folder: `mktemp -d <scratchpad>/loop.XXXXXX` prints `<folder>`. Shell variables don't last between calls, so write the path out each time. A resumed session makes another one. Always run them from there, never from your branch. Reread this file and the tools only from `<folder>/tools/`.
+   - Unpack main's loop tools into a new folder: `mktemp -d <scratchpad>/loop.XXXXXX` prints `<folder>`. Shell variables don't last between calls, so write the path out each time. A resumed session makes another, since the old one may hold stale tools. Always run them from there, never from your branch. Reread this file and the tools only from `<folder>/tools/`.
 
      ```sh
      git fetch origin main && git archive origin/main tools | tar -x -C <folder>
@@ -36,7 +36,7 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the `round:
    - Get `<since>` with the number at the end of the `Brief:` link: `gh api repos/clerk-of-works-org/clerk-of-works/issues/comments/<number> --jq .created_at`
 4. Read `AGENTS.md`, the engineering-workflow skill, and the issue with every comment. Then run `clerk task start <n> "<issue title>"`.
 5. Do the work in the brief, test-first. At least one new test must fail on main. List by name any that pass on main as deliberate guards. Tests, evals and fixtures are never counted towards size. Never drop or shorten a test to fit a size limit.
-6. Commit, and follow the self-review skill. When the change is final, log your task notes with `clerk task log`, commit them, and run every step below on that last commit. Each goes in its own call, in the foreground, with the tool timeout set to 600000 ms (`coverage` can take over 5 minutes). If one fails or runs out of time, run it once more, then report it under `escalate:`. Fix every warning in lines you changed. Any new commit means running them all again. Write no task note again until the review: a changed file makes every step refuse.
+6. Commit, and follow the self-review skill. When the change is final, log your task notes with `clerk task log`, commit them, and run every step below on that last commit. Each goes in its own call, in the foreground, with the tool timeout set to 600000 ms (`coverage` can take over 5 minutes). If one fails or runs out of time, run it once more, then report it under `escalate:`. If `lint`, `check-branch`, `evals`, `coverage` or `base` still fails and your change cannot fix it, stop as in "How to stop": step 10 cannot pass. Fix every warning in lines you changed. Any new commit means running them all again. Write no task note again until the review: a changed file makes every step refuse.
 
    ```sh
    (cd <folder> && python3 -m tools.loop.evidence lint --checkout <path>)
@@ -49,9 +49,9 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the `round:
    (cd <folder> && python3 -m tools.loop.evidence catches --checkout <path>)
    ```
 7. Push with plain `git push`, never through `mise exec`. Do not rebase unless the pull request conflicts with main. If you must, push with `git push --force-with-lease`, to your own branch only.
-8. Open the pull request, in short, plain words.
+8. Open the pull request, in short, plain words, with its block already in the description: the loop guard escalates one that opens without it, for good.
    - Start with the first line the brief gives. If part of the issue is left, never write "closes", "fixes" or "resolves" next to its number.
-   - Once it is open, write the evidence. Paste what this prints as the template's Evidence section, and nothing typed in its place. It ends with your block.
+   - Before you open it, write the evidence: there is no number yet, so leave out `--pr <pr>` this time. Paste what this prints as the template's Evidence section, and nothing typed in its place. It ends with your block.
 
      ```sh
      (cd <folder> && python3 -m tools.loop.evidence text --checkout <path> --issue <n> --round <round> --pr <pr> --brief <link>)
@@ -59,7 +59,8 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the `round:
 
    - Below it, give the real scenario you ran and its output, the self-review findings you acted on, and any false blocks and why.
    - List follow-ups there. Never raise an issue yourself.
-   - Replace every `<fill in>` in the block and keep `head: pending`. `text` writes these fields. Hold exactly one block, and show any example inside a longer fence.
+   - Replace every `<fill in>` in the block but `pr:`, and keep `head: pending`. Hold exactly one block, and show any example inside a longer fence.
+   - Once it is open, set `pr:` to its number.
 
 ```loop-report
 role: engineer
