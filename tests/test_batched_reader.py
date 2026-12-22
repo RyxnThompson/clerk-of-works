@@ -110,7 +110,7 @@ class BatchedReaderTests(BatchedTestCase):
             ".gitattributes": b"*.svg -diff\n*.dat diff=shown\n*.set diff\n*.raw diff=hidden\n",
             "edited.py": lines, "patch.txt": PATCH, "gone.py": b"x = 1\n", "moved.py": lines * 2,
             "empty.py": b"", "to-empty.py": b"x = 1\n", "crlf.py": b"a\r\nb\r\n",
-            "nul.py": b"x = 1\n\0y = 2\n" * 40, "icon.png": BINARY, "gone.bin": BINARY + b"g",
+            "zero.py": b"x = 1\n\0y = 2\n" * 40, "icon.png": BINARY, "gone.bin": BINARY + b"g",
             "p.svg": b"<svg/>\n", "q.dat": BINARY + b"q", "r.set": BINARY + b"r",
             "s.raw": BINARY + b"s", "to-link": b"target\n", "latin.py": b"caf\xe9\n",
         })  # fmt: skip
@@ -127,7 +127,7 @@ class BatchedReaderTests(BatchedTestCase):
         self.put({
             "edited.py": lines.replace(b"line 7\n", b"7\n").replace(b"line 20\n", b"20\n21\n"),
             "patch.txt": PATCH + b"\n" + PATCH, "new.py": b"y = 2\n", "empty.py": b"x = 1\n",
-            "to-empty.py": b"", "crlf.py": b"a\r\nc\r\n", "nul.py": b"x = 1\n\0y = 3\n" * 40,
+            "to-empty.py": b"", "crlf.py": b"a\r\nc\r\n", "zero.py": b"x = 1\n\0y = 3\n" * 40,
             "icon.png": BINARY + b"i", "p.svg": b"<svg></svg>\n", "q.dat": BINARY + b"qq",
             "r.set": BINARY + b"rr", "s.raw": BINARY + b"ss", "new.bin": BINARY + b"n",
             "new name.py": lines * 2 + b"z\n", "from-link": b"a file\n", "latin.py": b"caf\xe8\n",
@@ -141,8 +141,8 @@ class BatchedReaderTests(BatchedTestCase):
         self.awkward()
         changes = {c.path: c for c in self.same()}
         names = ["crlf.py", "edited.py", "empty.py", "from-link", "gone.py", "icon.png"]
-        names += ["latin.py", "new name.py", "new.bin", "new.py", "nul.py", "p.svg", "patch.txt"]
-        names += ["q.dat", "r.set", "s.raw", "sub", "to-empty.py", "to-link"]
+        names += ["latin.py", "new name.py", "new.bin", "new.py", "p.svg", "patch.txt"]
+        names += ["q.dat", "r.set", "s.raw", "sub", "to-empty.py", "to-link", "zero.py"]
         self.assertEqual(sorted(changes), names)
         self.assertEqual(changes["edited.py"].added, [(8, "7"), (21, "20"), (22, "21")])
         self.assertEqual(changes["edited.py"].removed, ["line 7", "line 20"])
