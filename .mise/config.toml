@@ -74,7 +74,7 @@ run = "python -m unittest discover -s tests -t ."
 
 [tasks.lint]
 description = "Check lint and formatting"
-run = ["ruff check src tests", "ruff format --check src tests tools"]
+run = ["ruff check src tests tools", "ruff format --check src tests tools"]
 
 [tasks.fmt]
 description = "Fix lint findings and format the code"
