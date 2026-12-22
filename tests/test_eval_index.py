@@ -113,8 +113,8 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(index.problems(self.folder), "")
 
     def test_names_sort_by_character_on_every_platform(self):
-        self.case("B.toml", 'description = "d"\nexpect = []\n')
-        self.assertEqual(index.build(self.folder)[0].split()[0], "B.toml")
+        self.case("C.toml", 'description = "d"\nexpect = []\n')
+        self.assertEqual(index.build(self.folder)[0].split()[0], "C.toml")
 
     def test_a_deleted_case_is_named(self):
         (self.folder / "a.toml").unlink()
