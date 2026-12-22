@@ -440,6 +440,18 @@ class TrapTests(ReaderTestCase):
             self.assertEqual(self.folder(linked), [OTHER])
             self.assertEqual(self.folder(), [])
 
+    @posix_only
+    def test_a_repository_path_with_a_line_break_is_never_read_as_no_changes(self) -> None:
+        with tempfile.TemporaryDirectory(suffix="a\nb") as folder:
+            linked = Path(folder).resolve() / "linked"
+            self.repo.git("clone", "-q", ".", str(linked))
+            self.repo.git("-C", str(linked), "worktree", "add", "-q", "../second")
+            for root in (linked, linked.parent / "second"):
+                (root / "other.cfg").write_text(KEY_LINE)
+                with self.subTest(root.name):
+                    changes = git.collect(root, "worktree")
+                    self.assertTrue([c for c in changes if c.unchecked])
+
     def test_an_index_named_by_the_environment_is_the_one_read(self) -> None:
         """As in the hook of `git commit <path>`, which commits an index of its own."""
         with tempfile.TemporaryDirectory() as folder:

@@ -650,7 +650,10 @@ def _all_staged(root: Path) -> Iterator[dict[str, str]]:
     changed since then for changed, even when its size and time say otherwise.
     """
     out = _plumb(root, "rev-parse", "--git-path", "index", "--git-path", "objects")
-    index, objects = (root / os.fsdecode(name) for name in out.splitlines())
+    names = os.fsdecode(out).split("\n")[:-1]
+    if len(names) != 2:
+        raise GitError("the path of this repository has a line break in it")
+    index, objects = (root / name for name in names)
     with tempfile.TemporaryDirectory(prefix="clerk-index-") as tmp:
         copy, store = Path(tmp, "index"), Path(tmp, "objects")
         (store / "info").mkdir(parents=True)
@@ -664,8 +667,8 @@ def _all_staged(root: Path) -> Iterator[dict[str, str]]:
             os.utime(copy, ns=(times.st_atime_ns, times.st_mtime_ns))
         with _environment(GIT_INDEX_FILE=copy.as_posix(), GIT_OBJECT_DIRECTORY=store.as_posix()):
             try:
-                names = _plumb(root, "diff-files", "--name-only", "-z").split(b"\0")[:-1]
-                failed = _stage(root, list(dict.fromkeys(names)))
+                changed = _plumb(root, "diff-files", "--name-only", "-z").split(b"\0")[:-1]
+                failed = _stage(root, list(dict.fromkeys(changed)))
             except GitError as exc:  # name the index a person can mend, not the copy
                 raise GitError(str(exc).replace(copy.as_posix(), index.as_posix())) from None
             yield failed
