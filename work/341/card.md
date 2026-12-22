@@ -20,8 +20,8 @@
   `test_e1_*`
 - **E2.** Main moves, nobody pushes. Now: the label stays. After: one run takes it off every open pull request.\
   `test_e2_*` for one; all: for the build loop
-- **E3.** Main is brought in, a new review says ready: the label returns, the comment clears.\
-  `test_e3_*`
+- **E3.** Then the loop catches up unasked: main is brought in, a new review says ready, the label returns and the comment clears. However often this happens, it uses no fix round.\
+  `test_e3_*`; "unasked": for the build loop
 - **E4.** After ready, main is brought in and a review finds a fault. Now: stuck for good. After: an ordinary fix round.\
   `test_e4_*`
 - **E5.** Merging a pull request behind main is refused. Reported for PR #343, unrecorded.\
@@ -33,12 +33,12 @@
   `test_s2_*`
 ## Possible only if, and waits for
 - E2 on every pull request needs a workflow file that you commit; until then, the label goes at each one's next event.
-- The standing files, after #328 and #332: bring main in before the first review; name the main reviewed; after `ready`, check main; a moved main is no finding. Until then it counts as one.
+- The standing files, after #328 and #332: bring main in before the first review; name the main reviewed; after `ready`, stay until you merge or close, and catch up when main moves; a moved main is no finding. Until then you ask, and it counts as one.
 - Fixed words: `main-reviewed:` in the review, "main has moved"; "clashes: yes", "no" or "unknown".
-## Decisions for Ryan
-1. **Does the review name its main?** Yes: one more line, checked against the commit; catches main moved back. No: the commit shows its main; N4 goes. Advice: yes.
-2. **Does bringing main in use up a fix round?** (a) Yes: your merges can stop a sound pull request. (b) No: the review says ready, naming its older main; the label waits. You see ready before you can merge. (c) No: the review says `changes`, and an agent claims only main moved. You chose "no" for this loop; its reviews say `changes`. Advice: b; the limit stays two.
-3. **What stops it going round, and who tells finished sessions?** Each round needs a merge, which is yours. (a) All restart at each merge: no work for you, 44 minutes each (PR #336). (b) You ask the next one, by Request changes; the others wait. Advice: b.
-4. **Main moves during a review.** Finish, then review again; or stop: quicker, findings lost. Advice: finish. Just before you merge: refused (E5).
-5. **Bringing main in clashes.** The engineer settles it, or you; it is reviewed as new code. Advice: the engineer, asking you if behaviours conflict. The comment won't name the files (#341 asks).
-6. **Main changed something unrelated.** #341 still wants review. Full: everything. Smallest: main's changes, where they meet, whether the merge is exactly what a clean one gives, any line that differs, every test run. Advice: smallest.
+## Decided by Ryan, 22 December (his review of PR #348, 23:42)
+1. **The review names its main.** It is checked against the commit, never believed alone. This is how main moved back is caught.
+2. **Bringing main in uses up no fix round.** The review says ready, naming its older main, and the label waits. So you may see ready before you can merge. The limit stays two (N6).
+3. **Every loop catches up by itself when main moves.** You type nothing. Each of your merges costs every other open loop a round, about 44 minutes (PR #336). Only your merges cause these rounds. If a session has died, the label stays off and the comment shows why.
+4. **Main moves during a review: finish it, then review again.** Its findings count. Just before you merge, the platform refuses (E5).
+5. **Bringing main in clashes: the engineer settles it,** and asks you if behaviours conflict. It is reviewed as new code. The comment says whether it clashes, not in which files.
+6. **Main changed something unrelated: the smallest review.** Main's changes, where they meet, whether the merge is exactly what a clean one gives, any line that differs, every test run.

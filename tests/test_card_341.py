@@ -29,24 +29,31 @@ OPENED = "2027-06-01T08:00:00Z"
 MODELS = ("claude-opus-5-6", "claude-fable-5-2")
 
 # main, oldest first, and a commit that main could be replaced with.
-MAIN_0, MAIN_1, MAIN_2, MAIN_3, REPLACED = ("0" * 40, "1" * 40, "2" * 40, "3" * 40, "4" * 40)
+MAIN_0, MAIN_1, MAIN_2, MAIN_3, MAIN_4, MAIN_5 = (digit * 40 for digit in "012345")
+REPLACED = "6" * 40
 WORK = "a" * 40  # the pull request's first commit, made on MAIN_1
 PUSHED = "b" * 40  # WORK and a further change, with nothing new from main
 WITH_2 = "c" * 40  # WORK with MAIN_2 brought in
 FIXED = "d" * 40  # WITH_2 and a fix
 WITH_3 = "e" * 40  # FIXED with MAIN_3 brought in
+WITH_4 = "7" * 40  # and so on
+WITH_5 = "8" * 40
 PUSHED_WITH_2 = "9" * 40  # PUSHED with MAIN_2 brought in, after the review of PUSHED
 HISTORY = {
     MAIN_0: [],
     MAIN_1: [MAIN_0],
     MAIN_2: [MAIN_1],
     MAIN_3: [MAIN_2],
+    MAIN_4: [MAIN_3],
+    MAIN_5: [MAIN_4],
     REPLACED: [MAIN_0],
     WORK: [MAIN_1],
     PUSHED: [WORK],
     WITH_2: [WORK, MAIN_2],
     FIXED: [WITH_2],
     WITH_3: [FIXED, MAIN_3],
+    WITH_4: [WITH_3, MAIN_4],
+    WITH_5: [WITH_4, MAIN_5],
     PUSHED_WITH_2: [PUSHED, MAIN_2],
 }
 
@@ -440,7 +447,7 @@ class NeverReadyTests(CardCase):
 
 
 class NamedMainTests(CardCase):
-    """N4. These go if decision 1 is "no": the review does not name its main."""
+    """N4, by decision 1: the review names its main."""
 
     @unittest.expectedFailure
     def test_n4_the_review_names_an_older_main(self):
@@ -587,6 +594,21 @@ class NowAndAfterTests(CardCase):
         self.assert_ready("E3", platform)
         self.assert_does_not_say_moved("E3", platform)
         self.assertEqual(len(platform.comments), 1, "E3: still one comment")
+
+    @unittest.expectedFailure
+    def test_e3_catching_up_again_and_again_uses_no_fix_round(self):
+        """By decision 3 every loop does this at each merge, so it is the ordinary way."""
+        platform = self.after_a_run(WORK, MAIN_1, [review(WORK, MAIN_1)])
+        steps = ((WITH_2, MAIN_2), (WITH_3, MAIN_3), (WITH_4, MAIN_4), (WITH_5, MAIN_5))
+        for hour, (head, main) in enumerate(steps, start=11):
+            platform.main = main
+            self.run_guard(platform)
+            self.assert_not_ready("E3", platform)
+            platform.head = head
+            platform.reviews.append(review(head, main, hour=hour))
+            self.run_guard(platform)
+            self.assertEqual(platform.labels, {READY}, "E3: ready, and no round is counted")
+            self.assert_does_not_say_moved("E3", platform)
 
 
 class StaysTests(CardCase):
