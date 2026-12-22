@@ -3,6 +3,7 @@ person's own git hook keeps working with the clerk's block in front of it (#276)
 
 import io
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -73,7 +74,8 @@ class _Case(unittest.TestCase):
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            path.symlink_to(target, target_is_directory=Path(path.parent, target).is_dir())
+            # As a Path: Windows cannot follow a link whose target has forward slashes.
+            path.symlink_to(Path(target), target_is_directory=Path(path.parent, target).is_dir())
         except FileExistsError:
             raise
         except OSError:
@@ -110,6 +112,10 @@ class HooksFolderTests(_Case):
         [line] = [ln for ln in message.splitlines() if ln.strip().startswith("git config ")]
         return line.strip()
 
+    def run_printed(self, command: str, folder: Path) -> None:
+        """Run the command `init` printed, split into words as a shell splits it."""
+        subprocess.run(shlex.split(command), cwd=folder, check=True)
+
     def test_machine_wide_folder_is_refused_and_the_command_given_works(self):
         for where in ("global", "local"):
             with self.subTest(where):
@@ -119,7 +125,7 @@ class HooksFolderTests(_Case):
                 message = self.assert_refused(self.root)
                 self.assertIn("machine-wide", message)
                 command = self.command_in(message)
-                subprocess.run(command, shell=True, cwd=self.root, check=True)
+                self.run_printed(command, self.root)
                 self.init()
                 self.assertEqual(self.doctor_line(), "ok")
                 self.assertNotEqual(self.commit_secret(), 0)
@@ -129,7 +135,7 @@ class HooksFolderTests(_Case):
         self.repo.git("config", "extensions.worktreeConfig", "true")
         self.repo.git("config", "--worktree", "core.hooksPath", str(self.outside))
         command = self.command_in(self.assert_refused(self.root))
-        subprocess.run(command, shell=True, cwd=self.root, check=True)
+        self.run_printed(command, self.root)
         self.init()
         self.assertNotEqual(self.commit_secret(), 0)
 
@@ -138,7 +144,7 @@ class HooksFolderTests(_Case):
         self.repo.git("worktree", "add", "-q", str(tree))
         self.repo.git("config", "--file", str(self.settings), "core.hooksPath", str(self.outside))
         command = self.command_in(self.assert_refused(tree))
-        subprocess.run(command, shell=True, cwd=tree, check=True)
+        self.run_printed(command, tree)
         self.init(tree)
         self.assertNotEqual(self.commit_secret(tree), 0)
 
@@ -170,7 +176,7 @@ class HooksFolderTests(_Case):
         shutil.rmtree(self.root / ".git/hooks", ignore_errors=True)
         self.link(".git/hooks", self.outside)
         command = self.command_in(self.assert_refused(self.root))
-        subprocess.run(command, shell=True, cwd=self.root, check=True)
+        self.run_printed(command, self.root)
         self.init()
         self.assertEqual(_snapshot(self.outside), {})
 
@@ -216,7 +222,7 @@ class SymlinkTests(_Case):
         ):
             with self.subTest(rel=rel, target=target):
                 self.link(rel, self.outside / target)
-                self.assertIn(rel, self.assert_refused(self.root))
+                self.assertIn(str(Path(rel)), self.assert_refused(self.root).replace("/", os.sep))
                 (self.root / rel).unlink()
 
     def test_chain_and_loop_of_links_are_refused(self):
