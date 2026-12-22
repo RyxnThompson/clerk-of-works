@@ -126,6 +126,14 @@
 
 # endregion
 
+# region Cards for work ahead
+
+!/work/
+!/work/*/
+!/work/*/card.md
+
+# endregion
+
 # region Docs and changelog
 
 !/.rumdl.toml
