@@ -152,7 +152,18 @@ class StrictParseTests(unittest.TestCase):
                 self.assert_unreadable(review_body(verdict, "0"))
 
     def test_blocking_must_be_a_whole_number(self):
-        for blocking in ("none", "1.5", "-1", "+1", "0 (none)", "one", "", "\u0661", "9" * 5000):
+        for blocking in (
+            "none",
+            "1.5",
+            "-1",
+            "+1",
+            "0 (none)",
+            "one",
+            "",
+            "\u0661",
+            "00",
+            "9" * 5000,
+        ):
             with self.subTest(blocking=blocking[:10]):
                 self.assert_unreadable(review_body("changes", blocking))
 
@@ -196,9 +207,25 @@ class StrictParseTests(unittest.TestCase):
     def test_comment_corrects_an_unreadable_review_of_the_same_commit(self):
         fix = rules.Entry(AGENT, NOW.replace(hour=20), review_body("ready", "0"))
         pull = series(review_body("fine", "0"), comments=(fix,))
-        self.assertEqual(decide(pull).labels, {"loop:ready"})
-        other = replace(fix, body=review_body("ready", "0", head_reviewed="b" * 40))
-        self.assertEqual(decide(replace(pull, comments=(other,))).labels, frozenset())
+        self.assertEqual(decide(pull), rules.Decision(frozenset(), (), ()))
+        other = replace(fix, body=review_body(blocking="1", head_reviewed="b" * 40))
+        self.assertEqual(
+            decide(replace(pull, comments=(other,))).problems, (rules.PREVIOUS_UNREADABLE,)
+        )
+
+    def test_block_inside_an_html_comment_is_not_read(self):
+        block = review_body("ready", "0").partition("\n\n")[2]
+        for body in (
+            f"<!--\n{block}\n-->",
+            f"  <!-- note\n\n{block}\n\n-->\nDone.",
+            f"<!--\n{block}",
+        ):
+            with self.subTest(body=body[:12]):
+                self.assert_unreadable(body)
+
+    def test_block_after_an_html_comment_is_read(self):
+        body = "<!-- one line -->\n<!--\ntwo\n-->\n" + review_body("ready", "0")
+        self.assertEqual(decide(series(body)).labels, {"loop:ready"})
 
     def test_inline_code_does_not_open_a_fence(self):
         body = "```foo``` is the option\n" + review_body("ready", "0")
@@ -227,6 +254,50 @@ class ReadyTests(unittest.TestCase):
         ):
             with self.subTest(body=body):
                 self.assert_not_ready(series(body))
+
+    def test_comment_never_gives_ready(self):
+        # GitHub records no commit for a comment, so only its own text names one.
+        for head in (HEAD, "a" * 7):
+            comment = rules.Entry(AGENT, NOW, review_body("ready", "0", head_reviewed=head))
+            with self.subTest(head=head):
+                self.assert_not_ready(series(comments=(comment,)))
+
+    def test_push_after_a_ready_review(self):
+        pull = series(review_body("ready", "0"))
+        self.assert_not_ready(pull, "loop:ready")
+        self.assert_not_ready(replace(pull, head="c" * 40))
+
+    def test_ready_after_a_count_that_did_not_fall_still_needs_a_person(self):
+        for before, after in (("1", "2"), ("2", "2")):
+            with self.subTest(before=before, after=after):
+                pull = series(
+                    review_body(blocking=before),
+                    review_body(blocking=after),
+                    review_body("ready", "0"),
+                )
+                self.assert_not_ready(pull, "loop:round-2", "loop:not-converging")
+                decision = decide(pull)
+                problem = rules.NOT_FALLING.format(before=before, after=after)
+                self.assertEqual(decision.problems, (problem,))
+                self.assertIn(rules.NEEDS_PERSON, decision.comment)
+
+    def test_reviews_in_the_same_second_go_to_the_safe_side(self):
+        ready, one, two = (
+            review_body("ready", "0"),
+            review_body(blocking="1"),
+            review_body(blocking="2"),
+        )
+        stopped = {"loop:round-1", "loop:not-converging"}
+        for bodies, labels in (
+            ((ready, one), stopped),
+            ((one, two), {"loop:round-2", "loop:not-converging"}),
+            ((one, "no block"), stopped),
+        ):
+            pull = series(*bodies)
+            tied = tuple(replace(review, at=NOW, commit=HEAD) for review in pull.reviews)
+            for reviews in (tied, tied[::-1]):
+                with self.subTest(labels=labels, reviews=reviews):
+                    self.assert_not_ready(replace(pull, reviews=reviews), *labels)
 
     def test_short_commit_id_of_the_head(self):
         pull = series(review_body("ready", "0", head_reviewed="a" * 7))
@@ -344,9 +415,9 @@ class BriefLinkTests(unittest.TestCase):
     def test_both_styles_of_brief_header(self):
         for line in (
             "**Brief `brief-264-engineer-r0-20261221-2316`** (Ryan's go-ahead)",
-            "**brief-297-r1** (fix round 1, engineer)",
-            "**brief-291-review-r0** (reviewer, round 0)",
-            "**Brief `brief-199s5-reviewer-r0-20261220-2218`**: REVIEWER",
+            "**brief-264-r1** (fix round 1, engineer)",
+            "**brief-264-review-r0** (reviewer, round 0)",
+            "**Brief `brief-264s5-reviewer-r0-20261220-2218`**: REVIEWER",
         ):
             with self.subTest(line=line):
                 self.assertTrue(self.first_line_is_a_brief(line))
@@ -364,6 +435,14 @@ class BriefLinkTests(unittest.TestCase):
         ):
             with self.subTest(line=line):
                 self.assertFalse(self.first_line_is_a_brief(line))
+
+    def test_brief_id_for_another_issue(self):
+        for line in ("**brief-999-r1** (engineer)", "**Brief `brief-2640-engineer-r0`**"):
+            comment = rules.Entry(AGENT, NOW, line, issue=264)
+            decision = rules.decide(series(), CONFIG, REPO, {900: comment}.get)
+            with self.subTest(line=line):
+                problem = rules.BRIEF.format(kind="loop-report", why=rules.OTHER_ISSUE)
+                self.assertEqual(decision.problems, (problem,))
 
     def test_brief_written_by_a_stranger(self):
         link = BRIEF.replace("900", "903")
@@ -429,7 +508,7 @@ class GuardLineTests(unittest.TestCase):
         return decision.notes
 
     def test_installed_from_main(self):
-        for guard in ("installed from main 006bf98", "clerk 0.8.0, installed from main at 7458270"):
+        for guard in ("installed from main 006bf98", "installed from main " + "0" * 40):
             with self.subTest(guard=guard):
                 self.assertEqual(self.notes(body=report_body(guard=guard)), ())
 
@@ -442,6 +521,10 @@ class GuardLineTests(unittest.TestCase):
             "clerk 0.8.0, installed from this branch (mise run setup)",
             "should be installed from main, but ran the branch copy",
             "never installed from main",
+            "installed from main",
+            "installed from main? no, the branch copy",
+            "installed from main 006bf98, then the branch copy",
+            "clerk 0.8.0, installed from main 006bf98",
             "not installed from main",
             "installed from main-fixes",
             "installed from maintenance",
@@ -485,7 +568,7 @@ class RecordedReviewTests(unittest.TestCase):
     def test_pr_263_is_unreadable_until_its_correcting_comment(self):
         pull = recorded(263)
         self.assertEqual(decide(replace(pull, comments=())).labels, {"loop:not-converging"})
-        self.assertEqual(decide(pull).labels, {"loop:ready"})
+        self.assertEqual(decide(pull).labels, frozenset())  # a comment never gives ready
 
     def test_prs_262_and_265_are_ready_with_a_note_on_findings(self):
         for number, notes in ((262, 1), (265, 1)):

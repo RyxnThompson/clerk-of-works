@@ -8,10 +8,9 @@ on:
   pull_request_review:
     types: [submitted, edited, dismissed] # so a corrected or withdrawn review counts
   pull_request:
-    types: [opened, edited]
+    types: [opened, edited, synchronize, reopened] # so a push takes a stale ready label off
 
-# Nothing by default. Reading code and checks needs no permission while the repository is
-# public; if it becomes private, the job also needs contents and checks set to read.
+# Nothing by default. The job asks for what it needs.
 permissions: {}
 
 # One run at a time for each pull request, so two runs cannot both post a comment.
@@ -21,19 +20,22 @@ concurrency:
 
 jobs:
   loop-guard:
-    # Another base branch could hold a changed guard. Retargeting to main sends `edited`.
+    # Only pull requests into the default branch. Retargeting one to it sends `edited`.
     if: github.event.pull_request.base.ref == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: write # labels and the comment, on a pull request
       issues: write # creates a label the first time it is used
+      contents: read # the guard's own code
+      checks: read # whether CI is green
     steps:
-      # The base branch's guard, never the pull request's copy. No pull request code runs.
+      # Today's guard from the default branch, even for an old pull request, and never the
+      # pull request's copy. No pull request code runs.
       # GitHub does take this workflow file from the pull request, so review any change to it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       # Event values arrive as variables, never pasted into the script. A fork's read-only
       # token cannot write, so this step then fails rather than passing in silence.

@@ -6,6 +6,7 @@ import re
 import unittest
 import urllib.error
 from contextlib import redirect_stderr, redirect_stdout
+from http import HTTPStatus
 from unittest import mock
 
 from tools.loop_guard import cli, guard, rules
@@ -15,6 +16,13 @@ from tests.test_loop_guard_rules import CONFIG, HEAD, REPO, ROOT, report_body, r
 BOT = "github-actions[bot]"
 FOLDER = ROOT / "tools/loop_guard"
 GREEN = {"name": "test", "status": "completed", "conclusion": "success"}
+REQUIRED = [GREEN | {"name": name} for name in CONFIG.required_checks]
+
+
+def http_error(code):
+    """An HTTPError is an open file. Close it in the test, or its clean-up warning is printed
+    in the middle of whichever test runs when Python gets to it."""
+    return urllib.error.HTTPError("u", code, HTTPStatus(code).phrase, {}, None)
 
 
 def comment(number, body, login="ryxn-agent", issue=500):
@@ -41,8 +49,9 @@ def review(body, commit=HEAD, at="2026-12-22T10:00:00Z"):
 class FakeGitHub(guard.GitHub):
     """Answers reads from memory and records every write."""
 
-    def __init__(self, reviews=(), comments=(), labels=(), checks=(GREEN,), body=None):
+    def __init__(self, reviews=(), comments=(), labels=(), checks=REQUIRED, body=None):
         super().__init__(REPO, "")
+        self.missing = http_error(404)
         self.writes = []
         self.pull = {
             "number": 500,
@@ -67,7 +76,7 @@ class FakeGitHub(guard.GitHub):
             return None
         name, _, query = path.partition("?")
         if name not in self.answers:
-            raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+            raise self.missing
         answer = self.answers[name]
         if not query:
             return answer
@@ -143,10 +152,20 @@ class RunTests(unittest.TestCase):
         del github.answers["issues/comments/900"]
         run(github)
         self.assertEqual(github.writes[0][2], {"labels": ["loop:escalated"]})
+        self.assertTrue(github.missing.closed)
+
+    def test_push_after_a_ready_review_takes_the_label_off(self):
+        github = FakeGitHub([review(review_body("ready", "0"))], labels=["loop:ready"])
+        run(github)
+        self.assertEqual(github.writes, [])
+        github.pull["head"]["sha"] = "c" * 40
+        github.answers[f"commits/{'c' * 40}/check-runs"] = REQUIRED
+        run(github)
+        self.assertEqual(github.writes, [("DELETE", "issues/500/labels/loop%3Aready", None)])
 
     def test_other_errors_reading_the_brief_are_not_a_missing_comment(self):
-        error = urllib.error.HTTPError("u", 500, "Server Error", {}, None)
         with (
+            http_error(500) as error,
             mock.patch.object(FakeGitHub, "call", side_effect=error),
             self.assertRaises(urllib.error.HTTPError),
         ):
@@ -160,20 +179,35 @@ class RunTests(unittest.TestCase):
 
 
 class CiGreenTests(unittest.TestCase):
+    def check(self, checks, required, green):
+        with self.subTest(checks=checks, required=required):
+            self.assertEqual(guard.ci_green(checks, CONFIG.own_check, required), green)
+
     def test_only_finished_passing_checks_are_green(self):
         own = {"name": "loop-guard", "status": "in_progress", "conclusion": None}
-        cases = (
+        skipped, neutral = (GREEN | {"conclusion": end} for end in ("skipped", "neutral"))
+        for checks, green in (
             ([], False),
             ([own], False),
             ([GREEN, own], True),
-            ([GREEN, GREEN | {"conclusion": "skipped"}, GREEN | {"conclusion": "neutral"}], True),
+            ([GREEN, skipped, neutral], True),
+            ([skipped], False),
+            ([neutral, skipped], False),
             ([GREEN, GREEN | {"conclusion": "failure"}], False),
             ([GREEN, GREEN | {"conclusion": "cancelled"}], False),
             ([GREEN, {"name": "slow", "status": "queued", "conclusion": None}], False),
-        )
-        for checks, green in cases:
-            with self.subTest(checks=checks):
-                self.assertEqual(guard.ci_green(checks, CONFIG.own_check), green)
+        ):
+            self.check(checks, [], green)
+
+    def test_every_required_check_must_have_passed(self):
+        codeql = GREEN | {"name": "CodeQL"}
+        self.check([codeql], ["CodeQL", "test"], False)  # the test job is not listed yet
+        self.check([codeql, GREEN | {"conclusion": "skipped"}], ["CodeQL", "test"], False)
+        self.check([codeql, GREEN], ["CodeQL", "test"], True)
+
+    def test_required_checks_are_mains(self):
+        names = ["test (3.11)", "test (3.12)", "test (3.13)", "windows", "clerk", "workflows"]
+        self.assertEqual(CONFIG.required_checks, [*names, "CodeQL", "links"])
 
 
 class HttpTests(unittest.TestCase):
@@ -236,7 +270,8 @@ class MainTests(unittest.TestCase):
 
     def test_read_only_token_fails_visibly(self):
         github = FakeGitHub([review("no block")])
-        refuse = urllib.error.HTTPError("u", 403, "Forbidden", {}, None)
+        refuse = http_error(403)
+        self.addCleanup(refuse.close)
         read = github.call
 
         def call(method, path, payload=None):
@@ -263,9 +298,9 @@ class WorkflowDraftTests(unittest.TestCase):
         first = self.text.splitlines()[0]
         self.assertIn("copy to `.github/workflows/loop-guard.yml`", first)
 
-    def test_runs_the_base_branch_and_keeps_no_credentials(self):
+    def test_runs_the_default_branch_and_keeps_no_credentials(self):
         refs = re.findall(r"^\s+ref: (.+)$", self.text, re.MULTILINE)
-        self.assertEqual(refs, ["${{ github.event.pull_request.base.sha }}"])
+        self.assertEqual(refs, ["${{ github.event.repository.default_branch }}"])
         self.assertIn("persist-credentials: false", self.text)
 
     def settings(self):
@@ -277,13 +312,13 @@ class WorkflowDraftTests(unittest.TestCase):
         settings = self.settings()
         event = "github.event"
         self.assertEqual(
-            settings[1:18],
+            settings[1:20],
             [
                 "on:",
                 "  pull_request_review:",
                 "    types: [submitted, edited, dismissed]",
                 "  pull_request:",
-                "    types: [opened, edited]",
+                "    types: [opened, edited, synchronize, reopened]",
                 "permissions: {}",
                 "concurrency:",
                 "  group: loop-guard-${{ github.event.pull_request.number }}",
@@ -296,9 +331,11 @@ class WorkflowDraftTests(unittest.TestCase):
                 "    permissions:",
                 "      pull-requests: write",
                 "      issues: write",
+                "      contents: read",
+                "      checks: read",
             ],
         )
-        self.assertEqual(settings[18], "    steps:")
+        self.assertEqual(settings[20], "    steps:")
 
     def test_scripts_contain_no_event_values(self):
         scripts = re.findall(r"^\s+(?:- )?run: (.+)$", self.text, re.MULTILINE)

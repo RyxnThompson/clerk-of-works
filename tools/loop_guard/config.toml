@@ -14,6 +14,18 @@ former_repositories = ["RyxnThompson/clerk-of-works"]
 comment_author = "github-actions[bot]"
 # The guard's own check, left out when deciding whether CI is green.
 own_check = "loop-guard"
+# Each of these must be present and successful before CI counts as green. Checks appear
+# one by one, so without the list the first to pass would look like the whole of CI.
+required_checks = [
+  "test (3.11)",
+  "test (3.12)",
+  "test (3.13)",
+  "windows",
+  "clerk",
+  "workflows",
+  "CodeQL",
+  "links",
+]
 
 # Pull requests opened before these times are exempt from the check.
 [exempt_before]

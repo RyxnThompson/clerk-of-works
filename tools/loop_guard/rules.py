@@ -9,6 +9,7 @@ import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import pairwise
 
 MARKER = "<!-- loop-guard -->"
 UNREADABLE = (
@@ -40,19 +41,19 @@ ELSEWHERE = (
     "The linked comment is not on the block's issue or this pull request, in this repository."
 )
 NOT_TRUSTED = "The linked comment was not posted by a trusted account."
+OTHER_ISSUE = "The linked brief's id is for a different issue from the block's `issue:`."
 NOT_A_BRIEF = (
     "The linked comment's first line does not start with a brief id in bold, such as "
     "`**brief-264-r1**`."
 )
 GUARD = (
-    "**Guard rule:** the `guard:` line of the newest `loop-report` must start `installed from "
-    "main` (a `clerk <version>,` before it is fine). "
-    "CI still judges this pull request with main's Clerk."
+    "**Guard rule:** the `guard:` line of the newest `loop-report` must be `installed from main` "
+    "and the commit, and nothing else. CI still judges this pull request with main's Clerk."
 )
 MALFORMED = "**Block format:** `{key}` in the newest `{kind}` is missing or malformed. Use {want}."
 NEEDS_PERSON = "This pull request needs a person to decide what happens next."
 NOTES_ONLY = "Notes only. Nothing is blocked."
-CLEARED = "Nothing needs attention now. Earlier notes here are cleared."
+CLEARED = "No problem found now. Earlier notes here are cleared."
 FOOTER = (
     "The rules are in `tools/loop_guard/config.toml`. "
     "The guard never removes `loop:escalated`; a person does."
@@ -60,16 +61,19 @@ FOOTER = (
 
 # A backtick fence's opening line holds no other backtick, so inline code is not a fence.
 _FENCE = re.compile(r" {0,3}(?:(`{3,})([^`]*)|(~{3,})(.*))")
+_HTML_COMMENT = re.compile(r" {0,3}<!--")
 _KEY = re.compile(r"[a-z][a-z0-9-]*")
-_WHOLE = re.compile(r"[0-9]{1,6}")
+_WHOLE = re.compile(r"0|[1-9][0-9]{0,5}")
 _LINK = re.compile(
     r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(?:issues|pull)/([0-9]{1,9})"
     r"#issuecomment-([0-9]{1,18})"
 )
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 # A brief's first line: `**Brief `brief-264-engineer-r0`**` or `**brief-264-r1**`.
-_BRIEF_ID = re.compile(r"\*\*(?:Brief )?(`?)brief-[0-9]+[a-z0-9]*(?:-[a-z0-9]+)+\1\*\*")
-_FROM_MAIN = re.compile(r"(?:clerk [0-9.]+,? )?installed from main(?![\w/-]).*")
+_BRIEF_ID = re.compile(
+    r"\*\*(?:Brief )?(`?)brief-([0-9]{1,9})(?:[a-z][a-z0-9]*)?(?:-[a-z0-9]+)+\1\*\*"
+)
+_FROM_MAIN = re.compile(r"installed from main [0-9a-f]{7,40}")
 _NUMBER = (_WHOLE, "a whole number")
 _FINDINGS = re.compile(r"high=[0-9]+ medium=[0-9]+ low=[0-9]+ nit=[0-9]+")
 # Fields reported in a comment when malformed. Unknown fields are ignored.
@@ -94,6 +98,7 @@ class Config:
     former_repositories: list[str]
     comment_author: str
     own_check: str
+    required_checks: list[str]
     exempt_before: dict[str, datetime]
     labels: dict[str, str]
 
@@ -141,8 +146,9 @@ class Decision:
 
 @dataclass(frozen=True)
 class _Review:
+    at: datetime
     commit: str
-    dismissed: bool
+    state: str  # empty for a comment
     block: Fields | None  # None when the review has no block
 
     @property
@@ -163,10 +169,19 @@ class _Review:
     def blocking(self) -> int:
         return int(self.block["blocking"])
 
-    def stands_for(self, head: str) -> bool:
-        """True when the review is of this commit, by GitHub's record and by its own block."""
-        named = self.block.get("head-reviewed", "")
-        return not self.dismissed and _same_commit(self.commit, head) and _same_commit(named, head)
+    @property
+    def caution(self) -> tuple[bool, bool, int]:
+        """Orders reviews of the same second, as GitHub's times are whole seconds: ready first,
+        then changes by blocking count, then unreadable, so the safest counts as the newest."""
+        readable = self.readable
+        return not readable, self.asks_for_changes, self.blocking if readable else 0
+
+    def says_ready_for(self, head: str) -> bool:
+        """True when the review passes this commit, by GitHub's record and by its own block.
+        A comment never is: GitHub records no commit for it."""
+        if self.state in ("", "DISMISSED") or not self.readable or self.asks_for_changes:
+            return False
+        return self.commit == head and _same_commit(self.block.get("head-reviewed", ""), head)
 
 
 def render(text: str) -> str:
@@ -249,42 +264,46 @@ def _convergence(pull: Pull, reviews: list[_Review], config: Config) -> tuple[se
     changes = sum(review.asks_for_changes for review in reviews)
     if changes:
         labels.add(f"{config.labels['round']}{changes}")
-    if changes > config.max_fix_rounds:  # stays, even if a later review says ready
+    # These two stay, even if a later review says ready: a person should see them.
+    if changes > config.max_fix_rounds:
         problems.append(TOO_MANY_ROUNDS.format(changes=changes, limit=config.max_fix_rounds))
+    problems += _latest_rise(reviews)
     if not newest.readable:
         problems.append(UNREADABLE)
-    elif newest.asks_for_changes:
-        problems += _count_problems(reviews)
-    elif not problems and pull.ci_green and newest.stands_for(pull.head):
+    elif newest.asks_for_changes and len(reviews) > 1 and not reviews[-2].readable:
+        problems.append(PREVIOUS_UNREADABLE)
+    elif not problems and pull.ci_green and newest.says_ready_for(pull.head):
         labels.add(config.labels["ready"])
     if problems:
         labels.add(config.labels["not_converging"])
     return labels, problems
 
 
-def _count_problems(reviews: list[_Review]) -> list[str]:
-    if len(reviews) < 2:
-        return []
-    before, after = reviews[-2:]
-    if not before.readable:
-        return [PREVIOUS_UNREADABLE]
-    if after.blocking >= before.blocking:
-        return [NOT_FALLING.format(before=before.blocking, after=after.blocking)]
-    return []
+def _latest_rise(reviews: list[_Review]) -> list[str]:
+    """The last time a round's blocking count did not strictly fall, if it ever happened."""
+    failed = [
+        NOT_FALLING.format(before=before.blocking, after=after.blocking)
+        for before, after in pairwise(reviews)
+        if before.readable and after.asks_for_changes and after.blocking >= before.blocking
+    ]
+    return failed[-1:]
 
 
 def _reviews(pull: Pull, config: Config) -> list[_Review]:
     """The reviews that count, oldest first, with corrected blocks in place of unreadable ones."""
-    found: list[_Review] = []
-    for entry in sorted((*pull.reviews, *pull.comments), key=lambda entry: entry.at):
+    given = []
+    for entry in (*pull.reviews, *pull.comments):
         block = _only_block(entry.body, "loop-review")
-        if entry.author not in config.trusted_authors or not _is_review(entry, block):
-            continue
-        # A comment has no commit of its own, so its block has to name one.
-        commit = entry.commit or (block or {}).get("head-reviewed", "")
-        if found and not found[-1].readable and _same_commit(found[-1].commit, commit):
+        if entry.author in config.trusted_authors and _is_review(entry, block):
+            # A comment has no commit of its own, so its block has to name one.
+            commit = entry.commit or (block or {}).get("head-reviewed", "")
+            given.append(_Review(entry.at, commit, entry.state, block))
+    given.sort(key=lambda review: (review.at, review.caution))
+    found: list[_Review] = []
+    for review in given:
+        if found and not found[-1].readable and _same_commit(found[-1].commit, review.commit):
             found.pop()
-        found.append(_Review(commit, entry.state == "DISMISSED", block))
+        found.append(review)
     return found
 
 
@@ -342,7 +361,10 @@ def _brief_problem(
         return ELSEWHERE
     if comment.author not in config.trusted_authors:
         return NOT_TRUSTED
-    return "" if _BRIEF_ID.match(comment.body) else NOT_A_BRIEF
+    brief = _BRIEF_ID.match(comment.body)
+    if not brief:
+        return NOT_A_BRIEF
+    return "" if brief[2] == block.get("issue") else OTHER_ISSUE
 
 
 def _malformed(kind: str, block: Fields) -> list[str]:
@@ -362,11 +384,15 @@ def _only_block(body: str, kind: str) -> Fields | None:
 
 
 def _blocks(body: str, kind: str) -> list[Fields]:
-    """Every fenced block of this kind that is not itself shown inside another fence."""
+    """Every fenced block of this kind that a reader sees: none in a comment or another fence."""
     found: list[Fields] = []
-    fence = ""
+    fence, hidden = "", False
     fields: Fields | None = None
     for line in body.splitlines():
+        # As on GitHub, an HTML comment starts a line, hides whole lines, and is text in a fence.
+        if hidden or (not fence and _HTML_COMMENT.match(line)):
+            hidden = "-->" not in line
+            continue
         match = _FENCE.fullmatch(line)
         marks, info = ((match[1] or match[3]), (match[2] or match[4] or "")) if match else ("", "")
         if not fence:
