@@ -493,13 +493,31 @@ def _plumb(root: Path, *args: str) -> bytes:
     return proc.stdout
 
 
+def tree_entry(root: Path, ref: str, path: str) -> tuple[str, str] | None:
+    """(mode, object id) of ``path`` in the commit ``ref``, or None if it is not there.
+    Any git failure is an error, so "not there" is never a guess."""
+    out = _plumb(root, "ls-tree", "-z", "--full-tree", ref, "--", path).decode("utf-8", "replace")
+    if not out:
+        return None
+    mode, _, ident = out.partition("\t")[0].split(" ")
+    return mode, ident
+
+
+def read_blob(root: Path, ident: str) -> bytes:
+    return _plumb(root, "cat-file", "blob", ident)
+
+
+def merge_base(root: Path, base: str, head: str) -> str:
+    return _plumb(root, "merge-base", base, head).decode().strip()
+
+
 def inventory(root: Path, mode: str, base: str | None = None) -> list[Entry]:
     """Every path a commit ("staged") or a branch ("base") changes, from git's plumbing:
     every status, with both object ids. Nothing here depends on how a diff is printed."""
     if mode == "staged":
         args = ["diff-index", "--cached", "--ita-invisible-in-index", head(root) or EMPTY_TREE]
     else:
-        start = _plumb(root, "merge-base", str(base), "HEAD").decode().strip()
+        start = merge_base(root, str(base), "HEAD")
         args = ["diff-tree", "-r", start, "HEAD"]
     fields = _plumb(root, *args, "--raw", "-z", "--no-abbrev", "-M").decode("utf-8", "replace")
     names = iter(fields.split("\0")[:-1])
@@ -683,7 +701,9 @@ def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
     if mode in ("staged", "base"):
         return _collect_objects(root, mode, base)
     if mode == "all":
-        return [_whole_file(root, rel) for rel in ls_files(root)]
+        # Not ls_files, which reads a git failure as no files: an audit of nothing passes.
+        names = run(root, "ls-files", "-z").split("\0")
+        return [_whole_file(root, rel) for rel in names if rel]
     raise GitError(f"unknown mode: {mode}")
 
 

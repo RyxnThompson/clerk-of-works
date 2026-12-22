@@ -1,0 +1,25 @@
+description = "The pre-push ci step refuses a branch whose base has a bad severity in its config"
+kind = "push"
+expect = ["not-checked"]
+
+[before]
+".clerk/config.toml" = """
+[checks]
+duplication = "blok"
+
+[team]
+pre_push = ["ci"]
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

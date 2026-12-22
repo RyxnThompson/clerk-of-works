@@ -23,7 +23,7 @@ from clerk_of_works import accept, caught, checks, git, guards, shell, tasks, te
 from clerk_of_works import config as config_mod
 from clerk_of_works.checks import files, secrets
 from clerk_of_works.config import Config
-from clerk_of_works.findings import Finding, fails, has_blocking, render_text
+from clerk_of_works.findings import Finding, fails, has_blocking, render_text, shown
 from clerk_of_works.paths import matches_any
 from clerk_of_works.paths import normalise as normalise_path
 from clerk_of_works.session import (
@@ -139,18 +139,26 @@ def _first(data: dict[str, Any], *keys: str, default: Any = None) -> Any:
     return default
 
 
+def _tool_input(payload: dict[str, Any]) -> Any:
+    """The tool's input as the agent sent it: an object, or text (JSON or a command).
+    None when there is none, which is normal; anything else is one that cannot be read."""
+    value = _first(
+        payload, "tool_input", "toolInput", "toolArgs", "input", "arguments", "parameters", "args"
+    )
+    if isinstance(value, str):
+        try:
+            decoded = json.loads(value)
+        except (ValueError, RecursionError):
+            decoded = value
+        value = {"command": decoded} if isinstance(decoded, str) else decoded
+    return value
+
+
 def normalise(agent: str, payload: dict[str, Any]) -> Event:
     tool = _first(payload, "tool_name", "toolName", "tool", "name", default="")
     if isinstance(tool, dict):
         tool = tool.get("name", "")
-    tool_input = _first(
-        payload, "tool_input", "toolInput", "toolArgs", "input", "arguments", "parameters", "args"
-    )
-    if isinstance(tool_input, str):
-        try:
-            tool_input = json.loads(tool_input)
-        except json.JSONDecodeError:
-            tool_input = {"command": tool_input}
+    tool_input = _tool_input(payload)
     output = _first(
         payload,
         "tool_response",
@@ -566,6 +574,19 @@ def _team_brief(config: Config, state: SessionState) -> str:
     return "\n".join(parts)
 
 
+def config_notice(config: Config, state: SessionState) -> str:
+    """Once per session: the agent may not edit the config, so it tells the user."""
+    if not config.problems or "config" in state.notices:
+        return ""
+    state.notices.append("config")
+    said = "; ".join(shown(p.message) for p in config.problems[:3])
+    more = f"; and {len(config.problems) - 3} more" if len(config.problems) > 3 else ""
+    return (
+        f"clerk: part of the config is not in force: {said}{more}. "
+        "Tell the user: only a person may correct .clerk/config.toml."
+    )
+
+
 def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
     if event.command:
         _record_clerk_command(event.command, event.base(config), config, state)
@@ -577,6 +598,7 @@ def on_post_tool(event: Event, config: Config, state: SessionState) -> Result:
         stale_context_advice(config, state),
         guards.untrusted_notice(event.tool, state),
         guards.secrets_notice(state),
+        config_notice(config, state),
         guards.retry_after_run(event.command, event.tool_output, config, state),
     )
     notes = [n for n in advice if n]
@@ -731,17 +753,40 @@ def emit(agent: str, event_name: str, result: Result) -> int:
     return EMITTERS.get(agent, _plain)(event_name, result)
 
 
-def handle(agent: str, event_name: str, raw: str, root: Path) -> int:
+def allow(agent: str, what: str, more: str = "") -> int:
+    """Say what went wrong and let the call through: a clerk fault never refuses one."""
+    print(f"clerk: {what}; allowing this call. Commit checks still apply.{more}", file=sys.stderr)
+    if agent == "copilot":
+        print("{}")
+    return 0
+
+
+def _read_payload(raw: str) -> tuple[dict[str, Any], str]:
+    """The event an agent sent, and why it cannot be read, or "". What cannot be read must
+    not pass for a call with nothing in it."""
+    if not raw.strip():
+        return {}, "it is empty"
     try:
-        payload = json.loads(raw) if raw.strip() else {}
-    except json.JSONDecodeError:
-        payload = {}
+        payload = json.loads(raw)
+    except (ValueError, RecursionError):
+        return {}, "it is not valid JSON"
     if not isinstance(payload, dict):
-        payload = {}
+        return {}, "it is not a JSON object"
+    if not isinstance(_tool_input(payload), dict | None):
+        return payload, "the tool input is neither an object nor text"
+    return payload, ""
+
+
+def handle(agent: str, event_name: str, raw: str, root: Path) -> int:
+    payload, unread = _read_payload(raw)
     cwd = payload.get("cwd")
     config = config_mod.load(Path(cwd) if isinstance(cwd, str) and Path(cwd).is_dir() else root)
     event = normalise(agent, payload)
     trailers.record_activity(config.root, agent, event.session_id)
+    if unread and event_name != "stop":  # before the state is touched: it is no repeat
+        return allow(agent, f"could not read the hook's input ({unread})")
+    if unread and not payload:  # Stop judges the worktree, which needs no input
+        print(f"clerk: could not read the hook's input ({unread})", file=sys.stderr)
     state = SessionState.load(config.root, event.session_id)
     if event.model:  # most events do not repeat it, so keep the last one reported
         state.model = event.model

@@ -17,7 +17,7 @@ from clerk_of_works.checks import (
     shape,
     web,
 )
-from clerk_of_works.config import Config
+from clerk_of_works.config import CONFIG_PATH, UNKNOWN_SETTING, Config
 from clerk_of_works.findings import NOT_CHECKED, Finding
 from clerk_of_works.git import FileChange
 
@@ -113,6 +113,28 @@ def not_checked(changes: list[FileChange]) -> list[Finding]:
             where = (change.path, 0, _UNCHECKED_FIX, "")
             out.append(Finding(NOT_CHECKED, "block", message, *where, CHECK, reason, "none"))
     return out
+
+
+def config_findings(config: Config) -> list[Finding]:
+    """What the clerk could not use in ``config``, as findings no setting or acceptance
+    clears. Apart from ``run_all``, which the Stop hook uses too: an agent may not edit
+    the config, so it must not be kept working because of it."""
+    where = CONFIG_PATH.as_posix()
+    copy = f"{where} as committed at {config.ref}" if config.ref else where
+    out = []
+    for p in config.problems:
+        fix = f"a person corrects {copy}"
+        if p.reason == UNKNOWN_SETTING:
+            fix = f"update the clerk, or {fix}"
+        message = f"not checked (config, {p.reason}): {p.message}"
+        extra = ("", "config", p.reason, p.completeness)
+        out.append(Finding(NOT_CHECKED, p.severity, message, where, 0, fix, *extra))
+    return out
+
+
+def with_config(findings: list[Finding], config: Config) -> list[Finding]:
+    """The findings with those for ``config`` first, and still every block before a warning."""
+    return sorted([*config_findings(config), *findings], key=lambda f: f.severity != "block")
 
 
 def run_all(

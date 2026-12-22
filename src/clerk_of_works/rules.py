@@ -111,11 +111,15 @@ RULES: dict[str, dict[str, str]] = {
         "be listed under paths.debug_allow in .clerk/config.toml.",
     },
     "not-checked": {
-        "what": "A changed path could not be inspected: git reported a status the clerk does "
-        "not know, a git command failed, or an object could not be read.",
-        "why": "A pass must mean the change was read. A path nobody read is said, and "
-        "blocks, rather than counted as checked.",
-        "fix": "Make the change readable to git and check again. No setting lowers this "
+        "what": "The clerk could not read something it judges by. A changed path: git reported "
+        "a status the clerk does not know, a git command failed, or an object could not be read. "
+        "Or .clerk/config.toml: the file cannot be read, or a setting in it cannot be used "
+        "(a wrong value, a misspelt name, a name in the wrong place), so the default stands in "
+        "for that part. A name the clerk does not know at all only warns.",
+        "why": "A pass must mean the change was read, and judged by the rules the project asked "
+        "for. What nobody read is said, and blocks, rather than counted as checked.",
+        "fix": "Make the change readable to git, or have a person correct the config, and check "
+        "again. For a setting from a newer release, update the clerk. No setting lowers this "
         "finding and no acceptance clears it.",
     },
     "binary-text": {

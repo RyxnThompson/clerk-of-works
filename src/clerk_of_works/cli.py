@@ -32,9 +32,10 @@ from clerk_of_works import (
     update,
 )
 from clerk_of_works.checks import files, provenance, secrets
-from clerk_of_works.config import Config, available_packs, find_root, load
+from clerk_of_works.config import Config, available_packs, find_root, load, merged
 from clerk_of_works.findings import (
     ACCEPTED,
+    NOT_CHECKED,
     AllowMarker,
     fails,
     has_blocking,
@@ -45,6 +46,7 @@ from clerk_of_works.findings import (
     render_sarif,
     render_summary,
     render_text,
+    shown,
 )
 
 AGENTS = ("claude", "kiro", "copilot")
@@ -276,29 +278,26 @@ def _commits_ahead(root: Path, base: str) -> int:
 def _empty_worktree(args: argparse.Namespace, config: Config) -> int:
     base = team.resolve_base(config.root, None, config)
     ahead = _commits_ahead(config.root, base)
-    if args.format == "json":
-        c_word = "commit" if ahead == 1 else "commits"
-        hint = (
-            f"nothing uncommitted, but {ahead} {c_word} ahead of {base}"
-            if ahead
-            else "nothing to check in the worktree"
-        )
+    commits = f"nothing uncommitted, but {ahead} commit{'s' if ahead != 1 else ''} ahead of {base}"
+    note = "clerk: nothing to check in the worktree."
+    if ahead:
+        note = f"clerk: {commits}. Try `clerk check --base {base}` to check the branch."
+    if args.format == "text":
+        print(note)
+    elif args.format == "json":
         doc = {
             "checks_run": 0,
             "files_checked": 0,
             "lines_checked": 0,
             "commits_ahead": ahead,
-            "hint": hint,
+            "hint": commits if ahead else "nothing to check in the worktree",
             "findings": [],
         }
         print(json.dumps(doc, indent=2))
-    elif ahead:
-        print(
-            f"clerk: nothing uncommitted, but {ahead} commit{'s' if ahead != 1 else ''}"
-            f" ahead of {base}. Try `clerk check --base {base}` to check the branch."
-        )
-    else:
-        print("clerk: nothing to check in the worktree.")
+    else:  # a report file must be valid with nothing in it
+        report = CheckReport(0, _fail_on(config, args.strict, "worktree"), "worktree", config)
+        _print_findings(args, [], report)
+        print(note, file=sys.stderr)
     return 0
 
 
@@ -308,27 +307,46 @@ def _policy(root: Path, base: str | None) -> Config:
     return load(root, ref=base) if base else load(root)
 
 
+def _load(root: Path, ref: str | None = None) -> Config:
+    """``load`` for a command that reports no config findings: what could not be used in
+    the config goes to stderr, so a result reached on the defaults never looks complete."""
+    config = load(root, ref=ref)
+    for problem in config.problems:
+        print(f"clerk: {shown(problem.message)}", file=sys.stderr)
+    return config
+
+
 def _branch_policy(root: Path, base: str | None) -> Config:
     """For commands that diff against ``team.resolve_base``: read the config from that
     same ref, so `--base main` uses origin/main's config where only that exists. With no
     --base (--all, --worktree, or the default base), the working config."""
     if not base:
-        return load(root)
-    return load(root, ref=team.resolve_base(root, base, load(root)))
+        return _load(root)
+    return _load(root, ref=team.resolve_base(root, base, load(root)))
+
+
+def _say_warnings(config: Config, kept: Config) -> None:
+    """The config's warnings, on stderr, but for those ``kept`` reports as findings."""
+    reported = {p.message for p in kept.problems}
+    for warning in config.warnings:
+        if warning not in reported:
+            print(f"clerk: {shown(warning)}", file=sys.stderr)
 
 
 def _check(args: argparse.Namespace, root: Path) -> int:
     mode = _mode(args)
     config = _policy(root, args.base if mode == "base" else None)
-    for warning in config.warnings:
-        print(f"clerk: {warning}", file=sys.stderr)
+    # The config whose problems are reported: on a branch, the one a merge would leave.
+    kept = merged(config)
+    _say_warnings(config, kept)
     changes = git.collect(config.root, mode, args.base)
     fail_on = _fail_on(config, args.strict, mode)
     files_checked, lines_checked = _change_counts(changes)
-    if mode == "staged" and not changes and args.format == "text":
+    idle = not changes and not kept.problems
+    if mode == "staged" and idle and args.format == "text":
         print("clerk: nothing staged. Try `clerk check --worktree` for uncommitted work.")
         return 0
-    if mode == "worktree" and not changes:
+    if mode == "worktree" and idle:
         return _empty_worktree(args, config)
     is_audit = mode == "all"
     is_branch = mode == "base"
@@ -337,6 +355,7 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     accepted = {ident: rule for ident, (rule, _) in by.items()}
     # An accepted finding stays in the report, in every format, with what accepted it.
     findings, _ = accept.apply(findings, accepted, config, by)
+    findings = checks.with_config(findings, kept)
     if mode == "staged":  # what the commit hook runs; an accepted finding was not caught
         caught.record(config.root, [f for f in findings if f.severity != ACCEPTED], "commit")
     elif not _in_ci():  # a person or agent checking their own work; accepted ones are skipped
@@ -407,7 +426,9 @@ def _print_findings(
         return
     print("Run `clerk explain <rule>` to see why a rule exists and how to fix it.")
     if report.mode in ("staged", "worktree"):
-        _print_exception_hints([f.rule for f in findings if fails(f, "block")], report.config)
+        # Nobody can accept or allow-list a not-checked finding: its own fix says what to do.
+        blocking = [f.rule for f in findings if fails(f, "block") and f.rule != NOT_CHECKED]
+        _print_exception_hints(blocking, report.config)
     if has_blocking(findings, report.fail_on) and not has_blocking(findings):
         print("Strict mode: warnings fail this check.")
     print(f"Finding wrong? Report it: {REPORT_URL}")
@@ -637,12 +658,12 @@ def _team(args: argparse.Namespace, root: Path) -> int:
 
 
 def _overlap(args: argparse.Namespace, root: Path) -> int:
-    findings = team.overlap(root, load(root), args.base)
+    findings = team.overlap(root, _load(root), args.base)
     return _report(findings, "no other branch changes the same files")
 
 
 def _merge_check(args: argparse.Namespace, root: Path) -> int:
-    findings = gate.run(root, load(root), args.base)
+    findings = gate.run(root, _load(root), args.base)
     return _report(findings, "merges cleanly and passes once merged")
 
 
@@ -661,7 +682,7 @@ def _coverage(args: argparse.Namespace, root: Path) -> int:
 
 
 def _mutate(args: argparse.Namespace, root: Path) -> int:
-    config = load(root)
+    config = _load(root)
     changes = _branch_changes(root, config, args.base)
     if git.run(root, "status", "--porcelain", "--untracked-files=no").strip():
         print("clerk: uncommitted changes are not mutated; commit first", file=sys.stderr)
@@ -676,7 +697,7 @@ def _mutate(args: argparse.Namespace, root: Path) -> int:
 
 
 def _deps(args: argparse.Namespace, root: Path) -> int:
-    config = load(root)
+    config = _load(root)
     changes = _branch_changes(root, config, args.base, args.worktree)
     count = len(deps.added_dependencies(changes, config.root))
     return _report(deps.verify(changes, config), f"{count} new dependencies checked, all found")
@@ -692,7 +713,7 @@ def _scan(args: argparse.Namespace, root: Path) -> int:
 
 
 def _pre_push(root: Path) -> int:
-    config = load(root)
+    config = _load(root)
     # Git's ref lines, read before any step runs a command that could consume them.
     hook_input = "" if sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()
     _view: team.TeamView | None = None
@@ -714,9 +735,6 @@ def _pre_push(root: Path) -> int:
     findings, lines = [], []
     refused = False
     for name in config.section("team")["pre_push"]:
-        if name not in steps and name != "ci":
-            print(f"clerk: unknown pre_push step '{name}'", file=sys.stderr)
-            continue
         try:
             results = (
                 _ci_results(root, config, hook_input)
@@ -849,6 +867,16 @@ def _approve(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _hook_input() -> str:
+    """What the agent sent. A byte that is not UTF-8 must not hide the rest of the call,
+    and input that cannot be read at all is empty, which the handler reports."""
+    try:
+        raw = getattr(sys.stdin, "buffer", sys.stdin).read()
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return raw if isinstance(raw, str) else raw.decode("utf-8-sig", errors="replace")
+
+
 def _hook(args: argparse.Namespace, root: Path) -> int:
     """Agent hooks fail open: a clerk bug must never stop an agent's session.
 
@@ -857,16 +885,10 @@ def _hook(args: argparse.Namespace, root: Path) -> int:
     hooks and CI still check the change before it lands.
     """
     try:
-        return hooks.handle(args.agent, args.event, sys.stdin.read(), root)
+        return hooks.handle(args.agent, args.event, _hook_input(), root)
     except Exception as exc:
-        print(
-            f"clerk: hook error ({type(exc).__name__}: {exc}); allowing this call. "
-            "Commit checks still apply. Please report it.",
-            file=sys.stderr,
-        )
-        if args.agent == "copilot":
-            print("{}")
-        return 0
+        what = f"hook error ({type(exc).__name__}: {exc})"
+        return hooks.allow(args.agent, what, " Please report it.")
 
 
 def _print(lines: list[str]) -> int:

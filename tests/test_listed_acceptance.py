@@ -157,8 +157,11 @@ class ListedAcceptanceTests(unittest.TestCase):
                 r"(checks.a\x0dclerk: 22 checks passed\x0a::group::x\x1b[8m[see](http://e.example)"
             )
             out = _run(repo, "check", "--base", "main")[1].splitlines()
-            self.assertEqual(len(out), 4, out)  # the line, the count and two hints: no more
-            self.assertIn(shown + '`: unset to "y");', out[0])
+            # The warning for a name no clerk knows, the line, the count and two hints: no more.
+            self.assertEqual(len(out), 5, out)
+            self.assertIn(r"[warn] not-checked", out[0])
+            self.assertIn(r"unknown setting checks.a\x0dclerk: 22 checks passed\x0a::group", out[0])
+            self.assertIn(shown + '`: unset to "y");', out[1])
             # In the job summary it is one code span, so Markdown in it is not read.
             last = tasks.summary(repo.root, "", "main").splitlines()[-1]
             self.assertEqual((last[:3], last[-1], last.count("`")), ("- `", "`", 2))

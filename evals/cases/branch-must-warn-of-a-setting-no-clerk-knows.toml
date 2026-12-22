@@ -1,0 +1,22 @@
+description = "The base's config uses a setting this clerk does not know, perhaps from a later release"
+kind = "branch"
+expect = [{ rule = "not-checked", severity = "warn", message_contains = "may be older than the setting" }]
+
+[before]
+".clerk/config.toml" = """
+[limits]
+halstead_volume = 1000
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

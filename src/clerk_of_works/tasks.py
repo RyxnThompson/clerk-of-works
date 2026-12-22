@@ -58,10 +58,10 @@ def status(root: Path) -> list[str]:
     for folder in sorted(p for p in base.iterdir() if p.is_dir()):
         features = []
         try:
-            data = json.loads((folder / "feature-list.json").read_text(encoding="utf-8"))
+            data = _load(folder / "feature-list.json")
             features = data.get("features", [])
             title = data.get("title", "")
-        except (OSError, json.JSONDecodeError):
+        except TaskError:
             title = "(unreadable feature list)"
         passing = sum(1 for f in features if f.get("passes"))
         lines.append(f"{folder.name}: {title} ({passing}/{len(features)} features passing)")
@@ -85,17 +85,25 @@ def _features_file(root: Path, task_id: str) -> Path:
 
 
 def _load(path: Path) -> dict:
+    """The feature list, or a TaskError when it cannot be read or has the wrong shape, so
+    that no caller goes on to rewrite a file it did not understand."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError) as exc:
         raise TaskError(f"cannot read {path.name}: {exc}") from exc
+    features = data.get("features", []) if isinstance(data, dict) else None
+    if not isinstance(features, list) or not all(isinstance(f, dict) for f in features):
+        raise TaskError(
+            f'cannot read {path.name}: it should be an object whose "features" is a list of objects'
+        )
+    return data
 
 
 def add_feature(root: Path, task_id: str, description: str) -> int:
     path = _features_file(root, task_id)
     data = _load(path)
     features = data.setdefault("features", [])
-    number = max((f.get("id", 0) for f in features), default=0) + 1
+    number = max((f["id"] for f in features if isinstance(f.get("id"), int)), default=0) + 1
     features.append({"id": number, "description": description.strip(), "passes": False})
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return number

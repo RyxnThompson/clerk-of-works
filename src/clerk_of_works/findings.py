@@ -25,6 +25,11 @@ def _printable(text: str) -> str:
     return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in text)
 
 
+def shown(text: str) -> str:
+    """Text a config or a change wrote, safe to print on a line of its own."""
+    return _printable(mask(text))
+
+
 def mask(text: str) -> str:
     """Text with any URL's user part, and anything the secret scan knows as a key, masked."""
     from clerk_of_works.checks.secrets import PATTERNS  # secrets imports this module

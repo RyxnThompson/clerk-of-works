@@ -1,0 +1,21 @@
+description = "The base's config sets a whole section to a number, which used to end in a traceback"
+kind = "branch"
+expect = [{ rule = "not-checked", severity = "block", message_contains = "paths should be a section" }]
+
+[before]
+".clerk/config.toml" = """
+paths = 3
+"""
+
+[after]
+"app/pay.py" = """
+def pay(amount):
+    return amount
+"""
+"tests/test_pay.py" = """
+from app.pay import pay
+
+
+def test_pay():
+    assert pay(3) == 3
+"""

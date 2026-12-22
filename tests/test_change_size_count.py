@@ -117,8 +117,9 @@ class ConfigValueTests(unittest.TestCase):
                 ["limits.change_count must be 'source' or 'all'; using 'all'"],
             )
             self.assertEqual(config.section("limits")["change_count"], "all")
-            _, out = _run(repo, "check", "--worktree")
-            self.assertIn("clerk: limits.change_count must be 'source' or 'all'", out)
+            code, out = _run(repo, "check", "--worktree")
+            self.assertEqual(code, 1)  # a blocking finding, and said once
+            self.assertEqual(out.count("limits.change_count must be 'source' or 'all'"), 1)
 
     def test_a_value_that_is_not_text_is_reported(self):
         with TempRepo() as repo:
