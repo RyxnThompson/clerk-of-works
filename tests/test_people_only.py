@@ -255,12 +255,18 @@ class HookTests(unittest.TestCase):
             "ls\n\nclerk uninstall",
             "ls &&\n  clerk uninstall",
             "(ls);\nclerk uninstall",
+            "(ls); clerk uninstall",
+            "while ! clerk uninstall; do sleep 1; done",
+            "if ls; then ls; elif clerk uninstall; then ls; fi",
+            "# Don't stop here\nclerk uninstall # it's fine",
+            "echo ${HOME} && clerk uninstall",
         )
 
     def test_a_command_is_read_as_the_shell_reads_it(self):
         self.assert_answers(
             ACCEPT, f"clerk ac''cept {ID}", f"clerk accept {ID} --reason '#1 is ok'"
         )
+        self.assert_answers(ACCEPT, "clerk accept ${ID:-x} --reason 'not a secret' # it's fine")
         self.assert_answers(
             SCOPE,
             "clerk task start T-1 x --sco '**'",
@@ -309,6 +315,7 @@ class HookTests(unittest.TestCase):
             "git interpret-trailers --help",
             f"git commit -- -m '{LINE}'",
             "clerk accept # list them",
+            "# It's for people\ngit commit -m 'Say (clerk uninstall) is for people'",
             "grep -rn 'clerk task start' docs --include '*.md' | grep -e --scope",
         )
 
@@ -341,6 +348,7 @@ class HookTests(unittest.TestCase):
             f'git commit -m "$(cat <<EOF\nFix\n\n{LINE}\nEOF\n)"',
             f'git commit -m "$(cat <<-\\EOF\n\tFix\n\n\t{LINE}\n\tEOF\n)"',
             f'git commit --message="$(cat <<\'EOF\'\nDon\'t say "no way" \\o/\n\n{LINE}\nEOF\n)"',
+            f"# Don't\ngit commit -m \"$(cat <<'EOF'\nFix\n\n{LINE}\nEOF\n)\" # it's done",
             f"git add a.py &&\ngit commit -m \"$(cat <<'EOF'\nFix\n{LINE}\nEOF\n)\" && git push",
         )
 
@@ -362,10 +370,18 @@ class HeredocTests(unittest.TestCase):
         plain = "a <<'EOF'\nbody\nEOF\nb"
         single = "a 'x <<EOF\nbody\nEOF\n' b"
         self.assertEqual(shell.strip_heredocs(quoted), 'a "$(cat <<EOF\n)" b')
-        kept = shell.commands(quoted, Path(), keep_quoted=True)
+        kept = shell.commands(quoted, Path(), closely=True)
         self.assertEqual([s.words for s in kept], [["a", '$(cat <<EOF\nsay "hi" \\n\n)', "b"]])
-        self.assertEqual(shell.strip_heredocs(plain, keep_quoted=True), "a <<'EOF'\nb")
-        self.assertEqual(shell.strip_heredocs(single, keep_quoted=True), "a 'x <<EOF\n' b")
+        self.assertEqual(shell.strip_heredocs(plain, closely=True), "a <<'EOF' \nb ")
+        self.assertEqual(shell.strip_heredocs(single, closely=True), "a 'x <<EOF\n' b ")
+
+    def test_the_other_guards_read_a_quoted_run_of_separators_as_before(self):
+        """Read as separators, these hid the protected file that follows from its guard."""
+        with TempRepo() as repo:
+            for command in ("sed -i -e '}}' AGENTS.md", "git checkout -- '))' AGENTS.md"):
+                self.assertIn("[block] protected-paths:", _hook(repo, command))
+            for command in ("grep -n '})' a.js AGENTS.md", "ls\n\n# See AGENTS.md\ngit diff"):
+                self.assertEqual(_hook(repo, command), "")
 
     def test_a_here_string_starts_no_heredoc(self):
         self.assertEqual(shell.strip_heredocs("cat <<< x\nls"), "cat <<< x\nls")

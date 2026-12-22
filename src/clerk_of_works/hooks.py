@@ -240,9 +240,8 @@ def _forged_acceptance() -> Finding:
 def guard_command(event: Event, config: Config) -> list[Finding]:
     command, base = event.command, event.base(config)
     simples = shell.commands(command, base)
-    joined = command.replace("\\\n", "")  # a command carried on over several lines
-    findings = _forged_line(shell.commands(joined, base, keep_quoted=True))
-    findings += _people_only(shell.commands(joined, base), config)
+    closely = shell.commands(command, base, closely=True)
+    findings = _forged_line(closely) + _people_only(closely, config)
     findings += _shell_guard(simples, config)
     if not findings and shell.feeds_a_shell(simples):
         # Text fed to a shell is code: any protected name in it, heredocs included, counts.
@@ -305,15 +304,11 @@ def _clerk_arguments(words: list[str]) -> list[str] | None:
 
 
 def _parsed_clerk(words: list[str]) -> argparse.Namespace | None:
-    """The command as ``clerk`` parses it, without a trailing `# comment`, which the
-    reader leaves in; a quoted value may also start with #, so then with it."""
+    """The command as ``clerk`` parses it, or None when that is not what runs."""
     from clerk_of_works import cli  # here, because cli imports this module
 
     args = _clerk_arguments(words)
-    if args is None:
-        return None
-    comment = next((i for i, a in enumerate(args) if a.startswith("#")), len(args))
-    return cli.parsed(args[:comment]) or cli.parsed(args)
+    return None if args is None else cli.parsed(args)
 
 
 def _people_only(simples: list[shell.Simple], config: Config) -> list[Finding]:

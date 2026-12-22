@@ -71,7 +71,8 @@ Two guards refuse these commands. Neither searches text, so a file, a note or a 
 This stops an agent doing it in passing. It does not stop these:
 
 - An acceptance line that git reads from a file or an editor (`git commit -F`), or that a script, a git alias or a tool such as `gh` writes. Nothing stops one before the commit.
-- An agent that clears the variable and runs `clerk` in a way the hook does not see, such as from a script.
+- An acceptance line in a `git commit` command the hook cannot read in full, because another part of it is worked out as it runs, such as `git -C $(...) commit`.
+- An agent that clears the variable, or has none, and runs `clerk` in a way the hook does not see: from a script, through `xargs` or another runner, or with `$(...)` in the command.
 
 The control is a person's approval of the pull request on your hosting platform. CI lists every accepted finding there and says that the clerk cannot tell who wrote the acceptance. Turn on required reviews, and do not let an agent's account approve.
 
