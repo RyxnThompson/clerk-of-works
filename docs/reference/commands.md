@@ -12,14 +12,14 @@ Commands marked **people only** are blocked for agents, however they are spelled
 
 | Command                                   | What it does                                                                                                                                       |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `clerk init`                              | Sets up the clerk in this project: agent hooks, git hooks, `AGENTS.md` and `.clerk/config.toml`. Never overwrites your files and is safe to re-run |
+| `clerk init`                              | Sets up this repository, from any folder in it: hooks, `AGENTS.md` and `.clerk/config.toml`. Never writes outside it, and is safe to re-run        |
 | `clerk init --agents claude,kiro,copilot` | Sets up only the named agents (default: detect)                                                                                                    |
 | `clerk init --ci github`                  | Also adds a pipeline: `github`, `gitlab` or `azure`. The GitLab and Azure templates have not yet been run on those platforms by this project       |
 | `clerk init --pack uk-public-sector`      | Adds a standards pack. Repeatable                                                                                                                  |
 | `clerk init --dry-run`                    | Shows what would change and changes nothing                                                                                                        |
 | `clerk init --init-git`                   | Creates a git repository first if needed                                                                                                           |
-| `clerk doctor`                            | Shows what is set up and what is missing, and checks for a new release                                                                             |
-| `clerk uninstall`                         | **People only.** Removes the hooks and generated files. Keeps `AGENTS.md`, config and task state                                                   |
+| `clerk doctor`                            | Shows what is set up, what is missing and whether git's hooks reach the clerk, and checks for a new release                                        |
+| `clerk uninstall`                         | **People only.** Removes the hooks and generated files inside the repository. Keeps `AGENTS.md`, config and task state                             |
 
 ## Checking changes
 

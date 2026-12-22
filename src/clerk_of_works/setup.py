@@ -1,8 +1,9 @@
 """`clerk init`, `uninstall` and `doctor`.
 
 `init` first builds a plan of file actions, so `--dry-run` can show exactly
-what would change. It never overwrites a file the user wrote: it appends a
-clearly marked section or explains what to add by hand.
+what would change. It never overwrites a file the user wrote: it adds a
+clearly marked section or explains what to add by hand. Nothing here writes or
+deletes outside the repository: `_checked` decides that over the whole plan.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tomllib
@@ -56,9 +58,6 @@ PRE_COMMIT_INSTALL_HINT = (
     " at the top level and run `pre-commit install`"
     " (requires pre-commit 3.2+)"
 )
-PRE_COMMIT = (
-    f"#!/bin/sh\n# clerk-of-works: deterministic checks on staged changes\n{PRE_COMMIT_LINE}\n"
-)
 # Every git hook the clerk installs: the line it adds and why.
 GIT_HOOKS = {
     "pre-commit": (PRE_COMMIT_LINE, "runs checks before each commit"),
@@ -77,11 +76,40 @@ GIT_HOOKS = {
 }
 
 
+# What `init` puts at the top of a git hook. It comes before the person's commands, so an
+# early `exit` or `exec` cannot skip it.
+BLOCK_START = "# clerk-of-works:start (keep this first, so nothing can skip it)"
+BLOCK_END = "# clerk-of-works:end"
+# Git sends a pre-push hook the pushed refs on standard input. Save them, show them to the
+# clerk, then put them back for the rest of the hook. No temporary file, so none is left behind.
+READ_REFS = """clerk_refs=$([ -t 0 ] || cat)
+printf '%s' "${clerk_refs:+$clerk_refs
+}" | """
+RESTORE_REFS = """if [ -z "$clerk_refs" ]; then exec </dev/null; else exec <<CLERK_REFS
+$clerk_refs
+CLERK_REFS
+fi
+"""
+# Lines that earlier versions wrote in a hook, beside the command itself.
+OLD_HOOK_LINES = (
+    "# clerk-of-works: deterministic checks on staged changes",
+    "# clerk-of-works: warns about overlapping branches",
+    *(f"# clerk-of-works: {purpose}" for _, purpose in GIT_HOOKS.values()),
+    "# Installed by clerk-of-works.",
+    "exec clerk check --staged",
+)
+
+
+def _block(name: str) -> str:
+    command = f"{GIT_HOOKS[name][0]} || exit 1\n"
+    if name == "pre-push":
+        command = f"{READ_REFS}{command}{RESTORE_REFS}"
+    return f"{BLOCK_START}\n{command}{BLOCK_END}\n"
+
+
 def hook_script(name: str) -> str:
-    line, purpose = GIT_HOOKS[name]
-    if name == "pre-commit":
-        return PRE_COMMIT
-    return f"#!/bin/sh\n# clerk-of-works: {purpose}\n{line}\n"
+    """The whole hook, for a repository that has none."""
+    return f"#!/bin/sh\n# clerk-of-works: {GIT_HOOKS[name][1]}\n{_block(name)}"
 
 
 def pre_commit_yaml_block() -> str:
@@ -119,6 +147,7 @@ class Action:
     note: str = ""
     content: str = ""
     executable: bool = False
+    exact: bool = False  # a git hook: keep every byte, Windows line endings included
 
     def describe(self) -> str:
         verbs = {
@@ -155,6 +184,95 @@ def detect_agents(root: Path) -> list[str]:
     if any((root / m).exists() for m in copilot_markers) or shutil.which("copilot"):
         found.append("copilot")
     return found or ["claude", "kiro", "copilot"]
+
+
+# --- staying inside the repository ------------------------------------------
+
+
+def _tops(root: Path) -> list[str]:
+    """The folders the clerk may write in: the work tree and git's own folder."""
+    return [os.path.realpath(top) for top in (root, _common_dir(root))]
+
+
+def _inside(tops: list[str], path: Path) -> bool:
+    """Whether ``path``, with every link followed, is in one of ``tops``."""
+    real = Path(os.path.realpath(path))
+    if real.is_symlink():  # a loop of links leads nowhere
+        return False
+    return any(real.is_relative_to(top) for top in tops)
+
+
+def _common_dir(root: Path) -> Path:
+    """Git's own folder, which linked worktrees share. Absolute."""
+    if not git.is_repo(root):
+        return root / ".git"
+    return root / git.run(root, "rev-parse", "--git-common-dir").rstrip("\r\n")
+
+
+def _hook_path(root: Path, name: str) -> Path:
+    if git.is_repo(root):
+        return root / git.run(root, "rev-parse", "--git-path", f"hooks/{name}").rstrip("\r\n")
+    # Before `git init`, a machine-wide setting already says where hooks will be.
+    folder = git.run(root, "config", "--type=path", "--get", "core.hooksPath", check=False)
+    return root / (folder.rstrip("\r\n") or ".git/hooks") / name
+
+
+def _hooks_outside(root: Path) -> str:
+    """Why the clerk will not use git's hooks folder, and what to run; empty when it will."""
+    folder, tops = _hook_path(root, "pre-commit").parent, _tops(root)
+    if _inside(tops, folder):
+        return ""
+    own = _common_dir(root) / "hooks"
+    if not _inside(tops, own):  # that folder is itself a link to somewhere else
+        own = own.with_name("repo-hooks")
+    path = Path(os.path.abspath(own)).as_posix()
+    quoted = f'"{path}"' if os.name == "nt" else shlex.quote(path)
+    first = "" if git.is_repo(root) else "  git init\n"
+    return (
+        f"git runs hooks from {folder}, which is outside this repository."
+        " To give this repository its own hooks folder, run:\n"
+        f"{first}  git config core.hooksPath {quoted}\n"
+        "This stops machine-wide hooks running in this repository. Then run `clerk init` again."
+    )
+
+
+def _file_key(path: Path) -> object:
+    """Equal for two paths to one file, whether through a symlink or a hard link."""
+    real = os.path.realpath(path)
+    if not os.path.exists(real):
+        return os.path.normcase(real)
+    info = os.stat(real)
+    return info.st_dev, info.st_ino
+
+
+def _checked(root: Path, actions: list[Action]) -> list[Action]:
+    """The plan, or an error before anything is written if any of it would leave the repository.
+
+    Two actions on one real file become one write.
+    """
+    if reason := _hooks_outside(root):
+        raise git.GitError(f"nothing was written: {reason}")
+    writes = [a for a in actions if a.kind != "skip"]
+    tops = _tops(root)
+    escapes = [a.path for a in writes if not _inside(tops, root / a.path)]
+    if escapes:
+        raise git.GitError(
+            f"nothing was written: {', '.join(escapes)} would be written outside this repository,"
+            " through a link. Replace the link with a real file or folder, then run"
+            " `clerk init` again."
+        )
+    planned: dict[object, Action] = {}
+    for action in writes:
+        first = planned.setdefault(_file_key(root / action.path), action)
+        if first.content != action.content:
+            raise git.GitError(
+                f"nothing was written: {first.path} and {action.path} are the same file, and the"
+                " clerk needs different content in each. Make them separate files, then run"
+                " `clerk init` again."
+            )
+        if first is not action:
+            action.kind, action.note = "skip", f"same file as {first.path}"
+    return actions
 
 
 # --- planning ---------------------------------------------------------------
@@ -240,7 +358,9 @@ def _claude(root: Path) -> list[Action]:
             note = "your settings kept; clerk hooks added" if current else ""
             actions.append(Action(".claude/settings.json", kind, note, merged))
     claude_md = _read(root, "CLAUDE.md")
-    if claude_md is None:
+    if _file_key(root / "CLAUDE.md") == _file_key(root / "AGENTS.md"):
+        actions.append(Action("CLAUDE.md", "skip", "same file as AGENTS.md"))
+    elif claude_md is None:
         actions.append(Action("CLAUDE.md", "create", "imports AGENTS.md", adapters.CLAUDE_MD))
     elif "AGENTS.md" not in claude_md:
         actions.append(
@@ -273,33 +393,89 @@ def _copilot(root: Path, also_claude: bool) -> list[Action]:
     return actions
 
 
+# The first line of a hook that a POSIX-style shell runs.
+_SHELL = re.compile(r"#!\s*(\S*/)?(env\s+(-\S+\s+)*)?(\S*/)?(sh|bash|dash|ksh|zsh)(\.exe)?(\s.*)?")
+
+
+def _read_hook(path: Path) -> str | None:
+    """A hook's text with every byte kept, or None if there is no file."""
+    return path.read_bytes().decode("utf-8", "surrogateescape") if path.exists() else None
+
+
+def _write_exact(path: Path, text: str) -> None:
+    path.write_bytes(text.encode("utf-8", "surrogateescape"))
+
+
+def _without_clerk(name: str, text: str) -> str:
+    """``text`` without the lines any version of the clerk wrote in it."""
+    block = r"\r?\n".join(re.escape(line) for line in _block(name).splitlines())
+    text = re.sub(rf"{block}\r?\n|\r?\n{block}\Z", "", text)
+    command = GIT_HOOKS[name][0]
+    old = {command, f"{command} || exit 1", *OLD_HOOK_LINES}
+    return "".join(ln for ln in text.splitlines(keepends=True) if ln.rstrip("\r\n") not in old)
+
+
+def _with_clerk(name: str, text: str) -> str:
+    """``text`` with the clerk's block once, before any command."""
+    text, block = _without_clerk(name, text), _block(name)
+    if not text.startswith("#!"):
+        return block + text
+    first, newline, rest = text.partition("\n")
+    return f"{first}\n{block}{rest}" if newline else f"{first}\n{block[:-1]}"
+
+
+def _wrote_whole(name: str, text: str) -> bool:
+    """Whether a version of the clerk wrote the whole hook, so no one's commands are in it."""
+    if text.split() == hook_script(name).split():
+        return True
+    left = _without_clerk(name, text)
+    return left != text and BLOCK_START not in text and left.strip() in ("", "#!/bin/sh")
+
+
+def _not_shell(text: str) -> bool:
+    first = text.split("\n", 1)[0]
+    if os.name == "nt":  # Git for Windows accepts a Windows line ending here; others do not
+        first = first.rstrip("\r")
+    return "\0" in text or (first.startswith("#!") and not _SHELL.fullmatch(first))
+
+
+def _ignored_by_git(path: Path) -> bool:
+    return os.name != "nt" and not os.access(path, os.X_OK)
+
+
+def _cannot_add(path: Path, rel: str, name: str, text: str) -> str:
+    """Why the clerk cannot add its block to a hook, and what to do; empty when it can."""
+    others = [path.with_name(other) for other in GIT_HOOKS if other != name]
+    if any(other.exists() and other.samefile(path) for other in others):
+        return "one file serves several hooks; make them separate files, then run init again"
+    if _not_shell(text):
+        return (
+            f"not a shell script; make it run `{GIT_HOOKS[name][0]}` first and stop if that fails"
+        )
+    if not rel.startswith(".husky/") and _ignored_by_git(path):
+        return f"not executable, so git ignores it; run `chmod +x {rel}`, then init again"
+    return ""
+
+
 def _git_hook(root: Path, name: str = "pre-commit") -> Action:
-    line, purpose = GIT_HOOKS[name]
-    if (root / ".husky").is_dir():
-        rel = f".husky/{name}"
-        current = _read(root, rel)
-        if current and line in current:
-            return Action(rel, "skip", "already runs the clerk")
-        text = (current.rstrip("\n") + "\n" if current else "") + line + "\n"
-        return Action(rel, "append" if current else "create", f"husky: {purpose}", text, True)
-    hook = _hook_path(root, name)
-    rel = os.path.relpath(hook, root)
-    current = hook.read_text(errors="replace") if hook.exists() else None
+    purpose = GIT_HOOKS[name][1]
+    husky = (root / ".husky").is_dir()
+    path = root / ".husky" / name if husky else _hook_path(root, name)
+    rel = f".husky/{name}" if husky else os.path.relpath(path, root)
+    current = _read_hook(path)
     if current is None:
-        return Action(rel, "create", purpose, hook_script(name), True)
-    if line in current:
+        return Action(rel, "create", purpose, hook_script(name), executable=True, exact=True)
+    if _wrote_whole(name, current):
+        if current == hook_script(name) and (husky or not _ignored_by_git(path)):
+            return Action(rel, "skip", "already runs the clerk")
+        note = "older clerk hook upgraded"
+        return Action(rel, "update", note, hook_script(name), executable=True, exact=True)
+    if reason := _cannot_add(path, rel, name, current):
+        return Action(rel, "skip", f"Clerk is not installed there: {reason}")
+    text = _with_clerk(name, current)
+    if text == current:
         return Action(rel, "skip", "already runs the clerk")
-    if "clerk-of-works" in current:
-        return Action(rel, "update", "older clerk hook upgraded", hook_script(name), True)
-    if "exec " in current:
-        return Action(rel, "skip", f"existing hook uses exec; add `{line}` before it")
-    return Action(
-        rel,
-        "append",
-        f"your hook kept; clerk added ({purpose})",
-        current.rstrip("\n") + "\n" + line + " || exit 1\n",
-        True,
-    )
+    return Action(rel, "append", f"your hook kept; clerk runs first ({purpose})", text, exact=True)
 
 
 def _git_hooks(root: Path) -> list[Action]:
@@ -310,11 +486,6 @@ def _git_hooks(root: Path) -> list[Action]:
             f" then {PRE_COMMIT_INSTALL_HINT}:\n{block}"
         )
         return [Action(".pre-commit-config.yaml", "skip", instructions)]
-    if not git.is_repo(root):
-        return [
-            Action(f".git/hooks/{name}", "create", purpose, hook_script(name), True)
-            for name, (_, purpose) in GIT_HOOKS.items()
-        ]
     return [_git_hook(root, name) for name in GIT_HOOKS]
 
 
@@ -435,7 +606,7 @@ def plan(
         actions.extend(_ci(root, ci))
     if packs:
         actions.extend(_pack_actions(root, packs, agents, actions))
-    return actions
+    return _checked(root, actions)
 
 
 # (template, file to create, separate file when the main one already exists, how to wire it)
@@ -505,78 +676,93 @@ def _ci(root: Path, ci: str) -> list[Action]:
 
 
 def apply(root: Path, actions: list[Action]) -> None:
-    for action in actions:
-        if action.kind == "run":
-            subprocess.run(git.command("init", "-q"), cwd=root, check=True)
-        elif action.kind in ("create", "update", "append"):
-            path = root / action.path
-            path.parent.mkdir(parents=True, exist_ok=True)
+    if any(a.kind == "run" for a in actions):
+        planned = {a.path for a in _git_hooks(root)}
+        subprocess.run(git.command("init", "-q"), cwd=root, check=True)
+        # A git template or a setting for this folder may have brought hooks of its own.
+        kept = [a for a in actions if a.kind != "run" and a.path not in planned]
+        actions = kept + _git_hooks(root)
+    for action in _checked(root, actions):
+        if action.kind == "skip":
+            continue
+        path = Path(os.path.realpath(root / action.path))  # a link's target may not exist yet
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if action.exact:
+            _write_exact(path, action.content)
+        else:
             path.write_text(action.content, encoding="utf-8")
-            if action.executable:
-                path.chmod(path.stat().st_mode | 0o111)
-
-
-def _hook_path(root: Path, name: str) -> Path:
-    hooks_dir = Path(git.run(root, "rev-parse", "--git-path", "hooks").strip())
-    return (hooks_dir if hooks_dir.is_absolute() else root / hooks_dir) / name
-
-
-def _pre_commit_path(root: Path) -> Path:
-    return _hook_path(root, "pre-commit")
+        if action.executable:
+            path.chmod(path.stat().st_mode | 0o111)
 
 
 # --- uninstall ----------------------------------------------------------------
 
 
 def uninstall(root: Path) -> list[str]:
-    report = []
-    settings_text = _read(root, ".claude/settings.json")
-    if settings_text:
+    report, tops = [], _tops(root)
+    settings = root / ".claude/settings.json"
+    if settings.exists() and not _inside(tops, settings):
+        report.append(_left(".claude/settings.json"))
+    elif settings_text := _read(root, ".claude/settings.json"):
         try:
             cleaned = adapters.remove_claude_hooks(json.loads(settings_text))
-            (root / ".claude/settings.json").write_text(json.dumps(cleaned, indent=2) + "\n")
+            settings.write_text(json.dumps(cleaned, indent=2) + "\n")
             report.append("removed clerk hooks from .claude/settings.json")
         except json.JSONDecodeError:
             report.append("left .claude/settings.json: not valid JSON")
-    for rel in (
+    files = (
         ".kiro/hooks/clerk.json",
         ".kiro/steering/engineering-workflow.md",
         adapters.COPILOT_HOOKS_PATH,
         adapters.LAUNCHER_PATH,
-    ):
-        if (root / rel).exists():
-            (root / rel).unlink()
-            report.append(f"removed {rel}")
+    )
     skill_dirs = [
         f"{base}/{name}"
         for base in (".claude/skills", ".github/skills", ".agents/skills")
         for name in ["engineering-workflow", *available_packs()]
     ]
-    for rel in skill_dirs:
-        if (root / rel).exists():
-            shutil.rmtree(root / rel)
-            report.append(f"removed {rel}")
+    for rel in (*files, *skill_dirs):
+        path = root / rel
+        if not path.exists():
+            continue
+        if not _inside(tops, path):
+            report.append(_left(rel))
+            continue
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+        report.append(f"removed {rel}")
     if git.is_repo(root):
         report.extend(_remove_git_hook(root))
     report.append("kept AGENTS.md, .clerk/config.toml and .clerk/state: delete them if unwanted")
     return report
 
 
+def _left(where: str) -> str:
+    return f"left {where}: it is outside this repository; remove the clerk from it by hand"
+
+
 def _remove_git_hook(root: Path) -> list[str]:
-    report = []
-    for name, (line, _) in GIT_HOOKS.items():
+    report, tops = [], _tops(root)
+    for name in GIT_HOOKS:
         for hook in (_hook_path(root, name), root / ".husky" / name):
-            if not hook.exists():
+            text = _read_hook(hook)
+            if text is None or adapters.LAUNCHER_PATH not in text:
                 continue
-            lines = hook.read_text(errors="replace").splitlines()
-            kept = [ln for ln in lines if line not in ln and "clerk-of-works" not in ln]
-            if kept == lines:
+            if not _inside(tops, hook):
+                report.append(_left(str(hook)))
                 continue
-            if all(not ln.strip() or ln.startswith("#!") for ln in kept):
+            shown = os.path.relpath(hook, root)
+            kept = _without_clerk(name, text)
+            if _wrote_whole(name, text):
                 hook.unlink()
-            else:
-                hook.write_text("\n".join(kept) + "\n")
-            report.append(f"removed clerk from {os.path.relpath(hook, root)}")
+            elif kept != text:
+                _write_exact(hook, kept)
+            if kept != text:
+                report.append(f"removed clerk from {shown}")
+            if any(adapters.LAUNCHER_PATH in command for command in _commands(kept)):
+                report.append(f"left a line in {shown} that calls the clerk: remove it by hand")
     return report
 
 
@@ -602,6 +788,30 @@ def _windows_status(platform: str = os.name) -> list[str]:
             "install Git for Windows; Kiro, Copilot and the git hooks work without it",
         )
     ]
+
+
+def _commands(text: str) -> list[str]:
+    """The lines of a shell script that are not blank or a comment."""
+    lines = [line.strip() for line in text.splitlines()]
+    return [line for line in lines if line and not line.startswith("#")]
+
+
+def _reaches_clerk(root: Path, name: str) -> bool:
+    """Whether the clerk's command is the first thing a hook runs, and its result counts.
+
+    Reads the hook and never runs it: a person's own hook can have side effects.
+    """
+    git_hook, line = _hook_path(root, name), GIT_HOOKS[name][0]
+    for hook in (git_hook, root / ".husky" / name):
+        text = _read_hook(hook)
+        if text is None or _not_shell(text) or (hook == git_hook and _ignored_by_git(hook)):
+            continue
+        commands, block = _commands(text), _commands(_block(name))
+        if commands[: len(block)] == block or commands[:1] == [f"{line} || exit 1"]:
+            return True
+        if commands == [line]:  # an older hook; with more after it, its result would be lost
+            return True
+    return False
 
 
 def _git_hook_status(root: Path, setup_hint: str) -> list[str]:
@@ -636,16 +846,10 @@ def _git_hook_status(root: Path, setup_hint: str) -> list[str]:
                 f" then {PRE_COMMIT_INSTALL_HINT}:\n{block}",
             )
         ]
-    hooks = [_pre_commit_path(root), root / ".husky/pre-commit"]
-    ours = any(h.exists() and PRE_COMMIT_LINE in h.read_text(errors="replace") for h in hooks)
-    extra = [
-        n
-        for n in ("pre-push", "prepare-commit-msg")
-        if any(
-            h.exists() and GIT_HOOKS[n][0] in h.read_text(errors="replace")
-            for h in (_hook_path(root, n), root / ".husky" / n)
-        )
-    ]
+    if reason := _hooks_outside(root):
+        return [_status(False, "checks run before each commit", "fix", reason)]
+    ours = _reaches_clerk(root, "pre-commit")
+    extra = [n for n in ("pre-push", "prepare-commit-msg") if _reaches_clerk(root, n)]
     return [
         _status(ours, "checks run before each commit", "fix", setup_hint),
         _status(

@@ -24,6 +24,10 @@ On Windows, Claude Code needs Git for Windows to run the agent hooks. See [Insta
 
 Re-run `clerk init` to get the latest hook, which finds `clerk` in a `.venv/` folder automatically. If you installed it somewhere else, use `pipx install clerk-of-works` to make it available everywhere, or add your virtual environment's `bin` folder to your shell profile.
 
+## `clerk init` says git runs hooks from outside this repository
+
+Usually `core.hooksPath` is set for the whole machine, so git ignores this repository's own hooks folder. Run the command `clerk init` prints to give this repository its own, then run `clerk init` again. Machine-wide hooks then stop running in this repository.
+
 ## The clerk does not catch formatting or lint issues
 
 This is by design. The clerk checks what linters miss: secrets, test weakening, scope violations and AI-specific mistakes. Run your project's linter and formatter as usual. `clerk init --ci` writes your detected lint command into the pipeline, and `clerk doctor` warns if no pipeline runs a linter or type checker.

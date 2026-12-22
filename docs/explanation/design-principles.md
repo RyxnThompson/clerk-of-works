@@ -19,7 +19,9 @@ This page records the decisions the code implements. [Architecture](architecture
 ## Setup behaviour
 
 - `init` builds a plan of file actions first, so `--dry-run` shows every change.
-- Files the user wrote are never overwritten: `AGENTS.md` and `CLAUDE.md` get a marked section appended, Claude Code settings are merged, and existing git, husky or pre-commit hooks are extended or left with a one-line instruction.
+- Files the user wrote are never overwritten: `AGENTS.md` and `CLAUDE.md` get a marked section appended, Claude Code settings are merged, and existing git and husky hooks get a block at the top or are left with an instruction, as a pre-commit config is.
+- `init` and `uninstall` never write or delete outside the repository. `init` checks the whole plan before it writes anything, so a refusal leaves nothing half done.
+- `doctor` reads a git hook and never runs it, because a person's own hook can have side effects.
 - Agent hooks and the git hook call `.clerk/bin/hook`, a small launcher. If the clerk is not installed it says so and lets work continue, so a teammate is never locked out; CI still enforces the checks.
 - Re-running `init` is safe: it skips what is current and upgrades older clerk files.
 - `uninstall` removes hooks and generated files but keeps `AGENTS.md`, config and task state.
