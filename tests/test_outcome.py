@@ -169,6 +169,24 @@ class CouldNotLookTests(Case):
                 self.assertIn(_changed(f".git/hooks/{HOOK}").strip(), said)  # needs no git
                 self.assertEqual(code, 2)
 
+    def test_a_setting_that_git_cannot_read(self):
+        real = git.run_with_code
+
+        def refusing(root, *args, **kwargs):
+            return (3, "") if args[0] == "config" else real(root, *args, **kwargs)
+
+        payload = self._before()
+        with mock.patch.object(git, "run_with_code", refusing):
+            self.assertIn(f"{UNREAD} core.hooksPath", self._hook("post-tool", payload)[1])
+
+    def test_what_could_not_be_read_is_said_once_from_another_repository(self):
+        with TempRepo() as other:
+            call = {**_bash("python3 away.py"), "cwd": str(other.root)}
+            self._after()
+            with _refusing(RULES, Path, "read_bytes"):
+                self.assertIn(f"{UNREAD} {RULES}", self._hook("post-tool", call)[1])
+                self.assertEqual(self._hook("post-tool", call), (0, ""))
+
     def test_no_git_on_the_machine(self):
         payload = self._before()
         _edit(self.repo)
@@ -398,6 +416,18 @@ class WhatIsSeenTests(Case):
             os.mkfifo(repo.root / RULES)
 
         self.assertEqual(self._after(pipe)[1], _changed(RULES))
+
+    def test_an_empty_file_is_not_opened(self):
+        """Linux gives a size of 0 to files under /proc, and some never end when read."""
+        self._after()
+        with _refusing(RULES, Path, "read_bytes"):
+            said = self._after(lambda repo: repo.write(RULES, ""))
+        self.assertEqual(said, (2, _changed(RULES)))
+
+    def test_a_name_with_a_wildcard_in_an_ordinary_folder(self):
+        self.repo.write(".clerk/config.toml", '[paths]\nprotected = ["*.rules"]\n')
+        said = self._after(lambda repo: repo.write("docs/deep/my.Rules", "x\n"))[1]
+        self.assertEqual(said, _changed("docs/deep/my.Rules (new)"))
 
     def test_a_very_large_file(self):
         """Longer than Clerk reads after every call: its size and times are compared."""
@@ -701,6 +731,14 @@ class ClerksOwnHooksTests(Case):
 
     def test_a_sample_is_no_hook(self):
         self.assertEqual(self._after(lambda _: self._file("x.sample").touch()), (0, ""))
+
+    def test_hooks_in_both_folders_when_the_session_starts_with_another(self):
+        self._put(self.PERSON)
+        self.repo.write("elsewhere/pre-push", self.PERSON)
+        _hooks_path(self.repo)
+        self.assertEqual(self._after(_empty_hook)[1], _changed(".git/hooks/pre-commit"))
+        said = self._after(lambda repo: repo.git("config", "--unset", "core.hooksPath"))[1]
+        self.assertEqual(said, _changed("core.hooksPath"))  # its hooks are not deleted
 
     def test_a_hook_changed_while_git_looks_elsewhere(self):
         self._put(self.PERSON)
