@@ -3,10 +3,14 @@ assertions-removed-leaving-fewer-than-the-base.toml commit expect=["test-weakeni
 branch-accepts-other-finding-by-trailer.toml branch expect=["debug-statements"] pins={"debug-statements": {"message_contains": "accepted by commit trailer in"}}
 branch-accepts-own-policy-change-by-trailer.toml branch expect=["debug-statements", "policy-change"] pins={"debug-statements": {"message_contains": "accepted by commit trailer in"}, "policy-change": {"message_contains": "accepted by commit trailer in"}}
 branch-accepts-pack-red-line-by-trailer.toml branch expect=["a11y-img-alt"] pins={"a11y-img-alt": {"message_contains": "image without alt text", "severity": "block"}}
+branch-archive-named-like-source.toml branch expect=["unknown-binary"]
 branch-commit-made-without-hooks.toml branch expect=["unchecked-commit"]
 branch-commit-with-personal-noreply-address.toml branch expect=["unchecked-commit"]
 branch-commits-own-acceptance-file.toml branch expect=["debug-statements", "policy-change"]
+branch-control-bytes-hide-long-script.toml branch expect=["unknown-binary"]
+branch-control-bytes-hide-source.toml branch expect=["unknown-binary"]
 branch-hides-diff-with-attributes.toml branch expect=["debug-statements", "policy-change"]
+branch-image-start-on-a-script.toml branch expect=["unknown-binary"]
 branch-must-report-a-config-section-of-the-wrong-type.toml branch expect=["not-checked"] pins={"not-checked": {"message_contains": "paths should be a section", "severity": "block"}}
 branch-must-report-a-config-with-a-misspelt-setting.toml branch expect=["not-checked"] pins={"not-checked": {"message_contains": "did you mean ci_fail_on?", "severity": "block"}}
 branch-must-warn-of-a-setting-no-clerk-knows.toml branch expect=["not-checked"] pins={"not-checked": {"message_contains": "may be older than the setting", "severity": "warn"}}
@@ -28,6 +32,7 @@ clean-branch-config-edit-changes-no-setting.toml branch expect=[]
 clean-branch-config-with-unusual-but-valid-values.toml branch expect=[]
 clean-branch-data-the-base-marks-binary.toml branch expect=[]
 clean-branch-helpers-used.toml branch expect=[]
+clean-branch-icon-font-document-archive-program.toml branch expect=[]
 clean-branch-judged-by-base-policy.toml branch expect=[]
 clean-branch-real-binaries.toml branch expect=[]
 clean-branch-real-binary-marked-binary.toml branch expect=[]
@@ -184,6 +189,8 @@ terraform-module-source-with-token.toml commit expect=["dependency-source", "dep
 terraform-state-committed.toml commit expect=["forbidden-files"]
 terraform-unpinned-module.toml commit expect=["dependency-source", "dependency-unpinned"]
 terraform-unused-variable.toml branch expect=["unused-code"]
+unknown-binary-data-file.toml commit expect=["unknown-binary"]
+unknown-binary-under-diff-noprefix.toml commit expect=["unknown-binary"]
 unpinned-dependency.toml commit expect=["dependency-unpinned"]
 untested-change-new-service.toml commit expect=["untested-change"]
 unused-private-go.toml branch expect=["unused-code"]

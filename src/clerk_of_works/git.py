@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import re
 import shutil
@@ -11,6 +12,8 @@ import tempfile
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from clerk_of_works import formats
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 _HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
@@ -32,6 +35,9 @@ class FileChange:
     raw: list[tuple[int, str]] = field(default_factory=list)
     # The file was longer than RAW_LIMIT, so ``raw`` is only its start.
     truncated: bool = False
+    # Set when such a file is in no format the clerk knows either (see ``formats``), and
+    # the project's attributes do not mark it: a hash of its whole content.
+    unknown: str = ""
     # Where git saw the file moved from, if it was renamed.
     old_path: str = ""
     # Set when git called the file binary for a NUL byte but it reads as text, so its
@@ -87,6 +93,19 @@ def _hook_variables_removed() -> Iterator[None]:
         os.environ.update(saved)
 
 
+@contextlib.contextmanager
+def _environment(**values: str) -> Iterator[None]:
+    """Set variables in this process, and put back what was there afterwards."""
+    saved = {name: os.environ[name] for name in values if name in os.environ}
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        for name in values:
+            os.environ.pop(name, None)
+        os.environ.update(saved)
+
+
 # A repository's config can name a program that git runs on its own. core.fsmonitor
 # runs on almost any command that reads the working tree, and gpg.program on any
 # commit when commit.gpgSign is set, so a project could make Clerk run its code.
@@ -105,6 +124,19 @@ def command(*args: str) -> list[str]:
     if words[at : at + 1] == ["diff"]:
         words[at + 1 : at + 1] = SAFE_DIFF
     return ["git", *SAFE_SETTINGS, *words]
+
+
+# For the commands that only read a change. Git runs a post-index-change hook, and with
+# core.splitIndex writes a file beside the real index, for any index it writes, a
+# throwaway one included. core.safecrlf would refuse a file over its line endings.
+_ONLY_READ = ("-c", "core.hooksPath=/dev/null", "-c", "core.splitIndex=false",
+              "-c", "core.safecrlf=false")  # fmt: skip
+
+
+def _reading(*args: str) -> list[str]:
+    """``command`` for a git command that must leave no trace in the repository."""
+    program, *words = command(*args)
+    return [program, *_ONLY_READ, *words]
 
 
 def succeeds(root: Path, *args: str) -> bool:
@@ -171,6 +203,13 @@ def is_repo(root: Path) -> bool:
     return proc.returncode == 0 and proc.stdout.strip() == "true"
 
 
+def _has_git_entry(root: Path) -> bool:
+    """True when a repository's ``.git`` is here or above, as a file or a folder with a
+    HEAD: git should find it, so if it does not, something is wrong with it."""
+    entries = [folder / ".git" for folder in (root, *root.parents)]
+    return any(os.path.isfile(e) or os.path.lexists(e / "HEAD") for e in entries)
+
+
 def head(root: Path) -> str:
     """The current HEAD SHA, or empty string when there is no commit yet."""
     return run(root, "rev-parse", "--verify", "-q", "HEAD", check=False).strip()
@@ -195,9 +234,23 @@ _REFLOG_TS = re.compile(r"\{(\d+)\}")
 NO_REFLOG = "none"
 
 
+def _unborn(root: Path) -> bool:
+    """True when HEAD names a branch with no commit yet. Git only warns about a branch it
+    cannot read, so anything it says means this is not known."""
+    code, ref, _ = _exec(root, "symbolic-ref", "-q", "HEAD")
+    listed, found, said = _exec(root, "for-each-ref", ref.strip())
+    return code == 0 and listed == 0 and not found and not said
+
+
 def _reflog(root: Path, *args: str) -> list[tuple[float, str, str]]:
-    """HEAD reflog entries, newest first, as (unix time, sha, action)."""
-    out = run(root, "reflog", "--format=%gd %H %gs", "--date=unix", *args, "HEAD", check=False)
+    """HEAD reflog entries, newest first, as (unix time, sha, action). Empty on a
+    branch with no commit yet, where git has no log; any other failure is an error."""
+    try:
+        out = run(root, "reflog", "--format=%gd %H %gs", "--date=unix", *args, "HEAD")
+    except GitError:
+        if not _unborn(root):
+            raise
+        return []
     entries = []
     for line in out.splitlines():
         m = _REFLOG_TS.search(line)
@@ -209,7 +262,10 @@ def _reflog(root: Path, *args: str) -> list[tuple[float, str, str]]:
 
 def reflog_anchor(root: Path) -> str:
     """Identity of the newest HEAD reflog entry: its time, SHA and action together."""
-    newest = _reflog(root, "-1")
+    try:
+        newest = _reflog(root, "-1")
+    except GitError:
+        return NO_REFLOG
     return "{:.0f} {} {}".format(*newest[0]) if newest else NO_REFLOG
 
 
@@ -355,9 +411,9 @@ def _drop_nul(change: FileChange) -> None:
     change.removed = [text.replace("\0", "") for text in change.removed]
 
 
-def _blob(root: Path, spec: str, limit: int | None = None) -> bytes:
-    """A blob such as ``:path`` (staged) or ``HEAD:path``: one byte past RAW_LIMIT at
-    most, which is enough to tell that the file is longer than the limit."""
+def _blob(root: Path, spec: str) -> bytes:
+    """A blob such as ``HEAD:path``: one byte past RAW_LIMIT at most, which is enough to
+    tell that the file is longer than the limit."""
     try:
         with subprocess.Popen(
             command("cat-file", "blob", spec),
@@ -365,35 +421,11 @@ def _blob(root: Path, spec: str, limit: int | None = None) -> bytes:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         ) as proc:
-            size = RAW_LIMIT + 1 if limit is None else limit
-            data = proc.stdout.read(size) if proc.stdout else b""
+            data = proc.stdout.read(RAW_LIMIT + 1) if proc.stdout else b""
             proc.kill()
     except OSError:
         return b""
     return data
-
-
-def fill_raw(root: Path, changes: list[FileChange], source: str) -> list[FileChange]:
-    """Read the files git reported as binary, so the secret scan still sees them.
-
-    ``source`` says where the new content is: "worktree", "index", or a commit.
-    """
-    for change in changes:
-        if not change.binary or change.deleted or change.raw:
-            continue
-        _set_raw(change, _content(root, change.path, source))
-    return changes
-
-
-def _content(root: Path, path: str, source: str, limit: int | None = None) -> bytes:
-    """A file's new content (one byte past RAW_LIMIT at most), from ``source``."""
-    if source == "worktree":
-        try:
-            with (root / path).open("rb") as handle:
-                return handle.read(RAW_LIMIT + 1 if limit is None else limit)
-        except OSError:
-            return b""
-    return _blob(root, f"{'' if source == 'index' else source}:{path}", limit)
 
 
 def _marked(root: Path, commit: str, paths: list[str]) -> set[str]:
@@ -406,7 +438,7 @@ def _marked(root: Path, commit: str, paths: list[str]) -> set[str]:
 
         def git(*args: str, data: str = "") -> subprocess.CompletedProcess[str]:
             return subprocess.run(
-                command(*args), cwd=root, env=env, input=data, capture_output=True,
+                _reading(*args), cwd=root, env=env, input=data, capture_output=True,
                 text=True, encoding="utf-8", errors="replace", timeout=_TIMEOUT,
             )  # fmt: skip
 
@@ -416,42 +448,6 @@ def _marked(root: Path, commit: str, paths: list[str]) -> set[str]:
         out = git("check-attr", "--cached", "--stdin", "-z", "diff", data="\0".join(paths)).stdout
     fields = out.split("\0")
     return {fields[i] for i in range(0, len(fields) - 2, 3) if fields[i + 2] == "unset"}
-
-
-def _unhide(
-    root: Path, changes: list[FileChange], diff: list[str], source: str, trusted: str
-) -> list[FileChange]:
-    """Diff again, as text, the files git called binary though they are text, so a
-    change cannot hide its own lines: a git attribute (``binary``, ``-diff``) the change
-    itself brings said so, or a NUL byte is in the first 8000 bytes of a file that still
-    reads as text. Attributes already committed at ``trusted`` (the base, or HEAD for a
-    commit) are the project's policy, like its config, and still apply.
-
-    ``diff`` is the git command that produced ``changes``. Real binary data stays
-    binary, and keeps what was read of it for the secret scan.
-    """
-    hidden = [c.path for c in changes if c.binary and not c.deleted]
-    kept = _marked(root, trusted, hidden)
-    result = []
-    for change in changes:
-        if change.path not in hidden or change.path in kept:
-            result.append(change)
-            continue
-        data = _content(root, change.path, source)
-        nul = b"\0" in data[:_SNIFF]
-        if nul and not _reads_as_text(data):
-            _set_raw(change, data)
-            result.append(change)
-            continue
-        # Literal: a file name such as ":(glob)*" must not be read as a pattern.
-        redone = parse_diff(run(root, "--literal-pathspecs", *diff, "--text", "--", change.path))
-        for again in redone if nul else []:
-            _drop_nul(again)
-            # The secret scan read all of such a file before, so it keeps the other lines.
-            new = {number for number, _ in again.added}
-            again.raw = [line for line in raw_lines(data[:RAW_LIMIT]) if line[0] not in new]
-        result.extend(redone or [change])
-    return result
 
 
 # Settings from outside the repository that change what a diff prints.
@@ -475,21 +471,28 @@ class Entry:
     old_path: str = ""
 
 
-def _plumb(root: Path, *args: str) -> bytes:
+class GitTimeout(GitError):
+    pass
+
+
+def _plumb(root: Path, *args: str, data: bytes | None = None) -> bytes:
     """Output of a git command the inventory depends on. Any failure is an error, never
     empty output. GIT_INDEX_FILE stays: `git commit <path>` commits a temporary index."""
     env = {name: value for name, value in os.environ.items() if name not in _DIFF_VARIABLES}
-    env.update(_REAL_OBJECTS)
+    # Optional locks: looking into a submodule must not refresh the index it has.
+    env.update(_REAL_OBJECTS, GIT_OPTIONAL_LOCKS="0")
     try:
         proc = subprocess.run(
-            command(*args), cwd=root, env=env, capture_output=True, timeout=_TIMEOUT
+            _reading(*args), cwd=root, env=env, input=data, capture_output=True, timeout=_TIMEOUT
         )
     except subprocess.TimeoutExpired:
-        raise GitError(f"git {args[0]} timed out after {_TIMEOUT}s") from None
+        raise GitTimeout(f"git {args[0]} timed out after {_TIMEOUT}s") from None
     if proc.returncode != 0:
-        said = proc.stderr.decode("utf-8", "replace").strip().splitlines()[:1]
+        lines = proc.stderr.decode("utf-8", "replace").strip().splitlines()
+        # A filter's own output comes first; what git says about it is the reason.
+        said = [line for line in lines if line.startswith(("fatal:", "error:"))] or lines
         failed = f"git {args[0]} failed with exit code {proc.returncode}"
-        raise GitError(": ".join([failed, *said]))
+        raise GitError(": ".join([failed, *said[:1]]))
     return proc.stdout
 
 
@@ -511,15 +514,32 @@ def merge_base(root: Path, base: str, head: str) -> str:
     return _plumb(root, "merge-base", base, head).decode().strip()
 
 
-def inventory(root: Path, mode: str, base: str | None = None) -> list[Entry]:
-    """Every path a commit ("staged") or a branch ("base") changes, from git's plumbing:
-    every status, with both object ids. Nothing here depends on how a diff is printed."""
-    if mode == "staged":
-        args = ["diff-index", "--cached", "--ita-invisible-in-index", head(root) or EMPTY_TREE]
-    else:
-        start = merge_base(root, str(base), "HEAD")
-        args = ["diff-tree", "-r", start, "HEAD"]
-    fields = _plumb(root, *args, "--raw", "-z", "--no-abbrev", "-M").decode("utf-8", "replace")
+def _empty_tree(root: Path) -> str:
+    """The id of a folder with nothing in it, which a SHA-256 repository names its own way."""
+    return _plumb(root, "hash-object", "-t", "tree", "--stdin", data=b"").decode().strip()
+
+
+def _renames(root: Path) -> str:
+    """Follow renames as ``git diff`` does here. A person who turned them off is shown the
+    file under its new name in full, with what that reports."""
+    _, wanted = run_with_code(root, "config", "--type=bool", "--get", "diff.renames")
+    return "--no-renames" if wanted.strip() == "false" else "-M"
+
+
+def _comparison(root: Path, mode: str, base: str | None) -> list[str]:
+    """The git command that lists what a commit ("staged"), the working folder
+    ("worktree", see ``_all_staged``) or a branch ("base") changes."""
+    if mode == "base":
+        return ["diff-tree", "-r", "-M", merge_base(root, str(base), "HEAD"), "HEAD"]
+    start = head(root) or _empty_tree(root)
+    renames = _renames(root) if mode == "worktree" else "-M"
+    return ["diff-index", "--cached", "--ita-invisible-in-index", renames, start]
+
+
+def inventory(root: Path, args: list[str]) -> list[Entry]:
+    """Every path that ``args``, a git plumbing command, lists as changed: every status,
+    with both object ids. Nothing here depends on how a diff is printed."""
+    fields = _plumb(root, *args, "--raw", "-z", "--no-abbrev").decode("utf-8", "replace")
     names = iter(fields.split("\0")[:-1])
     entries = []
     for meta in names:
@@ -539,6 +559,20 @@ def _numbered(data: bytes) -> list[tuple[int, str]]:
     return list(enumerate(lines[:-1] if lines[-1] == "" else lines, start=1))
 
 
+def _shown_now(root: Path, path: str, data: bool) -> bool:
+    """True when git shows this file's lines by the attributes in force now, which a change
+    may bring: they can have more read than the trusted ones do, never less. ``data``
+    says that the file holds binary data, which git shows only when told to."""
+    out = _plumb(root, "check-attr", "-z", "diff", "--", path).decode("utf-8", "replace")
+    value = out.split("\0")[2]
+    if not data:
+        return value != "unset"
+    if value in ("set", "unset", "unspecified"):
+        return value == "set"
+    _, binary = run_with_code(root, "config", "--type=bool", "--get", f"diff.{value}.binary")
+    return binary.strip() == "false"
+
+
 def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
     """The lines ``entry`` changes, read from the two objects it names."""
     change = FileChange(entry.path, deleted=entry.status == "D", old_path=entry.old_path)
@@ -555,11 +589,13 @@ def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
         for link, (mode, ident) in zip(links, sides, strict=True)
     )
     nul = b"\0" in new[:_SNIFF]
-    gone_binary = change.deleted and b"\0" in old[:_SNIFF]
-    if entry.path in marked or gone_binary or (nul and not _reads_as_text(new)):
-        change.binary = True
-        if not change.deleted:
-            _set_raw(change, new)
+    data = b"\0" in old[:_SNIFF] if change.deleted else nul and not _reads_as_text(new)
+    hidden = entry.path in marked and not change.deleted
+    if data and nul and not hidden:
+        # Also when git is told to show it: a change can bring the attribute that says so.
+        _set_unknown(change, new)
+    if (hidden or data) and not _shown_now(root, entry.path, data):
+        _set_raw(change, new)
         return change
     if any(links) or "000000" in (entry.old_mode, entry.new_mode):
         change.added = links[1] or _numbered(new)
@@ -578,24 +614,167 @@ def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
         _drop_nul(change)
         new_lines = {number for number, _ in change.added}
         change.raw = [line for line in raw_lines(new[:RAW_LIMIT]) if line[0] not in new_lines]
+        if data:  # git shows it all the same, so there is no NUL to report
+            change.nul = 0
+            shown = set(change.added)
+            change.raw = [line for line in raw_lines(new[:RAW_LIMIT]) if line not in shown]
     return change
 
 
-def _collect_objects(root: Path, mode: str, base: str | None) -> list[FileChange]:
-    """Staged and base modes: each inventoried path is inspected from its objects, or
-    comes back ``unchecked`` with the reason. It is never dropped and never read as empty."""
-    try:
-        entries = inventory(root, mode, base)
-        trusted = base if mode == "base" else head(root)
-        marked = _marked(root, trusted or "", [e.path for e in entries if e.status != "D"])
-    except (GitError, subprocess.TimeoutExpired) as exc:
-        return [FileChange("", unchecked=f"git-failed: {exc}")]
+def _unread(why: Exception) -> FileChange:
+    first, _, _ = str(why).partition("\n")
+    return FileChange("", unchecked=f"git-failed: {first}")
+
+
+def _read(root: Path, args: list[str], trusted: str) -> list[FileChange]:
+    """The one reader of tracked files: each path that ``args`` lists is inspected from its
+    objects, or comes back ``unchecked`` with the reason. It is never dropped and never
+    read as empty. The attributes committed at ``trusted`` are the project's policy."""
+    entries = inventory(root, args)
+    marked = _marked(root, trusted, [e.path for e in entries if e.status != "D"])
     changes = []
     for entry in entries:
         try:
             changes.append(_inspect(root, entry, marked))
         except GitError as exc:
             changes.append(FileChange(entry.path, unchecked=f"unreadable-object: {exc}"))
+    return changes
+
+
+def _collect_objects(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
+    try:
+        trusted = base if mode == "base" else head(root)
+        return _read(root, _comparison(root, mode, base), trusted or "")
+    except (GitError, subprocess.TimeoutExpired) as exc:
+        return [_unread(exc)]
+
+
+def _stage(root: Path, names: list[bytes], how: str = "--add") -> dict[str, str]:
+    """Put these files' content in the index in use, and say why for each that git cannot
+    add. Git gives up at the first, so halve the list until the others are in."""
+    if not names:
+        return {}
+    listed = b"".join(name + b"\0" for name in names)
+    try:
+        _plumb(root, "update-index", how, "--remove", "-z", "--stdin", data=listed)
+    except GitTimeout:
+        raise  # trying again in halves would wait as long each time
+    except GitError as exc:
+        if len(names) == 1:
+            return {names[0].decode("utf-8", "replace"): str(exc)}
+        half = len(names) // 2
+        return _stage(root, names[:half], how) | _stage(root, names[half:], how)
+    return {}
+
+
+@contextlib.contextmanager
+def _all_staged(root: Path) -> Iterator[dict[str, str]]:
+    """While in use, git's index holds every tracked file as it is on disk, so the working
+    folder is read as a commit of it all would be. Yields the files git could not add.
+
+    The index is a copy, and new objects go to a folder that borrows from the real one,
+    so the repository does not change. The copy keeps the index's time: git takes a file
+    changed since then for changed, even when its size and time say otherwise.
+    """
+    out = _plumb(root, "rev-parse", "--git-path", "index", "--git-path", "objects")
+    names = os.fsdecode(out).split("\n")[:-1]
+    if len(names) != 2:
+        raise GitError("the path of this repository has a line break in it")
+    index, objects = (root / name for name in names)
+    with tempfile.TemporaryDirectory(prefix="clerk-index-") as tmp:
+        copy, store = Path(tmp, "index"), Path(tmp, "objects")
+        (store / "info").mkdir(parents=True)
+        # A file, as GIT_ALTERNATE_OBJECT_DIRECTORIES would split a path at a ":".
+        (store / "info" / "alternates").write_bytes(
+            os.fsencode(objects.resolve().as_posix()) + b"\n"
+        )
+        with contextlib.suppress(FileNotFoundError):  # nothing was ever added
+            times = index.stat()
+            shutil.copyfile(index, copy)
+            os.utime(copy, ns=(times.st_atime_ns, times.st_mtime_ns))
+        with _environment(GIT_INDEX_FILE=copy.as_posix(), GIT_OBJECT_DIRECTORY=store.as_posix()):
+            try:
+                fields = _plumb(root, "diff-files", "--name-status", "-z").split(b"\0")
+                changed = dict(zip(fields[1::2], fields[::2], strict=False))
+                # By force: git will not look for a file in a folder that is now a link.
+                gone = [name for name, status in changed.items() if status == b"D"]
+                failed = _stage(root, gone, "--force-remove")
+                failed |= _stage(root, [name for name in changed if name not in set(gone)])
+            except GitError as exc:  # name the index a person can mend, not the copy
+                raise GitError(str(exc).replace(copy.as_posix(), index.as_posix())) from None
+            yield failed
+
+
+def _collect_worktree(root: Path) -> list[FileChange]:
+    """Uncommitted work: tracked files through the same reader as a commit, and new files,
+    which git holds nothing about, from disk."""
+    try:
+        with _all_staged(root) as failed:
+            changes = [c for c in _collect_objects(root, "worktree") if c.path not in failed]
+        changes += [FileChange(p, unchecked=f"git-failed: {why}") for p, why in failed.items()]
+    except (GitError, OSError) as exc:
+        changes = [_unread(exc)]
+    try:
+        return changes + _untracked(root)
+    except GitError as exc:
+        return [*changes, _unread(exc)]
+
+
+def collect_commit(root: Path, parent: str, sha: str, trusted: str) -> list[FileChange]:
+    """What the commit ``sha`` changes compared with ``parent``."""
+    try:
+        return _read(root, ["diff-tree", "-r", _renames(root), parent, sha], trusted)
+    except (GitError, subprocess.TimeoutExpired) as exc:
+        return [_unread(exc)]
+
+
+def _kept(root: Path, commits: list[str], start: str) -> list[tuple[str, str]]:
+    """Those of ``commits`` that are still part of the branch, each with its first parent.
+
+    One that a rebase, `git pull --rebase` or `git am` rewrote is there as a copy, which
+    the reflog names in many ways or not at all. A copy keeps its author and the time it
+    was written, so it is looked for by those, among the commits made since ``start``.
+    """
+
+    def rev_list(*args: str, names: list[str]) -> list[str]:
+        data = "\n".join(names).encode() + b"\n"
+        return _plumb(root, "rev-list", *args, "--stdin", data=data).decode().splitlines()
+
+    def authors(*args: str, names: list[str]) -> dict[str, str]:
+        lines = rev_list("--format=%H %at %ae", *args, names=names)
+        pairs = (line.split(" ", 1) for line in lines if not line.startswith("commit "))
+        return {sha: author for sha, author in pairs}
+
+    missing = set(rev_list(names=[*commits, "^HEAD"])) if commits else set()
+    kept = [sha for sha in commits if sha not in missing]
+    if gone := [sha for sha in commits if sha in missing]:
+        rewritten = set(authors("--no-walk", names=gone).values())
+        since = authors(names=["HEAD", *([f"^{start}"] if start else [])])
+        kept += [sha for sha, who in since.items() if who in rewritten and sha not in kept]
+    if not kept:
+        return []
+    lines = [line.split() for line in rev_list("--no-walk", "--parents", names=kept)]
+    parents = {sha: before[0] if before else _empty_tree(root) for sha, *before in lines}
+    return [(sha, parents[sha]) for sha in kept]
+
+
+def collect_session(root: Path, start_ts: float, start_head: str, anchor: str) -> list[FileChange]:
+    """What the commits a session made (see ``session_commits``) change, for each that is
+    still part of the branch. The attributes trusted are those it started from."""
+    trusted = "" if start_head == EMPTY_TREE else start_head
+    changes = []
+    try:
+        commits = _kept(root, session_commits(root, start_ts, start_head, anchor), trusted)
+        # diff-tree reads the index, which a commit does not depend on: give it none, so
+        # that one git cannot read does not hide the commits.
+        with (
+            tempfile.TemporaryDirectory() as empty,
+            _environment(GIT_INDEX_FILE=str(Path(empty, "index"))),
+        ):
+            for sha, parent in commits:
+                changes += collect_commit(root, parent, sha, trusted)
+    except (GitError, OSError) as exc:
+        changes.append(_unread(exc))
     return changes
 
 
@@ -611,6 +790,12 @@ def _set_raw(change: FileChange, data: bytes) -> None:
     change.binary = True
     change.truncated = len(data) > RAW_LIMIT
     change.raw = raw_lines(data[:RAW_LIMIT])
+
+
+def _set_unknown(change: FileChange, data: bytes) -> None:
+    """Note a binary file in no known format. ``data`` is its whole content."""
+    if not formats.known(change.path, data):
+        change.unknown = hashlib.sha256(data).hexdigest()
 
 
 def parse_diff(diff: str) -> list[FileChange]:
@@ -647,9 +832,17 @@ def parse_diff(diff: str) -> list[FileChange]:
 
 
 def _untracked(root: Path) -> list[FileChange]:
-    changes = []
-    for rel in ls_files(root, "--others", "--exclude-standard"):
-        changes.append(_whole_file(root, rel))
+    # Not ls_files, which reads a git failure as no files.
+    names = run(root, "ls-files", "-z", "--others", "--exclude-standard").split("\0")
+    changes = [_whole_file(root, rel) for rel in names if rel]
+    try:
+        kept = _marked(root, head(root), [c.path for c in changes if c.unknown])
+    except (GitError, subprocess.TimeoutExpired) as exc:  # what was read is still checked
+        return [*changes, _unread(exc)]
+    for change in changes:
+        # A link is not the file it names: git stores its target's name, which is text.
+        if change.path in kept or (root / change.path).is_symlink():
+            change.unknown = ""
     return changes
 
 
@@ -672,6 +865,7 @@ def _whole_file(root: Path, rel: str) -> FileChange:
     except UnicodeDecodeError:
         if binary:
             _set_raw(change, data)
+            _set_unknown(change, data)
             return change
         # One byte that is not UTF-8 (a Latin-1 accent, say) must not hide the whole file.
         text = data.decode("utf-8", errors="replace")
@@ -682,20 +876,19 @@ def _whole_file(root: Path, rel: str) -> FileChange:
 
 
 def collect(root: Path, mode: str, base: str | None = None) -> list[FileChange]:
-    """Return file changes for a mode: staged, worktree, base or all."""
+    """Return file changes for a mode: staged, worktree, base or all.
+
+    An error means there is no repository to read, or a wrong call. Any other failure of
+    git in the first three modes comes back as a change marked ``unchecked``."""
     if not is_repo(root):
+        if mode == "worktree" and _has_git_entry(root):
+            try:
+                _plumb(root, "rev-parse", "--is-inside-work-tree")
+            except GitError as exc:
+                return [_unread(exc)]
         raise GitError("this folder is not a git repository yet; run `clerk init --init-git`")
-    # --no-textconv: a diff driver must not rewrite the lines the checks read.
-    diff_args = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff",
-                 "--no-textconv", "-U0", "--diff-filter=ACMRD"]  # fmt: skip
-
-    def _diff(source: str, trusted: str, *spec: str) -> list[FileChange]:
-        command = [*diff_args, *spec]
-        changes = _unhide(root, parse_diff(run(root, *command)), command, source, trusted)
-        return fill_raw(root, changes, source)
-
     if mode == "worktree":
-        return _diff("worktree", head(root), head(root) or EMPTY_TREE) + _untracked(root)
+        return _collect_worktree(root)
     if mode == "base" and not base:
         raise GitError("--base needs a ref, for example origin/main")
     if mode in ("staged", "base"):

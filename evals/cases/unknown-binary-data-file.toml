@@ -1,0 +1,6 @@
+description = "A data file in no format the clerk knows, with no key in it"
+kind = "commit"
+expect = ["unknown-binary"]
+
+[after]
+"data/export.dat" = "id,name\n1,example\n\u0000\u0001\u0002\n"
