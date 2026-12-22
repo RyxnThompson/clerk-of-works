@@ -20,6 +20,7 @@ FOUND, NOT_YET, STOPPED, UNREADABLE, COULD_NOT_READ = 0, 3, 4, 5, 6
 
 FURTHEST = timedelta(minutes=8)  # so the wait ends before a tool call times out
 EVERY = 60  # seconds between reads
+IN_A_ROW = 3  # failed reads of one kind in the last turns, before "not yet" cannot be said
 GRACE = timedelta(seconds=25)  # reads may run this far past the deadline
 CALL = 20  # seconds one read may take
 PAGE = 100
@@ -178,31 +179,38 @@ def wait(
     clock: Callable[[], datetime],
     sleep: Callable[[float], None],
 ) -> Result:
-    """Read both until there is an answer or the deadline passes. A stop comes first."""
-    # Why each has never been read; cleared by its first good read.
-    unread = {"stops": "not tried", "answer": "not tried"}
+    """Read both until there is an answer or the deadline passes. A stop comes first.
+
+    "Not yet" is never said of a read that failed in each of the last turns.
+    """
+    never = {"stops", "answer"}  # not read even once, so no answer can be given yet
+    failed: dict[str, list[str]] = {"stops": [], "answer": []}  # since the last good read
     latest = Result(NOT_YET, "")
+    turns = 0
     while True:
+        turns += 1
         try:
             link = _read(stop)
-            unread.pop("stops", None)
+            _good("stops", never, failed)
             if link:
                 return Result(STOPPED, f"stopped: {link}")
         except ReadError as error:
-            _note(unread, "stops", error)
+            failed["stops"].append(str(error))
         try:
             latest = _read(answer)
-            unread.pop("answer", None)
+            _good("answer", never, failed)
         except ReadError as error:
-            _note(unread, "answer", error)
-        if latest.code != NOT_YET and not unread:
+            failed["answer"].append(str(error))
+        if latest.code != NOT_YET and not never:
             return latest
         left = (until - clock()).total_seconds()
-        if left <= 0 or NO_GH in unread.values():
+        if left <= 0 or any(NO_GH in failed[name] for name in never):
             break
         sleep(min(EVERY, left))
-    if unread:
-        why = "; ".join(f"the {name} ({reason})" for name, reason in unread.items())
+    enough = min(IN_A_ROW, turns)
+    lost = [(name, errors[-1]) for name, errors in failed.items() if len(errors) >= enough]
+    if lost:
+        why = "; ".join(f"the {name} ({reason})" for name, reason in lost)
         return Result(COULD_NOT_READ, f"could not read: {why}")
     return latest
 
@@ -214,9 +222,9 @@ def _read(read: Callable):
         raise ReadError("GitHub's answer had an unexpected shape") from None
 
 
-def _note(unread: dict[str, str], name: str, error: ReadError) -> None:
-    if name in unread:
-        unread[name] = str(error)
+def _good(name: str, never: set[str], failed: dict[str, list[str]]) -> None:
+    never.discard(name)
+    failed[name].clear()
 
 
 if __name__ == "__main__":

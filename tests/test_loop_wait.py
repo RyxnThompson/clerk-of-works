@@ -343,10 +343,46 @@ class FailureTests(WaitCase):
                 self.assertEqual(gh.wait(REVIEW), ReviewTests.found)
                 self.assertEqual(gh.sleeps, [60])
 
-    def test_failures_after_a_good_read_are_not_yet(self):
-        gh = self.failing(["pulls/500/reviews"], refused(502), turns=range(1, 99))
+    def quiet(self, path, turns, trouble=None):
+        gh = self.failing([path], trouble or refused(502), turns)
         gh.lists["pulls/500/reviews"] = []
-        self.assert_not_yet(gh, REVIEW, NO_REVIEW)
+        return gh
+
+    def test_either_read_failing_the_last_three_turns_is_could_not_read(self):
+        stops, answer = "issues/264/comments", "pulls/500/reviews"
+        for path, name in ((stops, "stops"), (answer, "answer")):
+            with self.subTest(name):
+                gh = self.quiet(path, range(6, 99))
+                line = f"could not read: the {name} (HTTP 502)"
+                self.assertEqual(gh.wait(REVIEW), (wait.COULD_NOT_READ, line))
+                self.assertEqual(gh.now, NOW + timedelta(minutes=8))
+
+    def test_fewer_than_three_failures_in_a_row_are_not_yet(self):
+        for path in ("issues/264/comments", "pulls/500/reviews"):
+            for turns in (range(7, 99), range(1, 7), (0, 1, 3, 4, 7, 8)):
+                with self.subTest(path=path, turns=turns):
+                    self.assert_not_yet(self.quiet(path, turns), REVIEW, NO_REVIEW)
+
+    def test_a_short_wait_is_not_yet_unless_every_turn_failed(self):
+        for until, turns in (("12:01", (1,)), ("12:01", (0,)), ("12:02", (1, 2))):
+            with self.subTest(until=until, turns=turns):
+                gh = self.quiet("pulls/500/reviews", turns)
+                result = gh.wait(REVIEW, f"2026-12-22T{until}")
+                self.assertEqual(result, (wait.NOT_YET, NO_REVIEW))
+
+    def test_gh_that_goes_missing_part_way_is_could_not_read(self):
+        gh = self.quiet("pulls/500/reviews", range(2, 99), FileNotFoundError())
+        line = "could not read: the answer (gh is not installed)"
+        self.assertEqual(gh.wait(REVIEW), (wait.COULD_NOT_READ, line))
+
+    def test_an_answer_is_given_however_many_stop_reads_failed_before_it(self):
+        gh = self.quiet("issues/264/comments", range(1, 99))
+        gh.on_sleep = lambda: (
+            gh.lists["pulls/500/reviews"].append(review(good_review()))
+            if len(gh.sleeps) == 5
+            else None
+        )
+        self.assertEqual(gh.wait(REVIEW), ReviewTests.found)
 
     def test_stop_counts_even_when_the_answer_cannot_be_read(self):
         gh = self.failing(["pulls/500/reviews"], refused())
