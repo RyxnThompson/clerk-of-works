@@ -24,7 +24,7 @@
   `test_e3_*`
 - **E4.** After ready, main is brought in and a review finds a fault. Now: stuck for good. After: an ordinary fix round.\
   `test_e4_*`
-- **E5.** Merging a pull request behind main is refused. The setting is on; untried.\
+- **E5.** Merging a pull request behind main is refused. Reported for PR #343, unrecorded.\
   by hand
 ## Must stay as it is
 - **S1.** A push or a failed check takes the label off. The guard only reads, sets labels and keeps one comment. Its older tests keep every assertion.\
