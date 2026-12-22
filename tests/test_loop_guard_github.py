@@ -51,7 +51,6 @@ class FakeGitHub(guard.GitHub):
 
     def __init__(self, reviews=(), comments=(), labels=(), checks=REQUIRED, body=None):
         super().__init__(REPO, "")
-        self.missing = http_error(404)
         self.writes = []
         self.pull = {
             "number": 500,
@@ -76,6 +75,7 @@ class FakeGitHub(guard.GitHub):
             return None
         name, _, query = path.partition("?")
         if name not in self.answers:
+            self.missing = http_error(404)  # the guard closes it
             raise self.missing
         answer = self.answers[name]
         if not query:
