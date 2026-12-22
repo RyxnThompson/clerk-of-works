@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from clerk_of_works.checks import check_plan, run_all
 from clerk_of_works.config import Config, load
-from clerk_of_works.git import EMPTY_TREE, fill_raw, parse_diff, temp_worktree
+from clerk_of_works.git import EMPTY_TREE, collect_commit, temp_worktree
 
 
 @dataclass
@@ -71,12 +71,6 @@ def _parent(root: Path, sha: str, shallow: set[str]) -> str | None:
     return listed[1] if len(listed) > 1 else EMPTY_TREE
 
 
-# As the commit hook diffs (git.collect): a user's colour, external diff or textconv
-# settings must not rewrite the lines the checks read.
-DIFF = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-        "-U0", "--diff-filter=ACMRD"]  # fmt: skip
-
-
 def replay(root: Path, shas: list[str], config: Config) -> Tally:
     """Checks read whole files from disk as well as the diff, so each commit is judged
     in a throwaway worktree checked out at it, with today's config."""
@@ -89,7 +83,7 @@ def replay(root: Path, shas: list[str], config: Config) -> Tally:
                 tally.skipped.append(sha)
                 continue
             _git(work, "checkout", "-q", "--detach", "--force", sha)
-            changes = fill_raw(work, parse_diff(_git(work, *DIFF, parent, sha)), sha)
+            changes = collect_commit(work, parent, sha, trusted=parent)
             _count(tally, run_all(changes, replace(config, root=work))[0])
             if i % 20 == 0:
                 print(f"  {i}/{len(shas)} commits...", file=sys.stderr)

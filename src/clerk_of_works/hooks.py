@@ -673,52 +673,24 @@ def _log_reminder(config: Config, state: SessionState) -> str:
     return f'clerk: log progress before stopping: `clerk task log {task_id} "..."`'
 
 
-def _committed_changes(config: Config, state: SessionState) -> list[git.FileChange]:
-    """Files changed by commits this session made.
-
-    Reads the reflog from the session's starting HEAD, keeping only
-    local actions (commit, amend, merge commit, cherry-pick, revert).
-    Fast-forward pulls and merges are skipped because those bring in
-    other people's work.
-    """
-    if not state.session_start_ts:
+def _session_changes(config: Config, state: SessionState) -> list[git.FileChange]:
+    """Uncommitted work, and what this session's commits change. A file changed again
+    since it was committed is judged by its newer version, if that could be read."""
+    try:
+        changes = git.collect(config.root, "worktree")
+    except git.GitError:  # not a git repository, so there is nothing to read
         return []
-    commits = git.session_commits(
+    if not state.session_start_ts:
+        return changes
+    committed = git.collect_session(
         config.root, state.session_start_ts, state.session_start_head, state.session_reflog_anchor
     )
-    if not commits:
-        return []
-    changes: list[git.FileChange] = []
-    for sha in commits:
-        parent = git.parent(config.root, sha) or git.EMPTY_TREE
-        try:
-            diff = git.run(
-                config.root,
-                "-c",
-                "core.quotePath=false",
-                "diff",
-                "--no-color",
-                "--no-ext-diff",
-                "-U0",
-                "--diff-filter=ACMRD",
-                parent,
-                sha,
-                check=False,
-            )
-        except git.GitError:
-            continue
-        changes.extend(git.fill_raw(config.root, git.parse_diff(diff), sha))
-    return changes
+    seen = {c.path for c in changes if not c.unchecked}
+    return changes + [c for c in committed if c.path not in seen]
 
 
 def on_stop(event: Event, config: Config, state: SessionState) -> Result:
-    try:
-        changes = git.collect(config.root, "worktree")
-    except git.GitError:
-        changes = []
-    committed = _committed_changes(config, state)
-    seen = {c.path for c in changes}
-    changes += [c for c in committed if c.path not in seen]
+    changes = _session_changes(config, state)
     findings, ran = checks.run_all(changes, config)
     accepted = accept.accepted_for(config, "worktree", None)
     findings, _ = accept.apply(findings, accepted, config)
