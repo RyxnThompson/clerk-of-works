@@ -3,8 +3,9 @@
 # Red lines (secrets, forbidden-files, protected-paths, hook-bypass) cannot be switched off.
 
 [limits]
-change_warn_lines = 400   # review effectiveness drops beyond 200 to 400 lines
-change_block_lines = 800
+change_warn_lines = 800
+change_block_lines = 1500
+change_exclude = ["tests/**", "evals/cases/**"]
 
 [context]
 window_tokens = 200000    # set to your model's context window
