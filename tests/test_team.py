@@ -16,9 +16,12 @@ from clerk_of_works.tasks import TaskError
 from tests.helpers import SH, TeamRepos, TempRepo
 
 
-def _run(*argv: str) -> tuple[int, str]:
+def _run(*argv: str, stdin: str | None = None) -> tuple[int, str]:
+    """``stdin`` replaces the runner's own, which a command that reads it would wait on."""
     out = io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+    given = sys.stdin if stdin is None else io.StringIO(stdin)
+    patched = unittest.mock.patch.object(sys, "stdin", given)
+    with patched, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         code = cli.main(list(argv))
     return code, out.getvalue()
 
@@ -800,7 +803,7 @@ class PrePushEnrichmentTests(unittest.TestCase):
             repo.write("shared.py", "from b\n")
             repo.git("add", "shared.py")
             repo.git("commit", "-q", "-m", "branch-b")
-            _code, out = _run("-C", str(repo.root), "pre-push")
+            _code, out = _run("-C", str(repo.root), "pre-push", stdin="")
             self.assertIn("conflict", out.lower())
 
 
@@ -815,7 +818,7 @@ class LazyViewTests(unittest.TestCase):
             repo.write("x.py", "code\n")
             repo.git("add", "x.py")
             repo.git("commit", "-q", "-m", "x")
-            code, out = _run("-C", str(repo.root), "pre-push")
+            code, out = _run("-C", str(repo.root), "pre-push", stdin="")
             self.assertIn("conflicts skipped", out.lower())
             self.assertIn("deps skipped", out.lower())
             self.assertEqual(code, 0)

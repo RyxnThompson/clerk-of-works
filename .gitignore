@@ -104,6 +104,7 @@
 !/evals/*.py
 !/evals/cases/
 !/evals/cases/*.toml
+!/evals/cases/index.txt
 
 !/scripts/
 !/scripts/*.py

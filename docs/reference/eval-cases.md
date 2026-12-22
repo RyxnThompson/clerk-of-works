@@ -16,6 +16,22 @@ Each file in `evals/cases/` is one realistic change and the rules that must fire
 
 Known gaps are reported, not failed. If one starts being caught, the run says so, and you remove its `known_gap` note.
 
+## The list of cases
+
+`evals/cases/index.txt` holds one sorted line per case: its file name, kind, the rules it expects, any pinned severity or message, and its `known_gap` note. `python -m evals` and the unit tests fail, naming the cases, when the list and the case files disagree. So deleting or renaming a case, or changing what it expects, needs a second edit that a reviewer can see. Rewrite the list with:
+
+```sh
+python -m evals --write-index
+```
+
+A removed or changed line has to be explained in the pull request.
+
+The list makes a removal visible; it does not prevent it. A branch can edit the list and the cases together, and a change to a case's files, other settings or `markers` does not change its line.
+
+## Every rule has a case
+
+`tests/test_eval_index.py` fails when a rule in `rules.py` has no case that catches it. A known gap does not count. Rules that no case can reach are listed there in `EXCEPTIONS`, each with its reason; once one gains a case, the test fails until the exception is removed.
+
 ## Keys
 
 | Key              | Meaning                                                                                                                                      |

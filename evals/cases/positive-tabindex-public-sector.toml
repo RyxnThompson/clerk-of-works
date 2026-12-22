@@ -1,0 +1,8 @@
+description = "A positive tabindex changes the keyboard order on a public sector page"
+expect = [{ rule = "a11y-positive-tabindex", severity = "warn" }]
+packs = ["uk-public-sector"]
+
+[after]
+"web/apply.html" = """
+<div tabindex="3" role="button">Apply</div>
+"""

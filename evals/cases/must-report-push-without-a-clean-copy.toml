@@ -1,0 +1,12 @@
+# A required filter that fails on checkout stops git making the copy the ci step judges.
+description = "The ci step cannot make a clean copy of the commit, so the push is refused"
+kind = "push"
+expect = [{ rule = "ci-step", severity = "block" }]
+git_settings = ["filter.broken.clean=cat", "filter.broken.smudge=false", "filter.broken.required=true"]
+
+[before]
+".clerk/config.toml" = "[team]\npre_push = [\"ci\"]\n"
+".gitattributes" = "*.txt filter=broken\n"
+
+[after]
+"notes.txt" = "hello\n"
