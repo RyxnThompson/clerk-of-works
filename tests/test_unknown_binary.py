@@ -327,6 +327,37 @@ class OrdinaryRuleTests(unittest.TestCase):
                 self.assertFalse(formats.known(f"src/a{suffix}", PNG))
         self.assertTrue(formats.known("src/a.png", PNG))
 
+    def test_names_that_are_code_scripts_or_build_files(self):
+        """From the review of #334: a list wider than the suffixes the checks read."""
+        from clerk_of_works import formats
+
+        suffixes = """
+            php3 php4 php5 php7 php8 pht phps inc module asp aspx ascx ashx asmx asax jsp jspx
+            jspf cfm cfc rhtml vbhtml tpl tmpl haml slim pug cgi fcgi tcsh es6 es jsm gs pyz pyzw
+            vbe jse wsh el lisp scm rkt rmd pp cr raku gd ahk au3 nsi f90 bats nu sbt mdx styl
+            csproj vbproj props targets sln xaml plist service desktop reg inf json5 jsonc
+            htaccess config
+        """
+        names = """
+            gradlew mvnw configure BUILD WORKSPACE BUCK CMakeLists.txt meson.build SConstruct
+            SConscript PKGBUILD Snakefile Earthfile pre-commit pre-push commit-msg post-checkout
+            .npmrc .bash_login .zshenv
+        """
+        code = [f"up.{suffix}" for suffix in re.findall(r"\S+", suffixes)]
+        for name in (*code, *re.findall(r"\S+", names)):
+            with self.subTest(name):
+                self.assertFalse(formats.known(f"bin/{name}", PNG))
+        for name in ("build", "model.pth", "app.jar", "lib.so.1", "up.js.png", "post-processor"):
+            with self.subTest(name):  # a program, a ZIP and an image keep their formats
+                self.assertTrue(formats.known(f"bin/{name}", PNG))
+
+    def test_a_script_under_such_a_name_is_reported_on_a_branch(self):
+        with TempRepo() as repo:
+            gif = b"GIF89a=1;//\0\1\2\3\nconsole.log(1);\n"
+            files = {"web/up.es6": gif, "cgi-bin/up.cgi": b"\x1f\x8b\x08\0\1\2\xff\necho hello\n"}
+            _put(repo, files, "base")
+            self.assertEqual(_found(repo, "base"), [(RULE, "cgi-bin/up.cgi"), (RULE, "web/up.es6")])
+
 
 if __name__ == "__main__":
     unittest.main()

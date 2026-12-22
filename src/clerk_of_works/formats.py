@@ -44,24 +44,35 @@ _FORMATS = {
 _KNOWN = re.compile(b"|".join(p for group in _FORMATS.values() for p in group), re.DOTALL)
 
 # Names that a program runs or reads as source. `GIF89a=1;` is a valid first line of a
-# JavaScript file, so under such a name a signature proves nothing.
+# JavaScript file, so under such a name a signature proves nothing. `.pth` is left out:
+# a PyTorch model is a real ZIP under that name.
 _CODE = re.compile(
     r"""
     .*\.(?:
-        [cm]?[jt]sx? | vue | svelte | astro | coffee
-      | py[wix]? | rb | rake | gemspec | php | phtml | phar | p[lm] | t | lua | tcl | r | jl
-      | (?:ba|z|fi|k|c)?sh | command | ps1 | ps[md]1 | bat | cmd | vbs | wsf | hta | awk | sed
-      | java | kts? | groovy | gradle | scala | clj[cs]? | go | rs | swift | dart | applescript
-      | [ch] | cc | [ch]pp | [ch]xx | hh | inl | mm? | csx? | vb | fsx? | exs? | [eh]rl | hs
-      | mli? | nim | zig | d | pas | asm | s | sol | v | vhd | sql | graphql | proto
+        [cm]?[jt]sx? | es6? | js[em] | gs | vue | svelte | astro | coffee
+      | py[wixz]? | pyzw | rb | rake | gemspec | php[3-8s]? | pht | phtml | phar | inc | module
+      | p[lmp] | t | lua | tcl | r | rmd | jl | cr | raku | gd | el | lisp | scm | rkt
+      | (?:ba|z|fi|k|c|tc|w)?sh | bats | nu | f?cgi | command | ps1 | ps[md]1 | bat | cmd
+      | vb[se]? | wsf | hta | awk | sed | applescript | ahk | au3 | nsi
+      | java | kts? | groovy | gradle | scala | sbt | clj[cs]? | go | rs | swift | dart
+      | [ch] | cc | [ch]pp | [ch]xx | hh | inl | mm? | csx? | fsx? | exs? | [eh]rl | hs
+      | mli? | nim | zig | d | pas | f90 | asm | s | sol | v | vhd | sql | graphql | proto
       | tf | tfvars | hcl | nix | bzl | cmake | mk | make | dockerfile
-      | x?html | htm | svg | xml | xslt? | s?css | sass | less | njk | ejs | erb | hbs
-      | mustache | liquid | cshtml | razor | aspx | jsp | twig | jinja2? | j2
-      | json | ya?ml | toml | ini | cfg | conf | env | properties | ipynb
+      | x?html | htm | svg | xml | xslt? | xaml | s?css | sass | less | styl | mdx
+      | as[pcmh]x? | asax | jsp[xf]? | cf[mc] | [rv]b?html | cshtml | razor
+      | njk | ejs | erb | hbs | haml | slim | pug | mustache | liquid | twig | jinja2? | j2
+      | tpl | tmpl | json[5c]? | ya?ml | toml | ini | cfg | conf | config | env | properties
+      | ipynb | [a-z]+proj | props | targets | sln | plist | service | desktop | reg | inf
+      | htaccess
     )
     | (?:gnu)?makefile | (?:docker|container|jenkins)file(?:\..*)?
-    | (?:vagrant|rake|gem|proc|just|brew|pod|fast|tilt)file
-    | \.(?:bashrc|bash_profile|zshrc|profile|envrc|htaccess)
+    | (?:vagrant|rake|gem|proc|just|brew|pod|fast|tilt|snake|earth)file
+    | gradlew | mvnw | configure | cmakelists\.txt | meson\.build | sconstruct | sconscript
+    | (?-i:BUILD|WORKSPACE|BUCK|PKGBUILD)  # `build` can be a compiled program
+    | pre-(?:commit|merge-commit|push|rebase|receive|applypatch|auto-gc)  # git hooks
+    | post-(?:commit|merge|checkout|rewrite|receive|update|applypatch)
+    | (?:prepare-)?commit-msg
+    | \.[a-z_]+rc | \.(?:bash_|z)?(?:profile|login|logout) | \.zshenv
     """,
     re.VERBOSE | re.IGNORECASE | re.DOTALL,
 )
