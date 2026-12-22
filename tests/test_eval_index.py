@@ -22,6 +22,8 @@ EXCEPTIONS = {
     "mutation": "only `clerk mutate` reports it, and no kind of case runs that",
     "overlap": "only `clerk overlap` and the pre-push `overlap` step report it; a push case "
     "has no other branch on a remote, and multi-branch cases do not call it",
+    "conflict-unchecked": "needs `git merge-tree` to fail after it was found to work; a git "
+    "setting that breaks it also fails that check, which runs once in each process",
     "dependency-missing": "'does not exist' needs a registry to say so, and a case must not "
     "depend on the network",
     "dependency-new": "needs a registry's release dates, and a case must not depend on the network",

@@ -138,7 +138,6 @@ marker-on-a-line-whose-value-changed.toml branch expect=[]
 marker-two-in-one-file.toml branch expect=[]
 marker-without-ticket.toml commit expect=["todo-without-ticket"]
 marker-written-by-shell-redirection-still-reported.toml branch expect=[]
-must-report-branches-git-cannot-compare.toml multi-branch expect=["conflict-unchecked"] pins={"conflict-unchecked": {"message_contains": "git merge-tree failed", "severity": "warn"}}
 must-report-merge-gate-with-no-test-command.toml multi-branch expect=["merge-gate"] pins={"merge-gate": {"message_contains": "the combined code was not tested", "severity": "warn"}}
 must-report-push-without-a-clean-copy.toml push expect=["ci-step"] pins={"ci-step": {"severity": "block"}}
 must-report-scan-without-semgrep.toml scan expect=["security-scan"] pins={"security-scan": {"message_contains": "no security analysis ran", "severity": "warn"}}
