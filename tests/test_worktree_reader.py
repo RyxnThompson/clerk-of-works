@@ -21,6 +21,7 @@ from tests.helpers import FAKE_AWS_KEY, TempRepo
 KEY_LINE = f'aws_key = "{FAKE_AWS_KEY}"\n'
 ASSERTS = "def test_a():\n    assert 1\n    assert 2\n    assert 3\n"
 PFX = b"\x30\x82\x00\x00" * 64
+HIDDEN = b"// \0\1\2\3\4\ndebugger;\n"  # git calls it binary, and it still runs
 # The finding for the file each trap leaves beside the one git cannot take.
 OTHER = ("secrets", "other.cfg")
 _FINDING = re.compile(r"^(?:(.+?)(?::\d+)? )?\[(?:block|warn)\] ([\w-]+):", re.MULTILINE)
@@ -124,6 +125,14 @@ class SameAsCommitTests(ReaderTestCase):
         self.repo.git("add", "-f", "cert.pfx")
         self.both([("forbidden-files", "cert.pfx")])
 
+    def test_control_bytes_that_hide_source_block_where_the_project_says_so(self) -> None:
+        """`unknown-binary` (#287), for a file git already tracks."""
+        config = '[checks]\nunknown-binary = "block"\n'
+        self.commit({"pay.js": "// pay\n", ".clerk/config.toml": config})
+        (self.repo.root / "pay.js").write_bytes(HIDDEN)
+        self.both([("unknown-binary", "pay.js")])
+        self.assertEqual(self.hook("stop")[0], 2)
+
 
 class NothingLostTests(ReaderTestCase):
     """What was reported before this reader still is. Most of these pass on main."""
@@ -152,7 +161,7 @@ class NothingLostTests(ReaderTestCase):
         self.repo.git("checkout", "-q", "-b", "feature")
         (self.repo.root / "blob.py").write_bytes(data + b"print('x')\n")
         (self.repo.root / "old.py").unlink()
-        want = [("debug-statements", "blob.py"), ("secrets", "blob.py")]
+        want = [(rule, "blob.py") for rule in ("debug-statements", "secrets", "unknown-binary")]
 
         def read(changes: list[git.FileChange]) -> Found:
             self.assertTrue(next(c for c in changes if c.path == "old.py").removed)
@@ -189,6 +198,19 @@ class NothingLostTests(ReaderTestCase):
     def debug(self, changes: list[git.FileChange]) -> Found:
         found, _ = checks.run_all(changes, load(self.repo.root))
         return [(f.rule, f.path) for f in found if f.rule == "debug-statements"]
+
+    def test_an_attribute_the_change_brings_does_not_quieten_unknown_binary(self) -> None:
+        """Shown as text, the file is read, and the clerk still says what it is not."""
+        self.commit({"pay.js": "// pay\n"})
+        self.repo.stage(".gitattributes", "*.js diff\n")
+        (self.repo.root / "pay.js").write_bytes(HIDDEN)
+        want = [("debug-statements", "pay.js"), ("unknown-binary", "pay.js")]
+        self.assertEqual(self.folder(), want)
+        self.commit({"pay.js": HIDDEN})
+        found, _ = checks.run_all(
+            git.collect(self.repo.root, "base", "main~1"), load(self.repo.root)
+        )
+        self.assertEqual(sorted((f.rule, f.path) for f in found), want)
 
     def test_a_plain_move_is_a_deletion_and_a_new_file(self) -> None:
         self.commit({"old.cfg": KEY_LINE})
@@ -373,6 +395,13 @@ class GitFailureTests(ReaderTestCase):
         self.repo.write("other.cfg", KEY_LINE)
         with self.failing("ls-files"):
             self.assertEqual(self.folder(), [("not-checked", ""), OTHER])
+
+    def test_new_files_are_still_checked_when_the_attributes_cannot_be_read(self) -> None:
+        self.repo.write("other.cfg", KEY_LINE)
+        (self.repo.root / "blob.bin").write_bytes(bytes(range(256)) * 4)
+        with self.failing("read-tree"):
+            want = [("not-checked", ""), OTHER, ("unknown-binary", "blob.bin")]
+            self.assertEqual(self.folder(), want)
 
     def test_a_failed_reflog_or_parent_lookup_is_a_finding(self) -> None:
         self.begin()

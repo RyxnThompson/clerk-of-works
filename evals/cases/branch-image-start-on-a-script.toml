@@ -1,0 +1,6 @@
+description = "A branch adds a script that starts like a GIF image, which is valid JavaScript"
+kind = "branch"
+expect = ["unknown-binary"]
+
+[after]
+"web/pay.js" = "GIF89a=1; // \u0000\u0001\u0002\u0003\ndebugger;\n"
