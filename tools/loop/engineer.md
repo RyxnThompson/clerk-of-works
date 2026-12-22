@@ -116,7 +116,7 @@ tokens: <number, or unknown>
 
 12. Read the whole review, inline comments included, and its `loop-review` block.
     - `verdict: ready`: you are finished. Push nothing more, task notes included (unpushed notes are lost, on purpose), and post nothing. End by telling Ryan the pull request is ready for him.
-    - `verdict: changes`: check each finding by running it before you act on it. Fix the blocking ones, with a test for each that failed before your fix. If you disagree with one, say why with evidence and leave the code. Take small non-blocking ones only if they are in scope. Set `head: pending` before you push. Do steps 6 and 7 again, then run `text` with `<round>` one higher, replace the Evidence section and block with it, and give `model:` as it is now. Post **one** pull request comment that answers every finding: fixed in which commit, or not and why. Go back to step 9.
+    - `verdict: changes`: check each finding by running it before you act on it. Fix the blocking ones, with a test for each that failed before your fix. If you disagree with one, say why with evidence and leave the code. Take small non-blocking ones only if they are in scope. Set `head: pending` before you push. Do steps 6 and 7 again, then run `text` with `<round>` one higher, replace the Evidence section and block with it, and fill it in as in step 8, with `model:` as it is now. Post **one** pull request comment that answers every finding: fixed in which commit, or not and why. Go back to step 9.
 13. Stop, whatever is left, when:
     - a third review still says `changes` (you get two fix rounds)
     - `blocking` did not fall from one review to the next
