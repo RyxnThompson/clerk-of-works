@@ -18,7 +18,7 @@ A step has an edge. A change accepted at exactly 1,200 lines that a one-line edi
 
 Because the id names the whole change, the id that accepts a branch in CI is the one `clerk check --base` prints. An id from the commit hook matches it only when the branch is that one commit, so `clerk accept` also takes the id of a finding on the whole branch against its base, and the next commit carries the trailer. A person can also type the trailer into the message of a commit on the branch, for example in the web editor of the code host, as `Clerk-Accepted: <id> change-size (why the size is acceptable)`.
 
-Agents are blocked from the command, the file and writing the trailer.
+An agent is refused the command, edits to the file, and a trailer typed in a `git commit` command. That stops one accepting a finding in passing. It does not stop a trailer the agent writes to a file that git reads, or an agent that hides what it is. The control is a person's approval of the pull request on the platform, where the report lists every acceptance. See [People-only commands](runtime-guards.md#people-only-commands).
 
 The file is local and never meant to be committed. Where a branch is judged (`clerk check --base`, or any check in CI), a copy that git tracks is ignored, so a branch cannot accept its own findings by committing one, and `policy-change` reports a branch that commits it.
 

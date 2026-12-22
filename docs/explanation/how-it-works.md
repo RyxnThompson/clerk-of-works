@@ -24,7 +24,7 @@ The commit hook and CI read what actually changed, so they are the security boun
 
 A few rules never bend, in any layer: secrets, forbidden files (such as `.env`), protected paths (the clerk's own config and your CI files) and hook bypasses such as an agent accepting its own finding. Their exceptions are always visible in the change itself, such as a `clerk:allow-secret` comment. A force push to main is not one of these rules: your hosting platform's branch rule refuses it, if you have turned the rule on.
 
-Everything else can be tuned in `.clerk/config.toml`, and a person can accept a wrong finding once, on record, with `clerk accept <id>`. Agents cannot accept findings. [Why exceptions work this way](exceptions.md) explains the reasoning.
+Everything else can be tuned in `.clerk/config.toml`, and a person can accept a wrong finding once, on record, with `clerk accept <id>`. An agent that runs it is refused. [Why exceptions work this way](exceptions.md) explains the reasoning.
 
 ## Only what changes
 
@@ -49,7 +49,7 @@ In practice you give short instructions and the agent does the rest:
 | "Why was that blocked?"    | Runs `clerk explain <rule>` and tells you                                                                                                                                                                        |
 | "Release 0.7.2"            | Assembles the changelog, bumps the version and opens the release pull request                                                                                                                                    |
 
-You are accountable for the code, so you decide how much to hand over. A person merges: the accountable human reviews an exact revision and decides it goes in. Agents prepare the evidence, confirm CI is green and the branch merges cleanly, and report when a pull request is ready, but they do not merge. This is enforced by the platform (branch protection rules and who holds merge rights), not by the clerk. A few other decisions also stay with a person: accepting a wrong finding, approving shared-core changes and widening a task's scope. The clerk enforces those: agents can't run `clerk accept`, `clerk approve` or `clerk task scope`, or edit the clerk's config or CI files.
+You are accountable for the code, so you decide how much to hand over. A person merges: the accountable human reviews an exact revision and decides it goes in. Agents prepare the evidence, confirm CI is green and the branch merges cleanly, and report when a pull request is ready, but they do not merge. This is enforced by the platform (branch protection rules and who holds merge rights), not by the clerk. A few other decisions also stay with a person: accepting a wrong finding, approving shared-core changes and widening a task's scope. The clerk refuses an agent that runs `clerk accept`, `clerk approve` or `clerk task scope`, or that edits the clerk's config or CI files. This stops an agent doing it in passing, not one that hides what it is, so your approval of the pull request is still the control. [People-only commands](runtime-guards.md#people-only-commands) lists the limits.
 
 ## It does not replace your linter
 

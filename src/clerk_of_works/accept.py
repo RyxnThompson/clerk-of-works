@@ -8,8 +8,10 @@ commit in this worktree skips it, and the commit records it as a trailer:
 CI reads those trailers, so the same finding passes there. It stays in the report
 of every `clerk check`, marked accepted, with what accepted it: a trailer or the local list.
 The clerk cannot tell who wrote either, so no output says that a person did.
-Agents cannot run `clerk accept`, edit the local file or write the trailer (see
-hooks.guard_command).
+An agent that runs `clerk accept`, edits the local file or types the trailer into a
+`git commit` command is refused (see people.py and hooks.guard_command). That stops one
+doing it in passing. It can still write the trailer to a file git reads, so the control
+is a person's approval of the pull request.
 
 Red lines (secrets, forbidden files, protected paths, hook bypasses, and any rule a
 standards pack the config names makes one: ``Config.red_line``) cannot be accepted

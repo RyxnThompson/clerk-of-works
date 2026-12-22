@@ -15,7 +15,7 @@ AI models get better, but some problems do not go away:
 
 - **Agents can bypass their own instructions.** The clerk's checks are code, not instructions, so the agent cannot talk its way past them. CI runs them again where the agent cannot reach.
 - **Secrets, protected files and safety checks need hard boundaries.** Red lines always block: no setting, prompt or commit message can switch them off.
-- **Evidence and accountability matter.** Every accepted finding is recorded with a reason. Commits record AI assistance and the accountable person. Agents cannot accept findings or approve shared-core changes; only people can.
+- **Evidence and accountability matter.** Every accepted finding is recorded with a reason. Commits record AI assistance and the accountable person. Accepting findings and approving shared-core changes is for people, and an agent that tries is refused.
 - **Not every team runs frontier models.** The checks are deterministic code, not model calls, so they work the same with any model, any agent, and make no model calls.
 
 The clerk only looks at what changes, so existing code never blocks you. Add it to a large old codebase on day one.
@@ -75,7 +75,7 @@ All checks are deterministic code, not model calls, so they are fast, predictabl
 
 **Red lines (always block, cannot be overridden):** secrets, forbidden files such as `.env` and Terraform state, protected clerk and CI files, and hook bypasses. No prompt, setting or commit message can switch them off.
 
-**People stay in charge:** only a person can approve edits to shared files, widen a task's scope, or accept a wrong finding (other than a red line). Each acceptance is recorded in the commit with a reason.
+**People stay in charge:** approving edits to shared files, widening a task's scope and accepting a wrong finding (other than a red line) are for a person, and `clerk` refuses them in an agent's shell. Each acceptance is recorded in the commit with a reason, for the person who approves the pull request. [What this does not stop](docs/explanation/runtime-guards.md#people-only-commands).
 
 **Security and supply chain:** a Semgrep scan of changed code, new packages and Terraform modules checked against their registry for invented or brand-new names, and unpinned dependencies.
 

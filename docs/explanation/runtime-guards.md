@@ -35,7 +35,7 @@ Text fed to a shell, through `| sh`, `eval`, `<<<` or a heredoc, is treated as c
 - **Loop detection.** The same tool call repeated 3 times in the last 20 is blocked once, with advice to change approach, then the count resets.
 - **Context budget.** At 50%, 70% and 85% of the context window, the agent gets one message per level.
 - **Scope fence.** See [below](#scope-fence).
-- **People-only commands.** Agents cannot run `clerk accept` (with an id), `clerk approve` (with a path), `clerk uninstall` or `clerk task scope`, however they are spelled, including `python -m clerk_of_works`. They cannot write a `Clerk-Accepted` trailer through any tool, or ask git to write one (`-c trailer.*.key`, `interpret-trailers`).
+- **People-only commands.** An agent that runs `clerk accept` (with an id), `clerk approve` (with a path), `clerk uninstall`, `clerk task scope` or `clerk task start --scope` is refused. So is one that types a `Clerk-Accepted` line in a `git commit` or `git merge` command. [People-only commands](#people-only-commands) says how, and what this does not stop.
 - **Force pushes are not matched.** A command that force-pushes, even to `main`, is not blocked before it runs. Reading how a command is typed cannot be made complete. The control is your hosting platform's branch rule, which refuses a force push whoever sends it: on GitHub, a ruleset or branch protection on `main` that blocks force pushes and deletion. Turn it on. The rule protects only the branches it lists: `--mirror`, `--all` and pushes to other remotes, such as a fork, are outside it. Once [#194](https://github.com/clerk-of-works-org/clerk-of-works/issues/194) lands, `clerk doctor` will show whether it is on.
 - **Skipped or redirected git hooks are not matched.** A command that skips hooks (`git commit --no-verify` or `-n`) or points git at another hooks folder (`core.hooksPath`) is not blocked before it runs. Reading how a command is typed cannot be made complete, and it blocked ordinary commands that only mentioned the flag. The commit is reported afterwards instead: it has no `Clerk-Checked` line, so `clerk check --base` lists it as [`unchecked-commit`](../reference/checks.md). That report is off by default: turn it on with `[provenance] require_checked`. Set to `"block"`, or to `"warn"` where CI fails on warnings, the `ci` pre-push step and CI refuse the branch. While hooks are redirected the pre-push step does not run either, so only CI sees it. The line is a signal, not proof: it can be typed.
 - **Stop guard.** When the agent tries to stop while blocking checks fail on its uncommitted work or this session's commits, it is refused, up to 3 times, then told to report what is outstanding.
@@ -59,7 +59,23 @@ The scope fence has two rules. It always blocks agent writes outside the reposit
 
 The scope fence is enforced at the agent hook layer, not at the git level. The commit hook and CI do not check it, because they judge the change itself, not where it was written from.
 
-Only people can change the fence. A person runs `clerk task scope <id> <paths...>` with the **full** new list, for example `clerk task scope PAY-12 "src/pay/**" "tests/pay/**"`. With no paths, the task may change anything in the project. Agents are blocked from `clerk task scope`, from setting `--scope` or starting another task while one is fenced, and from the file that stores the scope. `.clerk/config.toml` is itself protected, so an agent cannot widen the fence by editing the config.
+Only people can change the fence. A person runs `clerk task scope <id> <paths...>` with the **full** new list, for example `clerk task scope PAY-12 "src/pay/**" "tests/pay/**"`. With no paths, the task may change anything in the project. Agents are refused `clerk task scope`, `clerk task start --scope`, starting another task while one is fenced, and edits to the file that stores the scope. [People-only commands](#people-only-commands) gives the limits of this. `.clerk/config.toml` is itself protected, so an agent cannot widen the fence by editing the config.
+
+## People-only commands
+
+Two guards refuse these commands. Neither searches text, so a file, a note or a commit message may mention them.
+
+- **The command itself.** `clerk` refuses in a shell that an agent's tool started, before it does anything, with exit code 2. It knows such a shell by a variable the tool sets there: `CLAUDE_CODE_CHILD_SESSION`, `CURSOR_AGENT`, `GEMINI_CLI`, `CODEX_THREAD_ID`, `CODEX_SANDBOX`, `COPILOT_CLI`, `COPILOT_AGENT_SESSION_ID`, `VSCODE_AGENT` or, for Kiro, `AGENT_CONTEXT_OUT`. The message names the one it saw. Your own terminal has none of them, so you can run everything there while an agent works in the same folder.
+- **The agent hook.** It blocks the same commands before they run, for tools that set no variable, such as Claude Code before 2.1.172. It reads which program each command runs, and sees past `uv run`, `uvx`, `poetry run`, `mise exec --` and `python -m`. It also blocks a `git commit` or `git merge` whose `-m`, `--message` or `--trailer` holds a line starting `Clerk-Accepted:`, or whose `-c trailer.<name>.key` names it.
+
+This stops an agent doing it in passing. It does not stop these:
+
+- An acceptance line that git reads from a file or an editor (`git commit -F`), or that a script, a git alias or a tool such as `gh` writes. Nothing stops one before the commit.
+- An agent that clears the variable and runs `clerk` in a way the hook does not see, such as from a script.
+
+The control is a person's approval of the pull request on your hosting platform. CI lists every accepted finding there and says that the clerk cannot tell who wrote the acceptance. Turn on required reviews, and do not let an agent's account approve.
+
+If `clerk` refuses you, your terminal was started by an agent's tool. Open a new one.
 
 ## What the runtime guards cannot see
 

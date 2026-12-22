@@ -29,14 +29,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SEPARATORS = {"&&", "||", ";", "|", "&", "|&", ";;", "(", ")", "\n", "$(", "`", "{", "}"}
+_SEPARATOR_RUN = re.compile(r"(?!\{\}$)[();|&\n{}]+")  # `&&` and a newline, or a blank line
 REDIRECTS = {">", ">>", ">|", "&>", "&>>", "<>"}
 _WRAPPERS = {"sudo", "doas", "env", "time", "nohup", "command", "exec", "nice", "ionice",
-             "stdbuf", "timeout", "xargs", "builtin", "then", "do", "else", "!"}  # fmt: skip
+             "stdbuf", "timeout", "xargs", "builtin", "if", "then", "do", "else", "!"}  # fmt: skip
 _WRAPPER_OPTIONS_WITH_VALUES = {"-u", "-g", "-C", "-k", "-n", "-s", "-o", "-e", "-I", "-L", "-P"}
 _SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _HARMLESS_TARGETS = {"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
-_HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][\w.-]*)\2")
+_HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)\s*(['\"]?)\\?([A-Za-z_][\w.-]*)\2")
 _ROUGH_TOKEN = re.compile(r"\|\||&&|;;|&>>|&>|>>|>\||<>|[;&|<>(){}\n]|[^\s;&|<>(){}]+")
 WILDCARD = re.compile(r"[*?[]")
 
@@ -74,18 +75,42 @@ class Simple:
     redirects: list[str]
 
 
-def strip_heredocs(command: str) -> str:
-    """Drop heredoc bodies: they are data for a command, not commands."""
+def _quote_after(text: str, quote: str) -> str:
+    """The quote still open at the end of ``text``, which began inside ``quote``, or ""."""
+    escaped = False
+    for char in text:
+        if escaped:
+            escaped = False
+        elif char == "\\" and quote != "'":
+            escaped = True
+        elif char == quote:
+            quote = ""
+        elif not quote and char in "'\"":
+            quote = char
+    return quote
+
+
+def strip_heredocs(command: str, keep_quoted: bool = False) -> str:
+    """Drop heredoc bodies: they are data for a command, not commands. ``keep_quoted``
+    keeps the body of one inside a double-quoted argument, as in `-m "$(cat <<EOF ...`,
+    as text of that argument."""
     out: list[str] = []
-    ends: list[tuple[str, bool]] = []
+    ends: list[tuple[str, bool, bool]] = []
+    quote = ""
     for line in command.split("\n"):
         if ends:
-            delimiter, tabs = ends[0]
-            if (line.lstrip("\t") if tabs else line) == delimiter:
+            delimiter, tabs, keep = ends[0]
+            body = line.lstrip("\t") if tabs else line
+            if body == delimiter:
                 ends.pop(0)
+            elif keep:
+                out.append(body.replace("\\", "\\\\").replace('"', '\\"'))
             continue
         out.append(line)
-        ends += [(m.group(3), m.group(1) == "-") for m in _HEREDOC.finditer(line)]
+        for m in _HEREDOC.finditer(line):
+            keep = keep_quoted and _quote_after(line[: m.start()], quote) == '"'
+            ends.append((m.group(3), m.group(1) == "-", keep))
+        quote = _quote_after(line + "\n", quote)
     return "\n".join(out)
 
 
@@ -136,10 +161,11 @@ def _resolve(base: Path | None, target: str) -> Path | None:
     return path if path.is_absolute() else base / path
 
 
-def commands(command: str, cwd: Path) -> list[Simple]:
-    """Split a command line into simple commands, following ``cd``, ``sh -c`` and ``eval``."""
+def commands(command: str, cwd: Path, keep_quoted: bool = False) -> list[Simple]:
+    """Split a command line into simple commands, following ``cd``, ``sh -c`` and ``eval``.
+    ``keep_quoted`` is for ``strip_heredocs``."""
     walker = _Walker(cwd, depth=0)
-    walker.walk(_tokens(strip_heredocs(command)))
+    walker.walk(_tokens(strip_heredocs(command, keep_quoted)))
     return walker.out
 
 
@@ -160,7 +186,7 @@ class _Walker:
     def _take(self, tokens: list[str], i: int) -> int:
         token = tokens[i]
         nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
-        if token in SEPARATORS or token == "$":
+        if token in SEPARATORS or token == "$" or _SEPARATOR_RUN.fullmatch(token):
             self._flush()
             return i
         if token in REDIRECTS or token == ">&":

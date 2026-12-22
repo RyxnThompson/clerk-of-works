@@ -9,7 +9,9 @@ stdout (Kiro, generic) or as ``additionalContext`` JSON (Claude Code).
 
 from __future__ import annotations
 
+import argparse
 import contextlib
+import itertools
 import json
 import os
 import re
@@ -19,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from clerk_of_works import accept, caught, checks, git, guards, shell, tasks, team, trailers
+from clerk_of_works import accept, caught, checks, git, guards, people, shell, tasks, team, trailers
 from clerk_of_works import config as config_mod
 from clerk_of_works.checks import files, secrets
 from clerk_of_works.config import Config
@@ -44,17 +46,15 @@ _CONTENT_KEYS = (
     "content", "new_string", "new_str", "file_text", "text", "contents", "newContent", "new_source"
 )  # fmt: skip
 _COMMAND_KEYS = ("command", "cmd", "script")
-# A Clerk-Accepted trailer at the start of a line, as in a commit message.
-_ACCEPT_TRAILER = re.compile(r"(?im)^clerk-accepted\s*[:=]")
-_TRAILER_FORGE = re.compile(r"(?i)clerk-accepted\s*[:=]|trailer\.[^\s=]*\.key|interpret-trailers")
-# People-only clerk commands, however they are reached: xargs, uv run, $(which clerk) ...
-_PEOPLE_ONLY = re.compile(r"(?i)\bclerk(?:_of_works)?\b[^;&|\n]*?\b(accept|approve|uninstall)\b")
-_LISTING = re.compile(r"^\s*clerk\s+(accept|approve)\s*$")
-_SCOPE_CHANGE = re.compile(
-    r"(?i)\bclerk(?:_of_works)?\b[^;&|\n]*?\btask\b[^;&|\n]*?(\bscope\b|--scope)"
-)
-_TASK_START = re.compile(r"(?i)\bclerk(?:_of_works)?\b[^;&|\n]*?\btask\b[^;&|\n]*?\bstart\b")
-_SEARCHERS = {"grep", "egrep", "fgrep", "rg", "ag", "ack", "cat", "less", "head", "tail"}
+# An acceptance at the start of a line of a commit message, and git told to write one.
+_ACCEPTANCE = re.compile(rf"(?im)^{accept.TRAILER}[ \t]*[:=]")
+_TRAILER_KEY = re.compile(rf"(?i)trailer\..+\.key=\s*{accept.TRAILER}\b.*")
+# git commit and merge options whose value goes in the message: `-m x`, `-amx`,
+# `--message=x` and `--trailer x`, with the shortened names git allows.
+_MESSAGE = re.compile(r"(?s)-[aeinopqsvz]*m(.*)|--(?:m|me|mes\w*|tr\w*)(?:=(.*))?")
+# What a command may be run through and still be seen; clerk itself refuses the rest.
+_RUN_THROUGH = (["uv", "run"], ["uvx"], ["poetry", "run"], ["mise", "exec", "--"],
+                ["mise", "x", "--"])  # fmt: skip
 # Paths named in a patch, as apply_patch-style tools and `git apply` take them.
 _PATCH_PATH = re.compile(
     r"^(?:\*\*\* (?:Add|Update|Delete) File: |\*\*\* Move to: "
@@ -211,8 +211,6 @@ def guard_write(event: Event, config: Config) -> list[Finding]:
     team = files.guard_team_files(rel, config)
     if team:
         return team
-    if _ACCEPT_TRAILER.search(event.content):
-        return [_forged_acceptance()]
     if secrets.ALLOW_MARKER in event.content:  # before the scan, and whatever it would find
         return [_own_allow_marker(rel)]
     lines = list(enumerate(event.content.splitlines(), start=1))
@@ -242,8 +240,9 @@ def _forged_acceptance() -> Finding:
 def guard_command(event: Event, config: Config) -> list[Finding]:
     command, base = event.command, event.base(config)
     simples = shell.commands(command, base)
-    findings = _hook_bypass(command, simples)
-    findings += _people_only(command, simples, config)
+    joined = command.replace("\\\n", "")  # a command carried on over several lines
+    findings = _forged_line(shell.commands(joined, base, keep_quoted=True))
+    findings += _people_only(shell.commands(joined, base), config)
     findings += _shell_guard(simples, config)
     if not findings and shell.feeds_a_shell(simples):
         # Text fed to a shell is code: any protected name in it, heredocs included, counts.
@@ -252,36 +251,78 @@ def guard_command(event: Event, config: Config) -> list[Finding]:
     return findings + _patch_guard(command, base, config)
 
 
-def _only_searches(simples: list[shell.Simple]) -> bool:
-    """One read-only search, such as grep or git log, which may mention anything."""
-    if len(simples) != 1 or not simples[0].words or simples[0].redirects:
-        return False
-    name, args = shell.program(simples[0].words[0]), simples[0].words[1:]
-    if name == "git":
-        return shell.git_subcommand(args)[0] in ("log", "show", "grep", "diff", "blame")
-    return name in _SEARCHERS
-
-
 def _bypass(message: str, fix: str = "fix the failing check instead of bypassing it") -> Finding:
     return Finding("hook-bypass", "block", message, fix=fix)
 
 
-def _hook_bypass(command: str, simples: list[shell.Simple]) -> list[Finding]:
-    # Force pushes are not read from command text (#199, step 4): the hosting
-    # platform's branch rule refuses them, whoever runs the command.
-    if _TRAILER_FORGE.search(command) and not _only_searches(simples):
-        return [_forged_acceptance()]
+def _run_through(words: list[str]) -> list[str]:
+    """The command itself, past runners such as `uv run`, with its program's plain name."""
+    words = [shell.program(w) for w in words[:1]] + words[1:]
+    for runner in _RUN_THROUGH:
+        if words[: len(runner)] == runner:
+            return _run_through(words[len(runner) :])
+    return words
+
+
+def _forged_line(simples: list[shell.Simple]) -> list[Finding]:
+    """A `git commit` or `git merge` that is given an acceptance to write."""
+    for simple in simples:
+        words = _run_through(simple.words)
+        sub, rest = shell.git_subcommand(words[1:])
+        if not words or words[0] != "git" or sub not in ("commit", "merge"):
+            continue
+        before = words[1 : len(words) - len(rest) - 1]
+        keyed = any(o == "-c" and _TRAILER_KEY.fullmatch(v) for o, v in itertools.pairwise(before))
+        if keyed or any(_ACCEPTANCE.search(text) for text in _message_texts(rest)):
+            return [_forged_acceptance()]
     return []
 
 
-def _people_only(command: str, simples: list[shell.Simple], config: Config) -> list[Finding]:
+def _message_texts(args: list[str]) -> list[str]:
+    """What the arguments of `git commit` or `git merge` put in the message."""
+    texts = []
+    left = iter(args)
+    for arg in left:
+        if arg == "--":  # only paths follow
+            break
+        if match := _MESSAGE.fullmatch(arg):
+            joined = match.group(1) or match.group(2)
+            texts.append(next(left, "") if joined is None else joined)
+    return texts
+
+
+def _clerk_arguments(words: list[str]) -> list[str] | None:
+    """The arguments ``clerk`` is given, or None when another program runs."""
+    words = _run_through(words)
+    if words[:1] == ["clerk"]:
+        return words[1:]
+    if words[:1] in (["python"], ["py"]) and "-m" in words:
+        at = words.index("-m")
+        options = all(w.startswith("-") for w in words[1:at])
+        if options and words[at + 1 : at + 2] == ["clerk_of_works"]:
+            return words[at + 2 :]
+    return None
+
+
+def _parsed_clerk(words: list[str]) -> argparse.Namespace | None:
+    """The command as ``clerk`` parses it, without a trailing `# comment`, which the
+    reader leaves in; a quoted value may also start with #, so then with it."""
+    from clerk_of_works import cli  # here, because cli imports this module
+
+    args = _clerk_arguments(words)
+    if args is None:
+        return None
+    comment = next((i for i, a in enumerate(args) if a.startswith("#")), len(args))
+    return cli.parsed(args[:comment]) or cli.parsed(args)
+
+
+def _people_only(simples: list[shell.Simple], config: Config) -> list[Finding]:
     """Commands that change the guardrails themselves are for people, not agents."""
-    if _only_searches(simples) or _LISTING.match(command):
-        return []
-    match = _PEOPLE_ONLY.search(command)
-    if match:
-        sub = match.group(1).lower()
-        if sub == "approve":
+    for simple in simples:
+        args = _parsed_clerk(simple.words)
+        cwd = simple.cwd or config.root
+        wanted = people.action(args, cwd) if args else ""
+        if wanted == "approve":
             return [
                 Finding(
                     "shared-core",
@@ -290,12 +331,14 @@ def _people_only(command: str, simples: list[shell.Simple], config: Config) -> l
                     fix="ask a person to run `clerk approve` if the change is needed",
                 )
             ]
-        return [_bypass(f"only a person can run `clerk {sub}`", "fix the finding, or ask the user")]
-    if _SCOPE_CHANGE.search(command):
-        return [_scope_finding(config, "only a person can set what a task may change")]
-    task, scope = guards.active_scope(config.root)
-    if scope and _TASK_START.search(command):
-        return [_scope_finding(config, f"a person limited task {task} to {', '.join(scope)}")]
+        if wanted == "task start":
+            task, scope = guards.active_scope(config_mod.find_root(cwd / args.root))
+            return [_scope_finding(config, f"a person limited task {task} to {', '.join(scope)}")]
+        if wanted.startswith("task"):
+            return [_scope_finding(config, "only a person can set what a task may change")]
+        if wanted:
+            why = f"only a person can run `clerk {wanted}`"
+            return [_bypass(why, "fix the finding, or ask the user")]
     return []
 
 

@@ -12,7 +12,7 @@ One task, one branch, one worktree, one slot. `clerk task start --worktree` crea
 
 `task start --worktree` refuses a fourth active agent (`[team] max_agents`), because review quality, not agent throughput, is the bottleneck. Idle worktrees do not count. After creating the worktree, the clerk makes an initial commit of the task state files (scope, feature list, progress header), so teammates see the scope as soon as the branch is pushed.
 
-Task scope is stored in two places. The local copy in `.clerk/local/active-task.json` gates the scope fence while the agent works. The committed copy in `.clerk/state/<id>/scope.json` lets other branches read it, so scope overlap can be checked at task start and from the dashboard on another machine. Only people can set or widen the scope.
+Task scope is stored in two places. The local copy in `.clerk/local/active-task.json` gates the scope fence while the agent works. The committed copy in `.clerk/state/<id>/scope.json` lets other branches read it, so scope overlap can be checked at task start and from the dashboard on another machine. Setting or widening the scope is for people: `clerk` refuses it in an agent's shell.
 
 ## Active branches
 

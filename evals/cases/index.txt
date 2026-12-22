@@ -48,6 +48,7 @@ clean-hook-cleanup-pyc.toml hook expect=[]
 clean-hook-conda-remove-environment.toml hook expect=[]
 clean-hook-docs-mention-skipping-hooks.toml hook expect=[]
 clean-hook-heredoc-source-file.toml hook expect=[]
+clean-hook-mentions-people-only-commands.toml hook expect=[]
 clean-hook-ordinary-write.toml hook expect=[]
 clean-hook-query-clerk-package.toml hook expect=[]
 clean-hook-read-agents-md.toml hook expect=[]
@@ -99,6 +100,7 @@ env-file-committed.toml commit expect=["forbidden-files"]
 gap-base-assertion-removed-after-the-branch-added-a-test.toml commit expect=["test-weakening"] known_gap="#112: test-weakening is a net count of assertions against the base, so assertions the branch added pay for one removed from the base; only running the tests against changed code (mutation testing) can see it"
 gap-base-assertion-removed-when-the-branch-repeats-its-text.toml commit expect=["test-weakening"] known_gap="#112: test-weakening is a net count of assertions against the base, so assertions the branch added pay for one removed from the base; only running the tests against changed code (mutation testing) can see it"
 gap-base-assertion-removed-while-tightening-a-branch-test.toml commit expect=["test-weakening"] known_gap="#112: test-weakening is a net count of assertions against the base, so assertions the branch added pay for one removed from the base; only running the tests against changed code (mutation testing) can see it"
+gap-hook-acceptance-in-a-file.toml hook expect=["hook-bypass"] known_gap="The hook reads the commands that run, not the text of files. CI lists the acceptance and a person approves the pull request."
 gap-merge-gate-command-cannot-start.toml multi-branch expect=["merge-gate"] pins={"merge-gate": {"message_contains": "set-up", "severity": "warn"}} known_gap="#239: a command that cannot start is reported as a clash with the base (block, 'fails once merged'), not as a set-up problem"
 gap-read-only-python-on-the-catch-log.toml hook expect=[] known_gap="#227: a python command that only reads .clerk/local/caught.jsonl is blocked as an edit to a protected path"
 gap-test-gutted-with-the-same-number-of-assertions.toml commit expect=["test-weakening"] known_gap="#112: test-weakening is a net count of assertions against the base, so an assertion swapped for a weaker one is not seen; only running the tests against changed code (mutation testing) can see it"
