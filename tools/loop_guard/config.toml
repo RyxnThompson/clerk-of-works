@@ -5,10 +5,9 @@ max_fix_rounds = 2
 # Accounts whose reviews, reports and briefs count. Anyone can comment on a public
 # repository, so text from other accounts is ignored.
 trusted_authors = ["RyxnThompson", "ryxn-agent"]
-# Pull requests from these accounts have no session behind them, so no report or brief.
-exempt_authors = ["dependabot[bot]"]
-# How a brief's comment must start.
-brief_header = "**Brief `brief-"
+# Accounts agents open pull requests from. Theirs must carry loop blocks. A pull request
+# from any other account with no loop block is a person's own, and is left alone.
+agent_authors = ["ryxn-agent"]
 # Older names of this repository that a brief link may still use.
 former_repositories = ["RyxnThompson/clerk-of-works"]
 # The account the workflow comments as. The guard edits only this account's comment.

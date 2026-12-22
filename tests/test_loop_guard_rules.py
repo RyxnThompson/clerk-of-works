@@ -335,8 +335,35 @@ class BriefLinkTests(unittest.TestCase):
 
     def test_comment_that_is_not_a_brief(self):
         link = BRIEF.replace("900", "902")
-        why = "The linked comment does not start with the brief header, `` **Brief `brief- ``."
-        self.assert_escalated(why, body=report_body(brief=link))
+        self.assert_escalated(rules.NOT_A_BRIEF, body=report_body(brief=link))
+
+    def first_line_is_a_brief(self, line):
+        comment = rules.Entry(AGENT, NOW, line + "\nDo it.", issue=264)
+        return not rules.decide(series(), CONFIG, REPO, {900: comment}.get).problems
+
+    def test_both_styles_of_brief_header(self):
+        for line in (
+            "**Brief `brief-264-engineer-r0-20261221-2316`** (Ryan's go-ahead)",
+            "**brief-297-r1** (fix round 1, engineer)",
+            "**brief-291-review-r0** (reviewer, round 0)",
+            "**Brief `brief-199s5-reviewer-r0-20261220-2218`**: REVIEWER",
+        ):
+            with self.subTest(line=line):
+                self.assertTrue(self.first_line_is_a_brief(line))
+
+    def test_first_line_without_a_bold_brief_id(self):
+        for line in (
+            "**Brief** for the engineer",
+            "**Brief `264-engineer-r0`**",
+            "brief-264-r1 (not bold)",
+            "**brief-264**",
+            "**brief-engineer-r0**",
+            "Intro\n**brief-264-r1**",
+            "**ENGINEER, `brief-293-r1`: stopped before writing.**",
+            "**brief-293-r1, addendum: tests never count.**",
+        ):
+            with self.subTest(line=line):
+                self.assertFalse(self.first_line_is_a_brief(line))
 
     def test_brief_written_by_a_stranger(self):
         link = BRIEF.replace("900", "903")
@@ -348,7 +375,7 @@ class BriefLinkTests(unittest.TestCase):
         problem = rules.BRIEF.format(kind="loop-review", why=rules.NO_LINK)
         self.assertEqual(decision.problems, (problem,))
 
-    def test_pull_request_with_no_report(self):
+    def test_agents_pull_request_with_no_loop_block_is_escalated(self):
         decision = decide(series(body="Just a description"))
         self.assertEqual(decision.labels, {"loop:escalated"})
         self.assertEqual(decision.problems, (rules.NO_REPORT,))
@@ -380,9 +407,19 @@ class BriefLinkTests(unittest.TestCase):
         opened = opened.replace(minute=27, second=0)
         self.assertEqual(decide(series(body="", created_at=opened)).labels, {"loop:escalated"})
 
-    def test_dependabot_has_no_brief_to_link(self):
-        pull = series(author="dependabot[bot]", body="Bumps ruff")
-        self.assertEqual(decide(pull), rules.Decision(frozenset(), (), ()))
+    def test_other_accounts_pull_request_with_no_loop_block_gets_nothing(self):
+        for author in ("RyxnThompson", "dependabot[bot]", "stranger"):
+            for review in ("Thanks, merging soon.", ""):
+                with self.subTest(author=author, review=review):
+                    pull = series(review, author=author, body="Fix a typo")
+                    self.assertEqual(decide(pull), rules.Decision(frozenset(), (), ()))
+
+    def test_other_accounts_pull_request_with_a_loop_block_is_judged(self):
+        reported = series(author="RyxnThompson", body=report_body(brief=""))
+        self.assertEqual(decide(reported).labels, {"loop:escalated"})
+        counts = [review_body(blocking="1"), review_body(blocking="2")]
+        reviewed = decide(series(*counts, author="RyxnThompson", body="No report"))
+        self.assertEqual(reviewed.labels, {"loop:round-2", "loop:not-converging"})
 
 
 class GuardLineTests(unittest.TestCase):
@@ -425,17 +462,18 @@ class RecordedReviewTests(unittest.TestCase):
     """The reviews of 20 December, as GitHub returned them."""
 
     def test_issue_239_reviews_have_no_block_so_go_to_a_person_from_the_first(self):
-        first = recorded(252)
-        for pull in (
-            replace(first, reviews=first.reviews[:1]),
-            first,
-            recorded(255),
-            recorded(258),
-        ):
+        # Agents opened these from Ryan's account, so they are replayed as an agent's.
+        first, *others = (replace(recorded(n), author=AGENT) for n in (252, 255, 258))
+        for pull in (replace(first, reviews=first.reviews[:1]), first, *others):
             with self.subTest(pull=pull.number, reviews=len(pull.reviews)):
                 decision = decide(pull)
                 self.assertEqual(decision.labels, {"loop:not-converging"})
                 self.assertEqual(decision.problems, (rules.UNREADABLE,))
+
+    def test_issue_239_reviews_as_a_persons_get_nothing(self):
+        for number in (252, 255, 258):
+            with self.subTest(pull=number):
+                self.assertEqual(decide(recorded(number)), rules.Decision(frozenset(), (), ()))
 
     def test_issue_239_counts_stop_on_the_review_of_the_second_fix_round(self):
         # Blockers each review of #252 listed in prose, written as today's block.

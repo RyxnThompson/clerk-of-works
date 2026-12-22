@@ -22,9 +22,11 @@ python3 -m tools.loop_guard.cli --repository clerk-of-works-org/clerk-of-works -
 | `loop:round-N` | N reviews said `changes`. |
 | `loop:not-converging` | The blocking count did not strictly fall, a third review said `changes` (this stays even if a later one says `ready`), or a `loop-review` block is missing or unreadable. |
 | `loop:ready` | The newest review says `ready`, was not dismissed, names the current head in `head-reviewed`, and CI is green. |
-| `loop:escalated` | A `loop-report` or `loop-review` block does not link to its brief, or there is no `loop-report`. Only a person removes this label. |
+| `loop:escalated` | A `loop-report` or `loop-review` block does not link to its brief, or an agent's pull request has no `loop-report`. Only a person removes this label. |
 
 A malformed field that is not `verdict`, `blocking`, `round` or `brief`, or a `guard:` line that is not `installed from main`, gets a line in the comment and no label.
+
+A pull request with no loop block is left alone, unless an account in `agent_authors` opened it. A brief is a comment whose first line starts with its id in bold: `` **Brief `brief-264-engineer-r0`** `` or `**brief-264-r1**`.
 
 ## What counts as a review
 
@@ -32,7 +34,7 @@ A malformed field that is not `verdict`, `blocking`, `round` or `brief`, or a `g
 - An empty review (a reply to a thread) and an approval without a block are not rounds.
 - A comment with a `loop-review` block counts as a review of the commit its `head-reviewed` names. A comment does not start a run, so it is read at the next one.
 - An unreadable review is corrected by editing it, or by a newer block for the same commit.
-- A person's ordinary review with text and no block counts as unreadable. Sessions and people share accounts, so the guard cannot tell them apart.
+- On a pull request in the loop, a person's ordinary review with text and no block counts as unreadable. Sessions and people share accounts, so the guard cannot tell them apart.
 - Every `changes` review counts as a round, even two of the same commit.
 
 ## Limits

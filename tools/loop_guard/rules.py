@@ -40,7 +40,10 @@ ELSEWHERE = (
     "The linked comment is not on the block's issue or this pull request, in this repository."
 )
 NOT_TRUSTED = "The linked comment was not posted by a trusted account."
-NOT_A_BRIEF = "The linked comment does not start with the brief header, {header}."
+NOT_A_BRIEF = (
+    "The linked comment's first line does not start with a brief id in bold, such as "
+    "`**brief-264-r1**`."
+)
 GUARD = (
     "**Guard rule:** the `guard:` line of the newest `loop-report` must start `installed from "
     "main` (a `clerk <version>,` before it is fine). "
@@ -64,6 +67,8 @@ _LINK = re.compile(
     r"#issuecomment-([0-9]{1,18})"
 )
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
+# A brief's first line: `**Brief `brief-264-engineer-r0`**` or `**brief-264-r1**`.
+_BRIEF_ID = re.compile(r"\*\*(?:Brief )?(`?)brief-[0-9]+[a-z0-9]*(?:-[a-z0-9]+)+\1\*\*")
 _FROM_MAIN = re.compile(r"(?:clerk [0-9.]+,? )?installed from main(?![\w/-]).*")
 _NUMBER = (_WHOLE, "a whole number")
 _FINDINGS = re.compile(r"high=[0-9]+ medium=[0-9]+ low=[0-9]+ nit=[0-9]+")
@@ -85,8 +90,7 @@ Fields = dict[str, str]
 class Config:
     max_fix_rounds: int
     trusted_authors: list[str]
-    exempt_authors: list[str]
-    brief_header: str
+    agent_authors: list[str]
     former_repositories: list[str]
     comment_author: str
     own_check: str
@@ -211,21 +215,23 @@ def decide(
 ) -> Decision:
     """What the guard should show. `find_comment` returns a comment of this repository by id."""
     reviews = _reviews(pull, config)
+    report = _newest_report(pull, config)
+    by_agent = pull.author in config.agent_authors
+    if not by_agent and report is None and all(review.block is None for review in reviews):
+        return Decision(frozenset(), (), ())  # a person's own pull request, outside the loop
     labels, problems = _convergence(pull, reviews, config)
     notes: list[str] = []
     blocks = {}
     if reviews and reviews[-1].block is not None:
         blocks["loop-review"] = reviews[-1].block
-    if pull.author not in config.exempt_authors:
-        report = _newest_report(pull, config)
-        if report is not None:
-            blocks["loop-report"] = report
-            from_main = _FROM_MAIN.fullmatch(report.get("guard", ""))
-            if not from_main and pull.created_at >= config.exempt_before["guard"]:
-                notes.append(GUARD)
-        elif pull.created_at >= config.exempt_before["brief"]:
-            problems.append(NO_REPORT)
-            labels.add(config.labels["escalated"])
+    if report is not None:
+        blocks["loop-report"] = report
+        from_main = _FROM_MAIN.fullmatch(report.get("guard", ""))
+        if not from_main and pull.created_at >= config.exempt_before["guard"]:
+            notes.append(GUARD)
+    elif by_agent and pull.created_at >= config.exempt_before["brief"]:
+        problems.append(NO_REPORT)
+        labels.add(config.labels["escalated"])
     for kind, block in blocks.items():
         why = _brief_problem(block, pull, config, repository, find_comment)
         if why and pull.created_at >= config.exempt_before["brief"]:
@@ -336,9 +342,7 @@ def _brief_problem(
         return ELSEWHERE
     if comment.author not in config.trusted_authors:
         return NOT_TRUSTED
-    if not comment.body.startswith(config.brief_header):
-        return NOT_A_BRIEF.format(header=f"`` {config.brief_header} ``")
-    return ""
+    return "" if _BRIEF_ID.match(comment.body) else NOT_A_BRIEF
 
 
 def _malformed(kind: str, block: Fields) -> list[str]:
