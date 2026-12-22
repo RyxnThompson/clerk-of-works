@@ -111,7 +111,8 @@ def judge(
         judged = load(work, ref=base)  # the base's rules: a branch cannot relax its own
         changes = git.collect(work, "base", base)
         findings, _ = checks.run_all(changes, judged, branch=True)
-        markers = secrets.added_markers(changes, lambda c: git.old_raw(work, "base", base, c))
+        old = git.old_marked(work, base, changes, secrets.ALLOW_MARKER)
+        markers = secrets.added_markers(changes, old)
         if markers and notes is not None:
             notes.append(render_markers(markers).removeprefix("clerk: "))
         accepted = {ident: rule for ident, (rule, _) in by.items()}
