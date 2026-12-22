@@ -20,6 +20,8 @@ Agent hooks and git hooks **fail open**: if the clerk is not installed, or has a
 
 The commit hook and CI read what actually changed, so they are the security boundary. The agent hooks read commands before they run, which makes them early feedback rather than a guarantee. [Runtime guards](runtime-guards.md) explains the difference.
 
+A change to a tracked file is read the same way at commit, in CI, by `clerk check --worktree` and when the agent stops: git's own list of changed files, then each file's content as git stores it. For the working folder, the clerk puts that content in a temporary copy of git's index, so your repository does not change. A new file that git does not track yet is read from disk.
+
 ## What never bends
 
 A few rules never bend, in any layer: secrets, forbidden files (such as `.env`), protected paths (the clerk's own config and your CI files) and hook bypasses such as an agent accepting its own finding. Their exceptions are always visible in the change itself, such as a `clerk:allow-secret` comment. A force push to main is not one of these rules: your hosting platform's branch rule refuses it, if you have turned the rule on.
