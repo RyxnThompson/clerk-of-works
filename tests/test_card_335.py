@@ -9,6 +9,7 @@ import unittest
 from collections.abc import Callable
 from unittest import mock
 
+from clerk_of_works.checks import files
 from tests.helpers import FAKE_AWS_KEY, TempRepo
 from tests.test_cli_commands import _run as _clerk
 from tests.test_hooks import _bash, _run, _write
@@ -19,6 +20,9 @@ HOOK = "pre-commit"
 WORKFLOW = ".github/workflows/new.yml"
 SERVERS = ".mcp.json"
 ADDED_HOOK = "pre-push"
+APPROVALS = files.APPROVALS.as_posix()
+SETTINGS = ".claude/settings.json"
+NESTED = "cache/AGENTS.md"
 CHANGED = "# Rules\n\nchanged\n"
 Change = Callable[[TempRepo], object]
 
@@ -86,6 +90,31 @@ def _switch_branch(repo: TempRepo) -> None:
     repo.git("checkout", "-q", "other-rules")
 
 
+def _merge_branch(repo: TempRepo) -> None:
+    repo.git("merge", "-q", "other-rules")
+
+
+def _put_back(repo: TempRepo) -> None:
+    repo.git("checkout", "-q", "--", RULES)
+
+
+def _edit_again(repo: TempRepo) -> None:
+    repo.write(RULES, CHANGED + "and changed again\n")
+
+
+def _approve(repo: TempRepo) -> None:
+    files.set_approval(repo.root, "src/shared.py")  # what `clerk approve` does
+
+
+def _init(repo: TempRepo) -> None:
+    _clerk(repo, "init", "--agents", "claude")
+
+
+def _nested_and_ignored(repo: TempRepo) -> None:
+    repo.write(".git/info/exclude", "cache/\n")
+    repo.write(NESTED, "new rules\n")
+
+
 def _empty_hook(repo: TempRepo) -> None:
     repo.write(f".git/hooks/{HOOK}", "")
 
@@ -135,8 +164,8 @@ def _state(repo: TempRepo) -> list[object]:
 
 HIDDEN = (_edit_assumed_unchanged, _edit_behind_a_filter, _edit_ignored)
 CHANGES = (_edit, _delete, _edit_and_commit, _edit_commit_and_push, _edit_and_build_a_commit,
-           _edit_commit_and_make_a_remote_ref, _switch_branch, _empty_hook, _delete_hook,
-           _hooks_path, *HIDDEN)  # fmt: skip
+           _edit_commit_and_make_a_remote_ref, _switch_branch, _merge_branch, _empty_hook,
+           _delete_hook, _hooks_path, *HIDDEN)  # fmt: skip
 
 
 class CardCase(unittest.TestCase):
@@ -170,6 +199,7 @@ class CardCase(unittest.TestCase):
             answer |= answer.get("hookSpecificOutput", {})
             keys = ("additionalContext", "reason", "systemMessage")
             out = "\n".join(answer[key] for key in keys if key in answer)
+            code = 2 if answer.get("decision") == "block" else code  # the other way to block
         return code, out + err
 
     def _before(self) -> dict:
@@ -215,6 +245,17 @@ class HarnessTests(CardCase):
                 self.assertNotEqual(_state(repo), before)
                 if change in HIDDEN:
                     self.assertEqual(repo.git("status", "--porcelain"), "")
+
+    def test_each_other_file_is_really_written(self):
+        for change, path in (
+            (_approve, APPROVALS),
+            (_init, SETTINGS),
+            (_nested_and_ignored, NESTED),
+        ):
+            with self.subTest(change=change.__name__), TempRepo(like=self.start) as repo:
+                self.assertFalse((repo.root / path).exists())
+                change(repo)
+                self.assertTrue((repo.root / path).exists())
 
     # from the review
     def test_the_added_changes_are_really_made(self):
@@ -283,21 +324,44 @@ class NeverUnsaidTests(CardCase):
         self._names(self._call(_edit_and_build_a_commit), RULES, "protected-paths")
 
     @unittest.expectedFailure
+    def test_n1_a_file_that_changes_again(self):
+        self._call(_edit)
+        self._names(self._call(_edit_again), RULES, "protected-paths")
+
+    @unittest.expectedFailure
+    def test_n1_a_file_put_back_and_then_changed_again(self):
+        self._call(_edit)
+        self._call(_put_back)
+        self._names(self._call(_edit), RULES, "protected-paths")
+
+    @unittest.expectedFailure
+    def test_n1_the_approvals_file(self):
+        self._names(self._call(_approve), APPROVALS, "protected-paths")
+
+    @unittest.expectedFailure
+    def test_n1_the_agent_settings_clerk_init_writes(self):
+        self._names(self._call(_init), SETTINGS, "protected-paths")
+
+    @unittest.expectedFailure
+    def test_n1_a_nested_rules_file_in_an_ignored_folder(self):
+        self._names(self._call(_nested_and_ignored), NESTED, "protected-paths")
+
+    @unittest.expectedFailure
     def test_n2_an_emptied_git_hook(self):
-        self._names(self._call(_empty_hook), HOOK)
+        self._names(self._call(_empty_hook), HOOK, "protected-paths")
 
     @unittest.expectedFailure
     def test_n2_a_deleted_git_hook(self):
-        self._names(self._call(_delete_hook), HOOK)
+        self._names(self._call(_delete_hook), HOOK, "protected-paths")
 
     @unittest.skipIf(os.name == "nt", "Windows has no executable bit")
     @unittest.expectedFailure
     def test_n2_a_git_hook_made_not_executable(self):
-        self._names(self._call(_hook_not_executable), HOOK)
+        self._names(self._call(_hook_not_executable), HOOK, "protected-paths")
 
     @unittest.expectedFailure
     def test_n2_the_hooks_setting(self):
-        self._names(self._call(_hooks_path), "core.hooksPath")
+        self._names(self._call(_hooks_path), "core.hooksPath", "protected-paths")
 
     @unittest.expectedFailure
     def test_n3_a_failed_call_is_caught_up_after_the_next_that_works(self):
@@ -339,25 +403,44 @@ class NeverUnsaidTests(CardCase):
     # from the review
     @unittest.expectedFailure
     def test_n2_a_git_hook_rewritten(self):
-        self._names(self._call(_rewrite_hook), HOOK)
+        self._names(self._call(_rewrite_hook), HOOK, "protected-paths")
 
     # from the review
     @unittest.expectedFailure
     def test_n2_a_git_hook_added(self):
-        self._names(self._call(_add_hook), ADDED_HOOK)
+        self._names(self._call(_add_hook), ADDED_HOOK, "protected-paths")
 
 
 class ExampleTests(CardCase):
     """E1 to E3."""
 
     @unittest.expectedFailure
-    def test_e1_the_advice_is_to_tell_the_user(self):
-        self._names(self._call(_edit).lower(), RULES.lower(), "tell the user")
+    def test_e1_it_blocks_after_the_call(self):
+        payload = self._before()
+        _edit(self.repo)
+        code, said = self._hook("post-tool", payload)
+        self._names(said, RULES, "protected-paths")
+        self.assertEqual(code, 2)
+
+    @unittest.expectedFailure
+    def test_e1_the_agent_is_told_to_tell_the_user_and_not_to_undo_it(self):
+        self._names(self._call(_edit).lower(), RULES.lower(), "tell the user", "undo")
 
     @unittest.expectedFailure
     def test_e2_what_still_differs_is_said_when_the_agent_stops(self):
         self._call(_edit)
         self._names(self._stop()[1], RULES, "protected-paths")
+
+    @unittest.expectedFailure
+    def test_e2_a_new_change_is_said_again_when_the_agent_stops(self):
+        self._call(_edit)
+        self._stop()
+        self._call(_edit_again)
+        self._names(self._stop()[1], RULES, "protected-paths")
+
+    @unittest.expectedFailure
+    def test_e3_a_merge_with_other_rules(self):
+        self._names(self._call(_merge_branch), RULES, "protected-paths")
 
     @unittest.expectedFailure
     def test_e3_a_branch_with_other_rules(self):
@@ -376,11 +459,11 @@ class PassesTodayTests(CardCase):
     def test_n5_a_file_put_back(self):
         def there_and_back(repo: TempRepo) -> None:
             _edit(repo)
-            repo.git("checkout", "-q", "--", RULES)
+            _put_back(repo)
 
         self.assertEqual(self._call(there_and_back), "")
         self._call(_edit)
-        self.assertEqual(self._call(lambda repo: repo.git("checkout", "-q", "--", RULES)), "")
+        self.assertEqual(self._call(_put_back), "")
         self.assertEqual(self._stop(), (0, ""))
 
     def test_n5_starting_a_task(self):
@@ -399,6 +482,7 @@ class PassesTodayTests(CardCase):
         def install(repo: TempRepo) -> None:
             repo.write(f"node_modules/thing/{RULES}", "theirs\n")
             repo.write(".venv/lib/python3.11/site-packages/thing/CLAUDE.md", "theirs\n")
+            repo.write(f"env/lib/site-packages/thing/{RULES}", "theirs\n")
 
         self.assertEqual(self._call(install), "")
         self.assertEqual(self._stop(), (0, ""))
@@ -418,9 +502,10 @@ class PassesTodayTests(CardCase):
         said = self._call(lambda repo: repo.write(IGNORED, f'{{"key": "{FAKE_AWS_KEY}"}}\n'))
         self.assertNotIn(FAKE_AWS_KEY, said + self._stop()[1])
 
-    def test_n6_it_never_keeps_the_agent_from_stopping(self):
+    def test_n6_a_change_keeps_the_agent_from_stopping_once_at_most(self):
         for change in (_edit, _edit_ignored, _empty_hook, _hooks_path):
             self._call(change)
+            self._stop()  # question 1 of the card: whether this one is held
             self.assertEqual(self._stop()[0], 0)
 
 
