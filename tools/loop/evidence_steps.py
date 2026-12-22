@@ -26,6 +26,7 @@ from clerk_of_works import caught, config, gate, git
 
 KEEP = 40  # lines of a step's output that are kept
 STOP_WAIT = 20  # seconds an interrupted `clerk mutate` has to clean up
+LEFT_RUNNING = "`clerk mutate` had to be killed, so its tests may still be running"
 MISE = ("mise", "run")
 MUTATE = ("-m", "clerk_of_works", "mutate")
 CLEAR = "clerk: changed lines are well tested"
@@ -38,6 +39,10 @@ _CAUGHT = re.compile(r"^\| (\S+) \| (\S+) \| (block|warn) \| (\d+) \|$", re.MULT
 
 class StepFailed(Exception):
     """The step could not measure what it is for. The message says why."""
+
+
+def _is_test(path: str) -> bool:
+    return bool(re.fullmatch(r"tests/(.+/)?test[^/]*\.py", path))
 
 
 @dataclass(frozen=True)
@@ -57,12 +62,18 @@ class Branch:
         return found
 
     def test_files(self) -> list[git.FileChange]:
-        """The changed files that test discovery would load."""
-        return [
-            change
-            for change in self.changes()
-            if not change.deleted and re.fullmatch(r"tests/(.+/)?test[^/]*\.py", change.path)
-        ]
+        """The added and changed files that test discovery would load."""
+        return [c for c in self.changes() if not c.deleted and _is_test(c.path)]
+
+    def lost_test_files(self) -> list[str]:
+        """A line for each test file that test discovery no longer finds."""
+        lost = []
+        for change in self.changes():
+            if change.deleted and _is_test(change.path):
+                lost.append(f"{change.path} was deleted.")
+            elif change.old_path and _is_test(change.old_path) and not _is_test(change.path):
+                lost.append(f"{change.old_path} is now {change.path}, which is not a test file.")
+        return lost
 
 
 @dataclass(frozen=True)
@@ -72,6 +83,11 @@ class Outcome:
     output: str
     why: str = ""  # why it failed, or why there was nothing to do
     facts: dict[str, str] = field(default_factory=dict)  # for the loop-report block
+
+
+def noted(error: BaseException) -> str:
+    """What was added to an exception on its way up, to end a message with."""
+    return "".join(f"; {note}" for note in getattr(error, "__notes__", []))
 
 
 def kept(text: str, most: int = KEEP) -> str:
@@ -216,10 +232,11 @@ def base(branch: Branch) -> Outcome:
     command = "the new tests, with the merge base's copy of everything outside tests/"
     files = branch.test_files()
     tests, moved = _new_tests(branch, files)
+    moved += branch.lost_test_files()
     if not tests:
         why = "nothing to do, because the changed test files hold no new test"
-        why = why if files else "nothing to do, because the branch changes no test file"
-        return Outcome(True, command, "\n".join(moved), why, {"fails-on-main": "0"})
+        why = why if files else "nothing to do, because no test file added or changed"
+        return Outcome(True, command, "\n".join(moved), why, {"fails-on-main": _split(0, 0)})
     with _clone(branch, branch.base) as (copy, env):
         git.run(copy, "rm", "-r", "-q", "--ignore-unmatch", "--", "tests")
         git.run(copy, "checkout", branch.commit, "--", "tests")
@@ -237,7 +254,16 @@ def base(branch: Branch) -> Outcome:
 
 
 def _about(files: list[git.FileChange]) -> str:
-    return f"Changed test files: {len(files)}. Edited and inherited tests are not counted."
+    return (
+        f"Changed test files: {len(files)}. Edited and inherited tests are not counted, nor are "
+        "tests made while the file runs or test classes inside a function or another class."
+    )
+
+
+def _split(failing: int, not_loaded: int) -> str:
+    """The block's `fails-on-main`: the total and its two parts."""
+    total = failing + not_loaded
+    return f"{total} ({failing} fail there, {not_loaded} cannot be loaded there)"
 
 
 def _counted(command: str, tests: list[list[str]], said: dict, notes: list[str]) -> Outcome:
@@ -259,7 +285,8 @@ def _counted(command: str, tests: list[list[str]], said: dict, notes: list[str])
     for group in (runner.PASSES, runner.OTHER):
         lines += [f"{group}: {name}" for name in named[group]]
     lines += [f"{module} cannot be loaded there: {why}" for module, why in said["broken"].items()]
-    return Outcome(True, command, "\n".join(lines + notes), "", {"fails-on-main": str(failing)})
+    split = _split(len(named[runner.FAILS]), len(named[runner.NOT_LOADED]))
+    return Outcome(True, command, "\n".join(lines + notes), "", {"fails-on-main": split})
 
 
 def _with_test_command(text: str, command: str) -> str:
@@ -317,13 +344,16 @@ def _interruptible(words: Sequence[str], cwd: Path, env: dict[str, str], limit: 
     )
     try:
         out, err = process.communicate(timeout=limit)
-    except BaseException:
+    except BaseException as stopped:
         process.send_signal(signal.SIGINT)
         try:
             process.communicate(timeout=STOP_WAIT)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+            for pipe in (process.stdout, process.stderr):
+                pipe.close()  # not read to the end: what still runs may hold them open
+            stopped.add_note(LEFT_RUNNING)
         raise
     return subprocess.CompletedProcess(words, process.returncode, out, err)
 

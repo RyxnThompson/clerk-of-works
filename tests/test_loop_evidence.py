@@ -153,6 +153,26 @@ class RunningTests(EvidenceCase):
         self.call("lint")
         self.assertEqual(self.runs(), 2)
 
+    def test_a_result_kept_by_an_older_version_runs_again(self):
+        self.call("lint")
+        kept = next((self.repo.root / ".git" / "loop-evidence").glob("*/lint.json"))
+        record = json.loads(kept.read_text(encoding="utf-8"))
+        del record["version"]  # as the version before this one wrote it
+        kept.write_text(json.dumps(record), encoding="utf-8")
+        self.assertEqual(self.row("lint"), "| lint |  | did not run |  |")
+        self.call("lint")
+        self.assertEqual(self.runs(), 2)
+
+    def test_a_kept_result_of_the_wrong_shape_is_run_again(self):
+        self.call("lint")
+        kept = next((self.repo.root / ".git" / "loop-evidence").glob("*/lint.json"))
+        for text in ("{}", "[]", '"pass"', kept.read_text().replace('"facts": {}', '"facts": 1')):
+            with self.subTest(text[:20]):
+                kept.write_text(text, encoding="utf-8")
+                before = self.runs()
+                self.assertEqual(self.call("lint"), (0, "lint: pass\n", ""))
+                self.assertEqual(self.runs(), before + 1)
+
     def test_a_step_that_hangs_is_stopped_and_fails(self):
         self.stand_in("import time; print('begun', flush=True); time.sleep(60)")
         code, out, _ = self.call("evals", "--limit", "5")
@@ -268,7 +288,7 @@ class TextTests(EvidenceCase):
         blocks = rules.blocks_in(text, "loop-report")
         self.assertEqual(len(blocks), 1)
         known = {"issue": "5", "pr": "6", "round": "1", "brief": BRIEF, "head": "pending"}
-        known |= {"role": "engineer", "base": self.head("HEAD~1")}
+        known |= {"role": "engineer", "base": self.head("HEAD~1"), "measured": self.head()}
         known["gates"] = (
             "test=<fill in> lint=pass check-branch=<fill in> evals=<fill in> coverage=<fill in>"
         )
@@ -281,6 +301,11 @@ class TextTests(EvidenceCase):
              "catches", "acted-on", "false-blocks", "decisions", "escalate", "follow-ups",
              "tokens"],
         )  # fmt: skip
+
+    def test_a_step_that_passed_and_printed_nothing_has_its_section(self):
+        self.call("lint")
+        self.assertIn("**lint**: pass\n\n```text\n(no output)\n```", self.call(*TEXT)[1])
+        self.assertNotIn("**evals**", self.call(*TEXT)[1])
 
     def test_the_pull_request_may_not_be_open_yet(self):
         text = self.call("text", "--issue", "5", "--round", "0", "--brief", BRIEF)[1]
@@ -318,7 +343,8 @@ class TextTests(EvidenceCase):
         self.assertEqual(state(), before)
         code, text, _ = self.call(*TEXT)
         self.assertEqual(code, 0)
-        self.assertIn("\nfails-on-main: 1\ncatches: none\n", text)
+        split = "1 (0 fail there, 1 cannot be loaded there)"
+        self.assertIn(f"\nfails-on-main: {split}\ncatches: none\n", text)
         self.assertEqual(
             len(re.findall(r"^\| [a-z-]+ \| .+ \| pass.* \| \d+ s \|$", text, re.M)), 8
         )
