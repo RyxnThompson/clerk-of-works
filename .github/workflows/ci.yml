@@ -43,19 +43,23 @@ jobs:
 
   windows-tests:
     # Windows laptops are common in government, so the suite must pass there too.
-    # Starting a process is slow there, so three machines share the tests.
+    # Starting a process is slow there, so five machines share the tests.
     name: windows (${{ matrix.shard }})
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     env:
-      # The slowest modules are named, to even out the times. Shard 3 runs every
-      # module not named here, so a new test file always runs.
-      SHARD_1: test_evals test_red_lines_stay test_ci_step test_listed_acceptance
-      SHARD_2: test_team test_caught test_base_policy test_hooks test_gate test_team_untrusted
+      # The slowest modules are named, to even out the times. The rest are dealt
+      # out in turn, so a new test file always runs, and no one shard collects
+      # every new file.
+      SHARD_1: test_evals test_config_problems
+      SHARD_2: test_team test_worktree_reader test_clerk_checked
+      SHARD_3: test_batched_reader test_loop_evidence_compare test_base_policy
+      SHARD_4: test_loop_evidence_base test_red_lines_stay test_unknown_binary
+      SHARD_5: test_init_stays_inside test_loop_evidence test_enforcement
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,14 +77,20 @@ jobs:
         run: |
           shopt -s globstar  # finds test files as discovery does, subfolders too
           modules=()
+          turn=0
           for file in tests/**/test*.py; do
             name=$(basename "$file" .py)
             module=${file%.py}
             case " $SHARD_1 " in *" $name "*) shard=1 ;; *)
-              case " $SHARD_2 " in *" $name "*) shard=2 ;; *) shard=3 ;; esac ;;
-            esac
+            case " $SHARD_2 " in *" $name "*) shard=2 ;; *)
+            case " $SHARD_3 " in *" $name "*) shard=3 ;; *)
+            case " $SHARD_4 " in *" $name "*) shard=4 ;; *)
+            case " $SHARD_5 " in *" $name "*) shard=5 ;; *)
+              turn=$((turn % 5 + 1)); shard=$turn ;;
+            esac ;; esac ;; esac ;; esac ;; esac
             if [ "$shard" = "$SHARD" ]; then modules+=("${module//\//.}"); fi
           done
+          echo "shard $SHARD: ${#modules[@]} of the test files"
           mise exec -- python -m unittest "${modules[@]}"
 
   windows:
