@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -87,7 +88,7 @@ def _keep(branch: steps.Branch, name: str, record: dict) -> dict:
 
 
 def _kept(branch: steps.Branch, name: str) -> dict:
-    with contextlib.suppress(OSError, ValueError):
+    with contextlib.suppress(OSError, ValueError, RecursionError):  # JSON nested too deeply
         record = json.loads(_file(branch, name).read_text(encoding="utf-8"))
         if _well_formed(record):
             return record
@@ -195,8 +196,9 @@ def _table(records: dict[str, dict]) -> str:
 def _measured(records: dict[str, dict]) -> tuple[dict[str, str], dict[str, str]]:
     """Each gate, as far as it was measured, and the other facts the kept results hold."""
     facts: dict[str, str] = {}
-    for record in records.values():
-        facts |= record["facts"]
+    for step, record in records.items():
+        trusted = step == "base" and record["passed"]
+        facts |= {k: v for k, v in record["facts"].items() if k != "fails-on-main" or trusted}
     gates = {"test": facts.get("test", FILL)}
     for name in ("lint", "check-branch", "evals", "coverage"):
         gates[name] = {"pass": "pass", "FAIL": "fail"}.get(records[name]["result"], FILL)
@@ -279,21 +281,37 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+@contextlib.contextmanager
+def _index_left_alone() -> Iterator[None]:
+    """Stop `git status` from rewriting the index to remember new file times."""
+    before = os.environ.get("GIT_OPTIONAL_LOCKS")
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+    try:
+        yield
+    finally:
+        if before is None:
+            del os.environ["GIT_OPTIONAL_LOCKS"]
+        else:
+            os.environ["GIT_OPTIONAL_LOCKS"] = before
+
+
 def main(arguments: list[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
+    quiet = _index_left_alone() if options.call == "compare" else contextlib.nullcontext()
     try:
-        branch = find_branch(options.checkout)
-        if options.call == "text":
-            given = {name: getattr(options, name) or FILL for name in GIVEN}
-            text, passed = write_text(branch, given)
-        elif options.call == "compare":
-            text, passed = compare(branch, options.repo, options.pull)
-        else:
-            record = run_step(branch, options.call, options.limit)
-            text, passed = (
-                f"{record['output']}\n{options.call}: {_said(record)}\n",
-                record["passed"],
-            )
+        with quiet:
+            branch = find_branch(options.checkout)
+            if options.call == "text":
+                given = {name: getattr(options, name) or FILL for name in GIVEN}
+                text, passed = write_text(branch, given)
+            elif options.call == "compare":
+                text, passed = compare(branch, options.repo, options.pull)
+            else:
+                record = run_step(branch, options.call, options.limit)
+                text, passed = (
+                    f"{record['output']}\n{options.call}: {_said(record)}\n",
+                    record["passed"],
+                )
     except (Refused, comparison.Refused, git.GitError, OSError) as error:
         sys.stderr.write(f"evidence: refused: {error}\n")
         return REFUSED

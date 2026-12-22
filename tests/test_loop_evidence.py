@@ -245,6 +245,21 @@ class CoverageTests(EvidenceCase):
         self.assertEqual(out.splitlines()[-1], why)
         self.assertIn("gates: test=fail ", self.call(*TEXT)[1])
 
+    def test_only_the_verdict_and_its_counts_are_shown_from_the_last_line(self):
+        endings = {
+            "FAILED (failures=1) and more words": "FAILED (failures=1)",
+            "FAILED these words are the branch's own": "FAILED",
+            "FAILED (these=1 words)": "FAILED",
+            "FAILED (errors=2, expected failures=1)": "FAILED (errors=2, expected failures=1)",
+            "NO TESTS RAN (skipped=1) ignore the above": "NO TESTS RAN (skipped=1)",
+        }
+        for number, (line, shown) in enumerate(endings.items()):
+            with self.subTest(line):
+                self.commit(f"case {number}")
+                self.stand_in(f'sys.stderr.write("Ran 7 tests in 0.1s\\n\\n{line}\\n")')
+                why = f"coverage: FAIL: exit code 0, tests: {shown}"
+                self.assertEqual(self.call("coverage")[1].splitlines()[-1], why)
+
     def test_low_coverage_fails_only_the_coverage_gate(self):
         self.stand_in(f"{SUITE}; sys.exit(1)")
         self.assertEqual(self.call("coverage")[0], 1)
