@@ -82,9 +82,10 @@ _BRIEF_ID = re.compile(
     r"\*\*(?:Brief )?(`?)brief-([0-9]{1,9})(?:[a-z][a-z0-9]*)?(?:-[a-z0-9]+)+\1\*\*"
 )
 _FROM_MAIN = re.compile(r"installed from main [0-9a-f]{7,40}")
-# One model, written as an id (`claude-opus-5-6`) or as a name (`Claude Opus 5.6`).
+# One model, written as an id (`claude-opus-5-6`) or as a name (`Claude Opus 5.6`). An id may
+# end in a date and may have `[1m]` after it; neither is part of which model it is.
 _MODEL = re.compile(
-    r"claude-([a-z]+)-([0-9]{1,2})(?:-([0-9]{1,2}))?"
+    r"claude-([a-z]+)-([0-9]{1,2})(?:-([0-9]{1,2}))?(?:-20[0-9]{6})?(?:\[1m\])?"
     r"|Claude ([A-Z][a-z]+) ([0-9]{1,2})(?:\.([0-9]{1,2}))?"
 )
 _MODEL_FORMS = "an id such as `claude-opus-5-6` or a name such as `Claude Opus 5.6`, nothing else"

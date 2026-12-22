@@ -50,6 +50,19 @@ class ModelNoteTests(unittest.TestCase):
             with self.subTest(other):
                 self.assert_notes([], report(), review(other, other))
 
+    def test_dated_id_or_1m_suffix_is_the_plain_model(self):
+        for written in (f"{OPUS}-20261101", f"{OPUS}[1m]", f"{OPUS}-20261101[1m]"):
+            with self.subTest(written):
+                self.assert_notes([], report(written, OPUS), review())
+                self.assert_notes(
+                    [rules.SAME_MODEL], report(written, written), review(OPUS_NAME, OPUS)
+                )
+
+    def test_dated_ids_of_different_models_are_told_apart(self):
+        self.assert_notes([], report(), review("claude-opus-5-20261101", "claude-opus-5"))
+        dated = "claude-opus-4-20250514"
+        self.assert_notes([], report(dated, dated), review("claude-opus-4-1", "claude-opus-4-1"))
+
     def test_model_that_changed_part_way(self):
         in_review, in_report = (
             rules.MODEL_CHANGED.format(kind=kind) for kind in ("loop-review", "loop-report")
@@ -79,6 +92,17 @@ class ModelNoteTests(unittest.TestCase):
             "CLAUDE-OPUS-5-6",
             "Opus 5.6",
             "claude-opus-5-\u0666",
+            f"{OPUS}-2026110",
+            f"{OPUS}-202611011",
+            f"{OPUS}-12345678",
+            f"{OPUS}-20261101-20261101",
+            f"{OPUS}[2m]",
+            f"{OPUS}[1M]",
+            f"{OPUS} [1m]",
+            f"{OPUS}[1m][1m]",
+            f"{OPUS}[1m]-20261101",
+            f"{OPUS_NAME}[1m]",
+            f"{OPUS_NAME}-20261101",
             "",
         )
         for value in values:
