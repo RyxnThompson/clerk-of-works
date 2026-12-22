@@ -67,7 +67,7 @@ def events(answer, model=settings.MODEL, stop="end_turn", end=True, block="text"
 
 
 def blob_id(content):
-    return hashlib.sha1(b"blob %d\0" % len(content) + content).hexdigest()
+    return hashlib.sha256(content).hexdigest()[:40]
 
 
 class _Handler(BaseHTTPRequestHandler):
