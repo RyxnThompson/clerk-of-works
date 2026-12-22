@@ -806,13 +806,21 @@ def _home(root: Path) -> Path:
     return config_mod.find_root(project) if project and Path(project).is_dir() else root
 
 
+def _saved(state: SessionState) -> bool:
+    """A block that cannot be noted would come again for ever, so then it only advises."""
+    try:
+        return state.save()
+    except OSError:
+        return False
+
+
 def _answer(
     event_name: str, event: Event, config: Config, state: SessionState, home: Path
 ) -> Result:
     """The handler's result, with what has changed on disk. Neither hides the other, and
     neither is lost when the other fails."""
     mine = state
-    if home != config.root:
+    if home != config.root and not home.samefile(config.root):
         mine = SessionState.load(home, event.session_id)
     watched = config.root if (config.root / ".git").exists() else home
     try:
@@ -820,6 +828,7 @@ def _answer(
     except Exception as exc:
         why = f"could not look for changes ({type(exc).__name__})"
         said, blocks = f"clerk: {outcome.RULE}: {why}. Tell the user.", False
+    blocks = blocks and _saved(mine)
     try:
         result = HANDLERS[event_name](event, config, state)
     except Exception as exc:

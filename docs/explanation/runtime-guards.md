@@ -88,22 +88,24 @@ A protected file changed this way is reported after the call. Other changes stil
 
 Before the first tool call of a session, the clerk notes what is in every protected file, in git's hooks and in `core.hooksPath`. It looks again after each call and when the agent stops, and says what differs from that first look. It reads the disk, not the command and not git, so it does not matter what made the change, or whether git ignores the file, was told to skip it or has already committed it.
 
-- **After a call,** a change is said once, as a block. The call has already run, so this undoes nothing: it makes the agent read the report. It tells the agent not to undo the change and to tell you.
+- **After a call,** a change is said once, as a block. The call has already run, so this undoes nothing: it makes the agent read the report. It tells the agent not to undo the change and to tell you. A report names up to 50 paths and counts the rest, which are named after the next calls.
 - **When the agent stops,** it is held for one more turn and told once more, then it may stop. After three holds in a row it is told without being held.
 - **It accuses nobody.** Your own edit, `clerk approve`, `clerk accept`, a branch switch or a merge is reported too. The clerk does not know who or what made a change.
-- **A file that changes again** is said again. A file that is put back is not mentioned.
+- **A file that changes again** is said again. A file that is put back is not mentioned. A git hook that Clerk installs during the session counts as the new starting point, so removing it is said.
 - **What the clerk could not check** is said, never taken for "nothing changed": a file it cannot read, git failing, or its record of the first look lost.
 
-These stay quiet: files inside folders named `node_modules`, `.venv` or `site-packages`, except a protected path that is written out in full, such as `.venv/bin/clerk`; and the git hooks that `clerk init` installs, when the difference is exactly what it writes. An unlisted tool's folder that holds rules files makes noise.
+These stay quiet: files inside folders named `node_modules`, `.venv` or `site-packages`, except a protected path that is written out in full, such as `.venv/bin/clerk`; and the git hooks that `clerk init` installs, when it adds its own hook where there was none, or its own lines to a hook of yours. An older Clerk hook that it upgrades is reported. An unlisted tool's folder that holds rules files makes noise.
 
 It does not see:
 
 - A change undone before the next look, such as within one call.
 - Clerk's hooks being switched off. Emptying `.clerk/bin/hook`, or a setting that stops the agent running hooks, silences the report as well.
-- Files outside the repository, and the network. The session watches the repository it first looked at, so another one, or another worktree, that the agent moves to is not watched.
+- Files outside the repository, and the network. If a protected folder is a link to one, only the files directly in it are compared. The session watches the repository it first looked at, so another one, or another worktree, that the agent moves to is not watched.
 - Clerk's own state in `.clerk/local/`, except `approvals.json` and `accepted.json`. Someone who rewrites the record of the first look there hides a change.
 - The rest of `.git/`, such as other git settings that run programs. Hooks are the files directly in git's hooks folder, not a script that one of them calls.
-- A record lost in a call that failed, such as `git clean -fdx` and then an error. The next look then counts as the first.
+- What changed before all of `.clerk/local/` was deleted, when that happened in a call that failed or between two calls, such as by `git clean -fdx`. The next look then counts as the first.
+- A look that takes longer than the agent waits for a hook, such as over very many or very slow files. The agent then hears nothing.
+- A linked folder in the middle of a pattern with a wildcard before it, such as `docs/x` for `docs/*/rules.md`.
 - A commit that differs from the file on disk ([#197](https://github.com/clerk-of-works-org/clerk-of-works/issues/197)). The commit hook and CI check commits.
 
-A file over 100 MB is compared by its size and times, so putting one back is still reported. An agent that sends no session id shares one record for the repository, so changes made between its sessions are reported too.
+A file over 10 MB is compared by its size and times, so putting one back is still reported. An agent that sends no session id shares one record for the repository, so changes made between its sessions are reported too.

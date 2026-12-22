@@ -34,7 +34,9 @@ _LOCAL = ".clerk/local"
 _WATCHED_LOCAL = (files.APPROVALS.as_posix(), f"{_LOCAL}/accepted.json")
 MAX_HOLDS = 3
 MAX_NAMED = 50
-_WHOLE_FILE = 100_000_000  # a longer file is compared by its size and times, not its content
+_WHOLE_FILE = 10_000_000  # a longer file is compared by its size and times, not its content
+_LINKED_FILES = 1000  # more than this in one linked folder is not looked through
+_GIT_SECONDS = 5  # an agent stops waiting for a hook, and then hears nothing
 _WILD = re.compile(r"[*?\[]")
 # What a look finds in a place, beside a file or a link to one. Nothing there is "".
 _FOLDER, _UNREAD = "folder", "unread"
@@ -62,28 +64,48 @@ def _content(path: Path) -> str:
         return f"special:{stat.S_IFMT(info.st_mode)}"
     if info.st_size > _WHOLE_FILE:
         return f"file:{mode}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
-    return _of_bytes(path.read_bytes(), mode)
+    # Not opened when empty: under /proc such a "file" can keep its reader waiting for ever.
+    return _of_bytes(path.read_bytes() if info.st_size else b"", mode)
 
 
 def _of_bytes(data: bytes, mode: str = "x") -> str:
     return f"file:{mode}:{hashlib.sha256(data).hexdigest()}"
 
 
-def _linked_folder(path: Path) -> str:
-    """The files directly in a folder that a link leads to, as one fingerprint."""
-    with os.scandir(path) as entries:
-        inside = sorted((e.name, _content(Path(e.path))) for e in entries if not e.is_dir())
-    return "folder:" + hashlib.sha256(repr(inside).encode()).hexdigest()
+def _within(path: Path, root: Path) -> bool:
+    return path.resolve().is_relative_to(root.resolve())
 
 
-def fingerprint(path: Path) -> str:
-    """What is at ``path``: "" for nothing. What cannot be read is never "nothing"."""
+def _linked_folder(path: Path, root: Path) -> str:
+    """The files in a folder that a link leads to, as one fingerprint: all of them when it is
+    in the repository, else those directly in it."""
+    deep = _within(path, root)
+    inside, todo = [], [path]
+    while todo:
+        with os.scandir(todo.pop()) as entries:
+            for entry in entries:
+                inside.append(Path(entry.path))
+                if deep and entry.is_dir(follow_symlinks=False):
+                    todo.append(inside[-1])
+        if len(inside) > _LINKED_FILES:
+            raise OSError("too many files to compare")
+    found = sorted((file.relative_to(path).as_posix(), fingerprint(file)) for file in inside)
+    if any(there.endswith(_UNREAD) for _, there in found):
+        raise OSError("a file in it cannot be read")
+    return "folder:" + hashlib.sha256(repr(found).encode()).hexdigest()
+
+
+def fingerprint(path: Path, root: Path | None = None, linked: bool = False) -> str:
+    """What is at ``path``: "" for nothing. What cannot be read is never "nothing". With
+    ``root``, a folder that a link leads to is looked through."""
     link = ""
     try:
         if path.is_symlink():
             link = f"link:{os.readlink(path)}|"
         found = _content(path)
-        return link + (_linked_folder(path) if link and found == _FOLDER else found)
+        if found == _FOLDER and root and (link or (linked and _within(path, root))):
+            found = _linked_folder(path, root)
+        return link + found
     except (FileNotFoundError, NotADirectoryError):
         return link
     except OSError:
@@ -129,16 +151,17 @@ def _walk(root: Path, patterns: list[str]) -> Iterator[tuple[str, str]]:
         near = not above or leads_to_protected(folder) or above.lower().startswith(tuple(fixed))
         near = near or not names.isdisjoint(lowered) or (wild and any(map(wild_name, lowered)))
         for entry in entries:
-            if entry.is_symlink() or entry.is_dir():
+            is_link = entry.is_symlink() or getattr(entry, "is_junction", bool)()
+            if is_link or entry.is_dir():
                 # A linked folder is entered only on the way to a protected path: it can lead
                 # anywhere, and back to itself.
-                rel, by_link = above + entry.name, linked or entry.is_symlink()
+                rel, by_link = above + entry.name, linked or is_link
                 skipped = entry.name in PACKAGES or entry.name == ".git" or rel == _LOCAL
                 enter = not skipped and (not by_link or leads_to_protected(rel))
                 if enter and os.path.isdir(entry.path):
                     todo.append((rel, by_link))
             if near and protected.fullmatch((above + entry.name).lower()):
-                yield above + entry.name, fingerprint(root / folder / entry.name)
+                yield above + entry.name, fingerprint(root / folder / entry.name, root, linked)
 
 
 def _written_out(patterns: list[str]) -> Iterator[str]:
@@ -160,8 +183,12 @@ def _git_answers(root: Path, known: bool) -> tuple[str, list[Path]]:
     """The hooks setting ("" when unset), and the folders git may run hooks from: its own,
     and the one the setting names. ``known`` when there has been a repository here."""
     try:
-        code, value = git.run_with_code(root, "config", "--null", "--get", SETTING)
-        ok, listed = git.run_with_code(root, "rev-parse", "--git-common-dir", "--git-path", "hooks")
+        code, value = git.run_with_code(
+            root, "config", "--null", "--get", SETTING, timeout=_GIT_SECONDS
+        )
+        ok, listed = git.run_with_code(
+            root, "rev-parse", "--git-common-dir", "--git-path", "hooks", timeout=_GIT_SECONDS
+        )
     except OSError:  # no git to run
         code = ok = None
         value = listed = ""
@@ -251,10 +278,14 @@ def _start(state: SessionState, root: Path) -> Look:
 def _clerk_installed(root: Path, key: str, first: str, now: str) -> bool:
     """Whether the difference is exactly what `clerk init` makes: its own hook where there
     was none, or its own block, in its own place, added to a hook that is otherwise as it was."""
-    name = key.rsplit("/", 1)[-1]
-    if name not in setup.GIT_HOOKS or not now.startswith("file:x:"):
+    folder, _, name = key.rpartition("/")
+    link, _, now = now.rpartition("|")
+    link_before, _, first = first.rpartition("|")
+    # Husky runs a hook that is not executable; git does not.
+    can_run = now.startswith("file:x:") or (first and folder == ".husky")
+    if name not in setup.GIT_HOOKS or link != link_before or not can_run:
         return False
-    own = setup.hook_script(name).encode()
+    own, mode = setup.hook_script(name).encode(), now[5:6]
     if not first:
         return now == _of_bytes(own)
     block = own.split(b"\n", 2)[2]
@@ -264,13 +295,14 @@ def _clerk_installed(root: Path, key: str, first: str, now: str) -> bool:
         return False
     if text.startswith(block):
         before = text[len(block) :]
-        return not before.startswith(b"#!") and _of_bytes(before) == first
+        return not before.startswith(b"#!") and _of_bytes(before, mode) == first
     top, _, rest = text.partition(b"\n")
     if not top.startswith(b"#!"):
         return False
     if rest == block[:-1]:  # the hook was one line with no line ending
-        return _of_bytes(top) == first
-    return rest.startswith(block) and _of_bytes(top + b"\n" + rest[len(block) :]) == first
+        return _of_bytes(top, mode) == first
+    before = top + b"\n" + rest[len(block) :]
+    return rest.startswith(block) and _of_bytes(before, mode) == first
 
 
 def _is_hook(key: str, folders: list[str]) -> bool:
@@ -288,8 +320,7 @@ def _differences(first: Look, now: Look, state: SessionState) -> dict[str, str]:
         if not new and key.startswith(unlisted):
             continue  # its folder could not be listed, and that is said instead
         if _is_hook(key, now.folders) and old != new and _clerk_installed(root, key, old, new):
-            state.clerk_hooks[key] = new  # so that deleting it later is said
-            continue
+            state.clerk_hooks[key] = old = new  # so that deleting it later is said
         if new.endswith(_UNREAD):
             found[_CANNOT + key] = new  # apart, so that what was said of a change is kept
             continue
@@ -327,9 +358,11 @@ def _listed(names: list[str], total: int) -> str:
     return "; ".join(names) + more
 
 
-def _report(first: Look, found: dict[str, str], told: dict[str, str]) -> tuple[str, bool]:
-    """The words for what is in ``found`` and not in ``told``, and whether any of it is a
-    change. What is named is put in ``told``; what there is no room for is named next time."""
+def _report(
+    first: Look, found: dict[str, str], told: dict[str, str]
+) -> tuple[str, dict[str, str], bool]:
+    """The words for what is in ``found`` and not in ``told``, what they name, and whether
+    any of it is a change."""
     fresh = [k for k, v in found.items() if told.get(k) != v]
     # The top of the repository first, so that many new files deep down cannot hide it.
     fresh.sort(key=lambda key: (key != SETTING, key.count("/"), key))
@@ -351,8 +384,8 @@ def _report(first: Look, found: dict[str, str], told: dict[str, str]) -> tuple[s
             f"clerk: {RULE}: could not read {listed}, so a change there would not be seen."
             " Tell the user."
         )
-    told.update({k: found[k] for k in (*changed[:MAX_NAMED], *unread[:MAX_NAMED])})
-    return "\n".join(parts), bool(changed)
+    said = {k: found[k] for k in (*changed[:MAX_NAMED], *unread[:MAX_NAMED])}
+    return "\n".join(parts), said, bool(changed)
 
 
 LOST = (
@@ -379,12 +412,14 @@ def watch(event_name: str, state: SessionState, root: Path) -> tuple[str, bool]:
         now = look(Path(first.root), first.patterns, first.folders)
     found = _differences(first, now, state)
     stopping = event_name == "stop"
-    said, blocks = _report(first, found, state.changes_held if stopping else state.changes_said)
+    told = state.changes_held if stopping else state.changes_said
+    said, named, blocks = _report(first, found, told)
+    state.changes_said.update(named)  # what there was no room for is named after a later call
     if state.record_lost:
         said, state.record_lost = "\n".join(filter(None, (LOST, said))), False
     if not stopping or not said:
         return said, blocks
-    state.changes_said.update(state.changes_held)
+    state.changes_held.update(found)
     if state.holds >= MAX_HOLDS:  # someone keeps changing it: the agent must be able to stop
         return said, False
     state.holds += 1

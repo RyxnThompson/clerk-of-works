@@ -93,7 +93,8 @@ class SessionState:
                 setattr(state, item.name, value)
         return state
 
-    def save(self) -> None:
+    def save(self) -> bool:
+        """Write the state, and say whether it is written."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {item.name: getattr(self, item.name) for item in fields(self) if item.name != "path"}
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
@@ -103,7 +104,7 @@ class SessionState:
             for attempt in range(_REPLACE_RETRIES):
                 try:
                     os.replace(tmp, self.path)
-                    return
+                    return True
                 except PermissionError:
                     if attempt < _REPLACE_RETRIES - 1:
                         time.sleep(_REPLACE_DELAY)
@@ -111,6 +112,7 @@ class SessionState:
             pass
         with contextlib.suppress(OSError):
             os.unlink(tmp)
+        return False
 
 
 def fingerprint(tool: str, tool_input: Any) -> str:

@@ -363,6 +363,34 @@ class WhatIsSeenTests(Case):
         said = self._after(lambda repo: repo.write("team/a.md", "two\n"))[1]
         self.assertIn(".kiro/steering/team", said)
 
+    @unittest.skipIf(NO_LINKS, "making a link needs Developer Mode on Windows")
+    def test_below_a_linked_folder(self):
+        for link, target in ((".kiro/steering/team", "../../team"), (".kiro/steering", "../team")):
+            with self.subTest(link), self._in(TempRepo(like=self.start)):
+                self.repo.write("team/sub/b.md", "one\n")
+                self.repo.write("team/a.md", "one\n")
+                (self.repo.root / "team" / "old.md").symlink_to("gone.md")
+                (self.repo.root / link).parent.mkdir(parents=True)
+                (self.repo.root / link).symlink_to(target)
+                self.assertEqual(self._after(), (0, ""))
+                for name in ("a.md", "sub/b.md"):
+                    code, said = self._after(lambda repo, n=name: repo.write(f"team/{n}", "two\n"))
+                    self.assertEqual(code, 2, name)
+                    self.assertIn(".kiro/steering/", said)
+
+    @unittest.skipIf(NO_LINKS, "making a link needs Developer Mode on Windows")
+    def test_a_linked_folder_that_is_too_large_or_cannot_be_read_is_said(self):
+        self.repo.write("team/a.md", "one\n")
+        self.repo.write("team/b.md", "one\n")
+        (self.repo.root / ".kiro" / "steering").mkdir(parents=True)
+        (self.repo.root / ".kiro" / "steering" / "team").symlink_to("../../team")
+        with mock.patch.object(outcome, "_LINKED_FILES", 1):
+            self.assertIn(f"{UNREAD} .kiro/steering/team,", self._after()[1])
+        with self._in(TempRepo(like=self.repo)):
+            shutil.rmtree(self.repo.root / ".clerk", ignore_errors=True)
+            with _refusing("a.md", Path, "read_bytes"):
+                self.assertIn(f"{UNREAD} .kiro/steering/team,", self._after()[1])
+
     @unittest.skipUnless(hasattr(os, "mkfifo"), "no named pipes here")
     def test_a_pipe_in_the_files_place_is_not_opened(self):
         def pipe(repo: TempRepo) -> None:
@@ -614,6 +642,31 @@ class ClerksOwnHooksTests(Case):
         self.assertEqual(said, (2, _changed(".git/hooks/pre-commit (deleted)")))
         self.assertEqual(self._stop()[0], 2)
 
+    def test_a_hook_that_comes_back_after_clerks_own_is_said_again(self):
+        self._after(lambda _: self._put(self.PERSON))
+        self._stop()
+        self.assertEqual(self._after(lambda _: self._put(setup.hook_script(HOOK))), (0, ""))
+        said = (2, _changed(".git/hooks/pre-commit (new)"))
+        self.assertEqual(self._after(lambda _: self._put(self.PERSON)), said)
+        self.assertEqual(self._stop(), said)
+
+    @unittest.skipIf(os.name == "nt", "Windows has no executable bit, and links need a setting")
+    def test_its_block_in_a_husky_hook_or_behind_a_link(self):
+        def husky(root: Path) -> None:
+            (root / ".husky").mkdir()
+            (root / ".husky" / HOOK).write_text("npm test\n", encoding="utf-8")
+            (root / ".husky" / HOOK).chmod(0o644)
+
+        def linked(root: Path) -> None:
+            self.repo.write("scripts/check", self.PERSON).chmod(0o755)
+            self._file().symlink_to("../../scripts/check")
+
+        for prepare, name in ((husky, f".husky/{HOOK}"), (linked, "scripts/check")):
+            with self.subTest(name), self._in(TempRepo(like=self.repo)):
+                prepare(self.repo.root)
+                self.assertEqual(self._after(self._init), (0, ""))
+                self.assertIn("clerk", (self.repo.root / name).read_text(encoding="utf-8"))
+
     def test_almost_its_own_hook_where_there_was_none(self):
         own = setup.hook_script(HOOK)
         for text in ("#!/bin/sh\n# clerk\nexit 0\n", own + "exit 0\n", f"exit 0\n{own}",
@@ -697,6 +750,39 @@ class StopTests(Case):
             self.repo.write(RULES, f"{turn}\n")
             self.assertEqual(self._stop()[0], 2)
             self.assertEqual(self._stop(), (0, ""))
+
+    def test_a_hold_that_cannot_be_counted_is_not_made(self):
+        """Otherwise a full disk would keep the agent from ever stopping."""
+        self._failed_call(_edit)
+        for failing in ({"side_effect": OSError("disk full")}, {"return_value": False}):
+            with mock.patch.object(hooks.SessionState, "save", **failing):
+                self.assertEqual(self._stop(), (0, _changed(RULES)))
+
+    def test_a_disk_that_never_lets_the_state_be_replaced(self):
+        state = hooks.SessionState.load(self.repo.root, "s1")
+        self.assertIs(state.save(), True)
+        with mock.patch("os.replace", side_effect=PermissionError("locked")):
+            self.assertIs(state.save(), False)
+
+    def test_one_large_change_holds_the_agent_once(self):
+        def many(repo: TempRepo) -> None:
+            for n in range(3 * outcome.MAX_NAMED):
+                repo.write(f"d{n}/{RULES}", "x\n")
+
+        self._failed_call(many)
+        code, said = self._stop()
+        self.assertEqual(code, 2)
+        self.assertIn(f"; and {2 * outcome.MAX_NAMED} more |", said)
+        self.assertEqual(self._stop(), (0, ""))
+        self.assertEqual(self._after()[0], 2)  # the rest are named after the next call
+
+    @unittest.skipIf(NO_LINKS, "making a link needs Developer Mode on Windows")
+    def test_one_repository_by_two_names(self):
+        with TempRepo(init_git=False) as other:
+            (other.root / "same").symlink_to(self.repo.root)
+            with mock.patch.object(hooks, "_home", return_value=other.root / "same"):
+                self._after(_edit)
+                self.assertEqual([self._stop()[0] for _ in range(3)], [2, 0, 0])
 
     def test_only_what_is_new_is_said_again(self):
         self._after(_edit)
