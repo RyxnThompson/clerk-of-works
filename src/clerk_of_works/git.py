@@ -635,15 +635,19 @@ def _groups(items: Iterable[_Item], size: Callable[[_Item], int]) -> Iterator[li
 def _borrowed_objects(objects: Path) -> Iterator[Path]:
     """A throwaway folder. While in use, new objects go to a store in it that borrows from
     ``objects``, so the repository does not change."""
-    with tempfile.TemporaryDirectory(prefix="clerk-index-") as tmp:
-        store = Path(tmp, "objects")
-        (store / "info").mkdir(parents=True)
-        # A file, as GIT_ALTERNATE_OBJECT_DIRECTORIES would split a path at a ":".
-        (store / "info" / "alternates").write_bytes(
-            os.fsencode(objects.resolve().as_posix()) + b"\n"
-        )
-        with _environment(GIT_OBJECT_DIRECTORY=store.as_posix()):
-            yield Path(tmp)
+    folder = tempfile.TemporaryDirectory(prefix="clerk-index-")
+    try:
+        with folder as tmp:
+            store = Path(tmp, "objects")
+            (store / "info").mkdir(parents=True)
+            # A file, as GIT_ALTERNATE_OBJECT_DIRECTORIES would split a path at a ":".
+            (store / "info" / "alternates").write_bytes(
+                os.fsencode(objects.resolve().as_posix()) + b"\n"
+            )
+            with _environment(GIT_OBJECT_DIRECTORY=store.as_posix()):
+                yield Path(tmp)
+    finally:  # Ctrl+C can stop the removal halfway, and Python does not take it up again
+        shutil.rmtree(folder.name, ignore_errors=True)
 
 
 _Pair = tuple[str, str]

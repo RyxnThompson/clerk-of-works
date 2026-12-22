@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -285,6 +286,25 @@ class BatchedReaderTests(BatchedTestCase):
                 (self.repo.root / ".gitattributes").write_text(attributes, encoding="utf-8")
                 with self.subTest(setting, pattern=pattern):
                     self.same()
+
+    def test_ctrl_c_while_the_folder_is_being_removed_still_removes_it(self) -> None:
+        real, calls = shutil.rmtree, []
+
+        def interrupted(*args: object, **options: object) -> None:
+            calls.append(args)
+            if len(calls) == 1:
+                raise KeyboardInterrupt
+            real(*args, **options)
+
+        halfway = mock.patch.object(shutil, "rmtree", interrupted)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, "tempdir", tmp):
+            with (
+                halfway,
+                self.assertRaises(KeyboardInterrupt),
+                git._borrowed_objects(self.repo.root),
+            ):
+                pass
+            self.assertEqual(os.listdir(tmp), [])
 
     def test_a_drivers_algorithm_means_one_by_one(self) -> None:
         self.commit({f"f{n}": b"%d\n" % n for n in range(6)})
