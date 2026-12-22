@@ -50,9 +50,12 @@ RULES: dict[str, dict[str, str]] = {
     },
     "unchecked-commit": {
         "what": "A commit in the branch has no Clerk-Checked line, which the clerk's commit "
-        "hook adds to every commit it sees.",
+        "hook adds to every commit it sees. A commit that changes no files, or whose committer "
+        "address is in [provenance] platform_committers (GitHub's web editor by default), is "
+        "named in a note instead.",
         "why": "Agent hosts and fresh clones often run without the clerk's git hooks, and "
-        "nothing else says so. Then the local checks were probably skipped for that commit.",
+        "nothing else says so. Then the local checks were probably skipped for that commit. "
+        "It is a signal, not a control: anyone can type the line or set a committer address.",
         "fix": "Install the clerk's git hooks (`clerk init` or `mise run hooks`). Keep commit "
         "messages when squash merging, or the mark is lost. Turn on with [provenance] "
         "require_checked.",

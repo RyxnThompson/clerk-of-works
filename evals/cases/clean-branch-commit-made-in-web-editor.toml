@@ -1,0 +1,17 @@
+description = "A person edits a page in GitHub's web editor, where no commit hook can run"
+kind = "branch"
+git_settings = ["committer.email=noreply@github.com"]
+expect = []
+
+[before]
+".clerk/config.toml" = """
+[provenance]
+require_checked = "warn"
+"""
+
+[after]
+"docs/setup.md" = """
+# Setup
+
+Run the installer, then sign in.
+"""
