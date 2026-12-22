@@ -145,6 +145,27 @@ class NothingLostTests(ReaderTestCase):
         want += [("secrets", rel) for rel in files if rel != "cert.pfx"]
         self.assertEqual(self.folder(), sorted(want))
 
+    def test_binary_data_the_project_shows_as_text_is_checked_as_text(self) -> None:
+        """A committed `diff` attribute makes git show such a file, in every mode."""
+        data = bytes(range(256)) * 8 + b"\n" + KEY_LINE.encode()
+        self.commit({".gitattributes": "*.py diff\n", "blob.py": data, "old.py": data})
+        self.repo.git("checkout", "-q", "-b", "feature")
+        (self.repo.root / "blob.py").write_bytes(data + b"print('x')\n")
+        (self.repo.root / "old.py").unlink()
+        want = [("debug-statements", "blob.py"), ("secrets", "blob.py")]
+
+        def read(changes: list[git.FileChange]) -> Found:
+            self.assertTrue(next(c for c in changes if c.path == "old.py").removed)
+            found, _ = checks.run_all(changes, load(self.repo.root))
+            return sorted((f.rule, f.path) for f in found if f.path == "blob.py")
+
+        self.assertEqual(read(git.collect(self.repo.root, "worktree")), want)
+        self.repo.git("add", "-u")
+        self.assertEqual(read(git.collect(self.repo.root, "staged")), want)
+        self.repo.git("commit", "-q", "-m", "change")
+        self.assertEqual(read(git.collect(self.repo.root, "base", "main")), want)
+        self.assertEqual(read(git.collect_commit(self.repo.root, "main", "HEAD", "main")), want)
+
     def test_a_plain_move_is_a_deletion_and_a_new_file(self) -> None:
         self.commit({"old.cfg": KEY_LINE})
         (self.repo.root / "old.cfg").rename(self.repo.root / "new.cfg")
@@ -374,6 +395,10 @@ class GitFailureTests(ReaderTestCase):
         with TempRepo(init_git=False) as self.repo:
             self.begin()
             self.assertEqual(self.hook("stop"), (0, ""))
+            (self.repo.root / ".git").mkdir()  # empty, so git finds no repository here either
+            (self.repo.root / "project").mkdir()
+            for folder in (self.repo.root, self.repo.root / "project"):
+                self.assertEqual(self.hook("stop", folder), (0, ""))
 
     def test_commands_that_read_uncommitted_work_fail_when_it_cannot_be_read(self) -> None:
         self.repo.write("coverage.xml", "<coverage/>\n")  # `coverage` looks for it first
