@@ -1,0 +1,65 @@
+# Draft, does nothing here. A person must copy to `.github/workflows/agent-review.yml` to turn it on.
+# Do the set-up in tools/agent_review/README.md first, in its order.
+# An AI reads one pull request as text and posts advice. It never approves, merges or runs it.
+name: agent-review
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: The pull request's number
+        required: true
+        type: string
+# Nothing by default. Each job asks for what it needs.
+permissions: {}
+# One run at a time for each pull request.
+concurrency:
+  group: agent-review-${{ inputs.pull_request }}
+  cancel-in-progress: false
+jobs:
+  review:
+    # Both jobs have this condition. A re-run is refused: start a new run instead.
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'RyxnThompson'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: agent-review-model
+    permissions:
+      contents: read # this code, and the change as text
+      pull-requests: read # the title, description, base and head
+    outputs:
+      verdict: ${{ steps.read.outputs.verdict }}
+    steps:
+      # main's copy of the reviewer. The pull request is never checked out.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the change and ask Claude
+        id: read
+        env:
+          PYTHONPATH: src # Clerk's patterns for secrets
+          PR_NUMBER: ${{ inputs.pull_request }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python3 -m tools.agent_review.review
+
+  post:
+    needs: review # which must also have succeeded
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'RyxnThompson'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: agent-review-post
+    permissions:
+      contents: read # this code, and the merge base
+      pull-requests: read # whether the pull request moved
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the verdict again and post it
+        env:
+          PYTHONPATH: src # Clerk's patterns for secrets
+          PR_NUMBER: ${{ inputs.pull_request }}
+          VERDICT: ${{ needs.review.outputs.verdict }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REVIEWER_APP_KEY: ${{ secrets.REVIEWER_APP_KEY }}
+          REVIEWER_APP_CLIENT_ID: ${{ vars.REVIEWER_APP_CLIENT_ID }}
+        run: python3 -m tools.agent_review.post

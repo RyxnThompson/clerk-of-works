@@ -110,6 +110,10 @@
 !/scripts/*.py
 
 !/tools/
+!/tools/agent_review/
+!/tools/agent_review/*.py
+!/tools/agent_review/*.md
+!/tools/agent_review/agent-review.yml
 !/tools/loop/
 !/tools/loop/*.py
 !/tools/loop/engineer.md
