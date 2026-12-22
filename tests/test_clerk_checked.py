@@ -8,7 +8,9 @@ import unittest
 from unittest import mock
 from xml.etree import ElementTree
 
-from clerk_of_works import __version__, caught, cli, trailers
+from clerk_of_works import __version__, caught, cli, git, trailers
+from clerk_of_works.checks import provenance
+from clerk_of_works.config import load
 from clerk_of_works.findings import Finding
 from tests.helpers import TempRepo
 
@@ -278,7 +280,9 @@ class SkippedCommitTests(unittest.TestCase):
         with TempRepo() as repo:
             repo.stage("a.md", "a\n")  # committed on main with the policy
             _repo_requiring(repo, "warn")
-            repo.git("config", "diff.ignoreSubmodules", "all")
+            # A branch can commit this file, and git then hides changes to the submodule.
+            ignore = '[submodule "sub"]\n\tpath = sub\n\turl = x\n\tignore = all\n'
+            repo.write(".gitmodules", ignore)
             changes = (
                 ("update-index", "--chmod=+x", "a.md"),
                 ("mv", "a.md", "b.md"),
@@ -304,6 +308,18 @@ class SkippedCommitTests(unittest.TestCase):
             merge = ("commit-tree", tree, "-p", "HEAD", "-p", full, "-p", empty, "-m", "Join")
             repo.git("update-ref", "HEAD", repo.git(*merge).strip())
             self.assert_check(repo, [_finding(full)], _note((empty, EMPTY)))
+
+    def test_commit_git_cannot_compare_is_reported(self):
+        with TempRepo() as repo:
+            _repo_requiring(repo, "warn")
+            sha = _empty_commit(repo)
+            for code in (None, 128):
+                failed = mock.patch.object(git, "run_with_code", return_value=(code, ""))
+                with self.subTest(code), failed:
+                    config = load(repo.root, ref="main")
+                    messages = [f.message for f in provenance.check([], config)]
+                    self.assertEqual(messages, [_finding(sha)["message"]])
+                    self.assertEqual(provenance.skipped_note(config), "")
 
     def test_separator_in_a_message_does_not_start_another_commit(self):
         with TempRepo() as repo:
