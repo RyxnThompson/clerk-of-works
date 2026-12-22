@@ -19,9 +19,9 @@ python3 -m tools.loop_guard.cli --repository clerk-of-works-org/clerk-of-works -
 
 | Label | When |
 | --- | --- |
-| `loop:round-N` | N reviews said `changes`. |
-| `loop:not-converging` | The blocking count of any round did not strictly fall, or a third review said `changes`: both stay, even if a later review says `ready`. Also when a `loop-review` block is missing or unreadable. |
-| `loop:ready` | The newest review says `ready`, is a GitHub review of the current head and not a comment, was not dismissed, and names that head in `head-reviewed`. Every check in `required_checks` passed, and none failed or is unfinished. |
+| `loop:round-N` | N reviews said `changes`, over the whole pull request. |
+| `loop:not-converging` | Since the owner's newest request, or from the start if there is none: the blocking count of any round did not strictly fall, or a third review said `changes`. Both stay, even if a later review says `ready`. Also when a `loop-review` block is missing or unreadable. |
+| `loop:ready` | The newest review says `ready`, is a GitHub review of the current head and not a comment, was not dismissed, and names that head in `head-reviewed`. Every check in `required_checks` passed, and none failed or is unfinished. After an owner's request, the review must also be newer than the request (not of the same second) and of a commit no owner request was made on. |
 | `loop:escalated` | A `loop-report` or `loop-review` block does not link to its brief, or an agent's pull request has no `loop-report`. Only a person removes this label. |
 
 A malformed field that is not `verdict`, `blocking`, `round` or `brief`, or a `guard:` line that is not `installed from main <commit>`, gets a line in the comment and no label.
@@ -40,9 +40,19 @@ A pull request with no loop block is left alone, unless an account in `agent_aut
 - An empty review (a reply to a thread) and an approval without a block are not rounds.
 - A comment with a `loop-review` block counts as a review of the commit its `head-reviewed` names. It never gives `loop:ready`, because GitHub records no commit for a comment. A comment does not start a run, so it is read at the next one.
 - An unreadable review is corrected by editing it, or by a newer block for the same commit.
-- On a pull request in the loop, a person's ordinary review with text and no block counts as unreadable. Sessions and people share accounts, so the guard cannot tell them apart.
+- On a pull request in the loop, an ordinary review with text and no block from an account in `agent_authors` counts as unreadable.
 - Every `changes` review counts as a round, even two of the same commit.
 - A block inside an HTML comment (`<!-- -->`) is ignored, because a reader cannot see it.
+
+## The owner's reviews
+
+An owner is an account in `trusted_authors` that is not in `agent_authors`. This applies to reviews submitted from 2026-12-21T22:19Z. Before that, agents posted through the owner's account, so earlier reviews are read like anyone's in `trusted_authors`.
+
+- **Request changes is the only signal.** It starts an owner round, whatever its text holds; a `loop-review` block pasted in it is ignored. A dismissed review of theirs with no block counts as a request too, because GitHub no longer says which it was. That includes an approval that a push dismissed.
+- A comment review or an approval in ordinary words changes nothing, even "do not merge". This is on purpose.
+- Any other review of theirs that holds a `loop-review` block is read as anyone's.
+- Each request starts the two limits again, so it allows its own two fix rounds. A problem from before it is dropped, because the request shows that a person has seen it.
+- There is no label or comment for a request: GitHub's own "Changes requested" shows it. On a pull request with no loop block, the owner's reviews do nothing.
 
 ## Limits
 

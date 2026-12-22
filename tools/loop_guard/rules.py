@@ -8,10 +8,13 @@ import re
 import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from itertools import pairwise
 
 MARKER = "<!-- loop-guard -->"
+# Before this time agents posted through the owner's account, so a review from then cannot be
+# read as the owner's own words.
+OWNER_READING_FROM = datetime(2026, 12, 21, 22, 19, tzinfo=UTC)
 UNREADABLE = (
     "**Convergence rule:** the newest review has no readable `loop-review` block, so it counts as "
     "not converging. It needs one block with `verdict` exactly `ready` or `changes`, `blocking` a "
@@ -253,12 +256,13 @@ def decide(
     pull: Pull, config: Config, repository: str, find_comment: Callable[[int], Entry | None]
 ) -> Decision:
     """What the guard should show. `find_comment` returns a comment of this repository by id."""
-    reviews = counted_reviews((*pull.reviews, *pull.comments), config.trusted_authors)
+    entries, requests = _set_owner_reviews_apart((*pull.reviews, *pull.comments), config)
+    reviews = counted_reviews(entries, config.trusted_authors)
     report = _newest_report(pull, config)
     by_agent = pull.author in config.agent_authors
     if not by_agent and report is None and all(review.block is None for review in reviews):
         return Decision(frozenset(), (), ())  # a person's own pull request, outside the loop
-    labels, problems = _convergence(pull, reviews, config)
+    labels, problems = _convergence(pull, reviews, requests, config)
     notes: list[str] = []
     blocks = {}
     if reviews and reviews[-1].block is not None:
@@ -282,23 +286,54 @@ def decide(
     return Decision(frozenset(labels), tuple(problems), tuple(notes))
 
 
-def _convergence(pull: Pull, reviews: list[Review], config: Config) -> tuple[set[str], list[str]]:
+def _set_owner_reviews_apart(
+    entries: Iterable[Entry], config: Config
+) -> tuple[list[Entry], list[Entry]]:
+    """Split off an owner's own reviews: returns what is left to count, and the owner's requests.
+
+    An owner is a trusted account that agents do not use. Their Request changes is a request,
+    whatever it holds. So is a dismissed review of theirs with no block, as GitHub no longer says
+    what it was. Any other review of theirs with no block changes nothing.
+    """
+    owners = set(config.trusted_authors) - set(config.agent_authors)
+    others, requests = [], []
+    for entry in entries:
+        own = entry.author in owners and entry.state and entry.at >= OWNER_READING_FROM
+        asks = entry.state == "CHANGES_REQUESTED"
+        if not own or (not asks and _only_block(entry.body, "loop-review") is not None):
+            others.append(entry)
+        elif asks or entry.state == "DISMISSED":
+            requests.append(entry)
+    return others, requests
+
+
+def _convergence(
+    pull: Pull, reviews: list[Review], requests: list[Entry], config: Config
+) -> tuple[set[str], list[str]]:
     if not reviews:
         return set(), []
     labels, problems = set(), []
-    newest = reviews[-1]
-    changes = sum(review.asks_for_changes for review in reviews)
-    if changes:
-        labels.add(f"{config.labels['round']}{changes}")
+    rounds = sum(review.asks_for_changes for review in reviews)
+    if rounds:
+        labels.add(f"{config.labels['round']}{rounds}")
+    # Counting starts again at the owner's newest request: a person has seen what came before.
+    asked_at = max((request.at for request in requests), default=None)
+    since = [review for review in reviews if asked_at is None or review.at > asked_at]
+    if not since:
+        return labels, []
+    newest = since[-1]
+    changes = sum(review.asks_for_changes for review in since)
     # These two stay, even if a later review says ready: a person should see them.
     if changes > config.max_fix_rounds:
         problems.append(TOO_MANY_ROUNDS.format(changes=changes, limit=config.max_fix_rounds))
-    problems += _latest_rise(reviews)
+    problems += _latest_rise(since)
+    # A review of a commit the owner asked changes on may have been under way when they asked.
+    asked_on = any(same_commit(newest.commit, request.commit) for request in requests)
     if not newest.readable:
         problems.append(UNREADABLE)
-    elif newest.asks_for_changes and len(reviews) > 1 and not reviews[-2].readable:
+    elif newest.asks_for_changes and len(since) > 1 and not since[-2].readable:
         problems.append(PREVIOUS_UNREADABLE)
-    elif not problems and pull.ci_green and newest.says_ready_for(pull.head):
+    elif not problems and pull.ci_green and not asked_on and newest.says_ready_for(pull.head):
         labels.add(config.labels["ready"])
     if problems:
         labels.add(config.labels["not_converging"])
