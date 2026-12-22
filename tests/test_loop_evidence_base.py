@@ -26,6 +26,36 @@ def method(name, body="pass"):
     return f"    def test_{name}(self):\n        {body}\n"
 
 
+def leave_note(note):
+    """Code for a throwaway test that says which process it runs in, and where."""
+    return f"open({str(note)!r}, 'w').write(f'{{os.getpid()}} {{os.getcwd()}}')"
+
+
+def read_note(note):
+    """(process id, folder), once the throwaway test has started."""
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if note.exists() and (text := note.read_text()):
+            pid, _, place = text.partition(" ")
+            return int(pid), place
+        time.sleep(0.05)
+    raise AssertionError("the throwaway test never started")
+
+
+def gone(pid):
+    """True once a process has ended. A killed one may take a moment, or wait to be reaped."""
+    for _ in range(100):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        stat = Path(f"/proc/{pid}/stat")
+        if stat.exists() and stat.read_text().rpartition(")")[2].split()[0] == "Z":
+            return True
+        time.sleep(0.05)
+    return False
+
+
 class CopyCase(EvidenceCase):
     """origin/main holds app.py and one test file; each test commits its own change."""
 
@@ -133,6 +163,12 @@ class NewTestsOnTheBaseTests(CopyCase):
         )
         self.assertEqual(self.counts(self.step()), [2, 0, 0, 0, 0])
 
+    def test_a_failure_outweighs_a_skipped_part_of_the_same_test(self):
+        parts = "for n in range(3):\n            with self.subTest(n):\n"
+        parts += "                self.skipTest('no') if n != 1 else self.fail()"
+        self.save(test_b=HEAD + method("parts", parts))
+        self.assertEqual(self.counts(self.step()), [1, 0, 0, 0, 0])
+
     def test_a_class_that_is_not_a_test_case_is_named(self):
         self.save(test_b="class Shared:\n" + method("one"))
         lines = self.step()
@@ -201,6 +237,27 @@ class NewTestsOnTheBaseTests(CopyCase):
         code, out, _ = self.call("base", "--limit", "4")
         self.assertEqual((code, out), (1, "base: FAIL: it ran out of time and was stopped\n"))
 
+    @unittest.skipIf(sys.platform == "win32", "Windows ends a process without telling it")
+    def test_being_terminated_stops_the_tests_and_removes_the_copy(self):
+        """What a tool call that runs out of time does."""
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as scratch:
+            note = Path(folder) / "pid"
+            slow = method("slow", f"{leave_note(note)}\n        time.sleep(60)")
+            self.save(test_b="import os, time\n" + HEAD + slow)
+            words = [sys.executable, "-m", "tools.loop.evidence", "base", "--checkout"]
+            top = Path(evidence.__file__).parents[2]
+            with subprocess.Popen(
+                [*words, str(self.repo.root)], cwd=top, env=os.environ | {"TMPDIR": scratch},
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            ) as process:  # fmt: skip
+                pid, _ = read_note(note)
+                process.terminate()
+                said = process.communicate(timeout=30)
+            interrupted = "evidence: base was interrupted, so it has no result\n"
+            self.assertEqual((process.returncode, said), (130, ("", interrupted)))
+            self.assertEqual(os.listdir(scratch), [])
+            self.assertTrue(gone(pid))
+
 
 class MutationTests(CopyCase):
     """The real `clerk mutate`, so these repositories hold no package of the same name."""
@@ -266,37 +323,28 @@ class MutationTests(CopyCase):
     def test_an_interruption_lets_clerk_mutate_stop_its_tests_and_remove_its_worktree(self):
         with tempfile.TemporaryDirectory() as folder:
             note = Path(folder) / "pid"
-            body = f"open({str(note)!r}, 'w').write(f'{{os.getpid()}} {{os.getcwd()}}')"
-            slow = method("slow", f"{body}\n        time.sleep(60)")
+            slow = method("slow", f"{leave_note(note)}\n        time.sleep(60)")
             self.save(app=APP, test_a="import os, time\n" + HEAD + slow)
-            real = subprocess.Popen.communicate
+            real, kill = subprocess.Popen.communicate, subprocess.Popen.kill
+            killed = []
 
             def interrupted(process, *args, **options):
-                if "mutate" not in process.args:
+                if "mutate" not in process.args or note.exists():
                     return real(process, *args, **options)
-                deadline = time.monotonic() + 30
-                while not (note.exists() and note.read_text()) and time.monotonic() < deadline:
-                    time.sleep(0.05)
-                subprocess.Popen.communicate = real
+                read_note(note)
                 raise KeyboardInterrupt
 
-            with mock.patch.object(subprocess.Popen, "communicate", interrupted):
+            with (
+                mock.patch.object(subprocess.Popen, "communicate", interrupted),
+                mock.patch.object(
+                    subprocess.Popen, "kill", lambda process: killed.append(1) or kill(process)
+                ),
+            ):
                 self.assertEqual(self.call("mutation")[0], evidence.INTERRUPTED)
-            pid, _, place = note.read_text().partition(" ")
+            pid, place = read_note(note)
+        self.assertEqual(killed, [])  # interrupting was enough
         self.assertFalse(Path(place).exists())
-        for _ in range(100):  # the killed test may take a moment to be reaped
-            if not self._running(int(pid)):
-                return
-            time.sleep(0.05)
-        self.fail("the test that clerk mutate started is still running")
-
-    def _running(self, pid):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return False
-        stat = Path(f"/proc/{pid}/stat")
-        return not (stat.exists() and stat.read_text().rpartition(")")[2].split()[0] == "Z")
+        self.assertTrue(gone(pid))
 
 
 if __name__ == "__main__":
