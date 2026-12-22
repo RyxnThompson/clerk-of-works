@@ -44,8 +44,7 @@ def rule_problems(cases, rules, exceptions) -> list[str]:
     ]
     problems += [f"{r}: excepted but not a rule" for r in sorted(set(exceptions) - set(rules))]
     problems += [
-        f"{r}: expected by a case but not a rule"
-        for r in sorted(expected - set(rules) - NOT_RULES)
+        f"{r}: expected by a case but not a rule" for r in sorted(expected - set(rules) - NOT_RULES)
     ]
     return problems
 
@@ -135,9 +134,7 @@ class IndexTests(unittest.TestCase):
 
     def test_a_broken_case_is_named(self):
         self.case("a.toml", "expect = [")
-        self.assert_problems(
-            f"differs: listed {self.line_a}", "         case is a.toml unreadable"
-        )
+        self.assert_problems(f"differs: listed {self.line_a}", "         case is a.toml unreadable")
 
     def test_changed_rules_pins_and_known_gap_notes_are_named(self):
         changes = {
