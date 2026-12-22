@@ -1,0 +1,8 @@
+description = "A small source change with a large test change: tests are not counted by default (#295)"
+expect = []
+
+[after]
+"app/pay.py" = """
+{LINES:50}"""
+"tests/test_pay.py" = """
+{LINES:900}"""

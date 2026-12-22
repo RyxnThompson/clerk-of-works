@@ -1,0 +1,14 @@
+description = "With change_count = \"all\", test lines count towards the limit (#295)"
+expect = [{ rule = "change-size", severity = "block", message_contains = "tests counted" }]
+
+[before]
+".clerk/config.toml" = """
+[limits]
+change_count = "all"
+"""
+
+[after]
+"app/pay.py" = """
+{LINES:50}"""
+"tests/test_pay.py" = """
+{LINES:900}"""

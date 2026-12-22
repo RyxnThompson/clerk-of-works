@@ -1,0 +1,8 @@
+description = "A large source change is still caught when tests are not counted (#295)"
+expect = [{ rule = "change-size", severity = "block", message_contains = "850 source lines and 900 test lines" }]
+
+[after]
+"app/pay.py" = """
+{LINES:850}"""
+"tests/test_pay.py" = """
+{LINES:900}"""
