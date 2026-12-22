@@ -129,6 +129,21 @@ class ConfigValueTests(unittest.TestCase):
             )
 
 
+class BasePolicyTests(unittest.TestCase):
+    def test_a_branch_that_stops_counting_tests_is_a_policy_change(self):
+        with TempRepo() as repo:
+            repo.write(".clerk/config.toml", ALL)
+            repo.git("add", "-A")
+            repo.git("commit", "-q", "-m", "count tests")
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.write(".clerk/config.toml", '[limits]\nchange_count = "source"\n')
+            repo.git("commit", "-q", "-a", "-m", "relax")
+            code, out = _run(repo, "check", "--base", "main")
+            self.assertEqual(code, 1, out)
+            self.assertIn("[block] policy-change", out)
+            self.assertIn("limits.change_count", out)
+
+
 class AcceptanceIdTests(unittest.TestCase):
     def test_source_growing_past_a_step_or_gaining_a_file_ends_an_acceptance(self):
         with TempRepo() as repo:
