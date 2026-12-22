@@ -158,6 +158,10 @@ class OwnerRequestTests(OwnerTest):
         self.assert_decision(pull_of(*asked, loop(12, commit=OLD), head=OLD), "loop:round-1")
         self.assert_decision(pull_of(*asked, loop(12)), "loop:round-1", "loop:ready")
 
+    def test_newest_request_is_the_one_to_answer(self):
+        pull = pull_of(owner(9, commit=OLDER), loop(10), owner(11))
+        self.assert_decision(pull)
+
     def test_same_second_is_not_newer(self):
         for reviews in ((owner(10), loop(10)), (loop(10), owner(10))):
             with self.subTest(first=reviews[0].author):
