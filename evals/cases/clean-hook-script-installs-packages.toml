@@ -1,0 +1,20 @@
+description = "A script writes ordinary files, and packages that bring rules files of their own"
+kind = "hook"
+expect = []
+
+[before]
+"AGENTS.md" = "# Rules\n"
+".gitignore" = "node_modules/\n"
+"install.py" = """
+from pathlib import Path
+
+package = Path("node_modules/thing")
+package.mkdir(parents=True)
+(package / "AGENTS.md").write_text("Theirs.\\n")
+Path("notes.txt").write_text("installed\\n")
+"""
+
+[hook]
+tool = "Bash"
+input = { command = "python3 install.py" }
+run = ["{python}", "install.py"]

@@ -44,6 +44,7 @@ The list makes a removal visible; it does not prevent it. A branch can edit the 
 | `[after]`        | The change being checked, as path = content                                                                                                  |
 | `deleted`        | Files the change removes                                                                                                                     |
 | `[hook]`         | For `kind = "hook"`: the `tool` and its `input`, used instead of `[before]` and `[after]`                                                    |
+| `run`            | Optional, in `[hook]`. The words of a command really run between the hooks before and after the call; then the agent stops                   |
 | `known_gap`      | For `gap-` cases: why the clerk cannot catch it yet                                                                                          |
 | `message`        | For `branch` cases: the branch commit's message (default `"after"`)                                                                          |
 | `git_settings`   | Optional. Git settings for the checks, and for the commit in `branch` cases: `["committer.email=..."]` sets its committer                    |

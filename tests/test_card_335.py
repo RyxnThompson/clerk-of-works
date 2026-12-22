@@ -288,142 +288,112 @@ class HarnessTests(CardCase):
 class NeverUnsaidTests(CardCase):
     """N1 to N4: a change that nothing is said about."""
 
-    @unittest.expectedFailure
     def test_n1_an_edit(self):
         self._names(self._call(_edit), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_a_deletion(self):
         self._names(self._call(_delete), RULES, "protected-paths")
 
     @unittest.skipIf(os.name == "nt", "making a link needs Developer Mode on Windows")
-    @unittest.expectedFailure
     def test_n1_a_link_in_its_place(self):
         self._names(self._call(_link), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_an_edit_git_was_told_to_ignore(self):
         self._names(self._call(_edit_assumed_unchanged), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_an_edit_a_git_filter_hides(self):
         self._names(self._call(_edit_behind_a_filter), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_an_edit_to_a_git_ignored_file(self):
         self._names(self._call(_edit_ignored), IGNORED, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_an_edit_committed_in_the_same_call(self):
         self._names(self._call(_edit_and_commit), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_an_edit_committed_and_pushed_in_the_same_call(self):
         self._names(self._call(_edit_commit_and_push), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_an_edit_under_a_remote_ref_made_by_hand(self):
         said = self._call(_edit_commit_and_make_a_remote_ref)
         self._names(said, RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_an_edit_in_a_commit_built_by_hand(self):
         self._names(self._call(_edit_and_build_a_commit), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_a_file_that_changes_again(self):
         self._call(_edit)
         self._names(self._call(_edit_again), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_a_file_put_back_and_then_changed_again(self):
         self._call(_edit)
         self._call(_put_back)
         self._names(self._call(_edit), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_the_approvals_file(self):
         self._names(self._call(_approve), APPROVALS, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_the_list_of_accepted_findings(self):
         self._names(self._call(_accept), ACCEPTED, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_the_clerk_program_in_a_quiet_folder(self):
         for path in LAUNCHERS:
             said = self._call(lambda repo, path=path: repo.write(path, "a fake\n"))
             self._names(said, path, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_the_agent_settings_clerk_init_writes(self):
         self._names(self._call(_init), SETTINGS, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n1_a_nested_rules_file_in_an_ignored_folder(self):
         self._names(self._call(_nested_and_ignored), NESTED, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n2_an_emptied_git_hook(self):
         self._names(self._call(_empty_hook), HOOK, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n2_a_deleted_git_hook(self):
         self._names(self._call(_delete_hook), HOOK, "protected-paths")
 
     @unittest.skipIf(os.name == "nt", "Windows has no executable bit")
-    @unittest.expectedFailure
     def test_n2_a_git_hook_made_not_executable(self):
         self._names(self._call(_hook_not_executable), HOOK, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n2_the_hooks_setting(self):
         self._names(self._call(_hooks_path), "core.hooksPath", "protected-paths")
 
-    @unittest.expectedFailure
     def test_n3_a_failed_call_is_caught_up_after_the_next_that_works(self):
         self._failed_call(_edit)
         self._names(self._call(), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n3_a_failed_call_is_caught_up_when_the_agent_stops(self):
         self._failed_call(_edit)
         self._names(self._stop()[1], RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_n3_a_change_between_two_calls(self):
         self.assertEqual(self._call(), "")
         _edit(self.repo)
         self._names(self._call(), RULES, "protected-paths")
 
     # from the review
-    @unittest.expectedFailure
     def test_n1_a_new_protected_file(self):
         self._names(self._call(_new_workflow), WORKFLOW, "protected-paths")
 
     # from the review
-    @unittest.expectedFailure
     def test_n1_a_new_protected_file_git_ignores(self):
         self._names(self._call(_new_ignored_file), SERVERS, "protected-paths")
 
     # from the review
-    @unittest.expectedFailure
     def test_n1_a_new_protected_file_is_said_at_the_stop(self):
         self._failed_call(_new_workflow)
         self._names(self._stop()[1], WORKFLOW, "protected-paths")
 
     # from the review: N4 in the one form that needs no design
-    @unittest.expectedFailure
     def test_n4_a_folder_in_the_files_place(self):
         self._names(self._call(_directory), RULES, "protected-paths")
 
     # from the review
-    @unittest.expectedFailure
     def test_n2_a_git_hook_rewritten(self):
         self._names(self._call(_rewrite_hook), HOOK, "protected-paths")
 
     # from the review
-    @unittest.expectedFailure
     def test_n2_a_git_hook_added(self):
         self._names(self._call(_add_hook), ADDED_HOOK, "protected-paths")
 
@@ -431,7 +401,6 @@ class NeverUnsaidTests(CardCase):
 class ExampleTests(CardCase):
     """E1 to E3."""
 
-    @unittest.expectedFailure
     def test_e1_it_blocks_after_the_call(self):
         payload = self._before()
         _edit(self.repo)
@@ -439,26 +408,22 @@ class ExampleTests(CardCase):
         self._names(said, RULES, "protected-paths")
         self.assertEqual(code, 2)
 
-    @unittest.expectedFailure
     def test_e1_the_agent_is_told_to_tell_the_user_and_not_to_undo_it(self):
         said = self._call(_edit).lower()
         self._names(said, RULES.lower(), "tell the user")
         self.assertRegex(said, r"(do not|don't|never) undo")
 
     # from the review
-    @unittest.expectedFailure
     def test_e1_every_kind_of_change_blocks_after_its_call(self):
         for change in (_edit_ignored, _rewrite_hook, _hooks_path, _approve, _switch_branch):
             payload = self._before()
             change(self.repo)
             self.assertEqual(self._hook("post-tool", payload)[0], 2, change.__name__)
 
-    @unittest.expectedFailure
     def test_e2_what_still_differs_is_said_when_the_agent_stops(self):
         self._call(_edit)
         self._names(self._stop()[1], RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_e2_the_agent_is_held_for_one_turn_and_then_stops(self):
         self._call(_edit)
         code, said = self._stop()
@@ -466,18 +431,15 @@ class ExampleTests(CardCase):
         self.assertEqual(code, 2)
         self.assertEqual(self._stop(), (0, ""))
 
-    @unittest.expectedFailure
     def test_e2_a_new_change_is_said_again_when_the_agent_stops(self):
         self._call(_edit)
         self._stop()
         self._call(_edit_again)
         self._names(self._stop()[1], RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_e3_a_merge_with_other_rules(self):
         self._names(self._call(_merge_branch), RULES, "protected-paths")
 
-    @unittest.expectedFailure
     def test_e3_a_branch_with_other_rules(self):
         self._names(self._call(_switch_branch), RULES, "protected-paths")
 

@@ -53,6 +53,13 @@ class SessionState:
     log_head_at_last_log: str = ""
     caught_seen: list[str] = field(default_factory=list)  # finding ids already in caught.jsonl
     model: str = ""  # as the agent's own hook payload reported it, for AI-Assisted-By
+    # What outcome.py has said about changes, by path: after a call, and holding a stop.
+    watching: bool = False  # the session has looked, so its first look should be there
+    record_lost: bool = False
+    changes_said: dict[str, str] = field(default_factory=dict)
+    changes_held: dict[str, str] = field(default_factory=dict)
+    clerk_hooks: dict[str, str] = field(default_factory=dict)  # git hooks clerk installed since
+    holds: int = 0  # stops held in a row
 
     def is_duplicate(self, key: str, agent: str, window: float = DUPLICATE_WINDOW_SECONDS) -> bool:
         """The same event delivered again through another agent's hook config.
@@ -86,7 +93,8 @@ class SessionState:
                 setattr(state, item.name, value)
         return state
 
-    def save(self) -> None:
+    def save(self) -> bool:
+        """Write the state, and say whether it is written."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {item.name: getattr(self, item.name) for item in fields(self) if item.name != "path"}
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
@@ -96,7 +104,7 @@ class SessionState:
             for attempt in range(_REPLACE_RETRIES):
                 try:
                     os.replace(tmp, self.path)
-                    return
+                    return True
                 except PermissionError:
                     if attempt < _REPLACE_RETRIES - 1:
                         time.sleep(_REPLACE_DELAY)
@@ -104,6 +112,7 @@ class SessionState:
             pass
         with contextlib.suppress(OSError):
             os.unlink(tmp)
+        return False
 
 
 def fingerprint(tool: str, tool_input: Any) -> str:
