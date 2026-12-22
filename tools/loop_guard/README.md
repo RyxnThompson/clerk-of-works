@@ -26,6 +26,12 @@ python3 -m tools.loop_guard.cli --repository clerk-of-works-org/clerk-of-works -
 
 A malformed field that is not `verdict`, `blocking`, `round` or `brief`, or a `guard:` line that is not `installed from main <commit>`, gets a line in the comment and no label.
 
+Pull requests opened from 23 December 2026 (UTC) also get notes on models. These never set a label or block anything, because a different model is required only for risky changes and the guard cannot tell which those are. There is a note when:
+
+- the newest `loop-report` and `loop-review` name the same model
+- `model-start` and `model` in one block differ, so the model changed part-way
+- either field is missing or unreadable. It must be an id such as `claude-opus-5-6` or a name such as `Claude Opus 5.6`, which count as the same, and nothing else.
+
 A pull request with no loop block is left alone, unless an account in `agent_authors` opened it. A brief is a comment whose first line starts with its id in bold: `` **Brief `brief-264-engineer-r0`** `` or `**brief-264-r1**`. The number must be the block's `issue:`.
 
 ## What counts as a review
@@ -41,6 +47,7 @@ A pull request with no loop block is left alone, unless an account in `agent_aut
 ## Limits
 
 - **It cannot tell who reviewed.** While engineer and reviewer share the `ryxn-agent` account, an engineer's session can post a review that counts.
+- **The model is the session's own claim.** The guard only compares what the blocks say.
 - **An edited review leaves no trace.** The guard reads the text as it is now. Changing `changes` to `ready` removes the round.
 - **`loop:ready` is advice. Never make it a condition for merging.**
 - A label a person removes comes back at the next run while the reviews still show the problem.
