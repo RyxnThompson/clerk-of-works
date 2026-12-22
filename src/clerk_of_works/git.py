@@ -622,21 +622,21 @@ def _collect_objects(root: Path, mode: str, base: str | None = None) -> list[Fil
         return [_unread(exc)]
 
 
-def _stage(root: Path, names: list[bytes]) -> dict[str, str]:
+def _stage(root: Path, names: list[bytes], how: str = "--add") -> dict[str, str]:
     """Put these files' content in the index in use, and say why for each that git cannot
     add. Git gives up at the first, so halve the list until the others are in."""
     if not names:
         return {}
     listed = b"".join(name + b"\0" for name in names)
     try:
-        _plumb(root, "update-index", "--add", "--remove", "-z", "--stdin", data=listed)
+        _plumb(root, "update-index", how, "--remove", "-z", "--stdin", data=listed)
     except GitTimeout:
         raise  # trying again in halves would wait as long each time
     except GitError as exc:
         if len(names) == 1:
             return {names[0].decode("utf-8", "replace"): str(exc)}
         half = len(names) // 2
-        return _stage(root, names[:half]) | _stage(root, names[half:])
+        return _stage(root, names[:half], how) | _stage(root, names[half:], how)
     return {}
 
 
@@ -667,8 +667,12 @@ def _all_staged(root: Path) -> Iterator[dict[str, str]]:
             os.utime(copy, ns=(times.st_atime_ns, times.st_mtime_ns))
         with _environment(GIT_INDEX_FILE=copy.as_posix(), GIT_OBJECT_DIRECTORY=store.as_posix()):
             try:
-                changed = _plumb(root, "diff-files", "--name-only", "-z").split(b"\0")[:-1]
-                failed = _stage(root, list(dict.fromkeys(changed)))
+                fields = _plumb(root, "diff-files", "--name-status", "-z").split(b"\0")
+                changed = dict(zip(fields[1::2], fields[::2], strict=False))
+                # By force: git will not look for a file in a folder that is now a link.
+                gone = [name for name, status in changed.items() if status == b"D"]
+                failed = _stage(root, gone, "--force-remove")
+                failed |= _stage(root, [name for name in changed if name not in set(gone)])
             except GitError as exc:  # name the index a person can mend, not the copy
                 raise GitError(str(exc).replace(copy.as_posix(), index.as_posix())) from None
             yield failed
@@ -697,15 +701,30 @@ def collect_commit(root: Path, parent: str, sha: str, trusted: str) -> list[File
         return [_unread(exc)]
 
 
-def _kept(root: Path, commits: list[str]) -> list[tuple[str, str]]:
-    """Those of ``commits`` that are still part of the branch, each with its first parent."""
+def _kept(root: Path, commits: list[str], start: str) -> list[tuple[str, str]]:
+    """Those of ``commits`` that are still part of the branch, each with its first parent.
+
+    One that a rebase, `git pull --rebase` or `git am` rewrote is there as a copy, which
+    the reflog names in many ways or not at all. A copy keeps its author and the time it
+    was written, so it is looked for by those, among the commits made since ``start``.
+    """
 
     def rev_list(*args: str, names: list[str]) -> list[str]:
         data = "\n".join(names).encode() + b"\n"
         return _plumb(root, "rev-list", *args, "--stdin", data=data).decode().splitlines()
 
-    gone = set(rev_list(names=[*commits, "^HEAD"])) if commits else set()
-    if not (kept := [sha for sha in commits if sha not in gone]):
+    def authors(*args: str, names: list[str]) -> dict[str, str]:
+        lines = rev_list("--format=%H %at %ae", *args, names=names)
+        pairs = (line.split(" ", 1) for line in lines if not line.startswith("commit "))
+        return {sha: author for sha, author in pairs}
+
+    missing = set(rev_list(names=[*commits, "^HEAD"])) if commits else set()
+    kept = [sha for sha in commits if sha not in missing]
+    if gone := [sha for sha in commits if sha in missing]:
+        rewritten = set(authors("--no-walk", names=gone).values())
+        since = authors(names=["HEAD", *([f"^{start}"] if start else [])])
+        kept += [sha for sha, who in since.items() if who in rewritten and sha not in kept]
+    if not kept:
         return []
     lines = [line.split() for line in rev_list("--no-walk", "--parents", names=kept)]
     parents = {sha: before[0] if before else _empty_tree(root) for sha, *before in lines}
@@ -718,7 +737,7 @@ def collect_session(root: Path, start_ts: float, start_head: str, anchor: str) -
     trusted = "" if start_head == EMPTY_TREE else start_head
     changes = []
     try:
-        commits = _kept(root, session_commits(root, start_ts, start_head, anchor))
+        commits = _kept(root, session_commits(root, start_ts, start_head, anchor), trusted)
         # diff-tree reads the index, which a commit does not depend on: give it none, so
         # that one git cannot read does not hide the commits.
         with (

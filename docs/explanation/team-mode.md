@@ -48,7 +48,7 @@ The session brief runs on the first post-tool hook, not on session start. This w
 
 The stop hook checks both uncommitted changes and committed changes made during the session. Committed changes are found by reading `git reflog HEAD`. At session start the hook records the newest reflog entry (its time, SHA and action together); at stop, every entry written after that one belongs to the session.
 
-Of those commits, only the ones still part of the branch (ancestors of `HEAD`) are judged. One undone with `git reset`, replaced by `--amend` or a rebase, or left on another branch is not. Each is compared with its first parent and read as CI reads a branch, trusting the git attributes (`-diff`, `binary`) committed where the session started, so a commit cannot hide its own lines. A file changed again in the working folder is judged by that newer version.
+Of those commits, only the ones still part of the branch (ancestors of `HEAD`) are judged. One undone with `git reset`, replaced by `--amend` or a rebase, or left on another branch is not. The copy a rebase, `git pull --rebase` or `git am` makes of a session's commit is judged in its place: it is found by its author and the time it was written, which a copy keeps. Each is compared with its first parent and read as CI reads a branch, trusting the git attributes (`-diff`, `binary`) committed where the session started, so a commit cannot hide its own lines. A file changed again in the working folder is judged by that newer version.
 
 If git cannot list the session's commits, or read the index, a commit or a file, the stop hook reports `not-checked` for that part and still checks the rest. A folder that is not a git repository is left alone.
 

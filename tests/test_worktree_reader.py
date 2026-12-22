@@ -159,6 +159,15 @@ class NothingLostTests(ReaderTestCase):
         self.repo.git("commit", "-q", "-m", "move")
         self.assertEqual(self.stop(), [("secrets", "new.cfg")])
 
+    @unittest.skipIf(os.name == "nt", "symlinks need Developer Mode on Windows")
+    def test_a_folder_replaced_by_a_link_is_a_deletion(self) -> None:
+        self.commit({"d/a.cfg": "x = 1\n", "e/a.cfg": "x = 1\n", "other.cfg": "x = 1\n"})
+        (self.repo.root / "d" / "a.cfg").unlink()
+        (self.repo.root / "d").rmdir()
+        (self.repo.root / "d").symlink_to("e")
+        self.repo.write("other.cfg", KEY_LINE)
+        self.assertEqual(self.folder(), [OTHER])
+
     def test_a_conflict_not_yet_resolved_is_read_as_it_is_on_disk(self) -> None:
         self.commit({"app.cfg": "x = 0\n"})
         self.repo.git("checkout", "-q", "-b", "topic")
@@ -211,6 +220,36 @@ class SessionCommitTests(ReaderTestCase):
         self.assertEqual(self.stop(), [("forbidden-files", "cert.pfx")])
         self.repo.git("merge", "-q", "side", "-m", "back")
         self.assertEqual(self.stop(), [("forbidden-files", "cert.pfx"), ("secrets", "app.cfg")])
+
+    def test_a_commit_rewritten_by_any_command_is_still_judged(self) -> None:
+        """The reflog names a copy in many ways, and some not at all."""
+        start = self.repo.git("rev-parse", "HEAD").strip()
+        self.repo.git("checkout", "-q", "-b", "theirs")
+        self.commit({"their.cfg": "x = 1\n"})
+        self.repo.git("checkout", "-q", "main")
+        self.begin()
+        self.commit({"app.cfg": KEY_LINE}, "mine")
+        self.commit({"cert.pfx": PFX}, "mine too")
+        patch = self.repo.git("format-patch", "--binary", "--stdout", start)
+        # Another committer, so a copy made within the second still has an id of its own.
+        quiet = {"FILTER_BRANCH_SQUELCH_WARNING": "1", "GIT_COMMITTER_NAME": "Again"}
+        ways = {
+            "pull": [("pull", "-q", "--rebase", ".", "theirs")],
+            "rebase": [("rebase", "-q", "theirs")],
+            "am": [("reset", "-q", "--hard", start), ("am", "-q")],
+            "filter-branch": [
+                ("filter-branch", "-f", "--msg-filter", "sed s/m/n/", f"{start}..HEAD")
+            ],
+        }
+        tip = self.repo.git("rev-parse", "HEAD").strip()
+        for name, commands in ways.items():
+            with self.subTest(name), mock.patch.dict(os.environ, quiet):
+                self.repo.git("reset", "-q", "--hard", tip)
+                for command in commands:
+                    self.repo.git(*command, data=patch if command[0] == "am" else "")
+                self.assertNotEqual(self.repo.git("rev-parse", "HEAD").strip(), tip)
+                want = [("forbidden-files", "cert.pfx"), ("secrets", "app.cfg")]
+                self.assertEqual(self.stop(), want)
 
     def test_a_merge_commit_is_compared_with_its_first_parent(self) -> None:
         self.repo.git("checkout", "-q", "-b", "topic")
