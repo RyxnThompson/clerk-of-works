@@ -6,7 +6,7 @@ patterns, and no part of it reaches a label or comment except whole numbers.
 
 import re
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import pairwise
@@ -50,6 +50,14 @@ GUARD = (
     "**Guard rule:** the `guard:` line of the newest `loop-report` must be `installed from main` "
     "and the commit, and nothing else. CI still judges this pull request with main's Clerk."
 )
+SAME_MODEL = (
+    "**Model rule:** the newest `loop-report` and `loop-review` name the same model. "
+    "A risky change needs a reviewer on a different one."
+)
+MODEL_CHANGED = (
+    "**Model rule:** the model changed part-way: `model-start` and `model` in the newest "
+    "`{kind}` differ."
+)
 MALFORMED = "**Block format:** `{key}` in the newest `{kind}` is missing or malformed. Use {want}."
 NEEDS_PERSON = "This pull request needs a person to decide what happens next."
 NOTES_ONLY = "Notes only. Nothing is blocked."
@@ -74,6 +82,12 @@ _BRIEF_ID = re.compile(
     r"\*\*(?:Brief )?(`?)brief-([0-9]{1,9})(?:[a-z][a-z0-9]*)?(?:-[a-z0-9]+)+\1\*\*"
 )
 _FROM_MAIN = re.compile(r"installed from main [0-9a-f]{7,40}")
+# One model, written as an id (`claude-opus-5-6`) or as a name (`Claude Opus 5.6`).
+_MODEL = re.compile(
+    r"claude-([a-z]+)-([0-9]{1,2})(?:-([0-9]{1,2}))?"
+    r"|Claude ([A-Z][a-z]+) ([0-9]{1,2})(?:\.([0-9]{1,2}))?"
+)
+_MODEL_FORMS = "an id such as `claude-opus-5-6` or a name such as `Claude Opus 5.6`, nothing else"
 _NUMBER = (_WHOLE, "a whole number")
 _FINDINGS = re.compile(r"high=[0-9]+ medium=[0-9]+ low=[0-9]+ nit=[0-9]+")
 # Fields reported in a comment when malformed. Unknown fields are ignored.
@@ -113,6 +127,7 @@ class Entry:
     commit: str = ""
     state: str = ""
     issue: int = 0
+    url: str = ""
 
 
 @dataclass(frozen=True)
@@ -125,6 +140,10 @@ class Pull:
     reviews: tuple[Entry, ...]
     comments: tuple[Entry, ...]
     ci_green: bool
+
+    @property
+    def description(self) -> Entry:
+        return Entry(self.author, self.created_at, self.body)
 
 
 @dataclass(frozen=True)
@@ -145,11 +164,12 @@ class Decision:
 
 
 @dataclass(frozen=True)
-class _Review:
+class Review:
     at: datetime
     commit: str
     state: str  # empty for a comment
     block: Fields | None  # None when the review has no block
+    url: str = ""
 
     @property
     def readable(self) -> bool:
@@ -181,7 +201,7 @@ class _Review:
         A comment never is: GitHub records no commit for it."""
         if self.state in ("", "DISMISSED") or not self.readable or self.asks_for_changes:
             return False
-        return self.commit == head and _same_commit(self.block.get("head-reviewed", ""), head)
+        return self.commit == head and same_commit(self.block.get("head-reviewed", ""), head)
 
 
 def render(text: str) -> str:
@@ -200,25 +220,28 @@ def pull_from_api(pull: dict, reviews: list[dict], comments: list[dict], ci_gree
         created_at=datetime.fromisoformat(pull["created_at"]),
         head=pull["head"]["sha"],
         body=pull["body"] or "",
-        reviews=tuple(
-            Entry(
-                _login(review),
-                datetime.fromisoformat(review["submitted_at"]),
-                review["body"] or "",
-                commit=review["commit_id"] or "",
-                state=review["state"],
-            )
-            for review in reviews
-        ),
+        reviews=tuple(review_from_api(review) for review in reviews),
         comments=tuple(comment_from_api(comment) for comment in comments),
         ci_green=ci_green,
+    )
+
+
+def review_from_api(review: dict) -> Entry:
+    return Entry(
+        _login(review),
+        datetime.fromisoformat(review["submitted_at"]),
+        review["body"] or "",
+        commit=review["commit_id"] or "",
+        state=review["state"],
+        url=review.get("html_url", ""),
     )
 
 
 def comment_from_api(comment: dict) -> Entry:
     issue = int(comment.get("issue_url", "/0").rpartition("/")[2])
     at = datetime.fromisoformat(comment["created_at"])
-    return Entry(_login(comment), at, comment["body"] or "", issue=issue)
+    url = comment.get("html_url", "")
+    return Entry(_login(comment), at, comment["body"] or "", issue=issue, url=url)
 
 
 def _login(item: dict) -> str:
@@ -229,7 +252,7 @@ def decide(
     pull: Pull, config: Config, repository: str, find_comment: Callable[[int], Entry | None]
 ) -> Decision:
     """What the guard should show. `find_comment` returns a comment of this repository by id."""
-    reviews = _reviews(pull, config)
+    reviews = counted_reviews((*pull.reviews, *pull.comments), config.trusted_authors)
     report = _newest_report(pull, config)
     by_agent = pull.author in config.agent_authors
     if not by_agent and report is None and all(review.block is None for review in reviews):
@@ -253,10 +276,12 @@ def decide(
             problems.append(BRIEF.format(kind=kind, why=why))
             labels.add(config.labels["escalated"])
         notes += _malformed(kind, block)
+    if pull.created_at >= config.exempt_before["model"]:
+        notes += _model_notes(blocks)
     return Decision(frozenset(labels), tuple(problems), tuple(notes))
 
 
-def _convergence(pull: Pull, reviews: list[_Review], config: Config) -> tuple[set[str], list[str]]:
+def _convergence(pull: Pull, reviews: list[Review], config: Config) -> tuple[set[str], list[str]]:
     if not reviews:
         return set(), []
     labels, problems = set(), []
@@ -279,7 +304,7 @@ def _convergence(pull: Pull, reviews: list[_Review], config: Config) -> tuple[se
     return labels, problems
 
 
-def _latest_rise(reviews: list[_Review]) -> list[str]:
+def _latest_rise(reviews: list[Review]) -> list[str]:
     """The last time a round's blocking count did not strictly fall, if it ever happened."""
     failed = [
         NOT_FALLING.format(before=before.blocking, after=after.blocking)
@@ -289,19 +314,19 @@ def _latest_rise(reviews: list[_Review]) -> list[str]:
     return failed[-1:]
 
 
-def _reviews(pull: Pull, config: Config) -> list[_Review]:
+def counted_reviews(entries: Iterable[Entry], trusted_authors: list[str]) -> list[Review]:
     """The reviews that count, oldest first, with corrected blocks in place of unreadable ones."""
     given = []
-    for entry in (*pull.reviews, *pull.comments):
+    for entry in entries:
         block = _only_block(entry.body, "loop-review")
-        if entry.author in config.trusted_authors and _is_review(entry, block):
+        if entry.author in trusted_authors and _is_review(entry, block):
             # A comment has no commit of its own, so its block has to name one.
             commit = entry.commit or (block or {}).get("head-reviewed", "")
-            given.append(_Review(entry.at, commit, entry.state, block))
+            given.append(Review(entry.at, commit, entry.state, block, entry.url))
     given.sort(key=lambda review: (review.at, review.caution))
-    found: list[_Review] = []
+    found: list[Review] = []
     for review in given:
-        if found and not found[-1].readable and _same_commit(found[-1].commit, review.commit):
+        if found and not found[-1].readable and same_commit(found[-1].commit, review.commit):
             found.pop()
         found.append(review)
     return found
@@ -309,19 +334,19 @@ def _reviews(pull: Pull, config: Config) -> list[_Review]:
 
 def _is_review(entry: Entry, block: Fields | None) -> bool:
     if block is not None:
-        return bool(entry.state) or not _is_brief(entry)
+        return bool(entry.state) or not is_brief(entry)
     if not entry.state or entry.state == "APPROVED":
         return False  # a plain comment, or a person's own approval
     # GitHub records a reply to a review thread as a review with no text.
     return bool(entry.body.strip()) or entry.state == "CHANGES_REQUESTED"
 
 
-def _is_brief(entry: Entry) -> bool:
+def is_brief(entry: Entry) -> bool:
     """True for a brief in any style. Briefs show empty blocks for the session to fill in."""
     return entry.body.lower().startswith(("**brief", "**`brief"))
 
 
-def _same_commit(one: str, other: str) -> bool:
+def same_commit(one: str, other: str) -> bool:
     """Compare commit ids when either may be shortened."""
     if not (_COMMIT.fullmatch(one) and _COMMIT.fullmatch(other)):
         return False
@@ -329,9 +354,9 @@ def _same_commit(one: str, other: str) -> bool:
 
 
 def _newest_report(pull: Pull, config: Config) -> Fields | None:
-    description = Entry(pull.author, pull.created_at, pull.body)
-    for entry in (*sorted(pull.comments, key=lambda entry: entry.at, reverse=True), description):
-        if entry.author in config.trusted_authors and not _is_brief(entry):
+    comments = sorted(pull.comments, key=lambda entry: entry.at, reverse=True)
+    for entry in (*comments, pull.description):
+        if entry.author in config.trusted_authors and not is_brief(entry):
             block = _only_block(entry.body, "loop-report")
             if block is not None:
                 return block
@@ -375,15 +400,37 @@ def _malformed(kind: str, block: Fields) -> list[str]:
     ]
 
 
+def _model_notes(blocks: dict[str, Fields]) -> list[str]:
+    """Notes on the models the newest blocks name. No part of a block's text is in them."""
+    notes, models = [], []
+    for kind, block in blocks.items():
+        start, model = (_model(block.get(key, "")) for key in ("model-start", "model"))
+        for key, found in (("model-start", start), ("model", model)):
+            if found is None:
+                notes.append(MALFORMED.format(kind=kind, key=key, want=_MODEL_FORMS))
+        if start and model and start != model:
+            notes.append(MODEL_CHANGED.format(kind=kind))
+        models.append(model)
+    if len(models) == 2 and models[0] and models[0] == models[1]:
+        notes.append(SAME_MODEL)
+    return notes
+
+
+def _model(text: str) -> tuple[str, ...] | None:
+    """The model's family and version, the same for both spellings, or None if unreadable."""
+    match = _MODEL.fullmatch(text)
+    return tuple(part.lower() for part in match.groups() if part) if match else None
+
+
 def _only_block(body: str, kind: str) -> Fields | None:
     """The body's fenced block of this kind. Two or more contradict, so they read as empty."""
-    found = _blocks(body, kind)
+    found = blocks_in(body, kind)
     if not found:
         return None
     return found[0] if len(found) == 1 else {}
 
 
-def _blocks(body: str, kind: str) -> list[Fields]:
+def blocks_in(body: str, kind: str) -> list[Fields]:
     """Every fenced block of this kind that a reader sees: none in a comment or another fence."""
     found: list[Fields] = []
     fence, hidden = "", False

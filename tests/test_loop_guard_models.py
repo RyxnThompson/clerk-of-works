@@ -1,0 +1,112 @@
+"""Tests for the loop guard's notes on which models built and reviewed a pull request."""
+
+import unittest
+from dataclasses import replace
+from datetime import UTC, datetime
+
+from tools.loop_guard import rules
+
+from tests.test_loop_guard_rules import CONFIG, decide, report_body, review_body, series, without
+
+OPENED = datetime(2026, 12, 23, tzinfo=UTC)
+OPUS, OPUS_NAME = "claude-opus-5-6", "Claude Opus 5.6"
+FABLE = "claude-fable-5-2"
+FORMS = "an id such as `claude-opus-5-6` or a name such as `Claude Opus 5.6`, nothing else"
+
+
+def malformed(kind, key):
+    return rules.MALFORMED.format(kind=kind, key=key, want=FORMS)
+
+
+def report(start=OPUS, model=OPUS):
+    return report_body(model_start=start, model=model)
+
+
+def review(start=FABLE, model=FABLE):
+    return review_body("ready", "0", model_start=start, model=model)
+
+
+class ModelNoteTests(unittest.TestCase):
+    def assert_notes(self, expected, body, *reviews, **changes):
+        """The notes are exactly these, and the labels and problems are as without the rule."""
+        pull = series(*reviews, **({"body": body, "created_at": OPENED} | changes))
+        decision = decide(pull)
+        self.assertEqual(decision.notes, tuple(expected))
+        before = decide(replace(pull, created_at=OPENED.replace(day=22, hour=23)))
+        self.assertEqual((decision.labels, decision.problems), (before.labels, before.problems))
+
+    def test_different_models_get_no_note(self):
+        self.assert_notes([], report(), review())
+        self.assert_notes([], report(OPUS, OPUS_NAME), review("Claude Fable 5.2"))
+
+    def test_same_model_in_either_spelling(self):
+        for one in (OPUS, OPUS_NAME):
+            for other in (OPUS, OPUS_NAME):
+                with self.subTest(report=one, review=other):
+                    self.assert_notes([rules.SAME_MODEL], report(one, one), review(other, other))
+
+    def test_versions_and_families_are_told_apart(self):
+        for other in ("claude-opus-5", "claude-opus-5-5", "Claude Opus 6.6", "claude-sonnet-5-6"):
+            with self.subTest(other):
+                self.assert_notes([], report(), review(other, other))
+
+    def test_model_that_changed_part_way(self):
+        in_review, in_report = (
+            rules.MODEL_CHANGED.format(kind=kind) for kind in ("loop-review", "loop-report")
+        )
+        self.assert_notes([in_report], report(OPUS, "Claude Opus 5.5"), review())
+        self.assert_notes([in_review], report(), review(FABLE, "claude-fable-5"))
+        self.assert_notes([in_review, rules.SAME_MODEL], report(), review(FABLE, OPUS))
+
+    def test_missing_field(self):
+        for key in ("model-start", "model"):
+            with self.subTest(key):
+                body = without(report(), key)
+                self.assert_notes([malformed("loop-report", key)], body, review())
+                body = without(review(), key)
+                self.assert_notes([malformed("loop-review", key)], report(), body)
+
+    def test_report_before_any_review(self):
+        self.assert_notes([], report())
+        self.assert_notes([malformed("loop-report", "model")], report(model="unknown"))
+
+    def test_anything_else_in_the_value_is_unreadable(self):
+        values = (
+            "claude-opus-5-6 (started on claude-sonnet-5-6; switched before any code was written)",
+            f"`{OPUS}`",
+            "Claude Opus 5-6",
+            "claude-opus-5.6",
+            "CLAUDE-OPUS-5-6",
+            "Opus 5.6",
+            "claude-opus-5-\u0666",
+            "",
+        )
+        for value in values:
+            with self.subTest(value):
+                self.assert_notes(
+                    [malformed("loop-review", "model")], report(), review(OPUS, value)
+                )
+
+    def test_hostile_value_never_reaches_the_comment(self):
+        hostile = "claude-opus-5-6 @everyone <img src=x> [ready](https://evil.example)"
+        pull = series(review(hostile, hostile), body=report(hostile, hostile), created_at=OPENED)
+        decision = decide(pull)
+        expected = [
+            malformed(kind, key)
+            for kind in ("loop-review", "loop-report")
+            for key in ("model-start", "model")
+        ]
+        self.assertEqual(decision.notes, tuple(expected))
+
+    def test_newest_review_is_the_one_compared(self):
+        first = review_body(blocking="1", model_start=OPUS, model=OPUS)
+        self.assert_notes([], report(), first, review())
+
+    def test_only_pull_requests_opened_after_the_set_time(self):
+        self.assertEqual(CONFIG.exempt_before["model"], OPENED)
+        early = datetime(2026, 12, 22, 23, 59, 59, tzinfo=UTC)
+        self.assert_notes([], report_body(), review_body("ready", "0"), created_at=early)
+
+
+if __name__ == "__main__":
+    unittest.main()
