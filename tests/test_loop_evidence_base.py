@@ -198,6 +198,7 @@ class NewTestsOnTheBaseTests(CopyCase):
         lines = self.step()
         self.assertIn("pass there: tests.test_moved.A.test_old", lines)
         self.assertIn("tests/test_moved.py was tests/test_a.py: all its tests count as new.", lines)
+        self.assertNotIn("not a test file", "".join(lines))
 
     def test_a_deleted_test_file_has_nothing_to_run(self):
         self.repo.git("rm", "-q", "tests/test_a.py")

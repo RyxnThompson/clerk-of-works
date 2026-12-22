@@ -169,7 +169,9 @@ class RunningTests(EvidenceCase):
         for text in ("{}", "[]", '"pass"', kept.read_text().replace('"facts": {}', '"facts": 1')):
             with self.subTest(text[:20]):
                 kept.write_text(text, encoding="utf-8")
+                before = self.runs()
                 self.assertEqual(self.call("lint"), (0, "lint: pass\n", ""))
+                self.assertEqual(self.runs(), before + 1)
 
     def test_a_step_that_hangs_is_stopped_and_fails(self):
         self.stand_in("import time; print('begun', flush=True); time.sleep(60)")
