@@ -202,6 +202,13 @@ class CoverageTests(EvidenceCase):
         self.assertIn("gates: test=pass lint=<fill in> check-branch=<fill in> "
                       "evals=<fill in> coverage=pass\n", self.call(*TEXT)[1])  # fmt: skip
 
+    def test_what_the_tests_print_is_left_out_when_the_coverage_is_clear(self):
+        self.stand_in(f"{SUITE}; print('chatter\\nclerk: changed lines are well tested')")
+        self.assertEqual(
+            self.call("coverage")[1].splitlines(),
+            ["Ran 7 tests in 0.1s", "OK (skipped=1)", evidence_steps.CLEAR, "coverage: pass"],
+        )
+
     def test_failing_tests_fail_both_gates(self):
         self.stand_in(FAILING)
         code, out, _ = self.call("coverage")

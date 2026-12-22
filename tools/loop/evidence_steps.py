@@ -28,6 +28,7 @@ KEEP = 40  # lines of a step's output that are kept
 STOP_WAIT = 20  # seconds an interrupted `clerk mutate` has to clean up
 MISE = ("mise", "run")
 MUTATE = ("-m", "clerk_of_works", "mutate")
+CLEAR = "clerk: changed lines are well tested"
 UNCOUNTED = ("tests/", "evals/")
 _RAN = re.compile(r"^(?:\[[^\]]*\] )?Ran (\d+) tests? in .*$", re.MULTILINE)
 _VERDICT = re.compile(r"^(?:\[[^\]]*\] )?(OK|FAILED|NO TESTS RAN)\b.*$", re.MULTILINE)
@@ -135,7 +136,9 @@ def coverage(branch: Branch) -> Outcome:
     if done.returncode or facts["test"] == "fail":
         why = f"exit code {done.returncode}, tests: {verdict[0]}"
         return Outcome(False, command, kept(f"{done.stdout.rstrip()}\n{done.stderr}"), why, facts)
-    return Outcome(True, command, kept(f"{ran[-1][0]}\n{verdict[0]}\n{done.stdout}"), "", facts)
+    # The tests print lines of their own first; a warning may be on any line, so then keep all.
+    said = CLEAR if done.stdout.rstrip().endswith(CLEAR) else done.stdout
+    return Outcome(True, command, kept(f"{ran[-1][0]}\n{verdict[0]}\n{said}"), "", facts)
 
 
 # endregion
