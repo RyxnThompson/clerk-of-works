@@ -41,6 +41,10 @@ class StepFailed(Exception):
     """The step could not measure what it is for. The message says why."""
 
 
+def _is_test(path: str) -> bool:
+    return bool(re.fullmatch(r"tests/(.+/)?test[^/]*\.py", path))
+
+
 @dataclass(frozen=True)
 class Branch:
     root: Path
@@ -57,13 +61,19 @@ class Branch:
             raise StepFailed(f"the branch's changes could not be read ({unread[0]})")
         return found
 
-    def test_files(self, deleted: bool = False) -> list[git.FileChange]:
-        """The added and changed files that test discovery would load, or the deleted ones."""
-        return [
-            change
-            for change in self.changes()
-            if change.deleted == deleted and re.fullmatch(r"tests/(.+/)?test[^/]*\.py", change.path)
-        ]
+    def test_files(self) -> list[git.FileChange]:
+        """The added and changed files that test discovery would load."""
+        return [c for c in self.changes() if not c.deleted and _is_test(c.path)]
+
+    def lost_test_files(self) -> list[str]:
+        """A line for each test file that test discovery no longer finds."""
+        lost = []
+        for change in self.changes():
+            if change.deleted and _is_test(change.path):
+                lost.append(f"{change.path} was deleted.")
+            elif change.old_path and _is_test(change.old_path) and not _is_test(change.path):
+                lost.append(f"{change.old_path} is now {change.path}, which is not a test file.")
+        return lost
 
 
 @dataclass(frozen=True)
@@ -222,7 +232,7 @@ def base(branch: Branch) -> Outcome:
     command = "the new tests, with the merge base's copy of everything outside tests/"
     files = branch.test_files()
     tests, moved = _new_tests(branch, files)
-    moved += [f"{change.path} was deleted." for change in branch.test_files(deleted=True)]
+    moved += branch.lost_test_files()
     if not tests:
         why = "nothing to do, because the changed test files hold no new test"
         why = why if files else "nothing to do, because no test file added or changed"

@@ -213,6 +213,12 @@ class NewTestsOnTheBaseTests(CopyCase):
         self.save(test_b="import unittest\n\n\nclass B(unittest.TestCase):\n" + method("new"))
         self.assertIn("tests/test_a.py was deleted.", self.step())
 
+    def test_a_test_file_renamed_so_that_it_is_not_loaded_is_named(self):
+        self.repo.git("mv", "tests/test_a.py", "tests/off_a.py")
+        self.commit()
+        said = "tests/test_a.py is now tests/off_a.py, which is not a test file."
+        self.assertEqual(self.step()[0], said)
+
     def test_a_changed_test_file_without_a_new_test(self):
         self.save(test_a=HEAD + method("old", "self.assertTrue(1)"))
         why = "nothing to do, because the changed test files hold no new test"
