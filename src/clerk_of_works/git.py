@@ -422,12 +422,11 @@ def _blob(root: Path, spec: str) -> bytes:
     return data
 
 
-def _marked(root: Path, commit: str, paths: list[str]) -> dict[str, str]:
-    """The ``diff`` attribute that ``commit`` gives each path: "unset" where it is marked
-    not to diff (``binary``, ``-diff``), "set" where it is always shown as text. Read
-    through a throwaway index, which any git can do."""
+def _marked(root: Path, commit: str, paths: list[str]) -> set[str]:
+    """The paths that the git attributes committed at ``commit`` mark not to diff
+    (``binary``, ``-diff``). Read through a throwaway index, which any git can do."""
     if not commit or not paths:
-        return {}
+        return set()
     with tempfile.TemporaryDirectory() as tmp:
         env = {**os.environ, **_REAL_OBJECTS, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
 
@@ -442,7 +441,7 @@ def _marked(root: Path, commit: str, paths: list[str]) -> dict[str, str]:
             raise GitError(f"git read-tree {commit} failed, so its git attributes are unread")
         out = git("check-attr", "--cached", "--stdin", "-z", "diff", data="\0".join(paths)).stdout
     fields = out.split("\0")
-    return {fields[i]: fields[i + 2] for i in range(0, len(fields) - 2, 3)}
+    return {fields[i] for i in range(0, len(fields) - 2, 3) if fields[i + 2] == "unset"}
 
 
 # Settings from outside the repository that change what a diff prints.
@@ -554,7 +553,21 @@ def _numbered(data: bytes) -> list[tuple[int, str]]:
     return list(enumerate(lines[:-1] if lines[-1] == "" else lines, start=1))
 
 
-def _inspect(root: Path, entry: Entry, marked: dict[str, str]) -> FileChange:
+def _shown_now(root: Path, path: str, data: bool) -> bool:
+    """True when git shows this file's lines by the attributes in force now, which a change
+    may bring: they can have more read than the trusted ones do, never less. ``data``
+    says that the file holds binary data, which git shows only when told to."""
+    out = _plumb(root, "check-attr", "-z", "diff", "--", path).decode("utf-8", "replace")
+    value = out.split("\0")[2]
+    if not data:
+        return value != "unset"
+    if value in ("set", "unset", "unspecified"):
+        return value == "set"
+    _, binary = run_with_code(root, "config", "--type=bool", "--get", f"diff.{value}.binary")
+    return binary.strip() == "false"
+
+
+def _inspect(root: Path, entry: Entry, marked: set[str]) -> FileChange:
     """The lines ``entry`` changes, read from the two objects it names."""
     change = FileChange(entry.path, deleted=entry.status == "D", old_path=entry.old_path)
     if entry.status not in "ACDMRT":
@@ -571,8 +584,8 @@ def _inspect(root: Path, entry: Entry, marked: dict[str, str]) -> FileChange:
     )
     nul = b"\0" in new[:_SNIFF]
     data = b"\0" in old[:_SNIFF] if change.deleted else nul and not _reads_as_text(new)
-    diff = marked.get(entry.path)
-    if (diff == "unset" and not change.deleted) or (data and diff != "set"):
+    hidden = entry.path in marked and not change.deleted
+    if (hidden or data) and not _shown_now(root, entry.path, data):
         change.binary = True
         if not change.deleted:
             _set_raw(change, new)
@@ -594,7 +607,7 @@ def _inspect(root: Path, entry: Entry, marked: dict[str, str]) -> FileChange:
         _drop_nul(change)
         new_lines = {number for number, _ in change.added}
         change.raw = [line for line in raw_lines(new[:RAW_LIMIT]) if line[0] not in new_lines]
-        if data:  # git shows it, by the project's choice, so there is no NUL to report
+        if data:  # git shows it all the same, so there is no NUL to report
             change.nul = 0
             shown = set(change.added)
             change.raw = [line for line in raw_lines(new[:RAW_LIMIT]) if line not in shown]
@@ -611,7 +624,7 @@ def _read(root: Path, args: list[str], trusted: str) -> list[FileChange]:
     objects, or comes back ``unchecked`` with the reason. It is never dropped and never
     read as empty. The attributes committed at ``trusted`` are the project's policy."""
     entries = inventory(root, args)
-    marked = _marked(root, trusted, [e.path for e in entries])
+    marked = _marked(root, trusted, [e.path for e in entries if e.status != "D"])
     changes = []
     for entry in entries:
         try:

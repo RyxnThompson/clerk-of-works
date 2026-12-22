@@ -166,6 +166,30 @@ class NothingLostTests(ReaderTestCase):
         self.assertEqual(read(git.collect(self.repo.root, "base", "main")), want)
         self.assertEqual(read(git.collect_commit(self.repo.root, "main", "HEAD", "main")), want)
 
+    def test_lines_that_git_shows_by_the_attributes_of_now_are_checked(self) -> None:
+        """An attribute the change brings can show a file's lines, though never hide them."""
+        data = bytes(range(256)) * 8 + b"\n"
+        cases = {  # what the attributes were, what they become, and the file's content
+            "shown by the change": ("", "app.py diff\n", data),
+            "shown by a driver": ("app.py diff=d\n", "app.py diff=d\n", data),
+            "no longer hidden": ("app.py -diff\n", "", b"x = 1\n"),
+            "still hidden": ("app.py -diff\n", "app.py -diff\n", b"x = 1\n"),
+        }
+        self.repo.git("config", "diff.d.binary", "false")
+        for name, (before, after, content) in cases.items():
+            with self.subTest(name):
+                self.commit({".gitattributes": before + f"# {name}\n", "app.py": content}, name)
+                self.repo.write(".gitattributes", after + "# is\n")
+                (self.repo.root / "app.py").write_bytes(content + b"print('x')\n")
+                want = [] if name == "still hidden" else [("debug-statements", "app.py")]
+                self.assertEqual(self.debug(git.collect(self.repo.root, "worktree")), want)
+                self.repo.git("add", "-u")
+                self.assertEqual(self.debug(git.collect(self.repo.root, "staged")), want)
+
+    def debug(self, changes: list[git.FileChange]) -> Found:
+        found, _ = checks.run_all(changes, load(self.repo.root))
+        return [(f.rule, f.path) for f in found if f.rule == "debug-statements"]
+
     def test_a_plain_move_is_a_deletion_and_a_new_file(self) -> None:
         self.commit({"old.cfg": KEY_LINE})
         (self.repo.root / "old.cfg").rename(self.repo.root / "new.cfg")
