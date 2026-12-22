@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import sys
 import time
 import unittest
 from unittest import mock
@@ -315,7 +316,8 @@ class GitHookSetupTests(unittest.TestCase):
                 repo.write("README.md", f"# {branch}\n")
                 repo.git("commit", "-q", "-am", branch)
             out = io.StringIO()
-            with contextlib.redirect_stdout(out):
+            empty = mock.patch.object(sys, "stdin", io.StringIO())  # pre-push reads it
+            with empty, contextlib.redirect_stdout(out):
                 code = cli.main(["-C", str(repo.root), "pre-push"])
             self.assertEqual(code, 0)
             self.assertIn("conflict", out.getvalue())

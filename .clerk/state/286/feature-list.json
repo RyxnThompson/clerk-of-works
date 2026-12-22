@@ -1,0 +1,5 @@
+{
+  "task": "286",
+  "title": "test: deleting eval cases still passes, and rules and security paths have no tests that would notice a regression",
+  "features": []
+}

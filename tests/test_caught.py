@@ -39,7 +39,8 @@ def _log(repo: TempRepo) -> list[dict]:
 
 def _quiet(argv: list[str]) -> tuple[int, str]:
     out = io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+    empty = mock.patch.object(sys, "stdin", io.StringIO())  # pre-push reads it
+    with empty, contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
         code = cli.main(argv)
     return code, out.getvalue()
 

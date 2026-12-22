@@ -55,6 +55,7 @@ Fix any warning `clerk check` raises about code you changed: a warning left on e
 - **Adapters only route events.** Rules never live in `adapters.py`.
 - **Small pull requests.** Aim for under 400 changed lines; the clerk warns above that.
 - Every new rule needs an entry in `rules.py` (for `clerk explain`), a row in `docs/reference/checks.md`, tests, and [eval cases](docs/how-to/add-an-eval-case.md): at least one it must catch and one clean change it must stay quiet on.
+- Run `python -m evals --write-index` after adding, removing or changing a case, and explain any removed or changed line of `evals/cases/index.txt` in the pull request.
 - Run `mise run evals` before you open a pull request. Turn every tester report into a case. A real false block becomes a clean case and a real miss a caught case, or a `known_gap` until it is fixed. A check that can fail to run needs a `cannot_check` case: it passes only when Clerk says what it did not check.
 - **Tests must not sleep or wait on real timeouts longer than 1 s.** Patch the module constant (e.g. `gate.KILL_WAIT`, `mutation.TIMEOUT_FLOOR`) instead.
 - **Keep new tests fast on Windows.** Starting a process costs far more there than on Linux, and almost everything these tests wait for is git, so count the processes a test starts:

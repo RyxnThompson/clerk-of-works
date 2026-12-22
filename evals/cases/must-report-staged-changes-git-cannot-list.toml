@@ -1,0 +1,7 @@
+description = "Git cannot list the staged change, so Clerk blocks and says it was not checked"
+expect = [{ rule = "not-checked", severity = "block", message_contains = "git-failed" }]
+cannot_check = "git cannot list the changed files"
+git_settings = ["diff.renameLimit=many"]
+
+[after]
+"app/pay.py" = "total = 1\n"

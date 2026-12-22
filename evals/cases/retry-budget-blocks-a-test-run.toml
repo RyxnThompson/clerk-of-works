@@ -1,0 +1,11 @@
+# The budget is 0, so this shows the guard refusing a test run, not that it counts failures.
+description = "The retry budget refuses a test run once it is spent"
+kind = "hook"
+expect = [{ rule = "retry-budget", severity = "block" }]
+
+[before]
+".clerk/config.toml" = "[loops]\nretry_budget = 0\n"
+
+[hook]
+tool = "Bash"
+input = { command = "pytest" }
