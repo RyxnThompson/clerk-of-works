@@ -139,7 +139,6 @@ marker-two-in-one-file.toml branch expect=[]
 marker-without-ticket.toml commit expect=["todo-without-ticket"]
 marker-written-by-shell-redirection-still-reported.toml branch expect=[]
 must-report-merge-gate-with-no-test-command.toml multi-branch expect=["merge-gate"] pins={"merge-gate": {"message_contains": "the combined code was not tested", "severity": "warn"}}
-must-report-push-without-a-clean-copy.toml push expect=["ci-step"] pins={"ci-step": {"severity": "block"}}
 must-report-scan-without-semgrep.toml scan expect=["security-scan"] pins={"security-scan": {"message_contains": "no security analysis ran", "severity": "warn"}}
 must-report-staged-changes-git-cannot-list.toml commit expect=["not-checked"] pins={"not-checked": {"message_contains": "git-failed", "severity": "block"}}
 oversized-change.toml commit expect=["change-size", "untested-change"]
@@ -154,6 +153,7 @@ push-coverage-every-changed-line-excluded.toml push expect=["diff-coverage"]
 push-coverage-report-with-byte-order-mark.toml push expect=["diff-coverage"]
 push-from-linked-worktree-breaks-merged-tests.toml push expect=["merge-gate"]
 push-warning-ci-would-fail.toml push expect=["debug-statements"]
+push-without-a-clean-copy.toml push expect=["ci-step"] pins={"ci-step": {"severity": "block"}}
 requirements-url-with-token.toml commit expect=["dependency-source", "secrets"] pins={"dependency-source": {"message_contains": "`https://git.example.com/wheels/claims-1.0-py3-none-any.whl`"}}
 scope-overlap-warns.toml multi-branch expect=["scope-overlap"]
 secret-anthropic-key.toml commit expect=["secrets"]
