@@ -19,7 +19,10 @@ APP = "def older(age):\n    return age > 17\n"
 CHECKED = (
     "import app\n\n" + HEAD + "    def test_age(self):\n        self.assertTrue(app.older(18))\n"
 )
-NOTHING_OLD = "Edited and inherited tests are not counted."
+NOTHING_OLD = (
+    "Edited and inherited tests are not counted, nor are tests made while the file runs "
+    "or test classes inside a function or another class."
+)
 
 
 def method(name, body="pass"):
@@ -112,7 +115,8 @@ class NewTestsOnTheBaseTests(CopyCase):
                 "base: pass",
             ],
         )
-        self.assertIn("\nfails-on-main: 3\n", self.call(*TEXT)[1])
+        split = "3 (2 fail there, 1 cannot be loaded there)"
+        self.assertIn(f"\nfails-on-main: {split}\n", self.call(*TEXT)[1])
 
     def test_a_test_that_needs_the_change_passes_on_the_branch_and_fails_on_the_base(self):
         """The base's code is what runs, in the test and in the processes it starts."""
@@ -198,9 +202,16 @@ class NewTestsOnTheBaseTests(CopyCase):
     def test_a_deleted_test_file_has_nothing_to_run(self):
         self.repo.git("rm", "-q", "tests/test_a.py")
         self.commit()
-        why = "nothing to do, because the branch changes no test file"
-        self.assertEqual(self.step(), [f"base: pass: {why}"])
+        why = "nothing to do, because no test file added or changed"
+        self.assertEqual(self.step(), ["tests/test_a.py was deleted.", f"base: pass: {why}"])
         self.assertIn(f"| pass: {why} |", self.row("base"))
+        nothing = "fails-on-main: 0 (0 fail there, 0 cannot be loaded there)"
+        self.assertIn(f"\n{nothing}\n", self.call(*TEXT)[1])
+
+    def test_a_deleted_test_file_is_named_beside_new_tests(self):
+        self.repo.git("rm", "-q", "tests/test_a.py")
+        self.save(test_b="import unittest\n\n\nclass B(unittest.TestCase):\n" + method("new"))
+        self.assertIn("tests/test_a.py was deleted.", self.step())
 
     def test_a_changed_test_file_without_a_new_test(self):
         self.save(test_a=HEAD + method("old", "self.assertTrue(1)"))
@@ -345,6 +356,31 @@ class MutationTests(CopyCase):
         self.assertEqual(killed, [])  # interrupting was enough
         self.assertFalse(Path(place).exists())
         self.assertTrue(gone(pid))
+
+    @unittest.skipIf(sys.platform == "win32", "Windows stops the whole tree instead")
+    def test_a_killed_clerk_mutate_says_its_tests_may_still_be_running(self):
+        self.save(app=APP, test_a=CHECKED)
+        deaf = "import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)"
+        real = subprocess.Popen.communicate
+        left = "`clerk mutate` had to be killed, so its tests may still be running"
+
+        def interrupted(process, *args, **options):
+            if "stand-in" not in process.args or options["timeout"] == 0.2:
+                return real(process, *args, **options)
+            time.sleep(1)  # long enough for the child to start ignoring the interrupt
+            raise KeyboardInterrupt
+
+        stubborn = mock.patch.multiple(
+            evidence_steps, MUTATE=("-c", deaf, "stand-in"), STOP_WAIT=0.2
+        )
+        with stubborn:
+            with mock.patch.object(subprocess.Popen, "communicate", interrupted):
+                code, _, err = self.call("mutation")
+            said = f"evidence: mutation was interrupted, so it has no result; {left}\n"
+            self.assertEqual((code, err), (evidence.INTERRUPTED, said))
+            code, out, _ = self.call("mutation", "--limit", "5")
+        why = f"it ran out of time and was stopped; {left}"
+        self.assertEqual((code, out), (1, f"mutation: FAIL: {why}\n"))
 
 
 if __name__ == "__main__":
