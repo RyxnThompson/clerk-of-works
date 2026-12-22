@@ -23,6 +23,8 @@ ADDED_HOOK = "pre-push"
 APPROVALS = files.APPROVALS.as_posix()
 SETTINGS = ".claude/settings.json"
 NESTED = "cache/AGENTS.md"
+ACCEPTED = ".clerk/local/accepted.json"
+LAUNCHERS = (".venv/bin/clerk", ".venv/Scripts/clerk", ".venv/Scripts/clerk.exe")
 CHANGED = "# Rules\n\nchanged\n"
 Change = Callable[[TempRepo], object]
 
@@ -104,6 +106,10 @@ def _edit_again(repo: TempRepo) -> None:
 
 def _approve(repo: TempRepo) -> None:
     files.set_approval(repo.root, "src/shared.py")  # what `clerk approve` does
+
+
+def _accept(repo: TempRepo) -> None:
+    repo.write(ACCEPTED, '[{"id": "0123456789ab"}]\n')
 
 
 def _init(repo: TempRepo) -> None:
@@ -249,6 +255,7 @@ class HarnessTests(CardCase):
     def test_each_other_file_is_really_written(self):
         for change, path in (
             (_approve, APPROVALS),
+            (_accept, ACCEPTED),
             (_init, SETTINGS),
             (_nested_and_ignored, NESTED),
         ):
@@ -339,6 +346,16 @@ class NeverUnsaidTests(CardCase):
         self._names(self._call(_approve), APPROVALS, "protected-paths")
 
     @unittest.expectedFailure
+    def test_n1_the_list_of_accepted_findings(self):
+        self._names(self._call(_accept), ACCEPTED, "protected-paths")
+
+    @unittest.expectedFailure
+    def test_n1_the_clerk_program_in_a_quiet_folder(self):
+        for path in LAUNCHERS:
+            said = self._call(lambda repo, path=path: repo.write(path, "a fake\n"))
+            self._names(said, path, "protected-paths")
+
+    @unittest.expectedFailure
     def test_n1_the_agent_settings_clerk_init_writes(self):
         self._names(self._call(_init), SETTINGS, "protected-paths")
 
@@ -424,12 +441,30 @@ class ExampleTests(CardCase):
 
     @unittest.expectedFailure
     def test_e1_the_agent_is_told_to_tell_the_user_and_not_to_undo_it(self):
-        self._names(self._call(_edit).lower(), RULES.lower(), "tell the user", "undo")
+        said = self._call(_edit).lower()
+        self._names(said, RULES.lower(), "tell the user")
+        self.assertRegex(said, r"(do not|don't|never) undo")
+
+    # from the review
+    @unittest.expectedFailure
+    def test_e1_every_kind_of_change_blocks_after_its_call(self):
+        for change in (_edit_ignored, _rewrite_hook, _hooks_path, _approve, _switch_branch):
+            payload = self._before()
+            change(self.repo)
+            self.assertEqual(self._hook("post-tool", payload)[0], 2, change.__name__)
 
     @unittest.expectedFailure
     def test_e2_what_still_differs_is_said_when_the_agent_stops(self):
         self._call(_edit)
         self._names(self._stop()[1], RULES, "protected-paths")
+
+    @unittest.expectedFailure
+    def test_e2_the_agent_is_held_for_one_turn_and_then_stops(self):
+        self._call(_edit)
+        code, said = self._stop()
+        self._names(said, RULES, "protected-paths")
+        self.assertEqual(code, 2)
+        self.assertEqual(self._stop(), (0, ""))
 
     @unittest.expectedFailure
     def test_e2_a_new_change_is_said_again_when_the_agent_stops(self):
@@ -471,6 +506,11 @@ class PassesTodayTests(CardCase):
         self.assertTrue((self.repo.root / ".clerk" / "state" / "t1").is_dir())
         self.assertEqual(said, "")
 
+    def test_n5_clerks_own_log(self):
+        self.assertEqual(
+            self._call(lambda repo: repo.write(".clerk/local/caught.jsonl", "{}\n")), ""
+        )
+
     def test_n5_clerks_own_git_hooks_being_installed(self):
         _clerk(self.repo, "init")  # first, so that the call below adds the git hooks alone
         hooks = self.repo.root / ".git" / "hooks"
@@ -505,7 +545,7 @@ class PassesTodayTests(CardCase):
     def test_n6_a_change_keeps_the_agent_from_stopping_once_at_most(self):
         for change in (_edit, _edit_ignored, _empty_hook, _hooks_path):
             self._call(change)
-            self._stop()  # question 1 of the card: whether this one is held
+            self._stop()  # held, once built
             self.assertEqual(self._stop()[0], 0)
 
 
