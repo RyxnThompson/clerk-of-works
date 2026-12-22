@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from evals import runner
+
 from clerk_of_works import config, git, hooks, outcome, rules, setup
 from clerk_of_works.checks import files
 from clerk_of_works.session import SESSIONS_DIR
@@ -852,6 +854,26 @@ class RealHookTests(Case):
         self.assertEqual(done.returncode, 2)
         self.assertIn(_changed(RULES).strip(), done.stderr)
         self.assertEqual([hook("stop", {}).returncode for _ in range(2)], [2, 0])
+
+
+class EvalRunnerTests(Case):
+    """The evals run a real command between the hooks."""
+
+    def _between(self, script: str) -> str:
+        payload = {**_bash("python3 a.py"), "cwd": str(self.repo.root)}
+        return runner._run_between_hooks(self.repo.root, payload, ["{python}", "-c", script])
+
+    def test_what_the_command_changed_is_returned(self):
+        script = f"from pathlib import Path; Path({RULES!r}).write_text({CHANGED!r})"
+        self.assertIn(_changed(RULES).strip(), self._between(script))
+
+    def test_a_command_that_changes_nothing_returns_nothing(self):
+        self.assertEqual(self._between("print('done')"), "")
+
+    def test_a_command_that_fails_is_an_error_and_not_a_report(self):
+        for code in (1, hooks.BLOCK):
+            with self.subTest(code), self.assertRaisesRegex(RuntimeError, "failed: broken"):
+                self._between(f"import sys; print('broken', file=sys.stderr); sys.exit({code})")
 
 
 if __name__ == "__main__":
