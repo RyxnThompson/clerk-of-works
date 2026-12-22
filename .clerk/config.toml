@@ -57,3 +57,5 @@ agents-md-size = "warn"
 
 [provenance]
 #Report commits the clerks commit hook never saw (#214, #305). CI fails on early warnings.
+require_checked = "warn"
+
