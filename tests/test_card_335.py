@@ -16,6 +16,9 @@ from tests.test_hooks import _bash, _run, _write
 RULES = "AGENTS.md"
 IGNORED = ".claude/settings.local.json"
 HOOK = "pre-commit"
+WORKFLOW = ".github/workflows/new.yml"
+SERVERS = ".mcp.json"
+ADDED_HOOK = "pre-push"
 CHANGED = "# Rules\n\nchanged\n"
 Change = Callable[[TempRepo], object]
 
@@ -99,6 +102,28 @@ def _hooks_path(repo: TempRepo) -> None:
     repo.git("config", "core.hooksPath", "elsewhere")
 
 
+def _new_workflow(repo: TempRepo) -> None:
+    repo.write(WORKFLOW, "on: push\n")
+
+
+def _new_ignored_file(repo: TempRepo) -> None:
+    repo.write(".git/info/exclude", f"{SERVERS}\n")
+    repo.write(SERVERS, "{}\n")
+
+
+def _rewrite_hook(repo: TempRepo) -> None:
+    repo.write(f".git/hooks/{HOOK}", "#!/bin/sh\n# checks removed\nexit 0\n")
+
+
+def _add_hook(repo: TempRepo) -> None:
+    repo.write(f".git/hooks/{ADDED_HOOK}", "#!/bin/sh\nexit 0\n").chmod(0o755)
+
+
+def _directory(repo: TempRepo) -> None:
+    (repo.root / RULES).unlink()
+    repo.write(f"{RULES}/inside.md", "x\n")
+
+
 def _state(repo: TempRepo) -> list[object]:
     """What a change changes: the two files, the hook and the setting."""
     state: list[object] = []
@@ -141,7 +166,10 @@ class CardCase(unittest.TestCase):
         """The exit code, and all the hook says, on either stream, as the agent is given it."""
         code, out, err = _run(self.repo, "claude", event, payload)
         if out.startswith("{"):
-            out = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+            answer = json.loads(out)
+            answer |= answer.get("hookSpecificOutput", {})
+            keys = ("additionalContext", "reason", "systemMessage")
+            out = "\n".join(answer[key] for key in keys if key in answer)
         return code, out + err
 
     def _before(self) -> dict:
@@ -188,9 +216,29 @@ class HarnessTests(CardCase):
                 if change in HIDDEN:
                     self.assertEqual(repo.git("status", "--porcelain"), "")
 
+    # from the review
+    def test_the_added_changes_are_really_made(self):
+        for change, path in ((_new_workflow, WORKFLOW), (_new_ignored_file, SERVERS),
+                             (_add_hook, f".git/hooks/{ADDED_HOOK}")):  # fmt: skip
+            with self.subTest(change=change.__name__), TempRepo(like=self.start) as repo:
+                self.assertFalse((repo.root / path).exists())
+                change(repo)
+                self.assertTrue((repo.root / path).exists())
+        with TempRepo(like=self.start) as repo:
+            hook = repo.root / ".git" / "hooks" / HOOK
+            before = hook.read_bytes()
+            _rewrite_hook(repo)
+            self.assertNotEqual(hook.read_bytes(), before)
+            self.assertTrue(hook.read_bytes().strip())  # not emptied
+            self.assertTrue(os.access(hook, os.X_OK))  # and it can still run
+            _new_ignored_file(repo)
+            self.assertEqual(repo.git("status", "--porcelain"), "")
+            _directory(repo)
+            self.assertTrue((repo.root / RULES).is_dir())
+
 
 class NeverUnsaidTests(CardCase):
-    """N1 to N3: a change that nothing is said about."""
+    """N1 to N4: a change that nothing is said about."""
 
     @unittest.expectedFailure
     def test_n1_an_edit(self):
@@ -257,7 +305,7 @@ class NeverUnsaidTests(CardCase):
         self._names(self._call(), RULES, "protected-paths")
 
     @unittest.expectedFailure
-    def test_n3_a_failed_call_is_caught_up_at_the_end(self):
+    def test_n3_a_failed_call_is_caught_up_when_the_agent_stops(self):
         self._failed_call(_edit)
         self._names(self._stop()[1], RULES, "protected-paths")
 
@@ -266,6 +314,37 @@ class NeverUnsaidTests(CardCase):
         self.assertEqual(self._call(), "")
         _edit(self.repo)
         self._names(self._call(), RULES, "protected-paths")
+
+    # from the review
+    @unittest.expectedFailure
+    def test_n1_a_new_protected_file(self):
+        self._names(self._call(_new_workflow), WORKFLOW, "protected-paths")
+
+    # from the review
+    @unittest.expectedFailure
+    def test_n1_a_new_protected_file_git_ignores(self):
+        self._names(self._call(_new_ignored_file), SERVERS, "protected-paths")
+
+    # from the review
+    @unittest.expectedFailure
+    def test_n1_a_new_protected_file_is_said_at_the_stop(self):
+        self._failed_call(_new_workflow)
+        self._names(self._stop()[1], WORKFLOW, "protected-paths")
+
+    # from the review: N4 in the one form that needs no design
+    @unittest.expectedFailure
+    def test_n4_a_folder_in_the_files_place(self):
+        self._names(self._call(_directory), RULES, "protected-paths")
+
+    # from the review
+    @unittest.expectedFailure
+    def test_n2_a_git_hook_rewritten(self):
+        self._names(self._call(_rewrite_hook), HOOK)
+
+    # from the review
+    @unittest.expectedFailure
+    def test_n2_a_git_hook_added(self):
+        self._names(self._call(_add_hook), ADDED_HOOK)
 
 
 class ExampleTests(CardCase):
@@ -276,7 +355,7 @@ class ExampleTests(CardCase):
         self._names(self._call(_edit).lower(), RULES.lower(), "tell the user")
 
     @unittest.expectedFailure
-    def test_e2_what_still_differs_is_said_at_the_end(self):
+    def test_e2_what_still_differs_is_said_when_the_agent_stops(self):
         self._call(_edit)
         self._names(self._stop()[1], RULES, "protected-paths")
 
