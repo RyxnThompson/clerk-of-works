@@ -47,6 +47,10 @@ pre_push = ["conflicts", "shared-core", "ci"]
 # warn_below = 75           # % of changed lines the tests run (Google: 75 commendable)
 # block_below = 60          # (Google: 60 acceptable)
 
+# [provenance]
+# require_checked = "warn"  # report commits made without the clerk's git hooks
+# platform_committers = ["noreply@github.com"]   # web commits: named in a note, not reported
+
 # [deps]
 # pypi_url = "https://artifactory.example.gov.uk/api/pypi/pypi"   # your package mirror
 # npm_url = "https://artifactory.example.gov.uk/api/npm/npm"

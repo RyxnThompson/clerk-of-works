@@ -1,0 +1,17 @@
+description = "A clone with no hooks commits with a personal GitHub noreply address, which is not the web editor's"
+kind = "branch"
+git_settings = ["committer.email=1+ada@users.noreply.github.com"]
+expect = ["unchecked-commit"]
+
+[before]
+".clerk/config.toml" = """
+[provenance]
+require_checked = "warn"
+"""
+
+[after]
+"docs/setup.md" = """
+# Setup
+
+Run the installer, then sign in.
+"""

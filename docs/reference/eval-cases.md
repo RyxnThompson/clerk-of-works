@@ -30,6 +30,7 @@ Known gaps are reported, not failed. If one starts being caught, the run says so
 | `[hook]`         | For `kind = "hook"`: the `tool` and its `input`, used instead of `[before]` and `[after]`                                                    |
 | `known_gap`      | For `gap-` cases: why the clerk cannot catch it yet                                                                                          |
 | `message`        | For `branch` cases: the branch commit's message (default `"after"`)                                                                          |
+| `git_settings`   | Optional. Git settings for the checks, and for the commit in `branch` cases: `["committer.email=..."]` sets its committer                    |
 | `markers`        | Optional, commit and `branch` cases. The secret-allow markers `clerk check` must list as added, as `"path:line (kinds)"`; `[]` for none      |
 | `[[hook_calls]]` | Optional, commit and `branch` cases. Agent tool calls (`tool`, `input`) made before the change. One the hook refuses counts as a fired rule  |
 | `[local]`        | Optional, commit cases. Files written but not staged, such as a person's local acceptance list                                               |

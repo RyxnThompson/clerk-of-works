@@ -1,0 +1,5 @@
+{
+  "task": "305",
+  "title": "fix: commits made without Clerk's commit hook go unreported here; skip empty and web-editor commits, then turn unchecked-commit on",
+  "features": []
+}
