@@ -35,6 +35,7 @@ PUSHED = "b" * 40  # WORK and a further change, with nothing new from main
 WITH_2 = "c" * 40  # WORK with MAIN_2 brought in
 FIXED = "d" * 40  # WITH_2 and a fix
 WITH_3 = "e" * 40  # FIXED with MAIN_3 brought in
+PUSHED_WITH_2 = "9" * 40  # PUSHED with MAIN_2 brought in, after the review of PUSHED
 HISTORY = {
     MAIN_0: [],
     MAIN_1: [MAIN_0],
@@ -46,6 +47,7 @@ HISTORY = {
     WITH_2: [WORK, MAIN_2],
     FIXED: [WITH_2],
     WITH_3: [FIXED, MAIN_3],
+    PUSHED_WITH_2: [PUSHED, MAIN_2],
 }
 
 
@@ -234,6 +236,31 @@ class Platform(guard.GitHub):
         }
 
 
+class PartlyUnreadable(Platform):
+    """Main's newest commit can be read, but every comparison of two commits fails. From the
+    review."""
+
+    partly = None  # makes the error
+
+    def _read_about_main(self, path, asked):
+        if path.startswith("compare/") or path == "commits" or path.endswith("/commits"):
+            raise self.partly()
+        return super()._read_about_main(path, asked)
+
+    def _read(self, path, asked):
+        if path == f"pulls/{self.number}/commits":
+            raise self.partly()
+        return super()._read(path, asked)
+
+
+FAILURES = (
+    lambda: http_error(500),
+    lambda: http_error(404),
+    lambda: urllib.error.URLError("no answer"),
+    TimeoutError,
+)
+
+
 def recorded():
     """Pull request 343 as GitHub returned it on 22 December at 21:20, six minutes after its
     review, with the commits of its branch and of main."""
@@ -368,19 +395,26 @@ class NeverReadyTests(CardCase):
 
     @unittest.expectedFailure
     def test_n2_main_could_not_be_read(self):
-        failures = (
-            lambda: http_error(500),
-            lambda: http_error(404),
-            lambda: urllib.error.URLError("no answer"),
-            TimeoutError,
-        )
-        for failure in failures:
+        for failure in FAILURES:
             self.assert_withheld("N2", WORK, MAIN_2, MAIN_1, failure=failure)
             platform = self.after_a_run(
                 WORK, MAIN_2, [review(WORK, MAIN_1)], [READY], failure=failure
             )
             for one in platform.comments:
                 self.assertNotIn(NO_CLASH, one["body"].lower(), "N2: nothing shows that")
+            self.assert_does_not_say_moved("N5", platform)
+
+    # from the review
+    @unittest.expectedFailure
+    def test_n2_main_was_read_but_the_comparison_could_not_be(self):
+        for failure in FAILURES:
+            for labels in ((), (READY,)):
+                for named in (MAIN_1, MAIN_2):
+                    platform = PartlyUnreadable(WORK, MAIN_2, [review(WORK, named)], labels)
+                    platform.partly = failure
+                    platform.up_to_date_required = False  # so `mergeable_state` says nothing
+                    self.run_guard(platform)
+                    self.assert_not_ready("N2", platform)
 
     @unittest.expectedFailure
     def test_n2_the_merge_is_not_worked_out_yet(self):
@@ -426,6 +460,7 @@ class NamedMainTests(CardCase):
                 reviews = [review(WORK, named)]
                 platform = self.after_a_run(WORK, MAIN_1, reviews, labels)
                 self.assert_not_ready("N4", platform)
+                self.assert_does_not_say_moved("N5", platform)
 
 
 class CountingTests(CardCase):
@@ -470,6 +505,27 @@ class CountingTests(CardCase):
     def test_n6_naming_a_new_main_does_not_bring_it_in(self):
         reviews = [review(WORK, MAIN_1), changes(PUSHED, MAIN_2, "1", 11)]
         self.assert_stuck("N6", self.after_a_run(PUSHED, MAIN_2, reviews))
+
+    # from the review
+    def test_n6_bringing_main_in_later_does_not_excuse_an_earlier_fault(self):
+        reviews = [review(WORK, MAIN_1), changes(PUSHED, MAIN_1, "1", 11)]
+        platform = self.after_a_run(PUSHED, MAIN_2, reviews)
+        self.assert_stuck("N6", platform)
+        platform.head = PUSHED_WITH_2
+        self.run_guard(platform)
+        self.assert_stuck("N6", platform)
+        platform.reviews.append(review(PUSHED_WITH_2, MAIN_2, hour=12))
+        self.run_guard(platform)
+        self.assert_stuck("N6", platform)
+        self.assert_not_ready("N6", platform)
+
+    def test_n6_a_history_that_could_not_be_read_excuses_nothing(self):
+        for failure in FAILURES:
+            reviews = [review(WORK, MAIN_1), changes(PUSHED, MAIN_1, "1", 11)]
+            platform = PartlyUnreadable(PUSHED, MAIN_2, reviews, [STUCK, "loop:round-1"])
+            platform.partly = failure
+            self.run_guard(platform)
+            self.assert_stuck("N6", platform)
 
     @unittest.expectedFailure
     def test_e4_a_fault_found_after_main_was_brought_in_is_an_ordinary_fix_round(self):
