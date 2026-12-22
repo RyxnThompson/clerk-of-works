@@ -104,6 +104,21 @@ class CouldNotLookTests(Case):
             self.assertIn(f"{UNREAD} {RULES}", said)
             self.assertEqual(self._stop(), (0, ""))
 
+    def test_a_change_already_said_is_not_repeated_once_it_can_be_read_again(self):
+        self._after(_edit)
+        self._stop()
+        for _ in range(2):
+            with _refusing(RULES, Path, "read_bytes"):
+                self.assertIn(f"{UNREAD} {RULES}", self._after()[1])
+                self.assertEqual(self._stop()[0], 2)
+            self.assertEqual(self._after(), (0, ""))
+            self.assertEqual(self._stop(), (0, ""))
+
+    def test_a_repository_that_git_no_longer_finds(self):
+        payload = self._before()
+        (self.repo.root / ".git" / "HEAD").unlink()
+        self.assertIn(f"{UNREAD} core.hooksPath", self._hook("post-tool", payload)[1])
+
     def test_a_file_that_could_not_be_read_at_the_first_look(self):
         with _refusing(RULES, Path, "read_bytes"):
             code, said = self._after()

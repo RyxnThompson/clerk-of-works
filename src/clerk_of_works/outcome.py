@@ -38,6 +38,7 @@ _WHOLE_FILE = 100_000_000  # a longer file is compared by its size and times, no
 _WILD = re.compile(r"[*?\[]")
 # What a look finds in a place, beside a file or a link to one. Nothing there is "".
 _FOLDER, _UNREAD = "folder", "unread"
+_CANNOT = "\0"  # before a path that cannot be read now, among the differences: in no name
 
 
 @dataclass
@@ -155,9 +156,9 @@ def _name(root: Path, path: Path) -> str:
         return path.as_posix()
 
 
-def _git_answers(root: Path) -> tuple[str, list[Path]]:
+def _git_answers(root: Path, known: bool) -> tuple[str, list[Path]]:
     """The hooks setting ("" when unset), and the folders git may run hooks from: its own,
-    and the one the setting names."""
+    and the one the setting names. ``known`` when there has been a repository here."""
     try:
         code, value = git.run_with_code(root, "config", "--null", "--get", SETTING)
         ok, listed = git.run_with_code(root, "rev-parse", "--git-common-dir", "--git-path", "hooks")
@@ -166,7 +167,7 @@ def _git_answers(root: Path) -> tuple[str, list[Path]]:
         value = listed = ""
     names = listed.splitlines()
     if code not in (0, 1) or ok != 0 or len(names) != 2 or "\ufffd" in value:
-        if not any((top / ".git").exists() for top in (root, *root.parents)):
+        if not known and not git._has_git_entry(root):
             return "", []  # not a git repository, so it has no hooks
         return _UNREAD, [root / ".git" / "hooks"]
     setting = "" if code else _of_bytes(value.encode())
@@ -176,7 +177,7 @@ def _git_answers(root: Path) -> tuple[str, list[Path]]:
 def look(root: Path, patterns: list[str], folders: list[str]) -> Look:
     """What is there now. ``folders`` are hook folders seen before, so that pointing git at
     another one does not look like deleting the hooks in the first."""
-    setting, found = _git_answers(root)
+    setting, found = _git_answers(root, bool(folders))
     seen = dict(_walk(root, patterns))
     seen |= {rel: fingerprint(root / rel) for rel in _written_out(patterns)}
     names = list(dict.fromkeys([*folders, *(_name(root, path) for path in found)]))
@@ -289,12 +290,17 @@ def _differences(first: Look, now: Look, state: SessionState) -> dict[str, str]:
         if _is_hook(key, now.folders) and old != new and _clerk_installed(root, key, old, new):
             state.clerk_hooks[key] = new  # so that deleting it later is said
             continue
-        same = old == new or {old, new} <= {"", _FOLDER}
-        if new.endswith(_UNREAD) or not same:
-            found[key] = new
+        if new.endswith(_UNREAD):
+            found[_CANNOT + key] = new  # apart, so that what was said of a change is kept
+            continue
+        settled = [_CANNOT + key]
+        if old == new or {old, new} <= {"", _FOLDER}:
+            settled.append(key)
         else:
-            state.changes_said.pop(key, None)
-            state.changes_held.pop(key, None)
+            found[key] = new
+        for told in (state.changes_said, state.changes_held):
+            for name in settled:
+                told.pop(name, None)
     return found
 
 
@@ -327,8 +333,8 @@ def _report(first: Look, found: dict[str, str], told: dict[str, str]) -> tuple[s
     fresh = [k for k, v in found.items() if told.get(k) != v]
     # The top of the repository first, so that many new files deep down cannot hide it.
     fresh.sort(key=lambda key: (key != SETTING, key.count("/"), key))
-    unread = [k for k in fresh if found[k].endswith(_UNREAD)]
-    changed = [k for k in fresh if not found[k].endswith(_UNREAD)]
+    unread = [k for k in fresh if k.startswith(_CANNOT)]
+    changed = [k for k in fresh if not k.startswith(_CANNOT)]
     parts = []
     if changed:
         named = [_described(k, first.seen.get(k, ""), found[k]) for k in changed[:MAX_NAMED]]
@@ -340,7 +346,7 @@ def _report(first: Look, found: dict[str, str], told: dict[str, str]) -> tuple[s
         )
         parts.append(finding.render())
     if unread:
-        listed = _listed([shown(k) for k in unread[:MAX_NAMED]], len(unread))
+        listed = _listed([shown(k.removeprefix(_CANNOT)) for k in unread[:MAX_NAMED]], len(unread))
         parts.append(
             f"clerk: {RULE}: could not read {listed}, so a change there would not be seen."
             " Tell the user."
