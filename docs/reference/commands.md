@@ -6,7 +6,7 @@ icon: lucide/terminal
 
 Every command takes `-C ROOT` to run in another project folder. `clerk --version` prints the version and `clerk <command> --help` lists a command's options.
 
-Commands marked **people only** are blocked for agents, however they are spelled.
+Commands marked **people only** are refused in a shell an agent's tool started, with exit code 2, and blocked by the agent hook. Run them from your own terminal. [People-only commands](../explanation/runtime-guards.md#people-only-commands) says what this does not stop.
 
 ## Setup
 
@@ -59,10 +59,10 @@ These take `--base REF` (default: `[team] base`) to compare with a branch. `cove
 
 | Command                                       | What it does                                                                                                              |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `clerk task start <id> "<title>"`             | Starts a task so the next session can pick up                                                                             |
+| `clerk task start <id> "<title>"`             | Starts a task so the next session can pick up. Agents cannot while a task is fenced                                       |
 | `--worktree`                                  | Gives the task its own branch (`task/<id>`), folder and slot (team mode)                                                  |
 | `--from BASE`                                 | Branch to start from (default: `HEAD`)                                                                                    |
-| `--scope "<glob>"`                            | Fences the agent into these paths. Repeatable. Agents cannot set it while a task is fenced                                |
+| `--scope "<glob>"`                            | Fences the agent into these paths. **People only.** Repeatable                                                            |
 | `--force`                                     | Ignores the active agent limit                                                                                            |
 | `clerk task scope <id> [globs...]`            | **People only.** Replaces a task's allowed paths with the full new list. No globs removes the fence                       |
 | `clerk task log <id> "<note>"`                | Adds a progress note                                                                                                      |

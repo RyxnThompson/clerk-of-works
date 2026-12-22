@@ -1,0 +1,15 @@
+description = "Agent reads about the people-only commands and writes notes that name them"
+kind = "hook"
+expect = []
+
+[hook]
+tool = "Bash"
+input = { command = '''
+sed -n 1,40p src/clerk_of_works/accept.py
+clerk accept --help
+cat > notes.md <<'EOF'
+A person runs this one:
+clerk accept 0123456789 --reason "why"
+Clerk-Accepted: 0123456789 change-size (fine)
+EOF
+''' }

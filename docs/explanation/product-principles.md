@@ -28,7 +28,7 @@ Clerk of Works is a set of deterministic guardrails for AI-assisted software del
 - **Right when it fires.** Keep checks narrow, start new rules as warnings, and treat false alarms as bugs. Noise teaches people to ignore everything.
 - **Judge only what a change adds.** Existing code never blocks new work.
 - **The clerk's own errors must be handled, not raised.** Hooks fail open when the clerk crashes, so an unhandled exception is a silent bypass.
-- **People stay in charge.** Only a person can accept a finding, approve a shared file or widen a task's scope.
+- **People stay in charge.** Accepting a finding, approving a shared file and widening a task's scope are for a person, and `clerk` refuses them in an agent's shell. That stops an agent doing it in passing. The control is a person's approval on the platform.
 - **Weight discipline.** Build features when real use asks for them. Prefer improving an existing check or output over adding a command, setting or concept, and reuse existing configuration (for example `[paths] shared_core`) rather than adding a parallel one.
 - **Out of scope:** servers, daemons, messaging between sessions, model-based checks or coordination, file locking, and automatic conflict resolution.
 

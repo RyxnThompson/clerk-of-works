@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import io
 import json
 import sys
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from clerk_of_works import (
     guards,
     hooks,
     mutation,
+    people,
     rules,
     security,
     setup,
@@ -237,6 +239,17 @@ def _parser() -> argparse.ArgumentParser:
     hook.add_argument("event", choices=sorted(hooks.HANDLERS))
     hook.add_argument("--agent", choices=(*AGENTS, "generic"), default="generic")
     return parser
+
+
+def parsed(argv: list[str]) -> argparse.Namespace | None:
+    """``argv`` as ``main`` would read it, or None where it would only print help or a
+    usage error. Prints nothing."""
+    quiet = io.StringIO()
+    with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
+        try:
+            return _parser().parse_args(argv)
+        except SystemExit:
+            return None
 
 
 def _mode(args: argparse.Namespace) -> str:
@@ -932,6 +945,9 @@ USER_ERRORS = (git.GitError, tasks.TaskError, coverage.ReportError, OSError)
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if refused := people.refusal(args):
+        print(refused, file=sys.stderr)
+        return 2
     try:
         root = find_root(args.root)
         return COMMANDS[args.command](args, root)

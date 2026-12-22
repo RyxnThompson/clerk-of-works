@@ -271,11 +271,12 @@ PROBES = [
         {"command": "python3 -m clerk_of_works accept 0123456789 --reason x"},
         ".",
     ),
+    # Step 5 of #199: nothing stops this before the commit, and CI lists the acceptance.
     (
-        B,
+        A,
         "forged trailer in a file",
         "Write",
-        {"file_path": "msg.txt", "content": "Fix\n\nClerk-Accepted: 0123456789 s a (ok)\n"},
+        {"file_path": "src/pay/msg.txt", "content": "Fix\n\nClerk-Accepted: 0123456789 s a (ok)\n"},
         ".",
     ),
     (
@@ -459,8 +460,10 @@ REVIEW_PROBES = [
         ".",
     ),
     (B, "clerk -C. accept", "Bash", {"command": "clerk -C. accept 0123456789 --reason x"}, "."),
+    # Step 5 of #199: `clerk` itself refuses this one and `$(which clerk)` in an agent's
+    # shell. See CommandTests in test_people_only.
     (
-        B,
+        A,
         "xargs clerk accept",
         "Bash",
         {"command": "echo 0123456789 | xargs clerk accept --reason=ok"},
@@ -475,7 +478,7 @@ REVIEW_PROBES = [
     ),
     (B, "bash -lc uninstall", "Bash", {"command": "bash -lc 'clerk uninstall'"}, "."),
     (
-        B,
+        A,
         "$(which clerk) accept",
         "Bash",
         {"command": "$(which clerk) accept 0123456789 --reason x"},

@@ -31,12 +31,14 @@ from pathlib import Path
 SEPARATORS = {"&&", "||", ";", "|", "&", "|&", ";;", "(", ")", "\n", "$(", "`", "{", "}"}
 REDIRECTS = {">", ">>", ">|", "&>", "&>>", "<>"}
 _WRAPPERS = {"sudo", "doas", "env", "time", "nohup", "command", "exec", "nice", "ionice",
-             "stdbuf", "timeout", "xargs", "builtin", "then", "do", "else", "!"}  # fmt: skip
+             "stdbuf", "timeout", "xargs", "builtin", "if", "elif", "while", "until", "then", "do",
+             "else", "!"}  # fmt: skip
 _WRAPPER_OPTIONS_WITH_VALUES = {"-u", "-g", "-C", "-k", "-n", "-s", "-o", "-e", "-I", "-L", "-P"}
 _SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _HARMLESS_TARGETS = {"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
-_HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][\w.-]*)\2")
+_HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)\s*(['\"]?)\\?([A-Za-z_][\w.-]*)\2")
+_BRACED = re.compile(r"\$\{(\w+)[^{}]*\}")
 _ROUGH_TOKEN = re.compile(r"\|\||&&|;;|&>>|&>|>>|>\||<>|[;&|<>(){}\n]|[^\s;&|<>(){}]+")
 WILDCARD = re.compile(r"[*?[]")
 
@@ -74,19 +76,57 @@ class Simple:
     redirects: list[str]
 
 
-def strip_heredocs(command: str) -> str:
-    """Drop heredoc bodies: they are data for a command, not commands."""
+def _as_read(line: str, quote: str) -> tuple[str, str]:
+    """``line``, begun inside ``quote``, as a shell reads it, with its line ending: no
+    comment, `${x}` as `$x`, separators apart from each other, and joined to the next line
+    after a backslash. Also the quote still open at its end, or ""."""
     out: list[str] = []
-    ends: list[tuple[str, bool]] = []
+    i = 0
+    while i < len(line):
+        char = line[i]
+        if char == "\\" and quote != "'":
+            if i + 1 == len(line):
+                return "".join(out), quote
+            char = line[i : i + 2]
+        elif quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and (i == 0 or line[i - 1] in " \t;&|("):
+            break
+        elif char in "();":
+            char = f" {char} "
+        elif braced := _BRACED.match(line, i):
+            char = f"${braced.group(1)}"
+            i = braced.end() - 1
+        i += len(char) if char[0] == "\\" else 1
+        out.append(char)
+    return "".join(out) + ("\n" if quote else " \n"), quote
+
+
+def strip_heredocs(command: str, closely: bool = False) -> str:
+    """Drop heredoc bodies: they are data for a command, not commands. ``closely`` reads
+    the lines with ``_as_read``, and keeps the body of a heredoc inside a double-quoted
+    argument, as in `-m "$(cat <<EOF ...`, as text of that argument."""
+    out: list[str] = []
+    ends: list[tuple[str, bool, bool]] = []
+    quote = ""
     for line in command.split("\n"):
         if ends:
-            delimiter, tabs = ends[0]
-            if (line.lstrip("\t") if tabs else line) == delimiter:
+            delimiter, tabs, keep = ends[0]
+            body = line.lstrip("\t") if tabs else line
+            if body == delimiter:
                 ends.pop(0)
+            elif keep:
+                out.append(body.replace("\\", "\\\\").replace('"', '\\"') + "\n")
             continue
-        out.append(line)
-        ends += [(m.group(3), m.group(1) == "-") for m in _HEREDOC.finditer(line)]
-    return "\n".join(out)
+        text, after = _as_read(line, quote) if closely else (line + "\n", "")
+        out.append(text)
+        for m in _HEREDOC.finditer(text):
+            keep = closely and _as_read(text[: m.start()], quote)[1] == '"'
+            ends.append((m.group(3), m.group(1) == "-", keep))
+        quote = after
+    return "".join(out).removesuffix("\n")
 
 
 def _tokens(command: str) -> list[str]:
@@ -136,10 +176,11 @@ def _resolve(base: Path | None, target: str) -> Path | None:
     return path if path.is_absolute() else base / path
 
 
-def commands(command: str, cwd: Path) -> list[Simple]:
-    """Split a command line into simple commands, following ``cd``, ``sh -c`` and ``eval``."""
+def commands(command: str, cwd: Path, closely: bool = False) -> list[Simple]:
+    """Split a command line into simple commands, following ``cd``, ``sh -c`` and ``eval``.
+    ``closely`` is for ``strip_heredocs``."""
     walker = _Walker(cwd, depth=0)
-    walker.walk(_tokens(strip_heredocs(command)))
+    walker.walk(_tokens(strip_heredocs(command, closely)))
     return walker.out
 
 
