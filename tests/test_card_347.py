@@ -36,9 +36,10 @@ ASKED, BUILD, CARD, MERGE = (
 RELEASE, EDITS, FAILED = "Release", "Edits to its text", "Could not read"
 ANSWERS = (ASKED, BUILD, CARD, MERGE, RELEASE, EDITS)
 YES, MISSING, NOT_READ, NOT_SHOWN = "yes", "missing", "not read", "not shown"
-AS_APPROVED, CHANGED = "as approved", "changed"
+AS_APPROVED, CHANGED, NOT_APPROVED = "as approved", "changed", "not approved"
 READY, OLDER, EDITED = "says ready", "older commit", "edited"
 
+FAILURES = ("fail", "refused", "cut")  # HTTP 502; HTTP 404; half an answer, and no error
 CARD_FILE = "work/335/card.md"
 CARD_MERGE = "54fd48773d11daa22a3973e6a653156a11b52e66"
 CHANGE_MERGE = "7105ba9c591e3cebddb75bc5d36811e8159e1b8d"
@@ -230,9 +231,12 @@ def gh(world_file: str, log: str, words: list[str]) -> int:
         try:
             if read in world["fail"]:
                 raise NoAnswer(502)
+            if read in world["refused"]:
+                raise NoAnswer(404)  # GitHub's answer for what an account may not see
             answer = GitHub(world).answer(path, query)
         except NoAnswer as error:
-            _note(log, kind="unknown" if error.unknown else "read", read=read, words=words)
+            kind = "unknown" if error.unknown else "read"
+            _note(log, kind=kind, read=read, words=words, absent=True)
             shown = [item for part in pages for item in part]
             print(json.dumps(shown if pages else {"message": "no", "status": str(error.status)}))
             print(f"gh: no (HTTP {error.status})", file=sys.stderr)
@@ -251,7 +255,9 @@ def gh(world_file: str, log: str, words: list[str]) -> int:
         )
         print()
     joined = pages[0] if whole else [item for part in pages for item in part]
-    print(json.dumps(pages if "--slurp" in asked["flags"] else joined))
+    text = json.dumps(pages if "--slurp" in asked["flags"] else joined)
+    # A cut answer stops half way, and `gh` reports no error.
+    print(text[: len(text) // 2] if read in world["cut"] else text)
     return 0
 
 
@@ -270,7 +276,9 @@ class World:
     """The recorded story of one issue. Each method forges one thing, everywhere it is recorded."""
 
     def __init__(self, issue: int):
-        self.data = _load(str(issue)) | copy.deepcopy(_load("repository")) | {"fail": []}
+        self.data = (
+            _load(str(issue)) | copy.deepcopy(_load("repository")) | dict.fromkeys(FAILURES, ())
+        )
         commits = self.data["commits"]
         first = next(at for at, one in enumerate(commits) if one["sha"] == self.data["main"])
         self.data["commits"] = commits[first:]
@@ -319,9 +327,15 @@ class World:
         return self
 
     def merged_at(self, at: str) -> "World":
-        self.pull.update(merged_at=at, closed_at=at)
+        """Merged at another time, and opened and first named in the issue an hour before."""
+        opened = f"{at[:11]}{int(at[11:13]) - 1:02}{at[13:]}"
+        self.pull.update(created_at=opened, merged_at=at, closed_at=at)
+        for event in self.timeline:
+            if event.get("source", {}).get("issue", {}).get("number") == self.number:
+                event["created_at"] = opened
         for one in (self.answers[f"issues/{self.number}"], *self._mentions()):
             one["closed_at"] = one["pull_request"]["merged_at"] = at
+            one["created_at"] = opened
         for events in self._events():
             for event in events:
                 if event["event"] in ("merged", "closed"):
@@ -390,7 +404,12 @@ class World:
             self.data["tags"].insert(0, {"name": tag, "commit": {"sha": sha}})
         return self
 
-    def mentioned_by(self, other: "World") -> "World":
+    def says(self, title: str, body: str) -> None:
+        """The pull request's own title and text, which the agent account can edit."""
+        for one in (self.pull, self.answers[f"issues/{self.number}"], *self._mentions()):
+            one.update(title=title, body=body)
+
+    def mentioned_by(self, other: "World", at: str = "2026-12-22T20:29:01Z") -> "World":
         """The other story's pull request also names this issue, so it is in this timeline."""
         entry = copy.deepcopy(other._mentions()[0])
         for path, found in other.answers.items():
@@ -399,10 +418,9 @@ class World:
         event = {
             "event": "cross-referenced",
             "actor": _account(AGENT),
-            "created_at": entry["created_at"],
+            "created_at": at,
         }
         self.timeline.append(event | {"source": {"type": "issue", "issue": entry}})
-        entry["body"] = other.pull["body"]
         self.data["commits"] = copy.deepcopy(other.data["commits"])
         return self
 
@@ -527,18 +545,26 @@ class CardCase(unittest.TestCase):
         return told
 
     def each_failed_read_is_said(self, world: World, only: str = "") -> None:
-        """Fail one read at a time. No answer may change, except to 'not read'."""
+        """Fail one read at a time, in each way. No answer may change, except to 'not read'."""
         good = self.tell(world)
         reads = [read for read in good.reads if read.endswith(only)]
         self.need(reads, f"it never read a list's next page ({only})", good)
 
-        def broken(read: str) -> Told:
+        # A single file, tag or commit may truly be absent. The issue and the lists are not.
+        lists = [read for read in reads if re.match(r"(issues|pulls)/|releases\?", read)]
+        absent = [entry["read"] for entry in good.log if entry.get("absent")]
+        whole = [read for read in reads if read not in absent]  # a record there is, so one to cut
+        trials = [("fail", read) for read in reads] + [("refused", read) for read in lists]
+        trials += [("cut", read) for read in whole]
+
+        def broken(trial: tuple[str, str]) -> Told:
             again = copy.deepcopy(world)
-            again.data["fail"] = [read]
+            again.data[trial[0]] = [trial[1]]
             return _run(again)
 
-        with ThreadPoolExecutor(4) as pool:
-            for read, told in zip(reads, pool.map(broken, reads), strict=True):
+        with ThreadPoolExecutor(8) as pool:
+            for (how, read), told in zip(trials, pool.map(broken, trials), strict=True):
+                read = f"{read} ({how})"
                 self.need(told.code != 0, f"{read} failed, and the exit code is 0", told)
                 self.need(told.values(FAILED), f"{read} failed, and nothing says so", told)
                 for label in ANSWERS:
@@ -628,6 +654,7 @@ class NeverTests(CardCase):
         for login in (AGENT, f"{OWNER}-bot"):
             told = self.tell(World(335).merged_by(login))
             self.answer(told, BUILD, MISSING)
+            self.answer(told, CARD, NOT_APPROVED)
             self.need(told.events("19:52:09", login, "merged"), "the merge is not shown", told)
             told = self.tell(World(342).merged_by(login))
             self.answer(told, MERGE, MISSING)
@@ -647,6 +674,16 @@ class NeverTests(CardCase):
             lines = told.events(AGENT, READY, commit[:7])
             self.need(len(lines) == 1, f"not one line for the ready of {commit[:7]}", told)
             self.need((OLDER in lines[0]) == older, f"wrong about the age of {commit[:7]}", told)
+        for review in World(335).reviews:
+            at, login = review["submitted_at"][11:19], review["user"]["login"]
+            ready = at in (
+                "17:15:07",
+                "19:01:21",
+                "19:40:46",
+            )  # rounds 1, 3 and 4; 0 and 2: changes
+            said = [READY in line for line in told.events(at, login, review["commit_id"][:7])]
+            self.need(said, f"no line for the review of {at}", told)
+            self.need(any(said) == ready, f"wrong about what the review of {at} says", told)
         world = World(335)
         kept = [one for one in world.reviews if one["submitted_at"] != "2026-12-22T19:40:46Z"]
         self.need(len(kept) == len(world.reviews) - 1, "the test did not remove one review")
@@ -661,7 +698,8 @@ class NeverTests(CardCase):
         self.need(
             len(lines) == 1 and OLDER in lines[0], "the ready is not of an older commit", told
         )
-        self.need(not told.events(READY, FINAL[:7]), "a ready of the final commit is made up", told)
+        made_up = [line for line in told.events(READY, FINAL[:7]) if OLDER not in line]
+        self.need(not made_up, "a ready of the final commit is made up", told)
 
     @unittest.expectedFailure
     def test_n4_each_read_that_fails_is_said(self):
@@ -698,6 +736,8 @@ class NeverTests(CardCase):
             text = f"{end}{lines.replace(chr(10), end)}{end}"
             for one in (world.story, world.pull, world.answers["issues/338"]):
                 one["title"] += text
+            world.pull["body"] += text
+            world.reviews[0]["body"] += text
             world.commented(f"someone{text}", text, f"2026-12-22T19:5{number}:30Z")
             world.labelled(f"x{text}")
         for one in world._mentions():
@@ -708,7 +748,9 @@ class NeverTests(CardCase):
             len(told.events("someone")) == 6, "not one line for each of the six comments", told
         )
         odd = {
-            letter for letter in told.out + told.err if letter != "\n" and not letter.isprintable()
+            letter
+            for letter in told.out + told.err
+            if letter not in "\n\t" and not letter.isprintable()
         }
         self.need(not odd, f"it printed {sorted(map(ascii, odd))}")
         forged = [line for line in told.lines if line.startswith("2026-12-22 19:52:09")]
@@ -723,18 +765,35 @@ class NeverTests(CardCase):
 
     @unittest.expectedFailure
     def test_n6_a_pull_request_that_only_names_the_issue_is_neither(self):
-        for words in ("It came up in #335.", "Refs #335", "Closes #3350"):
+        called = "test: a card for #335, and tests that fail until it is built"
+        for title, words in (
+            ("", "It came up in #335."),
+            ("", "Refs #335"),
+            ("", "Closes #3350"),
+            # The agent account can edit a title and a text after the merge. It cannot add a file.
+            (called, "Refs #335 (the card; nothing is built)\n\nIt adds `work/335/card.md`."),
+        ):
             other = World(342)
-            other.pull["body"] = f"{words}\n\n{other.pull['body']}"
+            other.says(title or other.pull["title"], f"{words}\n\n{other.pull['body']}")
             card = {"filename": "work/336/card.md", "status": "added", "sha": "0"}
             other.answers["pulls/345/files"].append(card)  # another issue's card
             told = self.not_approved(World(335).unmerged().mentioned_by(other))
             self.answer(told, RELEASE, MISSING)
+        # `Closes #335`, first in the issue's timeline before the merge, and after it.
+        for named, state in (("2026-12-22T20:29:01Z", YES), ("2026-12-22T21:30:00Z", MISSING)):
+            other = World(342)
+            other.says(other.pull["title"], "Closes #335")
+            told = self.tell(World(335).mentioned_by(other, at=named))
+            self.answer(told, MERGE, state)
 
     @unittest.expectedFailure
     def test_n7_the_owners_account_before_agents_had_their_own(self):
         before = "2026-12-21T22:00:00Z"
-        self.answer(self.tell(World(335).merged_at(before)), BUILD, NOT_SHOWN, OWNER)
+        told = self.tell(World(335).merged_at(before))
+        self.answer(told, BUILD, NOT_SHOWN, OWNER)
+        self.answer(told, CARD, NOT_APPROVED)
+        told = self.tell(World(335).merged_at("2026-12-21T22:20:00Z"))  # a minute after the change
+        self.answer(told, BUILD, YES, OWNER)
         world = World(342).merged_at(before)
         told = self.tell(world.released("v0.9.0", CHANGE_MERGE, "2026-12-21T22:10:00Z"))
         self.answer(told, MERGE, NOT_SHOWN, OWNER)
