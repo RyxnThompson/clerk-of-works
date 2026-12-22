@@ -55,6 +55,5 @@ untested-change = "warn"
 duplication = "warn"
 agents-md-size = "warn"
 
-# Not yet: [provenance] require_checked (#214). Turn it on once the review
-# follow-ups on #223 are done, because with ci_fail_on = "warn" it would fail CI
-# on commits made in GitHub's web editor.
+[provenance]
+#Report commits the clerks commit hook never saw (#214, #305). CI fails on early warnings.
