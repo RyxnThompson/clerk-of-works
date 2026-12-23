@@ -587,7 +587,7 @@ class CardTests(unittest.TestCase):
         github = GitHub(self, commit, base="side")
         self.assert_nothing_posted("E4", NOTHING, self.run_it(commit, github), github)
 
-    # --- the challenger's own, from the review of round 0 ----------------------------------------
+    # --- the challenger's own, from the reviews of rounds 0 and 1 -------------------------------
 
     @until_built
     def test_n4_a_login_that_only_resembles_a_listed_person_decides_nothing(self):
@@ -604,6 +604,44 @@ class CardTests(unittest.TestCase):
             github.checks = [self.earlier(commit, external_id=ticked)]
             said = self.run_it(commit, github, "--earlier")
             self.assert_answer("N4", WAITING, said, github, commit)
+
+    @until_built
+    def test_n4_a_claim_in_any_form_that_git_reads_as_that_trailer_waits(self):
+        rest = "34e1df74a8 a-rule src/a.py (fine)"
+        plain = f"change\n\nFinding-Accepted: {rest}\n"
+        forms = ("Finding-Accepted : ", "Finding-Accepted\t: ", "finding-accepted:")
+        for form in (*forms, "FINDING-ACCEPTED:  "):
+            with self.subTest(form):
+                message = f"change\n\n{form}{rest}\n"
+                commit, github = self.pull({"src/a.py": "b"}, message=message)
+                said = self.run_it(commit, github)
+                check = self.assert_answer("N4", WAITING, said, github, commit)
+                self.assertIn(CLAIMS, said.lines[0], "N4: the title says which kind")
+                self.assertIn("34e1df74a8", check["output"]["summary"], "N4: the line is shown")
+        with self.subTest("in an earlier commit of the branch"):
+            first = self.repo.change({"src/a.py": "b"}, message=plain)
+            commit = self.repo.change({"src/a.py": "c"}, parent=first)
+            github = GitHub(self, commit)
+            said = self.run_it(commit, github)
+            self.assert_answer("N4", WAITING, said, github, commit)
+
+    @until_built
+    def test_e2_an_approval_stands_when_a_repeated_run_asks_again(self):
+        commit, github = self.pull({"ci/build.yml": "b"})
+        again = self.earlier(commit, id=52, completed_at="2026-01-01T10:05:00Z")
+        github.checks = [self.earlier(commit), again]
+        github.reviews = [review("APPROVED", commit)]
+        said = self.run_it(commit, github, "--earlier")
+        self.assert_answer("E2", PASSES, said, github, commit)
+
+    @until_built
+    def test_n1_a_forged_check_cannot_make_an_early_approval_count(self):
+        commit, github = self.pull({"ci/build.yml": "b"})
+        early = {"id": 40, "completed_at": "2026-01-01T09:00:00Z", "app": {"id": ACTIONS}}
+        github.checks = [self.earlier(commit, **early), self.earlier(commit)]
+        github.reviews = [review("APPROVED", commit, at="2026-01-01T09:30:00Z")]
+        said = self.run_it(commit, github, "--earlier")
+        self.assert_answer("N1", WAITING, said, github, commit)
 
     @until_built
     def test_n4_an_approval_taken_back_turns_a_pass_into_waiting(self):
