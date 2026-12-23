@@ -1,1 +1,0 @@
-- Agent hooks say when they could not read their input, instead of treating it as a call with nothing in it. The call is still allowed, and the Stop hook still checks the worktree (#279).
