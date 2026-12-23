@@ -22,14 +22,14 @@
 - **Its own build.** This card's tests need isolation, and there is none inside isolation: `could not judge`. CI and the reviewer judge that build. The reviewer runs it
 - **Time.** #347 took 1 to 3 minutes here. The limit is 15, and can be set.
 ## Decisions for Ryan
-1. **Which copy is the approved one?** Real case: #376, a second card for #341, is open now.
-   - (a) Main as it stands. Simple, but merging #376 changes the test for a build under way.
+1. **Which copy is the approved one?** Real case: today #376 replaced #341's card on main.
+   - (a) Main as it stands. Simple, but a build of the first card under way would now be judged by the second.
    - (b) The exact version: the commit your merge of the card made. Later fixes to helpers wait for your approval. Advice: b, as you decided on #362. The answer names the commit; the reviewer checks it is yours, and the newest.
 2. **Where the judge cannot be kept out of reach** (Mac, Windows, some servers)?
    - (a) `could not judge`. No answer there; it runs on Linux.
    - (b) Judge, and add "not isolated". The third cheat then passes. Advice: a, as tested.
 3. **Approved cards whose tests load the build:** #335 and #341.
-   - (a) Leave them. #335 is merged; #341 has #376.
+   - (a) Leave them. #335 is merged; #341 has its second.
    - (b) New versions: two more to approve. Advice: a.
 4. **May it use administrator rights?** Some Linux machines, probably GitHub's, isolate only through `sudo`.
    - (a) Yes, where `sudo` asks for no password, and the answer says so. The approved tests run as administrator; the build's programs get no such rights.
