@@ -90,7 +90,7 @@ HISTORY = {
 
 def file(text, mode="100644"):
     """One version of a file, as a list of files gives it: its mode, and the id of its text."""
-    return mode, hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()
+    return mode, hashlib.sha256(text.encode()).hexdigest()[:40]
 
 
 def edited(files, changes):
