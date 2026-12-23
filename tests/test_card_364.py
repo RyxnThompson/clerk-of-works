@@ -31,20 +31,25 @@ EXITS = {NOTHING: 0, PASSES: 0, REFUSED: 3, WAITING: 4, COULD_NOT: 6}
 CONCLUSIONS = {PASSES: "success", REFUSED: "failure", WAITING: "action_required"}
 CONCLUSIONS |= {COULD_NOT: "failure"}
 NOT_SHOWN, CAN_FAKE = "Not shown:", "can fake a pass"
+# The kinds of change a person decides on. The title names each that is there.
+CHECKS, JUDGE = "what defines the checks", "the judge's own code"
+TESTS, CLAIMS = "existing tests", "accepted findings"
 BY_HAND = {"GITHUB_EVENT_NAME": "workflow_dispatch", "DECIDED": "true"}
 
 # Names no real project uses, so that a name written into the code is found out.
 REPOSITORY, CHECK, OWN_APP, ACTIONS = "some-org/some-project", "the-decider", 4242, 15368
-PERSON, AGENT, BRANCH = "a-person", "an-agent", "trunk"
+PERSON, SECOND, AGENT, BRANCH = "a-person", "a-second", "an-agent", "trunk"
 SETTINGS = f"""
 check = "{CHECK}"
 app = {OWN_APP}
 branch = "{BRANCH}"
-people = ["{PERSON}"]
+people = ["{PERSON}", "{SECOND}"]
 reads = ["reader"]
 runs = ["suite"]
 defining = ["ci/**", "lock.toml"]
+judge = ["judge/**"]
 tests = ["checks/**"]
+claims = ["Finding-Accepted"]
 """
 READ_KEY, CHECK_KEY = "stand-in-for-reading", "stand-in-for-the-app"
 FILES = {"ci/build.yml": "a", "lock.toml": "a", "checks/test_a.py": "a", "src/a.py": "a"}
@@ -57,8 +62,13 @@ def jobs(**results: str) -> str:
     return json.dumps({name: {"result": was, "outputs": {}} for name, was in results.items()})
 
 
-def review(state: str, commit: str, who: str = PERSON) -> dict:
-    return {"user": {"login": who}, "state": state, "commit_id": commit, "body": ""}
+# When our own check said that a person is awaited, and when that person answered.
+NAMED, ANSWERED = "2026-01-01T10:00:00Z", "2026-01-01T10:00:01Z"
+
+
+def review(state: str, commit: str, who: str = PERSON, at: str = ANSWERED) -> dict:
+    answer = {"user": {"login": who}, "state": state, "commit_id": commit, "body": ""}
+    return answer | {"submitted_at": at}
 
 
 class Repo:
@@ -84,7 +94,11 @@ class Repo:
         return done.stdout.decode().strip()
 
     def change(
-        self, files: dict[str, str | None], parent: str | None = None, mode: str = "100644"
+        self,
+        files: dict[str, str | None],
+        parent: str | None = None,
+        mode: str = "100644",
+        message: str = "change",
     ) -> str:
         """A commit on `parent` (main, unless named) with these files. None deletes one."""
         parent = self.main if parent is None else parent
@@ -97,7 +111,7 @@ class Repo:
             line = f"{kind} {blob}\t{name}\0".encode()
             self.git("update-index", "-z", "--index-info", text=line)
         parents = ["-p", parent] if parent else []
-        commit = self.git("commit-tree", self.git("write-tree"), *parents, "-m", "change")
+        commit = self.git("commit-tree", self.git("write-tree"), *parents, "-m", message)
         self.git("update-ref", "refs/heads/kept-" + commit[:12], commit)
         return commit
 
@@ -129,18 +143,22 @@ class GitHub:
         self.address = f"http://127.0.0.1:{server.server_port}"
 
     def answer(self, method: str, path: str, query: dict, body: bytes) -> tuple[int, object]:
-        """No filter but the page is applied to checks: the program must look for itself."""
+        """Checks: `filter` as GitHub has it (the newest of each, unless `all`), and no other."""
         page = slice(100 * (int(query.get("page", ["1"])[0]) - 1), None)
         if (method, path) == ("POST", "check-runs"):
             self.posted.append(json.loads(body))
             return 201, {"id": 99}
         if method == "GET" and path == "pulls":
             base = query.get("base", [None])[0]
-            return 200, [p for p in self.pulls if base in (None, p["base"]["ref"])][page][:100]
+            state = query.get("state", ["open"])[0]
+            found = [p for p in self.pulls if base in (None, p["base"]["ref"])]
+            return 200, [p for p in found if state in ("all", p["state"])][page][:100]
         if method == "GET" and path == f"pulls/{NUMBER}/reviews":
             return 200, self.reviews[page][:100]
         if method == "GET" and re.fullmatch(r"commits/[0-9a-f]{40}/check-runs", path):
-            return 200, {"total_count": len(self.checks), "check_runs": self.checks[page][:100]}
+            newest = {(c["app"]["id"], c["name"]): c for c in self.checks}.values()
+            checks = self.checks if query.get("filter") == ["all"] else list(newest)
+            return 200, {"total_count": len(checks), "check_runs": checks[page][:100]}
         return 404, {"message": "Not Found"}
 
     def _handler(self) -> type[BaseHTTPRequestHandler]:
@@ -231,7 +249,13 @@ class CardTests(unittest.TestCase):
 
     def earlier(self, commit: str, **other: object) -> dict:
         """The check the program itself left when the jobs passed and a person was awaited."""
-        check = {"id": 50, "name": CHECK, "head_sha": commit, "status": "completed"}
+        check = {
+            "id": 50,
+            "completed_at": NAMED,
+            "name": CHECK,
+            "head_sha": commit,
+            "status": "completed",
+        }
         check |= {"conclusion": "action_required", "app": {"id": OWN_APP}}
         return check | {"external_id": f"jobs passed at {self.repo.main}"} | other
 
@@ -261,7 +285,10 @@ class CardTests(unittest.TestCase):
         own = tomllib.loads((FOLDER / "config.toml").read_text(encoding="utf-8"))
         self.assertLessEqual({*own["reads"], *own["runs"]}, {*each} - {*holds}, "N1: its jobs")
         ours = {".github/**", ".mise/**", "pyproject.toml", "tools/**", "src/clerk_of_works/**"}
-        self.assertLessEqual(ours, set(own["defining"]), "N1: what defines the checks here")
+        self.assertLessEqual(
+            ours, {*own["defining"], *own["judge"]}, "N1: what defines the checks here"
+        )
+        self.assertIn("Clerk-Accepted", own["claims"], "N1: the lines that clear a finding here")
         self.assertIn("tests/**", own["tests"], "N1: the tests here")
         scripts = re.findall(r"(?ms)^( +)(?:- )?run: (.*?)(?=^\1\S|^ {0,8}\S|\Z)", rest)
         pasted = [script for _, script in scripts if "${{" in script]
@@ -270,8 +297,7 @@ class CardTests(unittest.TestCase):
             writes = set(re.findall(r"(?m)^\s+([\w-]+): [\"']?write\b", job))
             allowed = {"id-token", "permission-checks"} if name in holds else set()
             self.assertLessEqual(writes, allowed, f"N1: {name} may write")
-            if name not in holds:
-                self.assertRegex(job, r"(?m)^    cache-mode: none$", f"N1: {name} keeps no cache")
+            self.assertRegex(job, r"(?m)^    cache-mode: none$", f"N1: {name} keeps no cache")
             self.assertRegex(job, r"(?m)^    permissions:", f"N1: {name} says what it may do")
 
     @until_built
@@ -303,13 +329,18 @@ class CardTests(unittest.TestCase):
     @until_built
     def test_n2_what_cannot_be_read_is_no_pass(self):
         for how in ("502", "half an answer", "hangs up"):
-            for part in ("reviews", "pulls"):
-                with self.subTest(how, part=part):
-                    commit, github = self.pull({"ci/build.yml": "b"})
-                    github.reviews = [review("APPROVED", commit)]
-                    github.broken = {part: how}
-                    said = self.run_it(commit, github)
-                    self.assert_answer("N2", COULD_NOT, said, github, commit)
+            with self.subTest(how):
+                commit, github = self.pull({"ci/build.yml": "b"})
+                github.broken = {"pulls": how}
+                said = self.run_it(commit, github)
+                self.assert_answer("N2", COULD_NOT, said, github, commit)
+            with self.subTest(how, part="the checks, looked at again"):
+                commit, github = self.pull({"ci/build.yml": "b"})
+                github.reviews = [review("APPROVED", commit)]
+                github.checks = [self.earlier(commit)]
+                github.broken = {"commits/": how}
+                said = self.run_it(commit, github, "--earlier")
+                self.assert_nothing_posted("N2", COULD_NOT, said, github)
 
     @until_built
     def test_n2_an_answer_that_could_not_be_posted_is_no_pass(self):
@@ -321,12 +352,16 @@ class CardTests(unittest.TestCase):
 
     @until_built
     def test_n2_an_old_pass_does_not_stand_when_the_reviews_cannot_be_read(self):
-        commit, github = self.pull({"ci/build.yml": "b"})
-        github.checks = [self.earlier(commit, conclusion="success")]
-        github.broken = {"reviews": "502"}
-        said = self.run_it(commit, github, "--earlier")
-        check = self.assert_answer("N2", COULD_NOT, said, github, commit)
-        self.assertEqual(github.checks[0]["external_id"], check["external_id"], "N2: kept")
+        for how in ("502", "half an answer", "hangs up"):
+            with self.subTest(how):
+                commit, github = self.pull({"ci/build.yml": "b"})
+                passed = self.earlier(commit, id=51, conclusion="success")
+                github.checks = [self.earlier(commit), passed]
+                github.reviews = [review("APPROVED", commit)]
+                github.broken = {"reviews": how}
+                said = self.run_it(commit, github, "--earlier")
+                check = self.assert_answer("N2", COULD_NOT, said, github, commit)
+                self.assertEqual(passed["external_id"], check["external_id"], "N2: kept")
 
     @until_built
     def test_n3_a_check_of_an_earlier_commit_or_an_earlier_main_does_not_count(self):
@@ -368,6 +403,7 @@ class CardTests(unittest.TestCase):
             "edited": ({"ci/build.yml": "b"}, "ci/build.yml"),
             "added": ({"ci/more/new.yml": "b"}, "ci/more/new.yml"),
             "deleted": ({"lock.toml": None}, "lock.toml"),
+            "the judge": ({"judge/a.py": "b"}, "judge/a.py"),
             "moved in": ({"src/a.py": None, "ci/a.yml": "a"}, "ci/a.yml"),
             "moved away": ({"lock.toml": None, "src/lock.toml": "a"}, "lock.toml"),
         }
@@ -377,6 +413,16 @@ class CardTests(unittest.TestCase):
                 said = self.run_it(commit, github)
                 check = self.assert_answer("N4", WAITING, said, github, commit)
                 self.assertIn(path, check["output"]["summary"], "N4: the file is named")
+                kinds = [k for k in (CHECKS, JUDGE, TESTS, CLAIMS) if k in said.lines[0]]
+                wanted = [JUDGE if name == "the judge" else CHECKS]
+                self.assertEqual(wanted, kinds, "N4: the title says which kind")
+        with self.subTest("a finding the change itself says is accepted"):
+            text = "change\n\nFinding-Accepted: 34e1df74a8 a-rule src/a.py (fine)"
+            commit, github = self.pull({"src/a.py": "b"}, message=text)
+            said = self.run_it(commit, github)
+            check = self.assert_answer("N4", WAITING, said, github, commit)
+            self.assertIn(CLAIMS, said.lines[0], "N4: the title says which kind")
+            self.assertIn("34e1df74a8", check["output"]["summary"], "N4: the line is shown")
         with self.subTest("made executable"):
             commit, github = self.pull({"lock.toml": "a"}, mode="100755")
             said = self.run_it(commit, github)
@@ -391,12 +437,14 @@ class CardTests(unittest.TestCase):
                     "N4", answer, self.run_it(commit, github), github, commit
                 )
                 self.assertIn("checks/test_a.py", check["output"]["summary"], "N4: it is named")
+                self.assertIn(TESTS, check["output"]["title"], "N4: the title says which kind")
         commit, github = self.pull({"checks/test_b.py": "b"})
         self.assert_answer("N4", PASSES, self.run_it(commit, github), github, commit)
 
     @until_built
-    def test_n4_only_a_listed_persons_newest_decision_on_this_commit_counts(self):
+    def test_n4_only_a_listed_persons_newest_decision_after_the_files_were_named_counts(self):
         commit, _ = self.pull({"ci/build.yml": "b"})
+        other = self.repo.change({"ci/build.yml": "c"})
         yes = review("APPROVED", commit)
         many = [review("COMMENTED", commit, AGENT)] * 100
         cases = {
@@ -405,14 +453,28 @@ class CardTests(unittest.TestCase):
             "a comment": [review("COMMENTED", commit)],
             "withdrawn": [review("DISMISSED", commit)],
             "then asked for changes": [yes, review("CHANGES_REQUESTED", commit)],
+            "asked for changes on another commit": [yes, review("CHANGES_REQUESTED", other)],
+            "approved before the files were named": [
+                review("APPROVED", commit, at="2026-01-01T09:59:59Z")
+            ],
+            "approved in the same second": [review("APPROVED", commit, at=NAMED)],
+            "someone else listed asked for changes": [
+                yes,
+                review("CHANGES_REQUESTED", commit, SECOND),
+            ],
             "asked on the second page": [yes, *many, review("CHANGES_REQUESTED", commit)],
         }
         for name, reviews in cases.items():
             with self.subTest(name):
                 github = GitHub(self, commit)
                 github.reviews = reviews
-                said = self.run_it(commit, github)
+                github.checks = [self.earlier(commit)]
+                said = self.run_it(commit, github, "--earlier")
                 self.assert_answer("N4", WAITING, said, github, commit)
+        with self.subTest("a full run never reads an approval"):
+            github = GitHub(self, commit)
+            github.reviews = [yes]
+            self.assert_answer("N4", WAITING, self.run_it(commit, github), github, commit)
 
     @until_built
     def test_n5_every_pass_says_what_it_does_not_show(self):
@@ -470,6 +532,12 @@ class CardTests(unittest.TestCase):
         check = self.assert_answer("E2", PASSES, said, github, commit)
         for words in (PERSON, "ci/build.yml"):
             self.assertIn(words, check["output"]["summary"], "E2: who approved, and what")
+        with self.subTest("and stays one when a later event looks again"):
+            passed = self.earlier(commit, id=51, conclusion="success", completed_at=ANSWERED)
+            github.checks.append(passed)
+            github.posted.clear()
+            said = self.run_it(commit, github, "--earlier")
+            self.assert_answer("E2", PASSES, said, github, commit)
 
     @until_built
     def test_e3_a_persons_own_change_is_decided_by_a_run_they_start_and_tick(self):
@@ -518,6 +586,58 @@ class CardTests(unittest.TestCase):
         commit = self.repo.change({"src/a.py": "b"})
         github = GitHub(self, commit, base="side")
         self.assert_nothing_posted("E4", NOTHING, self.run_it(commit, github), github)
+
+    # --- the challenger's own, from the review of round 0 ----------------------------------------
+
+    @until_built
+    def test_n4_a_login_that_only_resembles_a_listed_person_decides_nothing(self):
+        for who in (PERSON + "-2", "x" + PERSON, PERSON + "[bot]", ""):
+            with self.subTest(who):
+                commit, github = self.pull({"ci/build.yml": "b"})
+                github.reviews = [review("APPROVED", commit, who)]
+                github.checks = [self.earlier(commit)]
+                said = self.run_it(commit, github, "--earlier")
+                self.assert_answer("N4", WAITING, said, github, commit)
+        with self.subTest("ticked by a lookalike"):
+            commit, github = self.pull({"ci/build.yml": "b"})
+            ticked = f"jobs passed at {self.repo.main}, ticked by {PERSON}-2"
+            github.checks = [self.earlier(commit, external_id=ticked)]
+            said = self.run_it(commit, github, "--earlier")
+            self.assert_answer("N4", WAITING, said, github, commit)
+
+    @until_built
+    def test_n4_an_approval_taken_back_turns_a_pass_into_waiting(self):
+        commit, github = self.pull({"ci/build.yml": "b"})
+        passed = self.earlier(commit, id=51, conclusion="success")
+        github.checks = [self.earlier(commit), passed]
+        github.reviews = [review("DISMISSED", commit)]
+        said = self.run_it(commit, github, "--earlier")
+        self.assert_answer("N4", WAITING, said, github, commit)
+
+    @until_built
+    def test_e4_a_closed_pull_request_gets_no_check(self):
+        commit, github = self.pull()
+        github.pulls[0]["state"] = "closed"
+        self.assert_nothing_posted("E4", NOTHING, self.run_it(commit, github), github)
+
+    @until_built
+    def test_n1_the_job_that_acts_as_the_app_takes_nothing_from_the_change(self):
+        draft = FOLDER / "main-check.yml"
+        self.assertTrue(draft.exists(), "N1: there is no draft workflow")
+        text = re.sub(r"(?m)(^|\s)#.*$", "", draft.read_text(encoding="utf-8"))
+        rest = text.partition("\njobs:\n")[2]
+        each = dict(re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", rest))
+        holds = [job for job in each.values() if re.search("CHECK_TOKEN|id-token|secrets", job)]
+        self.assertEqual(1, len(holds), "N1: one job can act as the app")
+        say = holds[0]
+        self.assertNotRegex(say, r"(?m)^\s+ref:", "N1: its checkout is main's, with no ref")
+        moves = r"git +(checkout|switch|worktree|restore|submodule|merge|pull)"
+        self.assertNotRegex(say, moves, "N1: the change is fetched, never checked out")
+        self.assertNotRegex(say, r"\b(pip|uv|mise|npm|make)\b", "N1: it installs nothing")
+        reads = r"needs\.[\w-]+\.outputs|artifact|actions/cache"
+        self.assertNotRegex(say, reads, "N1: it reads results only")
+        self.assertRegex(say, r"(?m)^    cache-mode: none$", "N1: it keeps no cache either")
+        self.assertRegex(say, r"persist-credentials: false", "N1: no credentials are kept")
 
 
 if __name__ == "__main__":
