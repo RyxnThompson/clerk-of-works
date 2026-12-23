@@ -33,7 +33,7 @@
   `test_s2_*`
 ## Possible only if, and waits for
 - E2 on every pull request needs a workflow file that you commit; until then, the label goes at each one's next event.
-- The standing files, after #328 and #332: bring main in before the first review; name the main reviewed; after `ready`, stay until you merge or close, and catch up when main moves; a moved main is no finding. Until then you ask, and it counts as one.
+- The standing files, with #332: bring main in before the first review; name the main reviewed; after `ready`, stay until you merge or close, and catch up when main moves (today: finished, push nothing); a moved main is no finding. Until then you ask, and it counts as one.
 - Fixed words: `main-reviewed:` in the review, "main has moved"; "clashes: yes", "no" or "unknown".
 ## Decided by Ryan, 22 December (his review of PR #348, 23:42)
 1. **The review names its main.** It is checked against the commit, never believed alone. This is how main moved back is caught.
