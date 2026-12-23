@@ -313,9 +313,9 @@ class TextTests(EvidenceCase):
         unknown = [name for name, value in blocks[0].items() if value == "<fill in>"]
         self.assertEqual(
             unknown,
-            ["model-start", "model", "session", "guard", "started", "finished", "fails-on-main",
-             "catches", "acted-on", "false-blocks", "decisions", "escalate", "follow-ups",
-             "tokens"],
+            ["cause", "answers", "model-start", "model", "session", "guard", "started",
+             "finished", "fails-on-main", "catches", "acted-on", "false-blocks", "decisions",
+             "escalate", "follow-ups", "tokens"],
         )  # fmt: skip
 
     def test_a_step_that_passed_and_printed_nothing_has_its_section(self):
