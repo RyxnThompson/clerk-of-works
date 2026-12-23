@@ -1,0 +1,67 @@
+# Copied by a person from `tools/loop_guard/loop-guard-main.yml`. Change both together.
+#
+# Runs the loop guard on every open pull request when main moves, as each of them then lacks main's
+# newest commit. It does what loop-guard.yml does, and nothing else: labels and one comment.
+name: loop-guard-main
+
+on:
+  push:
+    branches: [main]
+
+# Nothing by default. Each job asks for what it needs.
+permissions: {}
+
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # the list of open pull requests
+      contents: read # the guard's own code
+    outputs:
+      pulls: ${{ steps.open.outputs.pulls }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      # Only whole numbers are printed.
+      - name: List the open pull requests
+        id: open
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pulls="$(python3 -m tools.loop_guard.cli --open)"
+          echo "pulls=$pulls" >> "$GITHUB_OUTPUT"
+
+  loop-guard:
+    needs: open
+    if: needs.open.outputs.pulls != '[]'
+    strategy:
+      fail-fast: false # one that cannot be read does not stop the others
+      matrix:
+        pull: ${{ fromJSON(needs.open.outputs.pulls) }}
+    # The same group as in loop-guard.yml, so one run at a time for each pull request, whatever
+    # started it, and two runs cannot both post a comment.
+    concurrency:
+      group: loop-guard-${{ matrix.pull }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # labels and the comment, on a pull request
+      issues: write # creates a label the first time it is used
+      contents: read # the guard's own code, main's newest commit, and the files of a commit
+      checks: read # whether CI is green
+    steps:
+      # The guard from the default branch. No pull request code runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Check the loop
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ matrix.pull }}
+        run: python3 -m tools.loop_guard.cli
+        
