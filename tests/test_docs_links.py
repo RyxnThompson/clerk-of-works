@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LINK = re.compile(r"https://[\w.-]+\.github\.io/[^\s\"'<>()\[\]`\\]*", re.IGNORECASE)
+LINK = re.compile(r"https?://[\w.-]+\.github\.io/[^\s\"'<>()\[\]`\\]*", re.IGNORECASE)
 FENCE = re.compile(r"\s*(`{3,}|~{3,})(.*)")
 HEADING = re.compile(r" {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$")
 # History, test data, and the two files that are settings for links, not links.
@@ -185,6 +185,12 @@ class LinkRuleTests(unittest.TestCase):
                     self.found(path, old),
                     [f"{path}:1: {old}: does not start with site_url {SITE}"],
                 )
+
+    def test_the_old_address_without_tls_is_reported_too(self):
+        old = "http://someone.github.io/project/"
+        self.assertEqual(
+            self.found("a.md", old), [f"a.md:1: {old}: does not start with site_url {SITE}"]
+        )
 
     def test_a_moved_site_url_is_reported(self):
         moved = "https://new.github.io/project/"
