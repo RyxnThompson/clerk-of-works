@@ -1,0 +1,240 @@
+{
+ "issues/280": {
+  "id": 7158686788,
+  "number": 280,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/280",
+  "state": "open",
+  "state_reason": null,
+  "title": "ci: release workflow publishes an unqualified ref without tests; no advisories, unusable fallback contact",
+  "created_at": "2026-12-21T14:35:23Z",
+  "updated_at": "2026-12-22T23:00:18Z",
+  "closed_at": null,
+  "comments": 4,
+  "user": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "closed_by": null,
+  "labels": [
+   {
+    "name": "chore"
+   }
+  ],
+  "body": "### Type"
+ },
+ "issues/280/comments": [
+  {
+   "id": 7967377079,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/280#issuecomment-7967377079",
+   "created_at": "2026-12-22T20:56:15Z",
+   "updated_at": "2026-12-22T20:56:15Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**A draft of the release workflow, for the owner to commit and for an outside review first (22 December, interface session, at the owner's request). It also covers #75.** Agents do not change workflow files, so this is a proposal in a comment."
+  },
+  {
+   "id": 7968184282,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/280#issuecomment-7968184282",
+   "created_at": "2026-12-22T21:22:36Z",
+   "updated_at": "2026-12-22T21:22:36Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Second draft of the release workflow. It replaces the one posted at 20:56, which must not be used** (22 December, interface session)."
+  },
+  {
+   "id": 7968881087,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/280#issuecomment-7968881087",
+   "created_at": "2026-12-22T21:46:02Z",
+   "updated_at": "2026-12-22T21:46:02Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Third draft. It replaces the second, after an outside review of that draft (brought by the owner, 22 December, 21:44).** The review's two findings were reproduced here before anything was changed."
+  },
+  {
+   "id": 7971019876,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/280#issuecomment-7971019876",
+   "created_at": "2026-12-22T23:00:18Z",
+   "updated_at": "2026-12-22T23:00:18Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**The dry run passed on GitHub (22 December, 22:55, run 51191743566, started by the owner from `main` at 032eb77).** The Windows half is no longer only simulated."
+  }
+ ],
+ "issues/280/timeline": [
+  {
+   "id": 40129757214,
+   "event": "labeled",
+   "created_at": "2026-12-21T14:35:25Z",
+   "commit_id": null,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "label": {
+    "name": "chore"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-21T14:36:04Z",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7158700707,
+     "number": 283,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/283",
+     "state": "open",
+     "state_reason": null,
+     "title": "tracking: remediation plan for the external review of 0.7.2 (272 findings, retested on main)",
+     "created_at": "2026-12-21T14:36:02Z",
+     "updated_at": "2026-12-22T20:33:58Z",
+     "closed_at": null,
+     "comments": 2,
+     "user": {
+      "login": "RyxnThompson",
+      "id": 245373483,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "tracking"
+      }
+     ],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7967377079,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/280#issuecomment-7967377079",
+   "created_at": "2026-12-22T20:56:15Z",
+   "updated_at": "2026-12-22T20:56:15Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**A draft of the release workflow, for the owner to commit and for an outside review first (22 December, interface session, at the owner's request). It also covers #75.** Agents do not change workflow files, so this is a proposal in a comment.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7968184282,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/280#issuecomment-7968184282",
+   "created_at": "2026-12-22T21:22:36Z",
+   "updated_at": "2026-12-22T21:22:36Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Second draft of the release workflow. It replaces the one posted at 20:56, which must not be used** (22 December, interface session).",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7968881087,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/280#issuecomment-7968881087",
+   "created_at": "2026-12-22T21:46:02Z",
+   "updated_at": "2026-12-22T21:46:02Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Third draft. It replaces the second, after an outside review of that draft (brought by the owner, 22 December, 21:44).** The review's two findings were reproduced here before anything was changed.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7971019876,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/280#issuecomment-7971019876",
+   "created_at": "2026-12-22T23:00:18Z",
+   "updated_at": "2026-12-22T23:00:18Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**The dry run passed on GitHub (22 December, 22:55, run 51191743566, started by the owner from `main` at 032eb77).** The Windows half is no longer only simulated.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:06:13Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7212527528,
+     "number": 361,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+     "state": "closed",
+     "state_reason": null,
+     "title": "Release 0.9.0",
+     "created_at": "2026-12-23T10:05:55Z",
+     "updated_at": "2026-12-23T10:58:11Z",
+     "closed_at": "2026-12-23T10:58:08Z",
+     "comments": 4,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+      "merged_at": "2026-12-23T10:58:08Z"
+     }
+    }
+   }
+  }
+ ]
+}
