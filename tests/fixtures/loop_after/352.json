@@ -1,0 +1,278 @@
+{
+ "issue": 335,
+ "pull": {
+  "number": 352,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/352",
+  "title": "feat: report protected files, git hooks and the hooks setting that any command changed",
+  "state": "closed",
+  "draft": false,
+  "created_at": "2026-12-22T22:22:38Z",
+  "updated_at": "2026-12-22T23:38:38Z",
+  "closed_at": "2026-12-22T23:38:35Z",
+  "merged": true,
+  "merged_at": "2026-12-22T23:38:35Z",
+  "merge_commit_sha": "8ae236725ad84a122bbe8aa30f1d8e853b49caa0",
+  "mergeable": null,
+  "mergeable_state": "unknown",
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "merged_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "body": "Closes #335\n\n```loop-report\nrole: engineer\nissue: 335\npr: 352\nround: 1\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/335#issuecomment-7967502708\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4a5CtmvvCb3BtAuuCz\nguard: installed from main 7105ba9c591e3cebddb75bc5d36811e8159e1b8d\nbase: 032eb77cde38ff41412f9cac9f49a1ff1c73a7cd\nmeasured: 8eb2d279c2888f3e415e256859adb4b91930a1a6\nhead: 8eb2d279c2888f3e415e256859adb4b91930a1a6\nstarted: 2026-12-22T21:01:23Z\nfinished: 2026-12-22T23:21:20Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 80 (0 fail there, 80 cannot be loaded there)\ncatches: agent/protected-paths/block=1, push/security-scan/warn=1\nacted-on: self-review by a fresh sub-agent: 7 findings fixed with tests, the rest written down as limits; mutation: 3 survivors in evals/runner.py, now caught\nfalse-blocks: protected-paths: 5 shell commands whose text only named protected files, for scratch scripts and a throwaway repository: nothing protected would have changed here\ndecisions: 11 guesses the card did not settle, listed under Decisions above\nescalate: none\nfollow-ups: 2\ntokens: unknown\n```",
+  "head": {
+   "label": "clerk-of-works-org:claude/determined-fermat-fs4d1v",
+   "ref": "claude/determined-fermat-fs4d1v",
+   "sha": "8eb2d279c2888f3e415e256859adb4b91930a1a6"
+  },
+  "base": {
+   "label": "clerk-of-works-org:main",
+   "ref": "main",
+   "sha": "032eb77cde38ff41412f9cac9f49a1ff1c73a7cd"
+  }
+ },
+ "reviews": [
+  {
+   "id": 6469997100,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/352#pullrequestreview-6469997100",
+   "pull_request_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/pulls/352",
+   "state": "COMMENTED",
+   "submitted_at": "2026-12-22T22:54:48Z",
+   "commit_id": "563f6cfd24c1dbac87cd93d24f4414f4fed2731d",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Reviewed by claude-fable-5-2. I did not see the engineer's reasoning, only the issue, the card, the two briefs and this pull request.\n\n```loop-review\nrole: reviewer\npr: 352\nissue: 335\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/335#issuecomment-7967503515\nround: 0\nhead-reviewed: 563f6cfd24c1dbac87cd93d24f4414f4fed2731d\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4ZR2je33Qh8TEfv56T\nverdict: changes\nblocking: 1\nfindings: high=0 medium=1 low=2 nit=1\nkinds: check=2 brief=1 judgement=1\nreproduced: 3\nfalse-blocks: loop-detected: the wait command the standing instructions tell me to repeat, 5 times: it is meant to be run again and again\n```"
+  },
+  {
+   "id": 6470395875,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/352#pullrequestreview-6470395875",
+   "pull_request_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/pulls/352",
+   "state": "COMMENTED",
+   "submitted_at": "2026-12-22T23:29:08Z",
+   "commit_id": "8eb2d279c2888f3e415e256859adb4b91930a1a6",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Reviewed by claude-fable-5-2. I did not see the engineer's reasoning.\n\n```loop-review\nrole: reviewer\npr: 352\nissue: 335\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/335#issuecomment-7967503515\nround: 1\nhead-reviewed: 8eb2d279c2888f3e415e256859adb4b91930a1a6\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4ZR2je33Qh8TEfv56T\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=2 nit=1\nkinds: check=1 brief=1 judgement=1\nreproduced: 3\nfalse-blocks: loop-detected: the wait command the standing instructions tell me to repeat: it is meant to be run again and again\n```"
+  },
+  {
+   "id": 6470502521,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/352#pullrequestreview-6470502521",
+   "pull_request_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/pulls/352",
+   "state": "APPROVED",
+   "submitted_at": "2026-12-22T23:38:26Z",
+   "commit_id": "8eb2d279c2888f3e415e256859adb4b91930a1a6",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  }
+ ],
+ "commits": [
+  {
+   "sha": "50f88dad45ee7937d2971a3cbeeba0cea5fc0ea1",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/50f88dad45ee7937d2971a3cbeeba0cea5fc0ea1",
+   "parents": [
+    {
+     "sha": "7105ba9c591e3cebddb75bc5d36811e8159e1b8d"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T21:19:47Z"
+    },
+    "message": "feat: report protected files, git hooks and core.hooksPath that changed, whatever changed them"
+   }
+  },
+  {
+   "sha": "6b411546045d671589596790c5bbdcb2a25ce30b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/6b411546045d671589596790c5bbdcb2a25ce30b",
+   "parents": [
+    {
+     "sha": "50f88dad45ee7937d2971a3cbeeba0cea5fc0ea1"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T21:25:40Z"
+    },
+    "message": "fix: keep what could not be read apart from what changed"
+   }
+  },
+  {
+   "sha": "687157fb96d3f4287572cde80c2b6aae230f06f1",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/687157fb96d3f4287572cde80c2b6aae230f06f1",
+   "parents": [
+    {
+     "sha": "6b411546045d671589596790c5bbdcb2a25ce30b"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T21:44:10Z"
+    },
+    "message": "fix: see below linked folders, and never hold an agent when the hold cannot be counted"
+   }
+  },
+  {
+   "sha": "8a4d2236a9015eb8bc9443f0210e6316dbd59655",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/8a4d2236a9015eb8bc9443f0210e6316dbd59655",
+   "parents": [
+    {
+     "sha": "687157fb96d3f4287572cde80c2b6aae230f06f1"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T21:54:56Z"
+    },
+    "message": "test: notice each piece of the look that could be taken out"
+   }
+  },
+  {
+   "sha": "4486f5cb1b1c94cd8fe2a50d50bcf3957775dd46",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/4486f5cb1b1c94cd8fe2a50d50bcf3957775dd46",
+   "parents": [
+    {
+     "sha": "8a4d2236a9015eb8bc9443f0210e6316dbd59655"
+    },
+    {
+     "sha": "0dba1a847ebe3e845fad136305182944632385e0"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T22:10:13Z"
+    },
+    "message": "Merge remote-tracking branch 'origin/main' into claude/determined-fermat-fs4d1v"
+   }
+  },
+  {
+   "sha": "563f6cfd24c1dbac87cd93d24f4414f4fed2731d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/563f6cfd24c1dbac87cd93d24f4414f4fed2731d",
+   "parents": [
+    {
+     "sha": "4486f5cb1b1c94cd8fe2a50d50bcf3957775dd46"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T22:10:45Z"
+    },
+    "message": "test: notice faults in how the evals run a command between hooks"
+   }
+  },
+  {
+   "sha": "8eb2d279c2888f3e415e256859adb4b91930a1a6",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/8eb2d279c2888f3e415e256859adb4b91930a1a6",
+   "parents": [
+    {
+     "sha": "563f6cfd24c1dbac87cd93d24f4414f4fed2731d"
+    },
+    {
+     "sha": "032eb77cde38ff41412f9cac9f49a1ff1c73a7cd"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T23:03:14Z"
+    },
+    "message": "Merge remote-tracking branch 'origin/main' into claude/determined-fermat-fs4d1v"
+   }
+  }
+ ],
+ "comments": [
+  {
+   "id": 7971404206,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/352#issuecomment-7971404206",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/352",
+   "created_at": "2026-12-22T23:14:06Z",
+   "updated_at": "2026-12-22T23:14:06Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Round 1: main merged in, and nothing else changed."
+  }
+ ],
+ "issue_comments": [
+  {
+   "id": 7958007724,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/335#issuecomment-7958007724",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/335",
+   "created_at": "2026-12-22T16:05:32Z",
+   "updated_at": "2026-12-22T16:05:32Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-335-card-engineer-r0-20261222-1605`** (Ryan's go-ahead, 22 December, 15:55: \"One card trial\")"
+  },
+  {
+   "id": 7958008714,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/335#issuecomment-7958008714",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/335",
+   "created_at": "2026-12-22T16:05:33Z",
+   "updated_at": "2026-12-22T16:05:33Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-335-card-reviewer-r0-20261222-1605`** (Ryan's go-ahead, 22 December, 15:55: \"One card trial\")"
+  },
+  {
+   "id": 7962532429,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/335#issuecomment-7962532429",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/335",
+   "created_at": "2026-12-22T18:21:08Z",
+   "updated_at": "2026-12-22T18:21:08Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "LOOP STOPPED: the reviewer's third review (round 2) still says `changes`, and three new questions on the card are for Ryan alone."
+  },
+  {
+   "id": 7967502708,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/335#issuecomment-7967502708",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/335",
+   "created_at": "2026-12-22T21:00:12Z",
+   "updated_at": "2026-12-22T21:00:12Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-335-engineer-r0-20261222-2100`** (GO-AHEAD)"
+  },
+  {
+   "id": 7967503515,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/335#issuecomment-7967503515",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/335",
+   "created_at": "2026-12-22T21:00:13Z",
+   "updated_at": "2026-12-22T21:00:13Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-335-reviewer-r0-20261222-2100`** (GO-AHEAD)"
+  }
+ ]
+}

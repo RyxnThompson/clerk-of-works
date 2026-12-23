@@ -1,5 +1,5 @@
 # Clerk of Works configuration.
-# Defaults are documented at https://ryxnthompson.github.io/clerk-of-works/reference/configuration/.
+# Defaults are documented at https://clerk-of-works-org.github.io/clerk-of-works/reference/configuration/.
 # Only override what you need.
 # Red lines (secrets, forbidden-files, protected-paths, hook-bypass) cannot be switched off.
 

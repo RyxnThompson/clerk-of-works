@@ -1,0 +1,252 @@
+{
+ "issue": 339,
+ "pull": {
+  "number": 343,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/343",
+  "title": "perf: ask git about many changed files at once",
+  "state": "closed",
+  "draft": false,
+  "created_at": "2026-12-22T19:32:39Z",
+  "updated_at": "2026-12-22T22:04:42Z",
+  "closed_at": "2026-12-22T22:04:40Z",
+  "merged": true,
+  "merged_at": "2026-12-22T22:04:40Z",
+  "merge_commit_sha": "0dba1a847ebe3e845fad136305182944632385e0",
+  "mergeable": null,
+  "mergeable_state": "unknown",
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "merged_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "body": "Closes #339\n\n```loop-report\nrole: engineer\nissue: 339\npr: 343\nround: 1\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7962751219\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4XNkVx8nRuN9kaCDME\nguard: installed from main 7105ba9c591e3cebddb75bc5d36811e8159e1b8d\nbase: 783ff6b06f096df4ddeb0a50608f1f7cd3436ada\nhead: a001c317e74ac6d2922bd018d944c822a28c2581\nstarted: 2026-12-22T18:29:12Z\nfinished: 2026-12-22T21:54:45Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 24\ncatches: agent/loop-detected/block=2, push/security-scan/warn=1\nacted-on: none\nfalse-blocks: loop-detected: the standing wait command and a rerun of the timing script: each repeat was meant\ndecisions: diff.relative left alone: switching it off changes the answer in a subfolder; xfuncname and funcname also mean one by one: a bad pattern stops only a lone comparison\nescalate: Ctrl+C in the instant a temporary folder is made can leave it behind, empty, as on main but with more folders made here: Ryan decides whether to accept or fix it\nfollow-ups: 0\ntokens: unknown\n```",
+  "head": {
+   "label": "clerk-of-works-org:claude/hopeful-mccarthy-73tupo",
+   "ref": "claude/hopeful-mccarthy-73tupo",
+   "sha": "a001c317e74ac6d2922bd018d944c822a28c2581"
+  },
+  "base": {
+   "label": "clerk-of-works-org:main",
+   "ref": "main",
+   "sha": "7105ba9c591e3cebddb75bc5d36811e8159e1b8d"
+  }
+ },
+ "reviews": [
+  {
+   "id": 6468556816,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/343#pullrequestreview-6468556816",
+   "pull_request_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/pulls/343",
+   "state": "COMMENTED",
+   "submitted_at": "2026-12-22T21:14:00Z",
+   "commit_id": "cc6eca882f8858e1f78964cbad063606aef3533f",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Reviewed by `claude-fable-5-2`. I did not see the engineer's reasoning, only the issue, the two briefs, the pull request and the code. Model unchanged since I began.\n\n```loop-review\nrole: reviewer\npr: 343\nissue: 339\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7962752048\nround: 0\nhead-reviewed: cc6eca882f8858e1f78964cbad063606aef3533f\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wy7CiNYi5RT4EZr3z\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=1 nit=1\nkinds: check=1 brief=0 judgement=1\nreproduced: 1\nfalse-blocks: protected-paths: a shell command removing .clerk/local in a throwaway scratchpad repository: it edits no rule, hook or config of this project\n```"
+  },
+  {
+   "id": 6468689439,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/343#pullrequestreview-6468689439",
+   "pull_request_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/pulls/343",
+   "state": "CHANGES_REQUESTED",
+   "submitted_at": "2026-12-22T21:23:13Z",
+   "commit_id": "cc6eca882f8858e1f78964cbad063606aef3533f",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "Main has moved since the review. Please merge main in (never rebase), run everything again, and get a new review of the merged commit. No other change wanted."
+  },
+  {
+   "id": 6469281028,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/343#pullrequestreview-6469281028",
+   "pull_request_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/pulls/343",
+   "state": "COMMENTED",
+   "submitted_at": "2026-12-22T22:00:06Z",
+   "commit_id": "a001c317e74ac6d2922bd018d944c822a28c2581",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Reviewed by `claude-fable-5-2`. I did not see the engineer's reasoning. Model unchanged since I began. Round 1 covers the merge of main only, as Ryan asked; I did not repeat the rest of round 0.\n\n```loop-review\nrole: reviewer\npr: 343\nissue: 339\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7962752048\nround: 1\nhead-reviewed: a001c317e74ac6d2922bd018d944c822a28c2581\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wy7CiNYi5RT4EZr3z\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=2 nit=1\nkinds: check=2 brief=0 judgement=1\nreproduced: 1\nfalse-blocks: loop-detected: the standing wait command, repeated as the instructions require: each repeat was meant\n```"
+  },
+  {
+   "id": 6469344100,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/343#pullrequestreview-6469344100",
+   "pull_request_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/pulls/343",
+   "state": "APPROVED",
+   "submitted_at": "2026-12-22T22:04:30Z",
+   "commit_id": "a001c317e74ac6d2922bd018d944c822a28c2581",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  }
+ ],
+ "commits": [
+  {
+   "sha": "75f2a69e61f0c3c5d771afd11df116b01ed8fb93",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/75f2a69e61f0c3c5d771afd11df116b01ed8fb93",
+   "parents": [
+    {
+     "sha": "783ff6b06f096df4ddeb0a50608f1f7cd3436ada"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T18:51:50Z"
+    },
+    "message": "perf: ask git about many changed files at once"
+   }
+  },
+  {
+   "sha": "dd2a3154a1adef62d4e414cd6e96a7a7b7210182",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/dd2a3154a1adef62d4e414cd6e96a7a7b7210182",
+   "parents": [
+    {
+     "sha": "75f2a69e61f0c3c5d771afd11df116b01ed8fb93"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T19:10:14Z"
+    },
+    "message": "fix: read a file alone where a batch would answer differently"
+   }
+  },
+  {
+   "sha": "ff404ddfebde32737f9324ed052522df62b11b41",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/ff404ddfebde32737f9324ed052522df62b11b41",
+   "parents": [
+    {
+     "sha": "dd2a3154a1adef62d4e414cd6e96a7a7b7210182"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T19:22:19Z"
+    },
+    "message": "docs: correct the changelog's figure for images"
+   }
+  },
+  {
+   "sha": "c3791bd6c996c59075e051491e3f37d1eb431319",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/c3791bd6c996c59075e051491e3f37d1eb431319",
+   "parents": [
+    {
+     "sha": "ff404ddfebde32737f9324ed052522df62b11b41"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T19:48:19Z"
+    },
+    "message": "test: use a file name that Windows can hold"
+   }
+  },
+  {
+   "sha": "4cd47d27188db6205547de5e6b28ae1235741711",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/4cd47d27188db6205547de5e6b28ae1235741711",
+   "parents": [
+    {
+     "sha": "c3791bd6c996c59075e051491e3f37d1eb431319"
+    },
+    {
+     "sha": "54fd48773d11daa22a3973e6a653156a11b52e66"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T19:57:50Z"
+    },
+    "message": "Merge remote-tracking branch 'origin/main' into claude/hopeful-mccarthy-73tupo"
+   }
+  },
+  {
+   "sha": "cc6eca882f8858e1f78964cbad063606aef3533f",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cc6eca882f8858e1f78964cbad063606aef3533f",
+   "parents": [
+    {
+     "sha": "4cd47d27188db6205547de5e6b28ae1235741711"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T20:23:51Z"
+    },
+    "message": "fix: remove the throwaway folder when Ctrl+C stops its removal"
+   }
+  },
+  {
+   "sha": "a001c317e74ac6d2922bd018d944c822a28c2581",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/a001c317e74ac6d2922bd018d944c822a28c2581",
+   "parents": [
+    {
+     "sha": "cc6eca882f8858e1f78964cbad063606aef3533f"
+    },
+    {
+     "sha": "7105ba9c591e3cebddb75bc5d36811e8159e1b8d"
+    }
+   ],
+   "commit": {
+    "committer": {
+     "date": "2026-12-22T21:23:43Z"
+    },
+    "message": "Merge remote-tracking branch 'origin/main' into claude/hopeful-mccarthy-73tupo"
+   }
+  }
+ ],
+ "comments": [],
+ "issue_comments": [
+  {
+   "id": 7960312646,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7960312646",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/339",
+   "created_at": "2026-12-22T17:13:38Z",
+   "updated_at": "2026-12-22T17:50:06Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**The comparison tool.** It makes random, awkward repositories (odd names, attributes, settings, links, renames, lost objects, SHA-256), reads each with two copies of Clerk, and compares every field a"
+  },
+  {
+   "id": 7962751219,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7962751219",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/339",
+   "created_at": "2026-12-22T18:28:05Z",
+   "updated_at": "2026-12-22T18:28:05Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-339-engineer-r0-20261222-1828`** (GO-AHEAD)"
+  },
+  {
+   "id": 7962752048,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7962752048",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/339",
+   "created_at": "2026-12-22T18:28:06Z",
+   "updated_at": "2026-12-22T18:28:06Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-339-reviewer-r0-20261222-1828`** (GO-AHEAD)"
+  }
+ ]
+}

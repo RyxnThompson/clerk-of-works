@@ -13,9 +13,10 @@ max_retries = 3
 timeout = 20
 
 exclude = [
-  # The published docs site. The README links to it, but the same pages are
-  # checked as Markdown under docs/, and the site only exists once main deploys.
-  '^https://ryxnthompson\.github\.io/clerk-of-works/',
+  # The pages below the published docs site's home page. The same pages are
+  # checked as Markdown under docs/, and a new one exists only once main deploys.
+  # The home page itself is checked, so a site that moves again is seen.
+  '^https://clerk-of-works-org\.github\.io/clerk-of-works/[^#?]',
   # Answers automated requests with 403 Forbidden, though the pages exist.
   '^https://www\.security\.gov\.uk/',
   # Answers CI runners with 403 Forbidden since 2026-12-20, though the page exists.

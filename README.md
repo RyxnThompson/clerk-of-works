@@ -43,7 +43,7 @@ config.py:14 [block] secrets: possible AWS access key (value withheld) | fix: re
 tests/test_refund.py [warn] test-weakening: 2 assertions removed and not replaced | fix: do not weaken tests to make code pass; change tests only when the spec changed
 ```
 
-The same checks run inside the agent as it works, before each commit and in CI. CI is the one that cannot be skipped. **[Try it in 10 minutes →](https://ryxnthompson.github.io/clerk-of-works/tutorials/try-it-in-10-minutes/)**
+The same checks run inside the agent as it works, before each commit and in CI. CI is the one that cannot be skipped. **[Try it in 10 minutes →](https://clerk-of-works-org.github.io/clerk-of-works/tutorials/try-it-in-10-minutes/)**
 
 ## How people use it
 
@@ -51,7 +51,7 @@ The same checks run inside the agent as it works, before each commit and in CI. 
 
 1. **Set it and forget it.** Install, init, commit the generated files. The hooks and CI do the rest. You only notice the clerk when it catches something.
 
-2. **Talk to your agent, not the terminal.** Tell the agent what to work on in plain language. `AGENTS.md` and the skills teach it which clerk commands to run and when. The hooks enforce the rules whether or not anyone remembers them. See [How the clerk works](https://ryxnthompson.github.io/clerk-of-works/explanation/how-it-works/#talk-to-your-agent-not-the-terminal) for how this works in practice.
+2. **Talk to your agent, not the terminal.** Tell the agent what to work on in plain language. `AGENTS.md` and the skills teach it which clerk commands to run and when. The hooks enforce the rules whether or not anyone remembers them. See [How the clerk works](https://clerk-of-works-org.github.io/clerk-of-works/explanation/how-it-works/#talk-to-your-agent-not-the-terminal) for how this works in practice.
 
 ## Quick start
 
@@ -65,9 +65,9 @@ Requires Python 3.11 or newer. On Ubuntu 22.04 or WSL, the system Python is 3.10
 
 `init` detects which agent you use, fills in your test and lint commands from `package.json`, `pyproject.toml`, `go.mod` or a Makefile, and never overwrites your files. Your existing code will not block you: checks only look at what you change from now on.
 
-New to it? **[Try it in 10 minutes](https://ryxnthompson.github.io/clerk-of-works/tutorials/try-it-in-10-minutes/).** Everything else is in the [documentation](https://ryxnthompson.github.io/clerk-of-works/).
+New to it? **[Try it in 10 minutes](https://clerk-of-works-org.github.io/clerk-of-works/tutorials/try-it-in-10-minutes/).** Everything else is in the [documentation](https://clerk-of-works-org.github.io/clerk-of-works/).
 
-**Building it into how you or your team work?** See [Work on your own](https://ryxnthompson.github.io/clerk-of-works/how-to/work-solo/), [Work in a team](https://ryxnthompson.github.io/clerk-of-works/how-to/work-in-a-team/), [How the clerk works](https://ryxnthompson.github.io/clerk-of-works/explanation/how-it-works/) (including how to drive it by talking to your agent) and [How this repository builds itself](https://ryxnthompson.github.io/clerk-of-works/explanation/how-this-repository-builds-itself/).
+**Building it into how you or your team work?** See [Work on your own](https://clerk-of-works-org.github.io/clerk-of-works/how-to/work-solo/), [Work in a team](https://clerk-of-works-org.github.io/clerk-of-works/how-to/work-in-a-team/), [How the clerk works](https://clerk-of-works-org.github.io/clerk-of-works/explanation/how-it-works/) (including how to drive it by talking to your agent) and [How this repository builds itself](https://clerk-of-works-org.github.io/clerk-of-works/explanation/how-this-repository-builds-itself/).
 
 ## What it checks
 
@@ -85,7 +85,7 @@ All checks are deterministic code, not model calls, so they are fast, predictabl
 
 **Code quality:** functions that are too complex, too long, too deeply nested or take too many parameters; copied blocks; new code nothing uses; swallowed errors; imports of modules that do not exist; commented-out code; debug leftovers; and TODOs without tickets. These matter more with some models than others; all are tuneable in `.clerk/config.toml`.
 
-**Working as a team:** when several agents or people work on one codebase, the clerk shows clashes with teammates' branches before you push, warns about shared-core changes (migrations, schemas, API contracts), and can test all active branches merged together. See [Working in a team](https://ryxnthompson.github.io/clerk-of-works/how-to/work-in-a-team/).
+**Working as a team:** when several agents or people work on one codebase, the clerk shows clashes with teammates' branches before you push, warns about shared-core changes (migrations, schemas, API contracts), and can test all active branches merged together. See [Working in a team](https://clerk-of-works-org.github.io/clerk-of-works/how-to/work-in-a-team/).
 
 > **What the clerk does not do:** it does not replace your linter or formatter. Run `ruff`, `eslint`, `black` or whatever your project uses alongside it. The clerk checks the things linters miss: secrets, test weakening, scope violations, and the mistakes AI agents make that linters were never built to catch.
 
@@ -108,7 +108,7 @@ clerk scan          # Semgrep security scan of changed code
 clerk doctor        # what is set up, what is missing
 ```
 
-The full [command reference](https://ryxnthompson.github.io/clerk-of-works/reference/commands/) also covers tasks and teams. See also [CI output formats](https://ryxnthompson.github.io/clerk-of-works/how-to/show-findings-in-ci/) and [accepting wrong findings](https://ryxnthompson.github.io/clerk-of-works/how-to/handle-a-wrong-finding/).
+The full [command reference](https://clerk-of-works-org.github.io/clerk-of-works/reference/commands/) also covers tasks and teams. See also [CI output formats](https://clerk-of-works-org.github.io/clerk-of-works/how-to/show-findings-in-ci/) and [accepting wrong findings](https://clerk-of-works-org.github.io/clerk-of-works/how-to/handle-a-wrong-finding/).
 
 ## Agent support
 
@@ -132,7 +132,7 @@ Your own `.clerk/config.toml` always wins over a pack. Built to complement [ArcK
 
 ## Configuration
 
-`.clerk/config.toml` overrides defaults. See [Configuration](https://ryxnthompson.github.io/clerk-of-works/reference/configuration/) and [Checks](https://ryxnthompson.github.io/clerk-of-works/reference/checks/).
+`.clerk/config.toml` overrides defaults. See [Configuration](https://clerk-of-works-org.github.io/clerk-of-works/reference/configuration/) and [Checks](https://clerk-of-works-org.github.io/clerk-of-works/reference/checks/).
 
 ## Troubleshooting
 
@@ -148,12 +148,12 @@ Your own `.clerk/config.toml` always wins over a pack. Built to complement [ArcK
 
 ## Design and evidence
 
-- [Architecture](https://ryxnthompson.github.io/clerk-of-works/explanation/architecture/): how the parts fit together, with a diagram
-- [Design principles](https://ryxnthompson.github.io/clerk-of-works/explanation/design-principles/): the decisions behind guardrails, teams and token efficiency
-- [Evidence](https://ryxnthompson.github.io/clerk-of-works/explanation/evidence/): the research behind each default
-- [Product principles](https://ryxnthompson.github.io/clerk-of-works/explanation/product-principles/) and the [review checklist](https://ryxnthompson.github.io/clerk-of-works/reference/review-checklist/): for anyone changing the clerk
+- [Architecture](https://clerk-of-works-org.github.io/clerk-of-works/explanation/architecture/): how the parts fit together, with a diagram
+- [Design principles](https://clerk-of-works-org.github.io/clerk-of-works/explanation/design-principles/): the decisions behind guardrails, teams and token efficiency
+- [Evidence](https://clerk-of-works-org.github.io/clerk-of-works/explanation/evidence/): the research behind each default
+- [Product principles](https://clerk-of-works-org.github.io/clerk-of-works/explanation/product-principles/) and the [review checklist](https://clerk-of-works-org.github.io/clerk-of-works/reference/review-checklist/): for anyone changing the clerk
 
-**Testing it?** Start with the [guide for testers](https://ryxnthompson.github.io/clerk-of-works/how-to/pilot-the-clerk/). **How well does it work?** See the [evals](https://ryxnthompson.github.io/clerk-of-works/how-to/add-an-eval-case/).
+**Testing it?** Start with the [guide for testers](https://clerk-of-works-org.github.io/clerk-of-works/how-to/pilot-the-clerk/). **How well does it work?** See the [evals](https://clerk-of-works-org.github.io/clerk-of-works/how-to/add-an-eval-case/).
 
 ## Development
 

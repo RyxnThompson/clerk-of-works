@@ -741,7 +741,7 @@ def load(root: Path | str = ".", ref: str | None = None) -> Config:
         warnings.append(
             "found .harness/ from engineering-harness, the old name: run "
             "`git mv .harness .clerk`, then `clerk init` (see "
-            "https://ryxnthompson.github.io/clerk-of-works/how-to/upgrade-from-engineering-harness/)"
+            "https://clerk-of-works-org.github.io/clerk-of-works/how-to/upgrade-from-engineering-harness/)"
         )
     text = _read_text(root, ref, reading)
     if text is not None:
