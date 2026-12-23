@@ -19,6 +19,10 @@ this way. CI cannot tell who wrote a trailer, so a forged one must not
 be able to let a secret through. Those need a change a reviewer can see: a
 `clerk:allow-secret` comment, or `secrets_allow` / `forbidden_allow` in config.
 
+For the rules in CLAIM_ONLY an acceptance is only a claim: the report shows it, and the
+finding's level and the result stay as they were. They say what a branch did to its own
+checks, so the branch's word cannot settle them.
+
 The id is a hash of the rule, the file and the text of the line, not its line
 number, so it survives lines moving but not the line itself changing. A finding
 with no file is named by the files of the change it was found in, and
@@ -36,11 +40,12 @@ from pathlib import Path
 
 from clerk_of_works import git
 from clerk_of_works.config import Config
-from clerk_of_works.findings import ACCEPTED, NOT_CHECKED, Finding
+from clerk_of_works.findings import ACCEPTED, CLAIMED, NOT_CHECKED, Finding
 from clerk_of_works.git import FileChange
 
 LOCAL = Path(".clerk") / "local" / "accepted.json"
 TRAILER = "Clerk-Accepted"
+CLAIM_ONLY = frozenset({"protected-change", "policy-change", "unchecked-commit"})
 _ID = re.compile(r"^[0-9a-f]{10}$")
 _PLAIN = str.maketrans({'"': "'", "`": "'", "[": "(", "]": ")", "<": "(", ">": ")"})
 _LONGEST = 1000  # characters of one trailer that are read
@@ -100,9 +105,15 @@ def trailer_lines(root: Path) -> list[str]:
 
 def acceptable(rule: str, config: Config) -> bool:
     """Whether an acceptance may clear ``rule`` under ``config``: never a red line, built
-    in or a pack's, and never a path that was not checked: CI cannot tell who wrote a
-    trailer. There is no default config, so no caller can leave the packs out."""
-    return not config.red_line(rule) and rule != NOT_CHECKED
+    in or a pack's, never a path that was not checked, and never a rule in CLAIM_ONLY: CI
+    cannot tell who wrote a trailer. There is no default config, so no caller can leave the
+    packs out."""
+    return not config.red_line(rule) and rule != NOT_CHECKED and rule not in CLAIM_ONLY
+
+
+def claimable(rule: str, config: Config) -> bool:
+    """Whether an acceptance of ``rule`` is shown as a claim, which changes no result."""
+    return rule in CLAIM_ONLY and not config.red_line(rule)
 
 
 def _because(reason: object) -> str:
@@ -132,7 +143,9 @@ def _trailers(config: Config, base: str, head: str = "HEAD") -> dict[str, tuple[
         commit, _, values = record.strip("\n").partition("\n")
         for line in values.splitlines():
             parts = line.split()
-            if len(parts) >= 2 and _ID.match(parts[0]) and acceptable(parts[1], config):
+            if len(parts) < 2 or not _ID.match(parts[0]):
+                continue
+            if acceptable(parts[1], config) or claimable(parts[1], config):
                 where = f"commit trailer in {commit}{_because(_reason(line[:_LONGEST]))}"
                 accepted[parts[0]] = (parts[1], where)
     return accepted
@@ -146,6 +159,11 @@ def _marked(finding: Finding, by: str) -> Finding:
     return replace(finding, severity=ACCEPTED, message=message, fix=fix)
 
 
+def _claimed(finding: Finding, by: str) -> Finding:
+    """The finding as it stands, at its own level, with what claims to accept it."""
+    return replace(finding, message=f"{CLAIMED}{by}, which changes no result; {finding.message}")
+
+
 def apply(
     findings: list[Finding],
     accepted: dict[str, str],
@@ -157,19 +175,20 @@ def apply(
     An acceptance counts only for the rule it names, and never for a red line of
     ``config``, the one the findings were judged by. Given
     ``by`` (see ``accepted_by``), an accepted finding stays in the report, marked
-    accepted with what accepted it, in the place it had.
+    accepted with what accepted it, in the place it had. For a rule in CLAIM_ONLY it
+    keeps its level too, and only says what is claimed.
     """
-
-    def taken(f: Finding) -> bool:
-        return accepted.get(f.fingerprint) == f.rule and acceptable(f.rule, config)
-
     sources = {ident: what for ident, (_, what) in (by or {}).items()}
     standing, skipped = [], []
     for f in findings:
-        if not taken(f):
+        named = accepted.get(f.fingerprint) == f.rule
+        source = sources.get(f.fingerprint)
+        if named and source and claimable(f.rule, config):
+            standing.append(_claimed(f, source))
+        elif not named or not acceptable(f.rule, config):
             standing.append(f)
-        elif f.fingerprint in sources:
-            standing.append(_marked(f, sources[f.fingerprint]))
+        elif source:
+            standing.append(_marked(f, source))
         else:
             skipped.append(f)
     return standing, skipped

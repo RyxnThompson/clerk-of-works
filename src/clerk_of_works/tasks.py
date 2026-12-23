@@ -212,22 +212,19 @@ def _task_title(root: Path, task_id: str) -> str:
     return ""
 
 
-def _accepted(root: Path, base: str) -> list[str]:
-    """Each accepted finding on the branch, as `clerk check --base` lists it: a reviewer
-    is told what was accepted, and by what."""
+def _to_review(root: Path, base: str) -> list[str]:
+    """What `clerk check --base` lists for a person to review: each notice, and each finding
+    that is accepted or claimed to be, with what says so."""
     from clerk_of_works import accept, checks, git
     from clerk_of_works.config import load
-    from clerk_of_works.findings import ACCEPTED
 
     config = load(root, ref=base)  # the base's rules, as the check judges the branch
     by = accept.accepted_by(config, "base", base)
-    if not by:
-        return []
     found, _ = checks.run_all(git.collect(root, "base", base), config, branch=True)
     kept, _ = accept.apply(found, {ident: rule for ident, (rule, _) in by.items()}, config, by)
     # The lines hold the branch's own text, and this goes into Markdown. Each is escaped and
     # put in one code span, so an HTML comment cannot hide it and no link in it is read.
-    lines = [f.render().replace("`", "'") for f in kept if f.severity == ACCEPTED]
+    lines = [f.render().replace("`", "'") for f in kept if f.always_listed]
     return [f"- `{html.escape(line, quote=False)}`" for line in lines]
 
 
@@ -236,7 +233,7 @@ def _summary_extras(root: Path, base: str) -> list[str]:
 
     extras: list[str] = []
     try:
-        extras.extend(_accepted(root, base))
+        extras.extend(_to_review(root, base))
     except Exception:  # a check that fails here must not take the rest of the summary with it
         extras.append("- accepted findings could not be listed here; see the output of the check")
     # Only the decisions this branch adds, not the whole log.

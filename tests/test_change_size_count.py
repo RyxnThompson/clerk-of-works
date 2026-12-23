@@ -140,8 +140,8 @@ class BasePolicyTests(unittest.TestCase):
             repo.write(".clerk/config.toml", '[limits]\nchange_count = "source"\n')
             repo.git("commit", "-q", "-a", "-m", "relax")
             code, out = _run(repo, "check", "--base", "main")
-            self.assertEqual(code, 1, out)
-            self.assertIn("[block] policy-change", out)
+            self.assertEqual(code, 0, out)
+            self.assertIn("[notice] policy-change", out)
             self.assertIn("limits.change_count", out)
 
 

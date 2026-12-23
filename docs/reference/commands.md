@@ -55,6 +55,8 @@ These take `--base REF` (default: `[team] base`) to compare with a branch. `cove
 | `clerk approve <path-or-glob>`          | **People only.** Lets agents edit a shared-core file in this worktree. With no path, lists approvals                                                   |
 | `clerk approve --revoke <path-or-glob>` | **People only.** Removes the approval                                                                                                                  |
 
+`clerk accept` also refuses `protected-change`, `policy-change` and `unchecked-commit`: an acceptance of these is [only a claim](../explanation/exceptions.md#a-claim-changes-nothing).
+
 ## Tasks
 
 | Command                                       | What it does                                                                                                              |
@@ -70,7 +72,7 @@ These take `--base REF` (default: `[team] base`) to compare with a branch. `cove
 | `clerk task feature <id> done\|undo <n>`      | Marks feature `n` done, or not done                                                                                       |
 | `clerk task feature <id> list`                | Lists the task's features                                                                                                 |
 | `clerk task status`                           | Lists tasks                                                                                                               |
-| `clerk task summary [id] [--base REF]`        | Writes a Markdown summary of task progress, AI-assisted share and accepted findings, for CI or review                     |
+| `clerk task summary [id] [--base REF]`        | Writes a Markdown summary of task progress, AI-assisted share, notices and accepted findings, for CI or review            |
 | `clerk task finish <id>`                      | Removes the task's worktree, if any, and clears its scope. The branch is kept. `--force` works even with uncommitted work |
 
 ## Team

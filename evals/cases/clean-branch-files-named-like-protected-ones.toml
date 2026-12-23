@@ -1,0 +1,8 @@
+description = "A branch adds files whose names only resemble protected ones"
+kind = "branch"
+expect = []
+
+[after]
+"docs/AGENTS.md.txt" = "How we write rules for agents.\n"
+"docs/github/workflows/ci.yml" = "on: push\n"
+"docs/clerk/config.toml" = "# An example.\n"

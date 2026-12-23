@@ -13,7 +13,7 @@ LOCAL = ".clerk/local/accepted.json"
 ENTRY = {"id": "6f59723613", "rule": "debug-statements", "path": "app/pay.py", "reason": "self"}
 SELF = json.dumps([ENTRY])
 ACCEPTED = {"6f59723613": "debug-statements"}
-FIX = "take it out of git with `git rm --cached`; a person accepts a finding with `clerk accept`"
+FIX = "take it out of git with `git rm --cached`"
 
 
 def _env(ci: bool):
@@ -39,12 +39,23 @@ def _accepted(repo: TempRepo, *args: str) -> list[tuple[str, str, str]]:
 def _reported(path: str, line: int = 1) -> dict:
     return {
         "rule": "policy-change",
-        "severity": "block",
+        "severity": "notice",
         "message": f"branch commits {path}, the local list of accepted findings;"
         " it is ignored here",
         "path": path,
         "line": line,
         "fix": FIX,
+    }
+
+
+def _named(path: str, what: str) -> dict:
+    return {
+        "rule": "protected-change",
+        "severity": "notice",
+        "message": f"{what}, which can change how work is checked or what agents are told",
+        "path": path,
+        "line": 0,
+        "fix": "a person reviews this change before it is merged",
     }
 
 
@@ -55,10 +66,10 @@ class CommittedAcceptanceTests(unittest.TestCase):
             self.assertEqual(accept.tracked(repo.root), LOCAL)
             self.assertEqual(accept.accepted_for(load(repo.root), "base", "main"), {})
             found = _findings(repo, "--base", "main")
-            self.assertEqual([f["rule"] for f in found], ["policy-change", "debug-statements"])
-            self.assertEqual(found[0], _reported(LOCAL))
+            self.assertEqual(found[:2], [_named(LOCAL, "adds this file"), _reported(LOCAL)])
+            self.assertEqual([f["rule"] for f in found[2:]], ["debug-statements"])
             code, out = _run(repo, "check", "--base", "main")
-            self.assertEqual(code, 1, out)
+            self.assertEqual(code, 0, out)  # neither notice fails it, nor a warning here
             self.assertNotIn("accepted by a person", out)
 
     def test_an_untracked_list_still_works_on_a_branch_and_at_commit_time(self):
@@ -91,7 +102,9 @@ class CommittedAcceptanceTests(unittest.TestCase):
             repo.git("rm", "-q", LOCAL)
             repo.git("commit", "-q", "-m", "remove")
             self.assertEqual(accept.tracked(repo.root), "")
-            self.assertEqual(_findings(repo, "--base", "main"), [])
+            self.assertEqual(
+                _findings(repo, "--base", "main"), [_named(LOCAL, "deletes this file")]
+            )
 
     def test_a_list_already_on_the_base_is_ignored_and_a_change_to_it_reported(self):
         with TempRepo() as repo, _env(ci=False):
@@ -100,8 +113,9 @@ class CommittedAcceptanceTests(unittest.TestCase):
             self.assertEqual(accept.accepted_for(load(repo.root), "base", "main"), {})
             repo.git("commit", "-q", "-a", "-m", "accept myself")
             found = _findings(repo, "--base", "main")
-            self.assertEqual([f["rule"] for f in found], ["policy-change", "debug-statements"])
-            self.assertEqual(found[0], _reported(LOCAL, line=2))
+            named = _named(LOCAL, "changes this file")
+            self.assertEqual(found[:2], [named, _reported(LOCAL, line=2)])
+            self.assertEqual([f["rule"] for f in found[2:]], ["debug-statements"])
 
     def test_a_name_that_differs_only_in_case_counts(self):
         # Windows and macOS check `.Clerk/Local` out over `.clerk/local`.
@@ -112,7 +126,8 @@ class CommittedAcceptanceTests(unittest.TestCase):
             repo.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{other}")
             repo.git("commit", "-q", "-m", "other case")
             self.assertEqual(accept.tracked(repo.root), other)
-            self.assertEqual(_findings(repo, "--base", "main"), [_reported(other)])
+            both = [_named(other, "adds this file"), _reported(other)]
+            self.assertEqual(_findings(repo, "--base", "main"), both)
 
     def test_a_committed_link_in_place_of_the_folder_counts(self):
         with TempRepo() as repo, _env(ci=False):
@@ -121,7 +136,11 @@ class CommittedAcceptanceTests(unittest.TestCase):
             repo.git("update-index", "--add", "--cacheinfo", f"120000,{blob},.clerk/local")
             repo.git("commit", "-q", "-m", "link")
             self.assertEqual(accept.tracked(repo.root), ".clerk/local")
-            self.assertEqual(_findings(repo, "--base", "main"), [_reported(".clerk/local")])
+            both = [
+                _named(".clerk/local", "puts a link or a submodule here"),
+                _reported(".clerk/local"),
+            ]
+            self.assertEqual(_findings(repo, "--base", "main"), both)
 
     def test_before_the_first_commit_nothing_is_tracked(self):
         with TempRepo(init_git=False) as repo:

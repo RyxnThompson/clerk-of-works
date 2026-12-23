@@ -40,7 +40,11 @@ clerk accept 3f9a2c1b7e --reason "generated lookup table"
 
 Your next commit skips that one finding, and records it as a `Clerk-Accepted` trailer so CI passes it too. The finding stays in every report, marked `[accepted]` with the commit and your reason, so reviewers can see it. If the commit is abandoned, run the command again.
 
-This works for every rule except the red lines (secrets, forbidden files, protected paths and hook bypasses, and any rule a pack you use makes a red line). It is for people: `clerk` refuses it in an agent's shell, so run it from your own terminal. An agent can still get the trailer into a commit through a file, so check the accepted findings listed in the pull request before you approve it. [Why exceptions work this way](../explanation/exceptions.md) explains the limits.
+This works for every rule except the red lines (secrets, forbidden files, protected paths and hook bypasses, and any rule a pack you use makes a red line) and the three below. It is for people: `clerk` refuses it in an agent's shell, so run it from your own terminal. An agent can still get the trailer into a commit through a file, so check the accepted findings listed in the pull request before you approve it. [Why exceptions work this way](../explanation/exceptions.md) explains the limits.
+
+## A change to the config, CI or agent rules
+
+`protected-change` and `policy-change` fail nothing, so there is nothing to accept: a person reviews the change and merges it. `unchecked-commit` can fail a check. Install the hooks (`clerk init`) and make the commit again. An acceptance of any of the three is [only shown as a claim](../explanation/exceptions.md#a-claim-changes-nothing).
 
 ## A CLI or script that is meant to print
 
@@ -48,7 +52,7 @@ List it under `debug_allow` in `[paths]` in `.clerk/config.toml`. The list adds 
 
 ## A check that is too strict for your team
 
-Set it to `"warn"` or `"off"` under `[checks]` in `.clerk/config.toml`. The four red lines (`secrets`, `forbidden-files`, `protected-paths` and `hook-bypass`) cannot be turned off. See [Checks](../reference/checks.md) for every rule and its default.
+Set it to `"warn"` or `"off"` under `[checks]` in `.clerk/config.toml`. The four red lines (`secrets`, `forbidden-files`, `protected-paths` and `hook-bypass`) cannot be turned off, nor can the reports `protected-change` and `policy-change`. See [Checks](../reference/checks.md) for every rule and its default.
 
 ## Report it
 
