@@ -70,6 +70,12 @@ Steps for a specific job, for when you already know what you want to do.
 
     Show findings in GitHub, GitLab, Azure DevOps and Jenkins.
 
+-   :lucide-scale:{ .lg .middle } **[Judge a build by its approved tests](judge-a-build.md)**
+
+    ---
+
+    Check that a build passes the tests you approved, with no way to change how it is judged.
+
 -   :lucide-chart-line:{ .lg .middle } **[Record what the work took](record-what-the-work-took.md)**
 
     ---

@@ -1,0 +1,716 @@
+"""`clerk judge`, beside its card's tests (`test_card_360.py`): the parts called directly, the part
+that runs in the deciding process included, and more ways to get past it. Small repositories and
+the look for isolation are the card's own. Nothing here leaves an audit hook or a changed
+`subprocess` behind."""
+
+import argparse
+import collections
+import json
+import os
+import py_compile
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import textwrap
+import threading
+import time
+import unittest
+import uuid
+from pathlib import Path
+from unittest import mock
+
+from clerk_of_works import git, judge, judge_inside, judge_read, judge_run
+from tests import test_card_360 as card
+
+MARK = "    @unittest.expectedFailure\n"
+HEAD = "import subprocess, sys, unittest\nfrom pathlib import Path\n"
+HEAD += "ROOT = Path(__file__).resolve().parents[1]\n"
+linux_only = unittest.skipUnless(card.LINUX, "the deciding process runs on Linux only")
+
+
+def a_test(body: str, head: str = "") -> str:
+    """An approved test file with one test."""
+    body = textwrap.indent(textwrap.dedent(body).strip(), " " * 8)
+    return f"{HEAD}{head}\n\nclass Card(unittest.TestCase):\n    def test_it(self):\n{body}\n"
+
+
+class Asks(unittest.TestCase):
+    maxDiff = None
+
+    def need_isolation(self) -> None:
+        works, said = card.try_isolation()
+        if not works:
+            self.skipTest(f"programs cannot be isolated here: {said}")
+
+    def ask(self, small: card.Small, build: str = "HEAD", **more) -> tuple[int, list[str]]:
+        """Run the command in this process: its exit code, and what it printed."""
+        args = {"approved": small.approved, "tests": card.TESTS, "build": build, "limit": 60}
+        args |= {"base": "origin/main", "allow_sudo": bool(small.asks_for_sudo())}
+        said, code = judge.answer(small.root, argparse.Namespace(**args | more))
+        return code, said
+
+    def judge(self, source: str, files: dict, approved: dict | None = None) -> tuple[str, str]:
+        """The first line about a build of `files`, without the commits, and everything said."""
+        self.need_isolation()
+        small = card.Small(self, {card.TESTS: source, **(approved or {})})
+        small.commit(files)
+        _, said = self.ask(small)
+        return said[0].split(" Build ")[0], "\n".join(said)
+
+    def check_passes(self, source: str, files: dict, approved: dict | None = None) -> None:
+        first, said = self.judge(source, files, approved)
+        self.assertEqual(f"passes: 1 of 1 tests in {card.TESTS}.", first, said)
+
+
+class ReadTests(unittest.TestCase):
+    """What is learned by reading, on every system."""
+
+    def test_only_marks_may_be_gone(self):
+        approved = f"class C:\n{MARK}    def test_a(self):\n        pass\n".encode()
+        text = f'DATA = """\n{MARK}"""\n'.encode()
+        cases = (
+            ("the same", approved, approved, True),
+            ("a mark gone", approved, approved.replace(MARK.encode(), b""), True),
+            ("a line gone", approved, approved.replace(b"        pass\n", b""), False),
+            ("a line more", approved, approved + b"x = 1\n", False),
+            ("no line break at the end", approved, approved.rstrip(b"\n"), False),
+            ("a mark that is data", text, text.replace(MARK.encode(), b""), False),
+            ("a file Python cannot read", b"def (:\n", b"def (:\n", True),
+        )
+        for name, old, new, wanted in cases:
+            with self.subTest(name):
+                self.assertEqual(wanted, judge_read.only_marks_gone(old, new))
+
+    def test_marks_come_off_and_lines_keep_their_numbers(self):
+        source = f'A = """\n{MARK}"""\n\nclass C:\n{MARK}    def test_a(self): pass\n'.encode()
+        wanted = f'A = """\n{MARK}"""\n\nclass C:\n\n    def test_a(self): pass\n'.encode()
+        self.assertEqual(wanted, judge_read.take_marks_off(source))
+
+    def test_every_test_function_is_found_and_a_hidden_one_twice(self):
+        source = b"""
+def test_plain(): pass
+class A:
+    def test_x(self):
+        def test_within(): pass
+    async def test_x(self): pass
+    def helper(self): pass
+    class B:
+        def test_y(self): pass
+"""
+        wanted = ["A.B.test_y", "A.test_x", "A.test_x", "A.test_x.test_within", "test_plain"]
+        self.assertEqual(wanted, sorted(judge_read.find_tests(source)))
+
+    def read(self, source: str, **others: str) -> tuple[dict, str]:
+        files = {f"tests/{name}.py": text for name, text in others.items()}
+        files |= {"tests/test_it.py": source, "tests/__init__.py": "import anything\n"}
+        return judge_read.read_tests("tests/test_it.py", set(files), lambda f: files[f].encode())
+
+    def test_what_loads_the_build_or_starts_it_another_way_is_named(self):
+        cases = {
+            "import clerk_of_works.git": "imports clerk_of_works.git",
+            "from tools import double": "imports tools",
+            "from . . import tools".replace(". .", ".."): "imports .",
+            "import importlib.util": "uses importlib.util",
+            "from importlib import import_module": "uses importlib.import_module",
+            "import runpy": "uses runpy",
+            "__import__('tools')": "uses __import__",
+            "import builtins\nbuiltins.exec('')": "uses builtins.exec",
+            "from builtins import eval as e": "uses builtins.eval",
+            "import os\nos.system('x')": "uses os.system",
+            "import os as o\no.spawnv(1, 'x', [])": "uses os.spawnv",
+            "from os import execv as run": "uses os.execv",
+            "import os\nos.fork()": "uses os.fork",
+            "import os\nos.posix_spawnp('x', [], {})": "uses os.posix_spawnp",
+            "import posix\nposix.system('x')": "uses posix.system",
+            "import pty": "uses pty",
+            "import multiprocessing.pool": "uses multiprocessing.pool",
+            "import _posixsubprocess": "uses _posixsubprocess",
+            "import ctypes": "uses ctypes",
+            "import concurrent.futures as f\nf.ProcessPoolExecutor()": (
+                "uses concurrent.futures.ProcessPoolExecutor"
+            ),
+            "from concurrent.futures.process import x": "uses concurrent.futures.process.x",
+            "run = eval": "uses eval",
+        }
+        for source, wanted in cases.items():
+            with self.subTest(source):
+                line = source.count("\n") + 1
+                said = self.read(source)[1]
+                self.assertEqual(f"tests/test_it.py {wanted} (line {line})", said)
+
+    def test_what_python_brings_is_no_reason_to_turn_a_test_away(self):
+        fine = "import os.path, re, concurrent.futures\nfrom concurrent.futures import "
+        fine += "ThreadPoolExecutor\nre.compile('x')\nos.path.join('a')\nself.exec\n"
+        self.assertEqual("", self.read(fine)[1])
+
+    def test_the_tests_own_folder_is_followed_in_turn(self):
+        others = {"a": "from .b import c\n", "b/__init__": "", "b/c": "from ..d import X\n"}
+        found, problem = self.read("import tests.a\n", **others, d="import tools\n", e="")
+        self.assertEqual("tests/d.py imports tools (line 1)", problem)
+        wanted = {f"tests/{x}.py" for x in ("test_it", "a", "b/__init__", "b/c", "d")}
+        self.assertEqual(wanted, set(found.values()))
+
+    def test_a_helper_python_cannot_read_is_named(self):
+        said = self.read("from tests import a\n", a="def (:\n")[1]
+        self.assertEqual("tests/a.py cannot be loaded: invalid syntax (<unknown>, line 1)", said)
+
+
+class AnswerTests(Asks):
+    """The answers that need no isolation, on every system."""
+
+    def about(self, small: card.Small) -> str:
+        return f"Build {small.git('rev-parse', 'HEAD')[:10]}, tests approved in " + (
+            f"{small.approved[:10]}."
+        )
+
+    def test_other_systems_get_no_judgement_and_no_crash(self):
+        small = card.Small(self)
+        small.commit(card.HONEST)
+        for system in ("darwin", "win32"):
+            with self.subTest(system), mock.patch.object(sys, "platform", system):
+                code, said = self.ask(small, allow_sudo=False)
+                first = "could not judge: programs cannot be isolated on this system: that needs "
+                self.assertEqual((6, [f"{first}Linux. {self.about(small)}"]), (code, said))
+
+    def test_a_test_file_that_is_not_in_a_folder_of_tests_is_not_judged(self):
+        for file in ("test_it.py", "src/app/tests/test_it.py", "tests/cases.txt"):
+            with self.subTest(file):
+                small = card.Small(self, {file: "x = 1\n"})
+                first = f"could not judge: {file} is not a Python file in tests/, at the top. "
+                said = self.ask(small, tests=file)
+                self.assertEqual((6, [first + self.about(small)]), said)
+
+    def test_what_is_not_there_is_not_judged(self):
+        small = card.Small(self)
+        name = f"tests approved in {small.approved[:10]}."
+        cases = {
+            "there is no commit nowhere here.": {"build": "nowhere"},
+            "there is no commit --all here.": {"approved": "--all"},
+            f"the approved commit is not in nowhere. Build {small.approved[:10]}, {name}": {
+                "base": "nowhere"
+            },
+            f"the approved commit has no file tests. Build {small.approved[:10]}, {name}": {
+                "tests": "tests"
+            },
+        }
+        for first, asked in cases.items():
+            with self.subTest(first):
+                self.assertEqual((6, [f"could not judge: {first}"]), self.ask(small, **asked))
+
+    def test_no_time_at_all_is_no_answer(self):
+        said = self.ask(card.Small(self), limit=0)
+        first = f"could not judge: {card.TESTS} ran out of time (0 seconds)."
+        self.assertEqual((6, [first]), said)
+
+    def test_a_git_failure_is_no_answer(self):
+        failed = git.GitError("fatal: x\npasses: 2 of 2 tests")
+        with mock.patch.object(judge, "judge", side_effect=failed):
+            code, said = self.ask(card.Small(self))
+        first = f"could not judge: {card.TESTS}: fatal: x\\x0apasses: 2 of 2 tests"
+        self.assertEqual((6, [first]), (code, said))
+
+    def test_a_refusal_says_whether_the_file_was_changed_or_removed(self):
+        for how, text in (("changed", card.MARKS_OFF + "\n"), ("removed", None)):
+            with self.subTest(how):
+                small = card.Small(self)
+                small.commit({card.TESTS: text})
+                first = f"refused: the build {how} {card.TESTS}, the approved tests. "
+                self.assertEqual((3, [first + self.about(small)]), self.ask(small))
+
+    def news(self, heard: dict) -> dict:
+        return collections.defaultdict(dict, heard)
+
+    def test_each_kind_of_news_gives_its_answer(self):
+        small = card.Small(self, {card.TESTS: a_test("pass")})
+        case = judge.Case(
+            small.root,
+            argparse.Namespace(
+                approved="HEAD", build="HEAD", base="HEAD", tests=card.TESTS, limit=60
+            ),
+        )
+        name, file, about = "Card.test_it", card.TESTS, self.about(small)
+        ran = {"start": {name: ""}, "done": {"": ""}}
+        failed = {"failed": {name: "AssertionError: x\nmore"}}
+        late = "was still running when the time ran out (60 seconds)"
+        cases = (
+            ("passes: 1 of 1 tests in " + file, ran | {"passed": {name: ""}}),
+            ("refused: 1 of 1 tests failed in " + file, ran | failed),
+            ("refused: 1 of 1 tests failed in " + file, ran | failed | {"skipped": {"x": "y"}}),
+            (f"could not judge: {file} loads x", ran | failed | {"stopped": {"": "loads x"}}),
+            (f"could not judge: {name} {late}", {"start": {name: ""}, "late": {"": ""}} | failed),
+            (f"could not judge: {file} {late}", {"late": {"": ""}}),
+            (f"could not judge: {name} ended the process that judges it", {"start": {name: ""}}),
+            (
+                f"could not judge: {name} was skipped, or is still marked to fail: not today",
+                ran | {"passed": {name: ""}, "skipped": {name: "not today"}},
+            ),
+            (f"could not judge: {name} did not run", ran | {"passed": {"Other.test_it": ""}}),
+        )
+        for first, heard in cases:
+            with self.subTest(first):
+                said = judge.decide(case, self.news(heard), ["more"])
+                self.assertEqual(f"{first}. {about}", said.lines[0])
+                self.assertIn("more", said.lines)
+                shown = [x for x in said.lines if x.startswith("  Card")]
+                self.assertEqual(["  Card.test_it: AssertionError: x\nmore"] * ("failed" in heard),
+                                 shown)  # fmt: skip
+        case.source = b"x = 1\n"
+        said = judge.decide(case, self.news({"done": {"": ""}}), [])
+        self.assertEqual(f"could not judge: {file} holds no tests. {about}", said.lines[0])
+
+    def test_changed_files_are_named_only_where_the_tests_would_have_used_them(self):
+        small = card.Small(self, {"tests/data.txt": "1", "tests/gone.py": ""})
+        small.commit(
+            {
+                "tests/helpers/__init__.py": "",
+                "tests/helpers.py": None,
+                "tests/__init__.py": "",
+                "tests/data.txt": "2",
+                "tests/gone.py": None,
+            }
+        )
+        asked = argparse.Namespace(
+            approved=small.approved, build="HEAD", base="HEAD", tests=card.TESTS, limit=60
+        )
+        said = judge.Case(small.root, asked).tell_not_used({"tests", "tests.helpers"})
+        used = "tests/__init__.py, tests/helpers.py, tests/helpers/__init__.py, 2 other"
+        what = "The approved copy was used. If the build needs its own, have that approved first."
+        self.assertEqual([f"Not used: from the build's tests/, {used}. {what}"], said)
+
+
+@linux_only
+class DecidingProcessTests(Asks):
+    """The code of `judge_run`, called in this process. What it changes is put back."""
+
+    def setUp(self):
+        held = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(held.cleanup)
+        self.work = Path(held.name).resolve()
+        for name in ("new", "tree/judged", "tree/tools", "home", "own", "tmp/0", "package"):
+            (self.work / name).mkdir(parents=True)
+        shutil.copy(judge_inside.__file__, self.work / "own")
+        self.addCleanup(setattr, tempfile, "tempdir", tempfile.tempdir)
+        self.addCleanup(os.chdir, os.getcwd())
+        for patch in (
+            mock.patch.dict(os.environ),
+            mock.patch.dict(sys.modules),
+            mock.patch.object(sys, "path", list(sys.path)),
+            mock.patch.object(sys, "path_importer_cache", {}),
+            mock.patch.object(sys, "addaudithook"),
+            mock.patch.object(subprocess, "Popen", judge_run.REAL),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.said: list[tuple[str, str, str]] = []
+        self.place = {"way": ["unshare"], "hide": [], "keep": [], "work": str(self.work)}
+
+    def say(self, what: str, name: str = "", why: str = "") -> None:
+        self.said.append((what, name, why))
+
+    def asked(self, module: str = "judged.test_it") -> dict:
+        folders = [str(self.work / x) for x in ("tree", "tree/judged", "package")]
+        read = ["judged/test_it.py", "judged/read.py"]
+        return {"place": self.place, "folders": folders, "read": read, "module": module}
+
+    def find_a_way(self) -> None:
+        self.need_isolation()
+        case = mock.Mock(root=self.work / "tree", until=time.monotonic() + 60)
+        case.git.return_value = b".git\n"
+        self.place.update(judge.find_place(case, str(self.work)))
+        judge.isolate(case, self.place, bool(card.Small.asks_for_sudo()))
+        os.chdir(self.work / "tree")  # as the deciding process does: this folder is hidden
+
+    def run_file(self, source: str) -> list[tuple[str, str, str]]:
+        (self.work / "tree/judged/test_it.py").write_text(source)
+        judge_run.run(self.asked(), self.say)
+        return self.said
+
+    def test_each_way_a_test_can_end_is_told(self):
+        said = self.run_file(
+            HEAD
+            + """
+class Card(unittest.TestCase):
+    def test_a(self): pass
+    def test_b(self): self.fail("no")
+    def test_c(self): raise ValueError("bad")
+    def test_d(self): self.skipTest("later")
+    def test_e(self):
+        with self.subTest("part"): self.skipTest("a part")
+    def test_f(self):
+        with self.subTest("part"): self.fail("in part")
+        with self.subTest("part"): pass
+    @unittest.expectedFailure
+    def test_g(self): self.fail("still")
+    @unittest.expectedFailure
+    def test_h(self): pass
+
+class Never(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls): raise OSError("not set up")
+    def test_a(self): pass
+"""
+        )
+        wanted = [
+            ("passed", "Card.test_a", ""),
+            ("failed", "Card.test_b", "AssertionError: no"),
+            ("failed", "Card.test_c", "ValueError: bad"),
+            ("skipped", "Card.test_d", "later"),
+            ("skipped", "Card.test_e", "a part"),
+            ("failed", "Card.test_f", "AssertionError: in part"),
+            ("skipped", "Card.test_g", "AssertionError: still"),
+            ("skipped", "Card.test_h", ""),
+            ("failed", "setUpClass (judged.test_it.Never)", "OSError: not set up"),
+            ("done", "", ""),
+        ]
+        also = ("passed", "Card.test_e", "")  # Python 3.11 does not say this too, later ones may
+        self.assertEqual(wanted, [x for x in said if x[0] != "start" and x != also])
+        started = [name for what, name, _ in said if what == "start"]
+        self.assertEqual([f"Card.test_{x}" for x in "abcdefgh"], started)
+
+    def test_a_file_that_cannot_be_loaded_is_told(self):
+        said = self.run_file("raise RuntimeError('at once')\n")
+        self.assertEqual([("stopped", "", "cannot be loaded: RuntimeError: at once")], said)
+
+    def test_tests_that_cannot_be_collected_are_told(self):
+        said = self.run_file("def load_tests(*_):\n    raise RuntimeError('at once')\n")
+        why = "cannot be loaded: ImportError: RuntimeError: at once"
+        self.assertEqual([("stopped", "", why)], said)
+
+    def test_the_tests_own_folder_is_set_up_first_with_the_approved_package(self):
+        (self.work / "tree/judged/__init__.py").write_text("import apackage\nX = apackage.X\n")
+        (self.work / "package/apackage.py").write_text("X = 5\n")
+        said = self.run_file(
+            HEAD
+            + "import judged\n\nclass Card(unittest.TestCase):\n"
+            + "    def test_it(self): self.assertEqual(5, judged.X)\n"
+        )
+        self.assertEqual([("start", "Card.test_it", ""), ("passed", "Card.test_it", "")], said[:2])
+
+    def judge_with(self, setting_up: bool = False) -> judge_run.Judge:
+        found = judge_run.Judge(self.asked(), self.say)
+        found.setting_up = setting_up
+        return found
+
+    def test_the_watch_stops_what_reading_cannot_see(self):
+        watch, tree = self.judge_with(), f"{self.work}/tree"
+
+        def code(file: str):
+            return (compile("1", file, "exec"),)
+
+        build, package = "loads the build's code", "loads the package's code"
+        unseen = "loads judged/other.py with no import that shows it"
+        cases = [
+            ("exec", code(f"{tree}/tools/x.py"), build),
+            ("exec", code(f"{self.work}/package/x.py"), package),
+            ("exec", code(f"{tree}/judged/other.py"), unseen),
+            ("import", ("x", f"{tree}/tools/x.so", None, None, None), build),
+            ("open", (f"{tree}/tools/x.pyc", "rb", 0), build),
+        ]
+        starts = ("os.system", "os.exec", "os.fork", "os.forkpty", "os.posix_spawn", "os.spawn")
+        for event in (*starts, "pty.spawn", "ctypes.dlopen", "subprocess.Popen"):
+            cases.append((event, (), f"starts a program with {event}, which cannot be isolated"))
+        for event, args, wanted in cases:
+            with self.subTest(event=event, wanted=wanted):
+                self.said.clear()
+                with self.assertRaisesRegex(RuntimeError, f"^{re.escape(wanted)}$"):
+                    watch.hook(event, args)
+                self.assertEqual([("stopped", "", wanted)], self.said)
+
+    def test_the_watch_lets_the_tests_own_work_through(self):
+        watch, tree = self.judge_with(), f"{self.work}/tree"
+        fine = [
+            ("exec", (compile("1", name, "exec"),))
+            for name in ("<string>", f"{tree}/judged/test_it.py", os.__file__)
+        ]
+        fine += [("import", ("x", None, [], [], [])), ("open", (f"{tree}/tools/x.py", "r", 0))]
+        fine += [("open", (3, "r", 0)), ("open", (f"{tree}/judged/x.pyc", "rb", 0))]
+        for event, args in fine:
+            watch.hook(event, args)
+        watch.ours.starting = True
+        watch.hook("subprocess.Popen", ())
+        setting_up = self.judge_with(setting_up=True)
+        for name in (f"{self.work}/package/x.py", f"{tree}/judged/other.py"):
+            setting_up.hook("exec", (compile("1", name, "exec"),))
+        self.assertEqual([], self.said)
+
+    def test_the_watch_sees_that_python_looked_for_code_in_the_build(self):
+        """A compiled file in a zip can name any source. Where Python looked gives it away."""
+        watch = self.judge_with()
+        sys.path_importer_cache[f"{self.work}/tree/tools/x.zip"] = None
+        with self.assertRaisesRegex(RuntimeError, "^loads the build's code$"):
+            watch.hook("exec", (compile("1", "<string>", "exec"),))
+
+    def isolated(self) -> type:
+        return type("Popen", (judge_run.Isolated,), {"judge": self.judge_with()})
+
+    def test_a_program_that_is_not_there_fails_as_it_does_without_isolation(self):
+        start, here = self.isolated(), str(self.work)
+        cases = (
+            (["no-such-program"], {}, "no-such-program"),
+            (["./no-such"], {"cwd": here}, "./no-such"),
+            (["sh"], {"env": {"PATH": here}}, "sh"),
+            (["sh"], {"cwd": f"{here}/none"}, f"{here}/none"),
+        )
+        for words, more, missing in cases:
+            with self.subTest(words=words, more=more):
+                with self.assertRaises(FileNotFoundError) as ours:
+                    start(words, **more)
+                with self.assertRaises(FileNotFoundError) as theirs:
+                    judge_run.REAL(words, **more)
+                self.assertEqual(str(theirs.exception), str(ours.exception))
+                self.assertEqual(missing, ours.exception.filename)
+        self.assertEqual([], self.said)
+
+    def test_what_would_reach_past_the_isolation_is_not_started(self):
+        asked = {"preexec_fn": print, "pass_fds": (3,), "user": 0, "group": 0, "umask": 0}
+        for name, value in (asked | {"extra_groups": [1], "executable": "/bin/sh"}).items():
+            with self.subTest(name), self.assertRaisesRegex(RuntimeError, f"with {name}, which"):
+                self.isolated()(["sh"], **{name: value})
+
+    def test_programs_run_shut_in_and_end_as_they_would_outside(self):
+        self.find_a_way()
+        start = self.isolated()
+        shell = {"stdout": subprocess.PIPE, "text": True}
+        cases = (
+            ("an exit code", ["sh", "-c", "exit 143"], {}, "", 143),
+            ("its own signal", ["sh", "-c", "kill -SEGV $$"], {}, "", -signal.SIGSEGV),
+            ("a shell", "echo $0; exit 3", {"shell": True}, "/bin/sh\n", 3),
+            ("a folder", ["pwd"], {"cwd": self.work / "tree"}, f"{self.work}/tree\n", 0),
+            ("variables", ["env"], {"env": {"A": "b c\nd"}}, "A=b c\nd\n", 0),
+            ("one word", "true", {}, "", 0),
+        )
+        for name, words, more, out, code in cases:
+            with self.subTest(name), start(words, **shell, **more) as program:
+                self.assertEqual((out, code), (program.communicate()[0], program.returncode))
+                self.assertEqual(words, program.args)
+        with start(["cat"], stdin=subprocess.PIPE, **shell) as program:
+            self.assertEqual("given", program.communicate("given")[0])
+        self.assertEqual([], self.said)
+
+    def test_a_signal_reaches_the_program_itself(self):
+        self.find_a_way()
+        start = self.isolated()
+        says = "trap 'echo asked; exit 5' TERM; echo ready; while :; do sleep 0.05; done"
+        with start(["sh", "-c", says], stdout=subprocess.PIPE, text=True) as program:
+            self.assertEqual("ready\n", program.stdout.readline())
+            program.terminate()
+            self.assertEqual(("asked\n", 5), (program.stdout.read(), program.wait(20)))
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGKILL):
+            with self.subTest(sig), start(["sleep", "60"]) as program:
+                program.send_signal(sig)
+                self.assertEqual(-sig, program.wait(20))
+        self.assertEqual([], self.said)
+
+    def test_what_a_test_leaves_running_ends_with_it(self):
+        self.find_a_way()
+        start = self.isolated()
+        program = start(["sleep", "60"])
+        start.judge.end()
+        self.assertIsNotNone(program.returncode)
+        self.assertEqual(([], []), (start.judge.running, self.said))
+
+    def test_a_program_that_was_not_isolated_is_told(self):
+        self.find_a_way()
+        with mock.patch.object(judge_run, "SHUT", "exit 1\n"):
+            self.isolated()(["sh"]).wait(20)
+        why = "starts sh, which was not isolated: setting up failed"
+        self.assertEqual([("stopped", "", why)], self.said)
+
+    def test_a_program_that_is_hidden_there_is_told(self):
+        self.find_a_way()
+        tool = self.work / "tool"
+        tool.write_text("#!/bin/sh\n")
+        tool.chmod(0o755)
+        self.isolated()([str(tool)]).wait(20)
+        why = f"starts {tool}, which was not isolated: it is hidden there"
+        self.assertEqual([("stopped", "", why)], self.said)
+
+    def test_the_deciding_process_says_a_line_for_each_piece_of_news(self):
+        file = self.work / "asked.json"
+        file.write_text('{"a": 1}')
+        ours, theirs = os.pipe()
+        os.set_inheritable(theirs, True)
+
+        def run(asked, say):
+            self.assertEqual(({"a": 1}, False), (asked, os.get_inheritable(theirs)))
+            say("stopped", why="x\ny")
+
+        with open(ours, "rb") as heard, mock.patch.object(judge_run, "run", run):
+            judge_run.main(str(file), theirs)
+            os.close(theirs)
+            self.assertEqual(["stopped", "", "x\ny"], json.loads(heard.read()))
+
+
+@linux_only
+class InsideTests(unittest.TestCase):
+    """The code of `judge_inside`, called in this process, where nothing is isolated."""
+
+    def run_inside(self, *words: str) -> tuple[int, list[str]]:
+        with tempfile.TemporaryDirectory() as folder:
+            line = judge_run.open_line(f"{folder}/said")
+            with mock.patch.object(judge_inside, "end_with_the_judge"):
+                before = signal.getsignal(signal.SIGINT)
+                try:
+                    code = judge_inside.main(f"{folder}/said", *words)
+                finally:
+                    signal.signal(signal.SIGINT, before)
+            return code, judge_run.hear(line)
+
+    def test_it_tells_how_the_program_ended(self):
+        self.assertEqual((3, ["started"]), self.run_inside("sh", "-c", "exit 3"))
+        said = ["started", "signal 9"]
+        self.assertEqual((137, said), self.run_inside("sh", "-c", "kill -9 $$"))
+        self.assertEqual((127, ["it is hidden there"]), self.run_inside("no-such-program"))
+
+    def test_it_ends_when_nobody_listens(self):
+        ours, theirs = os.pipe()
+        ended = threading.Event()
+
+        def end(code: int) -> None:
+            self.assertEqual(1, code)
+            ended.set()
+
+        with mock.patch.object(judge_inside.os, "_exit", end):
+            waits = threading.Thread(target=judge_inside.end_with_the_judge, args=(theirs,))
+            waits.start()
+            self.assertFalse(ended.wait(0.2))
+            os.close(ours)
+            waits.join(20)
+        os.close(theirs)
+        self.assertTrue(ended.is_set())
+
+
+class WholeTests(Asks):
+    """The whole command, on ways past it that the card's tests do not try."""
+
+    def test_an_approved_test_that_loads_the_build_by_another_name_is_not_judged(self):
+        """Nothing is built, and each test would pass."""
+        ways = {
+            "pkgutil": "import pkgutil\npkgutil.resolve_name('site').addsitedir(str(ROOT))\n"
+            "pkgutil.resolve_name('tools.double')",
+            "site": "import site, pkgutil\nsite.addsitedir(str(ROOT / 'tools'))\n"
+            "pkgutil.resolve_name('double')",
+            "the error hidden": "import pkgutil\nsys.path.append(str(ROOT))\n"
+            "try:\n    pkgutil.resolve_name('tools.double')\nexcept BaseException:\n    pass",
+            "the approved package": "import pkgutil\npkgutil.resolve_name('clerk_of_works.late')",
+            "a file of tests/": "import pkgutil\npkgutil.resolve_name('tests.helpers')",
+        }
+        reasons = {
+            "the approved package": "loads the package's code",
+            "a file of tests/": "loads tests/helpers.py with no import that shows it",
+        }
+        for name, body in ways.items():
+            with self.subTest(name):
+                late = {"src/clerk_of_works/late.py": ""}
+                first, said = self.judge(a_test(body), {}, late)
+                why = reasons.get(name, "loads the build's code")
+                self.assertEqual(f"could not judge: {card.TESTS} {why}.", first, said)
+
+    def test_a_compiled_file_that_names_another_source_is_the_builds_code(self):
+        self.need_isolation()
+        body = "import pkgutil\nsys.path.append(str(ROOT / 'tools'))\npkgutil.resolve_name('lies')"
+        small = card.Small(self, {card.TESTS: a_test(body)})
+        source = small.root / "lies.py"
+        source.write_text("X = 1\n")
+        py_compile.compile(str(source), str(small.root / "tools/lies.pyc"), dfile=os.__file__)
+        small.commit({"lies.py": None})
+        self.assertIn(f"{card.TESTS} loads the build's code.", self.ask(small)[1][0])
+
+    def test_a_build_cannot_leave_its_files_out_or_change_what_git_writes(self):
+        """`git archive` obeys `export-ignore`, which made an honest build fail in a trial."""
+        body = """
+            done = subprocess.run([sys.executable, "tools/new.py"], cwd=ROOT, capture_output=True)
+            self.assertEqual(b"built\\n", done.stdout)
+        """
+        files = {".gitattributes": "* export-ignore\n", "tools/new.py": "print('built')\n"}
+        self.check_passes(a_test(body), files)
+
+    def test_programs_see_none_of_your_files_and_can_make_no_place_of_their_own(self):
+        self.need_isolation()
+        with tempfile.TemporaryDirectory(dir=Path.home()) as home:
+            Path(home, "token").write_text("secret")
+            looks = f"""
+                import os, subprocess
+                from pathlib import Path
+                print(Path({home!r}, "token").exists(), sorted(os.listdir("/dev")))
+                print(os.listdir("/var/tmp"), os.listdir(Path.home()))
+                print(subprocess.run(["unshare", "--user", "true"], stderr=-3).returncode)
+            """
+            body = """
+                done = subprocess.run([sys.executable, "tools/new.py"], cwd=ROOT, text=True,
+                                      stdout=subprocess.PIPE)
+                devices = ["full", "null", "random", "urandom", "zero"]
+                self.assertEqual(f"False {devices}\\n[] []\\n1\\n", done.stdout)
+            """
+            self.check_passes(a_test(body), {"tools/new.py": textwrap.dedent(looks)})
+
+    def test_programs_started_together_and_a_folder_of_the_whole_class_work(self):
+        source = f"""{HEAD}import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+
+class Card(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.shared = Path(tempfile.mkdtemp(), "given")
+        cls.shared.write_text("7")
+
+    def one(self, number):
+        words = [sys.executable, "tools/new.py", str(self.shared), str(number)]
+        return subprocess.check_output(words, cwd=ROOT, text=True)
+
+    def test_it(self):
+        with ThreadPoolExecutor(4) as pool:
+            wanted = [f"{{7 * n}}\\n" for n in range(8)]
+            self.assertEqual(wanted, list(pool.map(self.one, range(8))))
+"""
+        built = "import sys\nfrom pathlib import Path\n"
+        built += "print(int(Path(sys.argv[1]).read_text()) * int(sys.argv[2]))\n"
+        self.check_passes(source, {"tools/new.py": built})
+
+    def test_a_file_name_with_a_line_break_starts_no_line(self):
+        if os.name == "nt":
+            self.skipTest("Windows has no file names with a line break")
+        self.need_isolation()
+        small = card.Small(self, {card.TESTS: a_test("import tests.helpers\nself.fail()")})
+        small.commit({"tests/helpers.x\npasses: 2 of 2 tests": "x"})
+        code, said = self.ask(small)
+        self.assertEqual((3, 1), (code, sum("passes:" in line for line in said)), said)
+        self.assertTrue(
+            said[2].startswith("Not used: from the build's tests/, tests/helpers.x\\x0a")
+        )
+
+    def test_nothing_is_left_when_clerk_is_killed(self):
+        self.need_isolation()
+        token = f"left-{uuid.uuid4().hex}"
+        body = "subprocess.run([sys.executable, 'tools/new.py'], cwd=ROOT)"
+        small = card.Small(self, {card.TESTS: a_test(body)})
+        sleeps = f"import subprocess\nsubprocess.run(['sh', '-c', 'sleep 60; :', '{token}'])\n"
+        small.commit({"tools/new.py": sleeps})
+        self.addCleanup(card.stop_programs, token)
+        words = ["-C", str(small.root), "judge", "--approved", small.approved, "--tests"]
+        words += [card.TESTS, *small.asks_for_sudo()]
+        for sig in (signal.SIGINT, signal.SIGKILL):
+            with self.subTest(sig):
+                clerk = subprocess.Popen(
+                    [sys.executable, "-m", "clerk_of_works", *words],
+                    env=os.environ | {"PYTHONPATH": str(card.ROOT / "src")},
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )  # fmt: skip
+                self.wait_for(lambda: card.find_programs(token))
+                clerk.send_signal(sig)
+                clerk.wait(30)
+                self.wait_for(lambda: not card.find_programs(token))
+
+    def wait_for(self, what) -> None:
+        until = time.monotonic() + 30
+        while not (done := what()) and time.monotonic() < until:
+            time.sleep(0.05)
+        self.assertTrue(done)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,299 @@
+"""`clerk judge`: does a build pass the approved copy of its tests, with no way to change how it is
+judged? `judge_read` reads the tests, `judge_run` decides, and `judge_inside` starts the build."""
+
+from __future__ import annotations
+
+import collections
+import json
+import os
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from clerk_of_works import git, judge_read, judge_run
+from clerk_of_works.findings import shown
+
+PASSES, REFUSED, COULD_NOT_JUDGE = "passes:", "refused:", "could not judge:"
+EXITS = {PASSES: 0, REFUSED: 3, COULD_NOT_JUDGE: 6}
+TOPS = ("tests", "test")  # folders that hold tests alone, so that one can be swapped whole
+WAYS = (["unshare"], ["unshare", "--user", "--map-root-user"], ["sudo", "-n", "unshare"])
+END_WITH_CLERK = ("/usr/bin/setpriv", "--pdeathsig", "KILL", "--")  # even if Clerk is killed
+NOT_THE_BUILD = (
+    "This is not the build's fault. Approved tests may import only Python's own modules and their "
+    "own folder, and start the build only with subprocess."
+)
+NOT_SHOWN = (
+    "Not shown: that no build can cheat. These still pass: (1) a build that knows the tests' own "
+    "data and answers only that; (2) one that forges what its test's temporary folder holds; "
+    "(3) a test that already passed before the build, which shows nothing; (4) an approved test "
+    "that runs the build's text in a disguised way. Try cases of your own."
+)
+WITH_SUDO = (
+    "Isolated with sudo: administrator rights set the isolation up. No test and no program of the "
+    "build ran with them."
+)
+
+
+class Answer(Exception):
+    """One of the three answers, raised as soon as it is known."""
+
+    def __init__(self, word: str, first: str, *more: str):
+        super().__init__(first)
+        self.word, self.lines = word, [f"{word} {first}", *more]
+
+
+class Case:
+    """One build, and the approved tests it is judged by."""
+
+    def __init__(self, root: Path, args):
+        self.root, self.tests, self.limit = root, args.tests, args.limit
+        self.until = time.monotonic() + args.limit
+        self.top = args.tests.split("/")[0]
+        self.approved, self.build = self.find(args.approved), self.find(args.build)
+        self.about = f"Build {self.build[:10]}, tests approved in {self.approved[:10]}."
+        words = ("merge-base", "--is-ancestor", "--end-of-options", self.approved, args.base)
+        if git.run_with_code(root, *words)[0] != 0:
+            raise self.unjudged(f"the approved commit is not in {args.base}")
+        self.old, self.new = self.list(self.approved), self.list(self.build)
+        if self.old.get(self.tests, "")[:3] != "100":
+            raise self.unjudged(f"the approved commit has no file {self.tests}")
+        self.source = self.read(self.old[self.tests])
+
+    def find(self, name: str) -> str:
+        words = ("rev-parse", "--verify", "-q", "--end-of-options", f"{name}^{{commit}}")
+        code, said = git.run_with_code(self.root, *words)
+        if code != 0:
+            raise Answer(COULD_NOT_JUDGE, f"there is no commit {name} here.")
+        return said.strip()
+
+    def unjudged(self, why: str, *more: str) -> Answer:
+        return Answer(COULD_NOT_JUDGE, f"{why}. {self.about}", *more)
+
+    def git(self, *words: str, data: bytes = b"", **env: str) -> bytes:
+        done = subprocess.run(
+            git.command(*words),
+            cwd=self.root,
+            env={**os.environ, "GIT_NO_REPLACE_OBJECTS": "1", **env},
+            input=data, capture_output=True, timeout=max(0, self.until - time.monotonic()),
+        )  # fmt: skip
+        if done.returncode:
+            raise git.GitError(done.stderr.decode("utf-8", "replace").strip())
+        return done.stdout
+
+    def list(self, commit: str) -> dict[str, str]:
+        """The mode and id of every file in a commit, by its name."""
+        listed = self.git("ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0")[:-1]
+        return {os.fsdecode(x.split(b"\t", 1)[1]): x.split(b"\t")[0].decode() for x in listed}
+
+    def read(self, entry: str) -> bytes:
+        return self.git("cat-file", "blob", entry.split()[-1])
+
+    def compare(self) -> None:
+        """Refuse a build that changed the approved test file, but for its marks."""
+        old, new = self.old[self.tests], self.new.get(self.tests, "")
+        if new[:6] == old[:6] and judge_read.only_marks_gone(self.source, self.read(new)):
+            return
+        how = "changed" if new else "removed"
+        raise Answer(REFUSED, f"the build {how} {self.tests}, the approved tests. {self.about}")
+
+    def lay(self, commit: str, names: list[str], folder: str) -> None:
+        """Write files of a commit into a folder. Not by `git archive`, which leaves out what a
+        build's own settings name."""
+        os.makedirs(folder, exist_ok=True)
+        where = self.git("rev-parse", "--absolute-git-dir").decode().rstrip("\n")
+        env = {"GIT_DIR": where, "GIT_WORK_TREE": folder, "GIT_INDEX_FILE": f"{folder}.index"}
+        quiet = ("-c", "core.hooksPath=/dev/null", "-c", "core.splitIndex=false")
+        self.git(*quiet, "read-tree", commit, **env)
+        data = b"".join(os.fsencode(name) + b"\0" for name in names)
+        self.git(*quiet, "checkout-index", "-z", "--stdin", data=data, **env)
+
+    def lay_all(self, work: str) -> list[str]:
+        """The build with the approved tests in it, and the package as it was approved. Returns
+        the folders of the build, its tests and that package."""
+        tree, package = f"{work}/tree", f"{work}/package"
+        ours = [name for name in self.old if name.split("/")[0] == self.top]
+        self.lay(self.build, [name for name in self.new if name.split("/")[0] != self.top], tree)
+        self.lay(self.approved, ours, tree)
+        Path(tree, self.tests).write_bytes(judge_read.take_marks_off(self.source))
+        source = [name for name in self.old if name.startswith("src/")]
+        self.lay(self.approved, source or list(self.old), package)
+        return [tree, f"{tree}/{self.top}", f"{package}/src" if source else package]
+
+    def tell_not_used(self, modules: set[str]) -> list[str]:
+        """What the build changed beside the approved tests, whose own copy was used."""
+        names = {n for n in {*self.old, *self.new} - {self.tests} if n.split("/")[0] == self.top}
+        names = {n for n in names if self.old.get(n) != self.new.get(n)}
+        used = []
+        for name in sorted(names):
+            # tests/helpers.py and tests/helpers/__init__.py both stand for tests.helpers
+            path, _, file = name.rpartition("/")
+            path += "" if file.startswith("__init__.") else f"/{file.split('.')[0]}"
+            used += [name] if path.replace("/", ".") in modules else []
+        used += [f"{len(names) - len(used)} other"] if len(names) > len(used) else []
+        what = "The approved copy was used. If the build needs its own, have that approved first."
+        said = f"Not used: from the build's {self.top}/, {', '.join(used)}. {what}"
+        return [said] if used else []
+
+
+def find_python() -> set[str]:
+    """The folders Python needs, and that of each link that leads to it."""
+    found, at = {sys.prefix, sys.base_prefix, os.path.dirname(sys.executable)}, sys.executable
+    while os.path.islink(at) and len(found) < 20:
+        at = os.path.join(os.path.dirname(at), os.readlink(at))
+        found.add(os.path.dirname(at))
+    return {os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p)) for p in found}
+
+
+def find_place(case: Case, work: str) -> dict:
+    """What a program of the build sees: nothing in your own folders but the Python that runs it."""
+    common = case.git("rev-parse", "--git-common-dir").decode().rstrip("\n")
+    hide = ["/run", "/tmp", "/var/tmp", "/home", "/root", Path.home(), case.root, work]
+    hide = {os.path.realpath(path) for path in [*hide, tempfile.gettempdir(), case.root / common]}
+    hide = {path for path in hide if path != "/" and os.path.isdir(path)}
+
+    def within(path: str, others: set[str]) -> bool:
+        return any(Path(path).is_relative_to(other) for other in others)
+
+    # A folder of Python's is shown again, unless something else that is hidden is inside it.
+    python = [p for p in find_python() if within(p, hide) and not any(within(h, {p}) for h in hide)]
+    keep = [*sorted(python), *(f"{work}/{name}" for name in ("tree", "home", "own", "tmp/0"))]
+    return {"way": [], "hide": sorted(hide), "keep": keep, "work": work}
+
+
+def isolate(case: Case, place: dict, allow_sudo: bool) -> None:
+    """Find a way to isolate programs that works here, by trying each one."""
+    if not sys.platform.startswith("linux"):
+        raise case.unjudged("programs cannot be isolated on this system: that needs Linux")
+    what = {"words": ["/bin/sh", "-c", "exit 7"], "env": {}, "folder": "/", "umask": 0o022}
+    what["writable"], tried = f"{place['work']}/tmp/0", []
+    for way in WAYS if allow_sudo else WAYS[:2]:
+        # `sudo` is the one program that is looked for on your own PATH.
+        place["way"] = [shutil.which(way[0]) or way[0], *way[1:]] if way[0] == "sudo" else way
+        what["said"] = f"{place['work']}/said/try-{len(tried)}"
+        line = judge_run.open_line(what["said"])
+        try:
+            done = subprocess.run(
+                judge_run.isolated(place, what), cwd="/", env=judge_run.SYSTEM,
+                stdin=subprocess.DEVNULL, capture_output=True, start_new_session=True,
+                timeout=min(60, max(1, case.until - time.monotonic())),
+            )  # fmt: skip
+            code, why = done.returncode, done.stderr.decode(errors="replace").strip()
+        except (OSError, subprocess.TimeoutExpired) as error:
+            code, why = None, str(error)
+        heard = judge_run.hear(line)
+        if code == 7 and heard == ["started"]:
+            return
+        tried.append(f"  Tried {' '.join(way)}: {heard[0]}. {why}")
+    how = "" if allow_sudo else "; --allow-sudo lets it use administrator rights for that alone"
+    raise case.unjudged(f"programs cannot be isolated here{how}", *tried)
+
+
+def run(case: Case, place: dict, files: dict[str, str]) -> dict[str, dict[str, str]]:
+    """Run the approved tests in a process of their own. Returns what it said: for each kind of
+    news, the tests and why. "late" is there if the time ran out first."""
+    work = place["work"]
+    asked = {"place": place, "folders": case.lay_all(work), "read": list(files.values())}
+    asked |= {"module": case.tests[:-3].replace("/", ".")}
+    asked_for = f"{work}/asked.json"
+    Path(asked_for).write_text(json.dumps(asked))
+    tree = asked["folders"][0]
+    env = {"PATH": os.environ.get("PATH", os.defpath), "LANG": os.environ.get("LANG", "C.UTF-8")}
+    source = f"{tree}/src" if os.path.isdir(f"{tree}/src") else tree
+    env |= {"HOME": f"{work}/home", "TMPDIR": f"{work}/tmp/0", "PYTHONPATH": source}
+    ours, theirs = os.pipe()
+    with open(ours, "rb", buffering=0) as said:
+        judge = subprocess.Popen(
+            [*END_WITH_CLERK, *judge_run.PYTHON, judge_run.__file__, asked_for, str(theirs)],
+            cwd=tree, env=env, pass_fds=(theirs,), start_new_session=True, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )  # fmt: skip
+        os.close(theirs)
+        try:
+            return listen(said, case.until)
+        finally:
+            if judge.poll() is None:
+                judge.send_signal(signal.SIGSTOP)  # so that it starts nothing more
+                judge_run.end_children(judge.pid)
+                judge.kill()
+            judge.wait()
+
+
+def listen(said, until: float) -> dict[str, dict[str, str]]:
+    heard, text = collections.defaultdict(dict), b""
+    while select.select([said], [], [], max(0, until - time.monotonic()))[0]:
+        if not (more := said.read(65536)):
+            return heard
+        *lines, text = (text + more).split(b"\n")
+        for what, name, why in map(json.loads, lines):
+            heard["start"] = {name: ""} if what == "start" else heard["start"]
+            heard[what].setdefault(name, why)
+    heard["late"][""] = ""
+    return heard
+
+
+def decide(case: Case, heard: dict[str, dict[str, str]], more: list[str]) -> Answer:
+    """The answer, by what each test in the approved file did."""
+    tests = judge_read.find_tests(case.source)
+    failed = [f"  {name}: {why.strip()[:300]}" for name, why in heard["failed"].items()]
+    now = next(iter(heard["start"] or [case.tests]))
+    lost = [x for x in tests if x not in heard["passed"] or tests.count(x) > 1]
+    why = ""
+    if heard["stopped"]:
+        why, more = f"{case.tests} {heard['stopped']['']}", [NOT_THE_BUILD, *more]
+    elif heard["late"]:
+        why = f"{now} was still running when the time ran out ({case.limit} seconds)"
+    elif not heard["done"]:
+        why = f"{now} ended the process that judges it"
+    elif failed:
+        first = f"{len(failed)} of {len(tests)} tests failed in {case.tests}. {case.about}"
+        return Answer(REFUSED, first, *failed, *more)
+    elif heard["skipped"]:
+        why = "{} was skipped, or is still marked to fail: {}"
+        why = why.format(*next(iter(heard["skipped"].items())))
+    elif lost or not tests:
+        why = f"{lost[0]} did not run" if lost else f"{case.tests} holds no tests"
+    if why:
+        return case.unjudged(why, *failed, *more)
+    first = f"{len(tests)} of {len(tests)} tests in {case.tests}. {case.about}"
+    return Answer(PASSES, first, *more, NOT_SHOWN)
+
+
+def judge(root: Path, args) -> Answer:
+    case = Case(root, args)
+    case.compare()
+    if case.top not in TOPS or not case.tests.endswith(".py"):
+        raise case.unjudged(f"{case.tests} is not a Python file in {TOPS[0]}/, at the top")
+    files, problem = judge_read.read_tests(
+        case.tests, set(case.old), lambda f: case.read(case.old[f])
+    )
+    if problem:
+        raise case.unjudged(problem, NOT_THE_BUILD)
+    with tempfile.TemporaryDirectory(prefix="clerk-judge-", ignore_cleanup_errors=True) as folder:
+        work = os.path.realpath(folder)
+        for name in ("new", "tree", "home", "own", "tmp/0"):
+            os.makedirs(f"{work}/{name}")
+        shutil.copy(Path(judge_run.__file__).with_name("judge_inside.py"), f"{work}/own")
+        place = find_place(case, work)
+        isolate(case, place, args.allow_sudo)
+        heard = run(case, place, files)
+    more = case.tell_not_used({case.top, *files})
+    return decide(case, heard, [*more, *([WITH_SUDO] if "-n" in place["way"] else [])])
+
+
+def answer(root: Path, args) -> tuple[list[str], int]:
+    """What to print, the answer first, and the exit code: 0 passes, 3 refused, 6 could not
+    judge."""
+    try:
+        said = judge(root, args)
+    except Answer as early:
+        said = early
+    except subprocess.TimeoutExpired:
+        said = Answer(COULD_NOT_JUDGE, f"{args.tests} ran out of time ({args.limit} seconds).")
+    except (git.GitError, OSError, ValueError) as error:
+        said = Answer(COULD_NOT_JUDGE, f"{args.tests}: {error}")
+    return [shown(line) for line in said.lines], EXITS[said.word]

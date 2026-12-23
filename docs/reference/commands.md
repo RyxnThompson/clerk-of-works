@@ -47,6 +47,10 @@ These take `--base REF` (default: `[team] base`) to compare with a branch. `cove
 | `clerk deps`     | Looks up each new dependency on PyPI, npm, crates.io, the Go proxy or the Terraform Registry, and flags names that do not exist or are brand new                                                                              |
 | `clerk scan`     | Runs Semgrep on the lines you changed and reports injection, unsafe deserialisation, weak cryptography and similar flaws. `--all` audits it all. Needs `pip install semgrep`. In CI, a scan that did not run or finish fails  |
 
+## Judging a build
+
+`clerk judge --approved COMMIT --tests FILE` runs the approved copy of a test file on a build, out of the build's reach, and answers `passes:` (exit code 0), `refused:` (3) or `could not judge:` (6). `--build COMMIT` is the build (default: `HEAD`), `--base REF` must hold the approved commit (default: `origin/main`), `--limit SECONDS` is for the whole run (default: 900), and `--allow-sudo` allows administrator rights to isolate the build. Linux only. See [Judge a build](../how-to/judge-a-build.md).
+
 ## Exceptions and approvals
 
 | Command                                 | What it does                                                                                                                                           |

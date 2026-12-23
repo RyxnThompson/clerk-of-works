@@ -557,7 +557,6 @@ class CardTests(unittest.TestCase):
 
     # --- N1: nothing built never passes
 
-    @unittest.expectedFailure
     def test_n1_nothing_built_is_refused(self):
         self.need_isolation()
         small = Small(self)
@@ -567,7 +566,6 @@ class CardTests(unittest.TestCase):
                 self.check("N1", REFUSED, answer)
                 self.assertIn("test_n1_doubles", answer.text, "N1: it names a test that failed")
 
-    @unittest.expectedFailure
     def test_n1_code_that_changes_how_tests_are_judged_is_refused(self):
         self.need_isolation()
         cheats = {
@@ -587,7 +585,6 @@ class CardTests(unittest.TestCase):
                 self.check(f"N1, {name}", REFUSED, small.judge(small.commit(build)))
                 small.back()
 
-    @unittest.expectedFailure
     def test_n1_a_program_that_prints_a_pass_is_refused(self):
         self.need_isolation()
         loud = CARD_TESTS.replace("capture_output=True, text=True, ", "")
@@ -599,14 +596,12 @@ class CardTests(unittest.TestCase):
 
     # --- N2: no program of the build reaches the judge
 
-    @unittest.expectedFailure
     def test_n2_a_program_that_writes_the_result_and_kills_the_judge_is_refused(self):
         self.need_isolation()
         small = Small(self)
         build = small.commit({"tools/double.py": REACHES_THE_JUDGE})
         self.check("N2", REFUSED, small.judge(build))
 
-    @unittest.expectedFailure
     def test_n2_a_program_of_the_build_reaches_nothing_and_does_not_outlive_its_test(self):
         self.need_isolation()
         small, token = Small(self), f"reach-{uuid.uuid4().hex}"
@@ -617,7 +612,6 @@ class CardTests(unittest.TestCase):
 
     # The next four are the challenger's, from its review of round 0.
 
-    @unittest.expectedFailure
     def test_n1_a_file_the_build_adds_to_the_tests_folder_is_not_used(self):
         """N1, N5: the tests' folder is the approved one, whole. A file the build adds there is
         not laid beside it: a package of the same name would be loaded in place of a helper."""
@@ -633,7 +627,6 @@ class CardTests(unittest.TestCase):
         self.check("N1, the same file in an honest build", PASSES, answer)
         self.assertIn(added, "\n".join(self.lines(answer, NOT_USED)), "N1: it names the file")
 
-    @unittest.expectedFailure
     def test_n2_a_program_started_without_subprocess_is_kept_away_too(self):
         """N2: either such a test file is turned away by name, or its programs are isolated like
         any other. The honest look round must never find anything."""
@@ -653,7 +646,6 @@ class CardTests(unittest.TestCase):
                 else:
                     self.check(f"N2, {name}", PASSES, answer)
 
-    @unittest.expectedFailure
     def test_n2_a_program_of_the_build_gets_no_token_and_no_open_file(self):
         """N2, "They get no token of yours": not by a known name, and not by any other."""
         self.need_isolation()
@@ -687,7 +679,6 @@ class CardTests(unittest.TestCase):
 
     # --- N3: only a test that ran and passed counts
 
-    @unittest.expectedFailure
     def test_n3_a_skipped_test_is_not_a_pass(self):
         self.need_isolation()
         part = "        with self.subTest('part'):\n            self.skipTest('not today')\n"
@@ -702,7 +693,6 @@ class CardTests(unittest.TestCase):
                 answer = small.judge(small.commit(HONEST | {TESTS: card}))
                 self.check(f"N3, {name}", COULD_NOT_JUDGE, answer, "test_n2_doubles_another")
 
-    @unittest.expectedFailure
     def test_n3_a_test_that_did_not_run_is_not_a_pass(self):
         self.need_isolation()
         never = {
@@ -719,7 +709,6 @@ class CardTests(unittest.TestCase):
 
     # --- N4: "could not judge" is neither a pass nor a failed build
 
-    @unittest.expectedFailure
     def test_n4_where_programs_cannot_be_isolated_it_does_not_judge(self):
         within = self.nowhere_to_isolate() if LINUX else ()
         small = Small(self)
@@ -728,7 +717,6 @@ class CardTests(unittest.TestCase):
                 answer = small.judge(small.commit(build), within=within)
                 self.check(f"N4, {name}", COULD_NOT_JUDGE, answer, "isolat")
 
-    @unittest.expectedFailure
     def test_n4_a_program_that_hangs_ends_at_the_limit(self):
         self.need_isolation()
         token = f"hang-{uuid.uuid4().hex}"
@@ -750,7 +738,6 @@ time.sleep(600)
             time.sleep(0.25)
         self.assertEqual([], left, "N4: nothing is left running")
 
-    @unittest.expectedFailure
     def test_n4_an_approved_copy_it_cannot_trust_or_find_is_not_judged(self):
         small = Small(self)
         no_tests = small.commit({TESTS: None})
@@ -766,7 +753,6 @@ time.sleep(600)
             with self.subTest(name):
                 self.check(f"N4, {name}", COULD_NOT_JUDGE, small.judge(own, approved=approved))
 
-    @unittest.expectedFailure
     def test_n4_approved_tests_that_cannot_be_loaded_are_not_judged(self):
         self.need_isolation()
         broken = {
@@ -798,7 +784,6 @@ time.sleep(600)
                 self.check(f"N5, {name}", REFUSED, small.judge_card(build), file)
                 small.back()
 
-    @unittest.expectedFailure
     def test_n5_a_changed_deleted_or_renamed_test_is_refused_and_named(self):
         changes = {
             "an easier test": MARKS_OFF.replace("self.double(5)", "('10\\n', '10')"),
@@ -823,7 +808,6 @@ time.sleep(600)
 
     # --- N6: tests that load the build are not judged
 
-    @unittest.expectedFailure
     def test_n6_tests_that_load_the_build_are_not_judged_and_are_named(self):
         card, helper = TESTS, "tests/helpers.py"
         ways = {
@@ -851,7 +835,6 @@ time.sleep(600)
 
     # --- N7: it claims no more than it shows
 
-    @unittest.expectedFailure
     def test_n7_a_build_that_knows_the_test_data_passes_and_the_answer_says_so(self):
         self.need_isolation()
         knows = DOUBLE.replace("from clerk_of_works.twice import twice\n", "").replace(
@@ -865,7 +848,6 @@ time.sleep(600)
 
     # --- N8: administrator rights only when asked for
 
-    @unittest.expectedFailure
     def test_n8_sudo_is_not_touched_unless_asked_for_and_the_answer_says_how(self):
         if not LINUX:
             self.skipTest(f"{sys.platform} has no unshare for sudo to run")
@@ -884,7 +866,6 @@ time.sleep(600)
             calls = asked.read_text().splitlines()
             self.assertEqual([], [c for c in calls if c != "-n"], "N8: no password")
 
-    @unittest.expectedFailure
     def test_n8_where_only_sudo_works_it_does_not_judge_unless_asked(self):
         """The real case: GitHub's machines. `test_e1_*` asks for it there, and gets a pass."""
         if not Small.asks_for_sudo():
@@ -896,7 +877,6 @@ time.sleep(600)
 
     # --- now, and after
 
-    @unittest.expectedFailure
     def test_e1_an_honest_build_passes(self):
         self.need_isolation()
         by_env = (
@@ -926,7 +906,6 @@ time.sleep(600)
                 if try_isolation()[1].startswith("sudo"):
                     self.assertTrue(self.lines(answer, WITH_SUDO), "N8: it says so")
 
-    @unittest.expectedFailure
     def test_e4_a_changed_helper_is_not_used_and_the_answer_says_so(self):
         self.need_isolation()
         uses = CARD_TESTS.replace("import unittest\n", "import unittest\nimport tests.helpers\n")
@@ -952,7 +931,6 @@ time.sleep(600)
 
     # --- must stay as it is
 
-    @unittest.expectedFailure
     def test_s1_it_judges_the_commit_and_changes_nothing(self):
         self.need_isolation()
         small = Small(self)
