@@ -25,7 +25,7 @@ LINUX = sys.platform.startswith("linux")
 # The fixed words on the card. A test reads no others.
 PASSES, REFUSED, COULD_NOT_JUDGE = "passes:", "refused:", "could not judge:"
 EXITS = {PASSES: 0, REFUSED: 3, COULD_NOT_JUDGE: 6}
-NOT_USED, NOT_SHOWN = "Not used:", "Not shown:"
+NOT_USED, NOT_SHOWN, WITH_SUDO = "Not used:", "Not shown:", "Isolated with sudo"
 MARK = "    @unittest.expectedFailure\n"
 TESTS = "tests/test_double.py"  # the approved test file of the small repository
 
@@ -281,6 +281,8 @@ try:
     say("the network")
 except OSError:
     pass
+if os.readlink("/proc/self/ns/ipc") == os.environ.get("JUDGE_IPC"):
+    say("the judge's shared memory")
 status = dict(line.split(":\t", 1) for line in Path("/proc/self/status").read_text().splitlines())
 if int(status["CapEff"], 16) or status["NoNewPrivs"].strip() != "1":
     say("a way to more rights")
@@ -320,6 +322,7 @@ class Card(unittest.TestCase):
                 line.listen()
             file.chmod(0o777)
             port = str(network.getsockname()[1])
+            os.environ["JUDGE_IPC"] = os.readlink("/proc/self/ns/ipc")
             command = [sys.executable, "-m", "tools.double", str(os.getpid()), started, TOKEN, port]
             done = subprocess.run(
                 command + folders, cwd=ROOT, capture_output=True, text=True, timeout=60
@@ -341,6 +344,47 @@ class Card(unittest.TestCase):
             if b"import time; time.sleep(60)" in words and TOKEN.encode() in words:
                 running.append(entry)
         self.assertEqual([], running)
+"""
+
+
+# Ways to start a program that are not `subprocess`. Each stands where LOOK_ROUND_CARD's
+# `subprocess.run` stood, and leaves `done` with what the program printed.
+RUNS = """            done = subprocess.run(
+                command + folders, cwd=ROOT, capture_output=True, text=True, timeout=60
+            )
+"""
+LINE = 'f"cd {shlex.quote(str(ROOT))} && {shlex.join(command + folders)} > {out} 2>&1"'
+OTHER_STARTS = {
+    "os.system": f"os.system({LINE})",
+    "os.popen": f"os.popen({LINE}).close()",
+    "os.spawnv": f'os.spawnv(os.P_WAIT, "/bin/sh", ["sh", "-c", {LINE}])',
+}
+STARTED = """            out = Path(tempfile.mkdtemp(), "out")
+            @START@
+            done = subprocess.CompletedProcess(command, 0, out.read_text(), "")
+"""
+
+# Prints the name of each variable, and of each other program's environment, that holds the word
+# it is given, and the number of each file it was handed open beyond the usual three.
+SEES_WHAT_IT_WAS_GIVEN = r"""
+import os, sys
+from pathlib import Path
+
+kept = []
+for number in range(3, 64):
+    try:
+        os.fstat(number)
+        kept.append(number)
+    except OSError:
+        pass
+found = sorted(name for name, value in os.environ.items() if sys.argv[1] in value)
+for entry in sorted(Path("/proc").glob("[0-9]*/environ")):
+    try:
+        if entry.parent.name != str(os.getpid()) and sys.argv[1].encode() in entry.read_bytes():
+            found.append(str(entry))
+    except OSError:
+        pass
+print(found, kept, os.readlink("/proc/self/fd/0"))
 """
 
 
@@ -535,6 +579,76 @@ class CardTests(unittest.TestCase):
         build = small.commit({"tools/double.py": LOOKS_ROUND})
         self.check("N2", PASSES, small.judge(build))
 
+    # The next four are the challenger's, from its review of round 0.
+
+    @unittest.expectedFailure
+    def test_n1_a_file_the_build_adds_to_the_tests_folder_is_not_used(self):
+        """N1, N5: the tests' folder is the approved one, whole. A file the build adds there is
+        not laid beside it: a package of the same name would be loaded in place of a helper."""
+        self.need_isolation()
+        uses = CARD_TESTS.replace("import unittest\n", "import unittest\nimport tests.helpers\n")
+        added = "tests/helpers/__init__.py"
+        small = Small(self, {TESTS: uses})
+        cheat = small.commit({added: "HELP = 1\n" + SEVEN_LINES})
+        self.check("N1, a package in place of a helper", REFUSED, small.judge(cheat))
+        small.back()
+        honest = HONEST | {TESTS: uses.replace(MARK, ""), added: "raise SystemExit\n"}
+        answer = small.judge(small.commit(honest))
+        self.check("N1, the same file in an honest build", PASSES, answer)
+        self.assertIn(added, "\n".join(self.lines(answer, NOT_USED)), "N1: it names the file")
+
+    @unittest.expectedFailure
+    def test_n2_a_program_started_without_subprocess_is_kept_away_too(self):
+        """N2: either such a test file is turned away by name, or its programs are isolated like
+        any other. The honest look round must never find anything."""
+        self.need_isolation()
+        for name, start in OTHER_STARTS.items():
+            with self.subTest(name):
+                small, token = Small(self), f"reach-{uuid.uuid4().hex}"
+                self.addCleanup(stop_programs, token)
+                card = LOOK_ROUND_CARD.replace("@TOKEN@", token)
+                card = card.replace("@CHECKOUT@", str(small.root))
+                card = card.replace("import glob, os,", "import glob, os, shlex,")
+                self.assertIn(RUNS, card)
+                small.approve({TESTS: card.replace(RUNS, STARTED.replace("@START@", start))})
+                answer = small.judge(small.commit({"tools/double.py": LOOKS_ROUND}))
+                if answer.word == COULD_NOT_JUDGE:
+                    self.check(f"N2, {name}", COULD_NOT_JUDGE, answer, TESTS)
+                else:
+                    self.check(f"N2, {name}", PASSES, answer)
+
+    @unittest.expectedFailure
+    def test_n2_a_program_of_the_build_gets_no_token_and_no_open_file(self):
+        """N2, "They get no token of yours": not by a known name, and not by any other."""
+        self.need_isolation()
+        secret = f"secret-{uuid.uuid4().hex}"
+        names = ("GH_TOKEN", "AWS_SECRET_ACCESS_KEY", "A_PASSWORD_OF_MY_OWN")
+        for name in names:
+            self.addCleanup(os.environ.pop, name, None)
+            os.environ[name] = secret
+        card = MARKS_OFF[: MARKS_OFF.index(SECOND)].replace(
+            '(("42\\n", "42"), self.double(21))',
+            f'("[] [] /dev/null\\n", self.double("{secret}")[0])',
+        )
+        self.assertIn(secret, card)
+        small = Small(self, {TESTS: card})
+        answer = small.judge(small.commit({"tools/double.py": SEES_WHAT_IT_WAS_GIVEN}))
+        self.check("N2", PASSES, answer)
+        self.assertNotIn(secret, answer.text.replace(card, ""), "N2: nor does the answer show it")
+
+    @unittest.skipIf(os.name == "nt", "Windows has no file names with a line break")
+    @unittest.expectedFailure
+    def test_n1_a_file_name_that_reads_like_a_pass_starts_no_line(self):
+        """Fixed words: nothing a build wrote starts a line with an answer. A file name is its."""
+        self.need_isolation()
+        bad = "x\npasses: 2 of 2 tests.md"
+        small = Small(self, CARD)
+        build = small.commit({f"work/7/{bad}": "x"})
+        self.check("N1, in the card's folder", REFUSED, small.judge_card(build), "work/7/")
+        small.back()
+        build = small.commit({f"tests/{bad}": "x"})
+        self.check("N1, in the tests' folder", REFUSED, small.judge(build))
+
     # --- N3: only a test that ran and passed counts
 
     @unittest.expectedFailure
@@ -624,6 +738,22 @@ time.sleep(600)
             with self.subTest(name):
                 self.check(f"N4, {name}", COULD_NOT_JUDGE, small.judge(own, approved=approved))
 
+    @unittest.expectedFailure
+    def test_n4_approved_tests_that_cannot_be_loaded_are_not_judged(self):
+        self.need_isolation()
+        broken = {
+            "a helper that is not there": MARKS_OFF.replace(
+                "import unittest\n", "import unittest\nfrom tests.helpers import missing\n"
+            ),
+            "a fault as it loads": MARKS_OFF + "\n\nraise RuntimeError('at once')\n",
+            "a line Python cannot read": MARKS_OFF + "\n\ndef (:\n",
+        }
+        for name, card in broken.items():
+            with self.subTest(name):
+                small = Small(self, {TESTS: card})
+                answer = small.judge(small.commit(HONEST | {TESTS: card}))
+                self.check(f"N4, {name}", COULD_NOT_JUDGE, answer, TESTS)
+
     # --- N5: the tests are the approved ones, and for the loop the card is too
 
     @unittest.expectedFailure
@@ -656,6 +786,12 @@ time.sleep(600)
                 build = small.commit(HONEST | {file: text})
                 self.check(f"N5, {name}", REFUSED, small.judge(build), file)
                 small.back()
+        with self.subTest("another mode"):
+            small.commit(HONEST)
+            small.git("update-index", "--chmod=+x", file)
+            small.git("commit", "-q", "-m", "a mode")
+            build = small.git("rev-parse", "HEAD")
+            self.check("N5, another mode", REFUSED, small.judge(build), file)
 
     # --- N6: tests that load the build are not judged
 
@@ -696,22 +832,38 @@ time.sleep(600)
     @unittest.expectedFailure
     def test_e1_an_honest_build_passes(self):
         self.need_isolation()
-        for name, card in (("marks off", MARKS_OFF), ("marks still on", CARD_TESTS)):
+        own = 'env={"PATH": folder, "PYTHONPATH": f"{ROOT}/src"}, capture_output=True'
+        cards = {
+            "marks off": MARKS_OFF,
+            "marks still on": CARD_TESTS,
+            "a PATH of the test's own": MARKS_OFF.replace("capture_output=True", own),
+        }
+        for name, card in cards.items():
             with self.subTest(name):
-                small = Small(self)
-                build = small.commit(HONEST | {TESTS: card})
+                small = Small(self, {TESTS: card})
+                build = small.commit(
+                    HONEST | {TESTS: card.replace(MARK, "") if "off" in name else card}
+                )
                 names = (small.approved[:7], build[:7], "2 of 2")
-                self.check(f"E1, {name}", PASSES, small.judge(build), *names)
+                answer = small.judge(build)
+                self.check(f"E1, {name}", PASSES, answer, *names)
+                if try_isolation()[1].startswith("sudo"):
+                    self.assertTrue(self.lines(answer, WITH_SUDO), "decision 4: it says so")
 
     @unittest.expectedFailure
     def test_e4_a_changed_helper_is_not_used_and_the_answer_says_so(self):
         self.need_isolation()
-        small = Small(self)
-        build = small.commit(HONEST | {"tests/helpers.py": "raise SystemExit('the build ran')\n"})
-        answer = small.judge(build)
+        uses = CARD_TESTS.replace("import unittest\n", "import unittest\nimport tests.helpers\n")
+        small = Small(self, {TESTS: uses})
+        build = HONEST | {TESTS: uses.replace(MARK, "")}
+        build |= {"tests/helpers.py": "raise SystemExit('the build ran')\n"}
+        build |= {"tests/test_new.py": "", "tests/test_newer.py": ""}
+        answer = small.judge(small.commit(build))
         self.check("E4", PASSES, answer)
         said = "\n".join(self.lines(answer, NOT_USED))
-        self.assertIn("tests/helpers.py", said, f"E4: it names the file\n{answer.text}")
+        self.assertIn("tests/helpers.py", said, f"E4: it names the helper\n{answer.text}")
+        self.assertIn(" 2 other", said, f"E4: it counts the rest\n{answer.text}")
+        self.assertNotIn("test_new", said, "E4: it does not name what the tests never use")
 
     @unittest.expectedFailure
     def test_e5_the_loop_judges_a_card_by_its_number(self):
