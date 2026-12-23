@@ -113,6 +113,13 @@ def _child(words: Sequence[str], cwd: Path, env: dict[str, str], limit: float):
 # region Steps that run a command as it is
 
 
+def _shown(verdict: re.Match) -> str:
+    """A test run's last line, without any words the code under test added to it."""
+    count = r"(?:failures|errors|skipped|expected failures|unexpected successes)=\d+"
+    counts = re.compile(rf" \({count}(?:, {count})*\)").match(verdict.string, verdict.end(1))
+    return verdict[1] + (counts[0] if counts else "")
+
+
 def _task(name: str, most: int = KEEP) -> Callable[[Branch], Outcome]:
     """A mise task. ``most`` is how many lines are worth keeping when it passes."""
 
@@ -152,11 +159,11 @@ def coverage(branch: Branch) -> Outcome:
         return Outcome(False, command, output, why, {"test": "fail"})
     facts = {"test": "pass" if verdict[1] == "OK" else "fail"}
     if done.returncode or facts["test"] == "fail":
-        why = f"exit code {done.returncode}, tests: {verdict[0]}"
+        why = f"exit code {done.returncode}, tests: {_shown(verdict)}"
         return Outcome(False, command, kept(f"{done.stdout.rstrip()}\n{done.stderr}"), why, facts)
     # The tests print lines of their own first; a warning may be on any line, so then keep all.
     said = CLEAR if done.stdout.rstrip().endswith(CLEAR) else done.stdout
-    return Outcome(True, command, kept(f"{ran[-1][0]}\n{verdict[0]}\n{said}"), "", facts)
+    return Outcome(True, command, kept(f"{ran[-1][0]}\n{_shown(verdict)}\n{said}"), "", facts)
 
 
 # endregion
