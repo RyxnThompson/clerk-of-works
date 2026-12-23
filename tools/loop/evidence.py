@@ -34,9 +34,9 @@ FILL = "<fill in>"
 REPOSITORY = "clerk-of-works-org/clerk-of-works"
 KEPT = 2  # the form of a kept result; one of another form is run again
 FIELDS = (
-    "role", "issue", "pr", "round", "brief", "model-start", "model", "session", "guard", "base",
-    "measured", "head", "started", "finished", "gates", "fails-on-main", "catches", "acted-on",
-    "false-blocks", "decisions", "escalate", "follow-ups", "tokens",
+    "role", "issue", "pr", "round", "cause", "answers", "brief", "model-start", "model", "session",
+    "guard", "base", "measured", "head", "started", "finished", "gates", "fails-on-main",
+    "catches", "acted-on", "false-blocks", "decisions", "escalate", "follow-ups", "tokens",
 )  # fmt: skip
 GIVEN = ("issue", "pr", "round", "brief")
 REFUSED, INTERRUPTED = 2, 130

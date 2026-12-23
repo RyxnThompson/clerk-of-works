@@ -24,6 +24,12 @@ def _whole(text: str) -> int:
     return int(text)
 
 
+def _review(text: str) -> int:
+    if not re.fullmatch(r"[1-9][0-9]{0,17}", text):  # GitHub's review ids have ten digits by now
+        raise ValueError("not a review's number")
+    return int(text)
+
+
 def _commit(text: str) -> str:
     if not re.fullmatch(r"[0-9a-f]{40}", text):
         raise ValueError("not a full commit id")
@@ -53,9 +59,14 @@ def _parser() -> argparse.ArgumentParser:
     ci = modes.add_parser("ci", parents=[shared], help="CI on a commit")
     review = modes.add_parser("review", parents=[shared], help="a review of a commit and round")
     head = modes.add_parser("head", parents=[shared], help="the engineer's next head")
-    for mode in (ci, review):
+    after = modes.add_parser("after", parents=[shared], help="what happened after `ready`")
+    for mode in (ci, review, after):
         mode.add_argument("--commit", type=_commit, required=True, help="the full commit id")
-    review.add_argument("--pull", type=_whole, required=True)
+    for mode in (review, after):
+        mode.add_argument("--pull", type=_whole, required=True)
+    after.add_argument(
+        "--answered", type=_review, default=0, help="the number in `answers:`; left out if none"
+    )
     for mode in (review, head):
         mode.add_argument("--round", type=_whole, required=True)
     return parser
@@ -87,6 +98,15 @@ def main(
     def stop() -> str:
         return wait.find_stop(reader, config, options.issue, options.since)
 
-    result = wait.wait(options.until, stop, answer, clock, sleep)
+    def after() -> wait.Result:
+        over = wait.HandOver(
+            options.issue, options.since, options.pull, options.commit, options.answered
+        )
+        return wait.check_after(reader, config, over)
+
+    if options.mode == "after":
+        result = wait.wait_after(options.until, after, clock, sleep)
+    else:
+        result = wait.wait(options.until, stop, answer, clock, sleep)
     print(result.line, flush=True)
     return result.code
