@@ -13,7 +13,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from tools.loop_guard import rules
+from tools.loop_guard import guard, rules
+from tools.loop_guard.history import History, Unreadable
 
 # Exit codes. 1 and 2 are left to Python and to wrong arguments.
 FOUND, NOT_YET, STOPPED, UNREADABLE, COULD_NOT_READ = 0, 3, 4, 5, 6
@@ -231,7 +232,8 @@ def _while_open(
     found = []
     if still_open:
         found.append(f"asks for changes {' '.join(entry.url for entry in still_open)}")
-    if link := _not_ready(reviews, config, over.commit, pull["html_url"]):
+    link = _not_ready(reviews, config, over.commit, pull["html_url"])
+    if link and not _only_main_was_added(reader, config, over, (pull, reviews), newest):
         found.append(f"not ready {link}")
     if head != over.commit:
         found.append(f"another commit {head}")
@@ -280,12 +282,50 @@ def _owner_requests(
 def _not_ready(reviews: list[dict], config: rules.Config, commit: str, pull_url: str) -> str:
     """The link to the loop's newest review unless it says ready for this commit. The pull
     request's own link when there is no review at all."""
+    newest = _newest_of_the_loop(reviews, config)
+    if newest is None:
+        return pull_url
+    return "" if newest.says_ready_for(commit) else newest.url
+
+
+def _newest_of_the_loop(reviews: list[dict], config: rules.Config) -> rules.Review | None:
     entries = [rules.review_from_api(one) for one in reviews if one["state"] != "PENDING"]
     entries = [entry for entry in entries if not rules.is_brief(entry)]
-    counted = rules.counted_reviews(entries, config.agent_authors)
-    if not counted:
-        return pull_url
-    return "" if counted[-1].says_ready_for(commit) else counted[-1].url
+    return next(reversed(rules.counted_reviews(entries, config.agent_authors)), None)
+
+
+def _only_main_was_added(
+    reader: Reader,
+    config: rules.Config,
+    over: HandOver,
+    read: tuple[dict, list[dict]],
+    newest: str,
+) -> bool:
+    """Whether the guard's own rule passes the commit handed over, although no review is of it:
+    it adds only main to a reviewed one. The label is not asked, as it can be a run behind.
+    A read that fails shows nothing, so the answer is then no."""
+
+    def get(path: str) -> dict:
+        try:
+            return reader.get(path)
+        except ReadError as error:
+            raise Unreadable(str(error)) from None
+
+    pull, reviews = read
+    loops = _newest_of_the_loop(reviews, config)
+    if loops is None or not loops.stands or loops.commit == over.commit:
+        return False
+    pull = pull | {"head": {"sha": over.commit}}
+    reviews = [one for one in reviews if one["state"] != "PENDING"]
+    try:
+        comments = reader.get_all(f"issues/{over.pull}/comments")
+        given = rules.pull_from_api(pull, reviews, comments, ci_green=True)
+        if not rules.is_ready(given, config, History(get, newest=newest)):
+            return False
+        checks = reader.get_all(f"commits/{over.commit}/check-runs", "check_runs")
+        return guard.ci_green(checks, config.own_check, config.required_checks)
+    except (ReadError, KeyError, TypeError, ValueError, AttributeError):
+        return False
 
 
 def wait_after(

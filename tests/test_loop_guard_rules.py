@@ -7,12 +7,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tools.loop_guard import rules
+from tools.loop_guard.history import History
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = rules.load_config((ROOT / "tools/loop_guard/config.toml").read_text(encoding="utf-8"))
 REPO = "clerk-of-works-org/clerk-of-works"
 AGENT = "ryxn-agent"
 HEAD = "a" * 40
+MAIN = "e" * 40  # main's newest commit, which every commit here holds
 BRIEF = f"https://github.com/{REPO}/issues/264#issuecomment-900"
 NOW = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
 COMMENTS = {
@@ -34,6 +36,7 @@ def review_body(verdict="changes", blocking="1", **extra):
         "pr": 500,
         "issue": 264,
         "head_reviewed": HEAD,
+        "main_reviewed": MAIN,
         "verdict": verdict,
         "blocking": blocking,
         "findings": "high=0 medium=0 low=0 nit=0",
@@ -62,14 +65,27 @@ def series(*bodies, **changes):
     return replace(pull, **changes)
 
 
-def decide(pull):
-    return rules.decide(pull, CONFIG, REPO, COMMENTS.get)
+def main_has_not_moved(path):
+    """The platform's answer to a read about main, when it has not moved since any commit here."""
+    key = "object" if path == "git/ref/heads/main" else "merge_base_commit"
+    return {key: {"sha": MAIN}}
+
+
+def decide(pull, find_comment=COMMENTS.get):
+    return rules.decide(pull, CONFIG, REPO, find_comment, History(main_has_not_moved))
+
+
+def naming_main(reviews):
+    """Recorded reviews, from before the field existed, with the main they were made on."""
+    named = f"\nmain-reviewed: {MAIN}\nverdict: ready"
+    return [one | {"body": one["body"].replace("\nverdict: ready", named)} for one in reviews]
 
 
 def recorded(number):
     path = ROOT / f"tests/fixtures/loop_guard/pr-{number}.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    return rules.pull_from_api(data["pull"], data["reviews"], data["comments"], ci_green=True)
+    reviews = naming_main(data["reviews"])
+    return rules.pull_from_api(data["pull"], reviews, data["comments"], ci_green=True)
 
 
 class ConvergenceTests(unittest.TestCase):
@@ -420,7 +436,7 @@ class BriefLinkTests(unittest.TestCase):
 
     def first_line_is_a_brief(self, line):
         comment = rules.Entry(AGENT, NOW, line + "\nDo it.", issue=264)
-        return not rules.decide(series(), CONFIG, REPO, {900: comment}.get).problems
+        return not decide(series(), {900: comment}.get).problems
 
     def test_both_styles_of_brief_header(self):
         for line in (
@@ -449,7 +465,7 @@ class BriefLinkTests(unittest.TestCase):
     def test_brief_id_for_another_issue(self):
         for line in ("**brief-999-r1** (engineer)", "**Brief `brief-2640-engineer-r0`**"):
             comment = rules.Entry(AGENT, NOW, line, issue=264)
-            decision = rules.decide(series(), CONFIG, REPO, {900: comment}.get)
+            decision = decide(series(), {900: comment}.get)
             with self.subTest(line=line):
                 problem = rules.BRIEF.format(kind="loop-report", why=rules.OTHER_ISSUE)
                 self.assertEqual(decision.problems, (problem,))
