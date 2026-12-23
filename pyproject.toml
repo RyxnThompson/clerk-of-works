@@ -24,7 +24,7 @@ dependencies = []
 
 [project.urls]
 Changelog = "https://github.com/clerk-of-works-org/clerk-of-works/blob/main/CHANGELOG.md"
-Documentation = "https://ryxnthompson.github.io/clerk-of-works/"
+Documentation = "https://clerk-of-works-org.github.io/clerk-of-works/"
 Issues = "https://github.com/clerk-of-works-org/clerk-of-works/issues"
 Source = "https://github.com/clerk-of-works-org/clerk-of-works"
 
