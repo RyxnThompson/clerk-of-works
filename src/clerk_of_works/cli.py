@@ -727,7 +727,7 @@ def _deps(args: argparse.Namespace, root: Path) -> int:
 def _scan(args: argparse.Namespace, root: Path) -> int:
     config = _branch_policy(root, args.base)
     changes = [] if args.all else _branch_changes(root, config, args.base, args.worktree)
-    findings = security.scan(config, changes, audit=args.all)
+    findings = security.scan(config, changes, audit=args.all, required=_in_ci())
     fail_on = config.section("checks")["fail_on"]
     code = _report(findings, "no security issues found in the changed code")
     return 1 if has_blocking(findings, fail_on) else code
