@@ -1,0 +1,220 @@
+{
+ "recorded_at": "2026-12-22T21:20:20Z",
+ "main": "7105ba9c591e3cebddb75bc5d36811e8159e1b8d",
+ "pull": {
+  "number": 343,
+  "created_at": "2026-12-22T19:32:39Z",
+  "body": "Closes #339\n\n## What this changes\n\nThe reader that the commit hook, CI, `clerk check --worktree` and the Stop hook share now asks git about up to 500 files, or about 32 MB, at once. It used to start git about three times for each file. Whatever a batch does not give is read on its own, as before. The answers are the same as main's: 1,000 changed files take a fifth of the time, and one file takes the same time.\n\n**One answer differs, as the brief allows.** The old version of a binary file no longer follows `refs/replace`, so a replaced object cannot make a new allow marker look old. `test_a_replace_ref_cannot_make_a_new_marker_look_old` covers it.\n\n**Two places where I kept the answer over the brief's wording or speed. Please look at these:**\n\n1. **`diff.relative` is not switched off, though the brief says to.** With it on and Clerk's root in a subfolder, main reports each changed file as `not-checked`. Switching it off would read those files, which is a different answer. Left alone, the batch gives nothing there and each file is read as on main. At the top of a repository the setting has no effect.\n2. **`diff.<name>.xfuncname` and `funcname` also mean one by one**, as `algorithm` does. A bad pattern there stops git for a lone comparison, but may not for the trees. Someone who has such a setting gets today's speed for the comparisons, and the rest is still faster.\n\n**How it works, in `git.py`:**\n\n- `_find` asks for sizes, `_groups` makes the groups, and `_blobs` reads the contents.\n- `_compare_all` compares two throwaway trees, in a temporary object folder that borrows from the real one.\n- `_inspect` keeps main's logic. The tidying at its end is now `_tidy`, as it has to come after the comparison.\n- `old_marked` replaces `old_raw`. It looks files up by name, as `old_raw` did, so a file that git no longer tracks is still found.\n- Up to four pairs are compared one by one, because the trees cost four processes themselves.\n\n## Evidence\n\nRun on Linux with 4 cores and git 2.43.0. Everything below ran on `cc6eca8`, which has main's newest commit `54fd487` merged in.\n\n**The issue's comparison tool,** main `54fd487` against this branch, 150 repositories for each of two new seeds (300 in all):\n\n```\n$ python3 same.py <main>/src <branch>/src 150 7341\n150 repositories: 2480 changes and 114 printed results compared; 1,203 files at once: same; driver settings by name: 0 of 5 differ; 0 differences in all\nexit 0\n$ python3 same.py <main>/src <branch>/src 150 90210\n150 repositories: 2192 changes and 114 printed results compared; 1,203 files at once: same; driver settings by name: 0 of 5 differ; 0 differences in all\nexit 0\n```\n\n**Three deliberate breaks.** The tool ran on 40 repositories with seed 7341. The tests are `tests/test_batched_reader.py`.\n\n| Break | The tool | Tests that fail |\n| --- | --- | --- |\n| A blob missing from a batch is read as empty | 5 differences | 17 |\n| Comparisons matched by order, not by name | 0 differences: not noticed | 1 (`test_settings_tied_to_names_or_order_change_nothing`) |\n| Deleted binary files left out of the old versions | 2 differences | 2 |\n\n**Times, git processes and memory** for `clerk check --worktree`. Times are the middle of five runs, main and branch in turn. `text:30:40` is 30 files of 40 lines, and `img:15:4000000` is 15 images of 4 MB.\n\n```\ntext:1:40      main   0.18s  branch   0.18s  ratio 1.00  git processes 17 -> 17  peak MB 25 -> 25\ntext:30:40     main   0.39s  branch   0.23s  ratio 0.58  git processes 104 -> 20  peak MB 25 -> 26\ntext:1000:40   main   7.78s  branch   1.59s  ratio 0.20  git processes 3014 -> 25  peak MB 28 -> 31\nimg:1000:2000  main  11.07s  branch   1.55s  ratio 0.14  git processes 5014 -> 23  peak MB 32 -> 37\nimg:15:4000000 main  24.05s  branch  23.58s  ratio 0.98  git processes 89 -> 30  peak MB 218 -> 277\n```\n\nThe limits in the issue: 1,000 files and 1,000 images at most 0.25 of main's time (0.20 and 0.14); 1 file, 30 files and large images at most 1.10 (1.00, 0.58 and 0.98); memory on large files at most twice main's (277 / 218 = 1.27).\n\n**Ctrl+C** during a 1,000-file check, spread evenly over the times shown:\n\n```\n150 interrupts from 0.35s to 0.6s: 0 left a folder behind\n100 interrupts from 0.2s to 0.8s: 0 left a folder behind\n```\n\nAn earlier commit on this branch left a folder behind in 4 of 100. Ctrl+C had stopped Python halfway through deleting it. Main's folder for the working-folder check has the same gap, at a later moment; both now go through `_borrowed_objects`, which finishes the job.\n\n**Gates:**\n\n```\n$ mise run test\nRan 1659 tests in 246.627s\nOK (skipped=1, expected failures=48)\n$ mise run lint\nAll checks passed!\n147 files already formatted\n$ mise run check:branch\nclerk: 25 checks passed (9 files, 815 added lines)\n$ /usr/local/bin/clerk check --base origin/main     # main's Clerk on this branch: it agrees\nclerk: 25 checks passed (9 files, 815 added lines)\n$ mise run evals\nCaught 114 of 114 problems.\nStayed quiet on 72 of 72 clean changes.\nSaid what it could not check in 4 of 4 cases.\n$ mise run coverage\nclerk: changed lines are well tested\n$ git diff --shortstat origin/main -- src changelog.d\n 4 files changed, 297 insertions(+), 51 deletions(-)\n```\n\n`mise run mutate` did not finish: I stopped it after 9 min 20 s on the first commit, with no result, and did not run it again.\n\n**Tests on main:** 24 of the 25 new tests fail there. Most of them fail because they name functions that main does not have. `test_501_files_are_read_with_few_processes` fails on what main does. `test_nothing_is_left_behind` passes on main and is a deliberate guard.\n\n**Windows:** in CI. All Windows jobs pass on `cc6eca8`. One prints: `clerk: read 501 changed files in 0.57s`.\n\n- **Clerk-Caught lines:** none. `clerk caught --since origin/main` lists `push / security-scan / warn / 3`: the hook's own Clerk has no Semgrep, so that scan did not run at push. CI runs it.\n- **False blocks:** none.\n- **Self-review findings acted on:**\n  - My own tests: a batch cut short could give git one tree, which it then compares with the working folder.\n  - A fresh reviewer: a bad `xfuncname` tied to a pattern that matches ids; an old version behind a tag; an extra copy in memory of a very large file. The first two have a test that failed before the fix, and the third a check in `test_a_file_over_the_size_limit_is_a_group_of_its_own`.\n  - Rerunning after the merge: the folder left by Ctrl+C, above, with a test that failed before its fix.\n  - CI on Windows: a test used the file name `nul.py`, which Windows reserves. Renamed.\n- **Follow-ups:** none.\n\n## How it was checked\n\n- [x] Self-review done (`.agents/skills/self-review/SKILL.md`), with a fresh reviewer that didn't write the change\n- [x] `mise run test` passes\n- [x] `mise run lint` passes\n- [x] `mise run check:branch` passes, run after committing, with no new warnings in code I changed\n- [x] `mise run evals` passes\n- [ ] A new or changed rule has tests, eval cases and an entry in `rules.py` and `docs/reference/checks.md`: no rule changes\n- [ ] A new default has its evidence in `docs/explanation/evidence.md`: no new default\n- [x] A fragment in `changelog.d/339.changed.md` describes the final behaviour\n- [x] Hooks: this branch was committed and pushed through the installed hooks. The fresh reviewer ran real pre-commit and pre-receive hooks on both versions\n- [x] `Closes #N` only for issues this PR fully resolves\n\n## Delivery record\n\n- Issue: #339\n- Type, risk and complexity, as set on the issue: hardening, high, medium\n- Implemented by (tool and exact model id): Claude Code, claude-opus-5-6\n- Reviewed by (tool and exact model id, or a person): awaiting review\n- Agent sessions used to get here: 1, with one reviewing sub-agent\n- Tokens or cost, if the tool reports them (paste its output): unknown\n- `Clerk-Caught` lines on this branch, or none: none\n\n## AI assistance\n\nWritten by Claude Code from the brief on the issue.\n\n```loop-report\nrole: engineer\nissue: 339\npr: 343\nround: 0\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7962751219\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4XNkVx8nRuN9kaCDME\nguard: installed from main 54fd48773d11daa22a3973e6a653156a11b52e66\nbase: 783ff6b06f096df4ddeb0a50608f1f7cd3436ada\nhead: cc6eca882f8858e1f78964cbad063606aef3533f\nstarted: 2026-12-22T18:29:12Z\nfinished: 2026-12-22T20:43:06Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 24\ncatches: push/security-scan/warn=3\nacted-on: none\nfalse-blocks: none\ndecisions: diff.relative left alone: switching it off changes the answer in a subfolder; xfuncname and funcname also mean one by one: a bad pattern stops only a lone comparison\nescalate: none\nfollow-ups: 0\ntokens: unknown\n```\n\nhttps://claude.ai/code/session_012S1x4XNkVx8nRuN9kaCDME\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+  "mergeable": true,
+  "mergeable_state": "behind",
+  "state": "open",
+  "user": {
+   "login": "ryxn-agent"
+  },
+  "head": {
+   "sha": "cc6eca882f8858e1f78964cbad063606aef3533f",
+   "ref": "claude/hopeful-mccarthy-73tupo"
+  },
+  "base": {
+   "sha": "54fd48773d11daa22a3973e6a653156a11b52e66",
+   "ref": "main"
+  },
+  "labels": [
+   {
+    "name": "loop:ready"
+   }
+  ]
+ },
+ "reviews": [
+  {
+   "id": 6468556816,
+   "state": "COMMENTED",
+   "submitted_at": "2026-12-22T21:14:00Z",
+   "commit_id": "cc6eca882f8858e1f78964cbad063606aef3533f",
+   "body": "Reviewed by `claude-fable-5-2`. I did not see the engineer's reasoning, only the issue, the two briefs, the pull request and the code. Model unchanged since I began.\n\n**Verdict: ready. No blocking findings.** In everything I ran, the pull request read every change exactly as main `54fd487` does. Two small follow-ups are below.\n\n## What I ran, on `cc6eca8` against main `54fd487`\n\nLinux, 4 cores, git 2.43.0.\n\n**Gates:** `mise run test` 1659 OK (1 skipped, 48 expected failures). `mise run check:branch` 25 checks passed. `mise run evals` 114 of 114, 72 of 72, 4 of 4. With main's `src/` under the new tests, 24 of 25 fail and `test_nothing_is_left_behind` passes, as the pull request says.\n\n**The same answers.**\n\n- The issue's tool, two seeds of my own, 160 repositories each:\n  ```\n  seed 58213: 160 repositories: 2381 changes and 120 printed results compared; 1,203 files at once: same; driver settings by name: 0 of 5 differ; 0 differences in all\n  seed 4477:  160 repositories: 2434 changes and 120 printed results compared; 1,203 files at once: same; driver settings by name: 0 of 5 differ; 0 differences in all\n  ```\n- My own cases, every field plus what `clerk check` prints, in `staged`, `worktree` and `base`. No difference in any:\n  - every kind in one group (changed, added, deleted, renamed, mode only, file to link and back, image, moved and deleted binary with markers, text with NUL, CRLF, UTF-16, two files with the same contents), staged, committed, and in SHA-256\n  - the same group under 16 settings, with `p*`, `*0*`, `[0-9a-f]*`, `*.py` and `*.dat` tied to `diff=foo`: `diff.foo.algorithm`, `diff.foo.xfuncname=(`, `diff.foo.binary`, `diff.foo.textconv`, `diff.orderFile`, `diff.relative` (at the top of the repository), `diff.noprefix`, `diff.mnemonicPrefix`, `diff.renames=copies`, `diff.algorithm`, `diff.external`, `diff.srcPrefix`, `diff.context`, `diff.submodule`, `core.autocrlf`, `core.bigFileThreshold=20`\n  - a submodule that moved, staged and not; a merge conflict in 8 files\n  - `git commit <path>` and `git commit -a` inside a real pre-commit hook (8 and 16 files); a real pre-receive hook with 24 files in quarantine\n  - a linked worktree; a shallow clone, with a base that is there and one that is not\n  - a 37 MB text file, a 6 MB and six 7 MB binary files with markers, among small files\n  - 1,100 files with only 21 distinct pairs of contents\n  - file names and contents that look like git's output (`diff --git a/000000 b/000000`, `+++ b/000003`, `@@ -1 +1 @@`, `Binary files \u2026 differ`, `rename to 000004`, a name with a line break, files named `000000` and `000001`)\n  - allow markers in binary files: changed, moved, deleted, moved and changed, turned into text\n- Not run by me: `diff.relative` with Clerk's root in a subfolder (the pull request's first decision). I read the code path: the batch gives nothing and each file goes to the lone comparison, which is main's.\n\n**Failures inside a batch** (14 files of each of three kinds in one group). Only the file concerned was `not-checked`, with main's reason, and every other file kept its answer:\n\n- one object missing or damaged: new or old side, text or binary, and two at once, in `staged` and `base`\n- a commit and a tree where blobs should be\n- each batch command made to time out, then to fail with \"No space left on device\", through a stand-in `git`: sizes, contents, `mktree`, the comparison of the trees, `check-attr --stdin`. The answers were main's, nothing was `not-checked`, and nothing stayed in the temp folder.\n- I could not test a temp folder that cannot be made at all: main itself stops there (`_marked` makes one first), so there is nothing to compare.\n\n**What it leaves behind.** Nothing in the temp folder after any case above. 160 Ctrl+C at random moments of a 1,000-file check (80 `--worktree`, 80 `--staged`): 0 left a folder, `.git` unchanged. One note on `.git` is in the findings.\n\n**The `refs/replace` difference** is the only one, and the changelog and description name it. I confirmed it by the pull request's own test, which passes here and fails on main's `src/`. My own attempt used files that read as text, so it showed nothing either way.\n\n**Does the comparison work?** I broke the reader six ways of my own:\n\n| Break | `tests/test_batched_reader.py` | The issue's tool, 30 repositories |\n| --- | --- | --- |\n| Contents given to the wrong id | 8 fail | 52 differences |\n| Comparisons shifted by one place | 22 fail | 11 differences |\n| Last file of a full group dropped | 43 fail | 1 difference |\n| Tidying skipped (CR and NUL stay) | passes; 29 older tests fail | 38 differences |\n| Old binary lines never found | 7 fail | 10 differences |\n| A failed comparison reads as no change | 1 fails | noticed |\n\n**Speed and memory,** `clerk check --worktree`, middle of five, main and branch in turn:\n\n```\ntext:1:40        main   0.18s  pr   0.18s  ratio 1.01  git 18 -> 18      peak MB 25 -> 25\ntext:30:40       main   0.49s  pr   0.25s  ratio 0.51  git 105 -> 21     peak MB 26 -> 26\ntext:1000:40     main   8.01s  pr   1.57s  ratio 0.20  git 3014 -> 25    peak MB 30 -> 32    (one changed line a file)\ntext:1000:40     main   8.16s  pr   2.20s  ratio 0.27  git 3015 -> 26    peak MB 38 -> 43    (all 40 lines changed)\nimg:1000:2000    main  11.02s  pr   1.55s  ratio 0.14  git 5014 -> 23    peak MB 32 -> 37\nimg:15:4000000   main  26.12s  pr  25.14s  ratio 0.96  git 89 -> 30      peak MB 218 -> 277\n```\n\nThese agree with the pull request's table. Where all 40 lines of each file change, the ratio is 0.27 here, just over a quarter. What remains is the checks' own time on 40,000 lines, which the brief leaves out, so I do not count it against the \"Done when\" line.\n\n**Docs, changelog, scope.** The changelog fragment matches the code. No rule, default or protected file changes. Only `git.py`, the two callers, tests, the fragment and `.clerk/state/339/` are touched. The Evidence section is complete, `guard:` says installed from main, and it says plainly that `mise run mutate` did not finish.\n\n## Findings\n\n1. **Low, not blocking, confirmed by running, and already so on main.** `clerk check --worktree` changes the time stamp of object files in `.git/objects` when a file on disk has contents git already holds: writing through the borrowed store makes git freshen the real object. Contents and sizes do not change. Reproduce: a merge conflict in 8 files, then `collect(root, \"worktree\")` with main's `src/` or the pull request's; 8 files under `.git/objects` get a new time, with both. The issue's tool compares names and sizes only, so it cannot see it. This pull request adds no new case of it that I found. Suggested: a follow-up issue, and a time stamp in the tool's `before`/`after`.\n2. **Nit, not blocking, by reading.** See the inline comment on `_compare_all`: `int(c.path)` sits outside the `try`. I could not make git print a header that breaks it.\n\n## Simpler or harder to follow?\n\nHarder, by about 290 lines, and mostly for good reason: the rule \"whatever a batch does not give is read alone\" is kept in each helper, and `_inspect` keeps main's logic line for line. What could go, in my view:\n\n- the `_drivers` cache in `_Group` (inline comment): it saves one `git config` for each binary file with a named driver, which is rare\n- `_Group` could be two plain functions and a dict; the class holds little\n- `_borrowed_objects` now serves both callers, which is a gain over main\n\n## Clerk blocked me once, wrongly\n\n`protected-paths` blocked a shell command of mine that removed `.clerk/local` inside a throwaway repository in my scratchpad. I did not work round it: I did that step inside a Python script, as the standing instructions say.\n\n```loop-review\nrole: reviewer\npr: 343\nissue: 339\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7962752048\nround: 0\nhead-reviewed: cc6eca882f8858e1f78964cbad063606aef3533f\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wy7CiNYi5RT4EZr3z\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=1 nit=1\nkinds: check=1 brief=0 judgement=1\nreproduced: 1\nfalse-blocks: protected-paths: a shell command removing .clerk/local in a throwaway scratchpad repository: it edits no rule, hook or config of this project\n```\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/343#pullrequestreview-6468556816",
+   "user": {
+    "login": "ryxn-agent"
+   }
+  }
+ ],
+ "comments": [],
+ "briefs": [
+  {
+   "id": 7962751219,
+   "created_at": "2026-12-22T18:28:05Z",
+   "body": "**Brief `brief-339-engineer-r0-20261222-1828`** (GO-AHEAD)\n\nENGINEER: issue #339 (PR: not yet open)\nBrief: this comment's own link, which is in Ryan's message\n\nYour standing instructions are `tools/loop/engineer.md` on `main`. Read them with `git show origin/main:tools/loop/engineer.md` and follow them. If Ryan's message already asked for the set-up commands and they ran, don't repeat them.\n\n- **Models:** Opus 5.6 builds, Fable 5.2 reviews.\n- **Size:** source and docs only, warn 400, block 800. Tests are never counted, and never cut to fit.\n- **First line of the pull request:** `Closes #339`\n- **Your files:** `src/clerk_of_works/git.py`, the call to `old_raw` in `cli.py` and `ci_step.py`, tests and one changelog fragment. Stay away from `hooks.py`, `paths.py`, `checks/`, `tools/` and everything else.\n\n## The work\n\nBuild issue #339. **The rule above all others: the same answers as main, for every change, in every mode.** Where speed and the same answer pull apart, keep the answer and say so. Decisions Ryan makes by starting this session:\n\n1. **The issue's way is one that worked, not an order.** Another way is fine if it gives the same answers, meets the same times and starts no more processes.\n2. **Groups:** at most 500 files and about 32 MB of contents at a time. A file larger than that is a group of its own.\n3. **Nothing is lost in a batch.** Whatever a batch does not give (an object that is missing, damaged or of another kind; a batch that fails or times out) is read on its own as today. A path is never dropped and never read as empty.\n4. **The throwaway trees never reach the repository.** They go to a temporary object folder that borrows from the real one, as `_all_staged` does. The comparison keeps every option the single one has today, with renames and `diff.relative` off.\n5. **Driver settings.** If any `diff.<name>.algorithm` is set, compare the pairs one by one as today. It applies by file name, and no choice of names in the trees avoids every pattern (ran).\n6. **Old versions of binary files** are read a group at a time, and only the lines with an allow marker are kept. They are the real objects, as in every other read since PR #293. Today `old_raw` alone follows `refs/replace`, which can hide a new marker. This is the one allowed difference from main: test it and name it in the pull request.\n7. **`ci_step.py` as well as `cli.py`** uses the batched way, and `old_raw` goes if nothing else needs it.\n\n## What is known (ran again on main `783ff6b`, 22 December: same answers on 110 repositories, 1,000 files 9.2s to 0.8s)\n\n- The issue's evidence, by running. The rough version is not to be copied: it had lint errors and two faults a review found.\n- **Traps the rough version fell into, or came close to:**\n  - A binary file that is *deleted* also needs its old version. Without it, an allow marker in a file that only moved is reported as new.\n  - Two changed files can have the same pair of contents. Give each its own lists.\n  - One damaged object ends `cat-file --batch` for the whole group.\n  - A single pair costs more as two trees than as one `git diff`, so compare it as today.\n  - A normal end, a failure or Ctrl+C removes every temporary folder.\n- `git diff`, not `git diff-tree`: only the first follows `diff.algorithm` and the like, as today's does.\n- `tests/test_inventory.py` puts a stand-in in place of `git._plumb` and expects a failure for one object. It passed unchanged with the rough version.\n- Clerk's own pre-push and CI run the reader you are changing. If they ever disagree with main's, stop and say so.\n\n## Tests\n\n- **Batched against one by one:** a test that reads the same change both ways, with groups of 2 and at the real size.\n- One for each trap, and for: 501 files; one file over the size limit; two files with the same contents; a file added, deleted, renamed, turned into a link and back; a submodule; a conflict; contents that look like a patch (`diff --git a/x b/x`, `@@`, `\\ No newline at end of file`); SHA-256; a repository path with a colon and a space; one missing and one damaged object among good ones.\n- **The issue's comparison tool,** with two seeds the comment does not name, on 300 repositories in all. Put its last lines in the Evidence section. Then break your reader on purpose three ways and show that the tool or a test notices each.\n\nGive the times before and after for 1, 30 and 1,000 files, 1,000 images and 15 images of 4 MB, as the middle of five runs, with the git process counts.\n\nLeft out on purpose: the Stop hook's time limit (#340), the time the checks themselves take, and joining path patterns.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7962751219",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/339",
+   "user": {
+    "login": "ryxn-agent"
+   }
+  },
+  {
+   "id": 7962752048,
+   "created_at": "2026-12-22T18:28:06Z",
+   "body": "**Brief `brief-339-reviewer-r0-20261222-1828`** (GO-AHEAD)\n\nREVIEWER: issue #339 (PR: not yet open)\nBrief: this comment's own link, which is in Ryan's message\n\nYour standing instructions are `tools/loop/reviewer.md` on `main`. Read them with `git show origin/main:tools/loop/reviewer.md` and follow them. If Ryan's message already asked for the set-up commands and they ran, don't repeat them.\n\n- **Models:** Opus 5.6 builds, Fable 5.2 reviews.\n\n## Look hard at\n\nThis reader decides what the commit hook and CI see. **A change that is read differently from main, or not at all, is blocking, however fast it is.** Judge each case by the engineer's brief.\n\n- **The same answers.** Run the comparison tool from the issue's first comment, main against the pull request, with two seeds of your own, on 300 repositories or more. Then add cases it does not make: submodules, conflicts, `git commit <path>`, a driver setting tied to a file name (`.gitattributes` with `p* diff=foo` and a `diff.foo.algorithm`), a linked worktree, a shallow clone, files over the size limit, two files with the same contents, every kind in one group.\n- **Failures inside a batch.** A missing object, a damaged one, one of another kind, a batch that times out, no space in the temp folder. Only the file concerned may be `not-checked`, with a reason, and no other file changes its answer.\n- **Contents that look like git's own output,** in names and in files.\n- **What it leaves behind:** nothing in the repository, `.git` included; nothing in the temp folder after a normal run, a failure or Ctrl+C.\n- **Allow markers in binary files** that are changed, moved or deleted: reported as on main, except behind `refs/replace` (the brief's sixth decision).\n- **Does the comparison itself work?** Break the reader your own way and see that a test fails.\n- **Speed and memory,** measured yourself: 1, 30 and 1,000 files, 1,000 images, and 15 images of 4 MB. Small changes and large images stay within 10% of main.\n- **Is it simpler or harder to follow than before?** Say what could go.\n\nWhat must never happen: main reports something in a change, and the pull request says nothing. Main means main's newest commit when you review.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/339#issuecomment-7962752048",
+   "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/339",
+   "user": {
+    "login": "ryxn-agent"
+   }
+  }
+ ],
+ "checks": [
+  {
+   "name": "loop-guard",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "loop-guard",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "loop-guard",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "windows",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "CodeQL",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "test (3.13)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "windows (3)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "test (3.14)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "workflows",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "clerk",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "test (3.15)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "test (3.12)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "windows (2)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "windows (1)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "test (3.11)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "links",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "loop-guard",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "Analyze (python)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "Analyze (actions)",
+   "status": "completed",
+   "conclusion": "success"
+  }
+ ],
+ "commits": {
+  "75f2a69e61f0c3c5d771afd11df116b01ed8fb93": [
+   "783ff6b06f096df4ddeb0a50608f1f7cd3436ada"
+  ],
+  "dd2a3154a1adef62d4e414cd6e96a7a7b7210182": [
+   "75f2a69e61f0c3c5d771afd11df116b01ed8fb93"
+  ],
+  "ff404ddfebde32737f9324ed052522df62b11b41": [
+   "dd2a3154a1adef62d4e414cd6e96a7a7b7210182"
+  ],
+  "c3791bd6c996c59075e051491e3f37d1eb431319": [
+   "ff404ddfebde32737f9324ed052522df62b11b41"
+  ],
+  "4cd47d27188db6205547de5e6b28ae1235741711": [
+   "c3791bd6c996c59075e051491e3f37d1eb431319",
+   "54fd48773d11daa22a3973e6a653156a11b52e66"
+  ],
+  "cc6eca882f8858e1f78964cbad063606aef3533f": [
+   "4cd47d27188db6205547de5e6b28ae1235741711"
+  ],
+  "7105ba9c591e3cebddb75bc5d36811e8159e1b8d": [
+   "54fd48773d11daa22a3973e6a653156a11b52e66"
+  ],
+  "54fd48773d11daa22a3973e6a653156a11b52e66": [
+   "783ff6b06f096df4ddeb0a50608f1f7cd3436ada"
+  ],
+  "783ff6b06f096df4ddeb0a50608f1f7cd3436ada": [
+   "abb47d988ab7402e58a0b36a145efd3eb3f4df0d"
+  ],
+  "abb47d988ab7402e58a0b36a145efd3eb3f4df0d": [
+   "214467a4e808faa0c06621f6308ea951336f5e8f"
+  ],
+  "214467a4e808faa0c06621f6308ea951336f5e8f": [
+   "9704ed748120dd44b636874b2bcbd315e4b962c2"
+  ],
+  "9704ed748120dd44b636874b2bcbd315e4b962c2": [
+   "34bc5faa7472e451d432fabd98d70469a13d3f7c"
+  ]
+ },
+ "compare": {
+  "main...head": {
+   "status": "diverged",
+   "ahead_by": 6,
+   "behind_by": 1,
+   "total_commits": 6,
+   "merge_base_commit": {
+    "sha": "54fd48773d11daa22a3973e6a653156a11b52e66"
+   }
+  },
+  "head...main": {
+   "status": "diverged",
+   "ahead_by": 1,
+   "behind_by": 6,
+   "total_commits": 1,
+   "merge_base_commit": {
+    "sha": "54fd48773d11daa22a3973e6a653156a11b52e66"
+   }
+  }
+ }
+}
