@@ -769,6 +769,7 @@ class NeverTests(CardCase):
             world = World(347).two_days_earlier()
             world.owners(358, submitted_at=f"2026-12-21T22:{minute}:00Z")
             world.pull(358).update(merged_at="2026-12-21T22:30:00Z")
+            world.pushes(358)[0]["timestamp"] = "2026-12-21T22:30:02Z"  # the branch's deletion
             self.says(self.tell(world), MERGE, state, OWNER)
 
     @unittest.expectedFailure
@@ -812,6 +813,12 @@ class NeverTests(CardCase):
         for world in (moved, restored.policy_changed_by(358, taken)):
             world.reviewed(358, "someone", "APPROVED", "2026-12-23T08:32:03Z")
             self.nobody(self.tell(world), MERGE)
+        # The first policy ever, brought by PR #349, judges that change. The next one does not.
+        world = World(347, None).policy_changed_by(349, GOOD_POLICY).policy_changed_by(358, taken)
+        told = self.tell(world)
+        self.approved(told, BUILD, "cb2ce0f")
+        for label in (BUILD, MERGE):
+            self.field(told, label, USED, world.pull(349)["merge_commit_sha"][:7], PERSON)
         # Still open, it changes nothing: the policy is main's.
         world = World(347).without(358).policy_changed_by(358, taken).unmerged(358)
         world.reviewed(358, "someone", "APPROVED", "2026-12-23T08:32:03Z")
@@ -932,7 +939,7 @@ class RecordTests(CardCase):
 
 
 class ChallengerTests(CardCase):
-    """Asked for by the challenger in round 0."""
+    """Asked for by the challenger in rounds 0 and 2."""
 
     @unittest.expectedFailure
     def test_n2_a_dismissed_approval_of_the_final_commit_is_void(self):
@@ -955,18 +962,24 @@ class ChallengerTests(CardCase):
         self.field(told, MERGE, CHANGED, YES, OWNER)
 
     @unittest.expectedFailure
-    def test_n7_a_commit_made_between_the_approval_and_the_update_is_not_carried_over(self):
-        # PR #357, had a commit come between his approval, 09:05:18, and "Update branch", 09:05:34.
-        world = World(332)
-        commits, final = world.answers["pulls/357/commits"], world.final_commit(357)
-        seen = next(one for one in commits if one["sha"] == final["parents"][0]["sha"])
-        unseen = json.loads(json.dumps(seen)) | {"sha": "b" * 40}
-        unseen["parents"] = [seen["parents"][0] | {"sha": seen["sha"]}]
-        for who in ("author", "committer"):
-            unseen["commit"][who]["date"] = "2026-12-23T09:05:25Z"
-        commits.insert(commits.index(final), unseen)
-        final["parents"][0]["sha"] = unseen["sha"]
-        self.nobody(self.tell(world), BUILD)
+    def test_n7_the_final_commit_was_put_back_after_he_approved_another(self):
+        # PR #358, had another commit been on its branch when he approved, and the final one put
+        # back eight seconds later. The final commit did reach the branch before the approval.
+        world = World(347)
+        pushes = world.pushes(358)
+        made = pushes[-1]
+        other = made | {"activity_type": "force_push", "before": made["after"], "after": "d" * 40,
+                        "timestamp": "2026-12-23T08:00:00Z"}  # fmt: skip
+        back = other | {"before": "d" * 40, "after": made["after"],
+                        "timestamp": "2026-12-23T08:32:10Z"}  # fmt: skip
+        pushes[1:1] = [back, other]
+        self.says(self.tell(world), MERGE, MISSING, "approved ddddddd", f"5158921 {UNAPPROVED}")
+
+    @unittest.expectedFailure
+    def test_n1_an_approval_in_the_second_of_the_merge_is_too_late(self):
+        # PR #358, had he approved it in the second it was merged, 08:32:23.
+        world = World(347).owners(358, submitted_at="2026-12-23T08:32:23Z")
+        self.nobody(self.tell(world), MERGE, OWNER, NO_APPROVAL)
 
     @unittest.expectedFailure
     def test_n1_a_later_change_merged_with_no_approval_is_not_covered_by_an_older_one(self):
