@@ -558,15 +558,22 @@ class Gates:
                 continue
             what = f"the gate policy at {sha[:7]}"
             file = self.records.one(what, f"contents/{quote(path)}?ref={sha}", may_be_absent=True)
-            if file is None and self._left(sha, path):
-                raise self.records.fail(what, f"{ABSENT}, and its commit did not remove it")
-            yield self._parsed(what, sha, file) if file else None
+            if file is None and not self._removed(sha, path):
+                raise self.records.fail(what, f"{ABSENT}, and no record says it was removed")
+            yield None if file is None else self._parsed(what, sha, file)
 
-    def _left(self, sha: str, path: str) -> bool:
-        """True when the commit says that it left the file there. A refused read is a 404 too."""
-        files = self.records.one(f"commit {sha[:7]}", f"commits/{sha}").get("files", [])
+    def _removed(self, sha: str, path: str) -> bool:
+        """True only when the commit says so, or its pull request when the commit's list, which
+        GitHub cuts, does not name the file. A refused read is a 404 too."""
+        files = self.records.one(f"commit {sha[:7]}", f"commits/{sha}").get("files") or []
+        names = [(file["filename"], file.get("previous_filename")) for file in files]
+        if not any(path in pair for pair in names):
+            links = [link.partition(f"{self.story.web}/pull/") for link in self._pulls_of(sha)]
+            pulls = [self.story.pull(int(number)) for _, ours, number in links if ours]
+            files = [file for pull in pulls for file in self.story.files(pull)]
         return any(
-            file["filename"] == path and file.get("status", "removed") != "removed"
+            file.get("previous_filename") == path
+            or (file["filename"] == path and file["status"] == "removed")
             for file in files
         )
 

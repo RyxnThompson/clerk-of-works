@@ -76,6 +76,15 @@ class GitHub(card.GitHub):
         merges = {one["head"]["sha"]: one["merge_commit_sha"] for one in self._pulls()}
         return super()._content(path, merges.get(ref) or ref)
 
+    def _commit(self, ref):
+        """With what it did to each file, as GitHub says."""
+        found = super()._commit(ref)
+        for file in found.get("files", []):
+            versions = self.world["contents"][file["filename"]]
+            left = next(one["answer"] for one in versions if one["since"] == found["sha"])
+            file["status"] = "removed" if left is None else "modified"
+        return found
+
 
 class Told:
     def __init__(self, code, out):
@@ -294,9 +303,12 @@ class OwnerTests(unittest.TestCase):
                     none = f"Could not read: the gate policy (main has no {POLICY_FILE})"
                     self.assertEqual(told.failed, [said if text else none])
                     self.assertEqual(told.answers[POLICY], "not read, treated as person")
-                    self.assertEqual(
-                        told.answers[RELEASE][:3], "mis" if world.issue == 335 else "yes"
-                    )
+                    self.assertEqual(told.answers[ASKED], "missing")
+                    release = told.answers[RELEASE]
+                    if world.issue == 335:
+                        self.assertEqual(release, "missing")
+                    else:
+                        self.assertTrue(release.startswith("yes, v0.9.0 holds PR #345, "), release)
                     self.assertEqual(
                         told.answers[CARD], "not read" if world.issue == 335 else "missing"
                     )
@@ -419,6 +431,67 @@ class PolicyChangeTests(unittest.TestCase):
         self.assertEqual((told.answers[MERGE], told.code), ("not read", wait.COULD_NOT_READ))
         file["status"] = "removed"
         self.assertEqual(tell(world).answers[MERGE][:12], "yes, someone")
+
+    def test_a_version_before_it_with_an_empty_answer_is_not_its_removal(self):
+        world = self.changing("", owned_by("someone"))
+        world.data["contents"][POLICY_FILE][1]["answer"] = {}
+        told = tell(world)
+        self.assertEqual((told.answers[MERGE], told.code), ("not read", wait.COULD_NOT_READ))
+        self.assertEqual(len(told.failed), 1)
+
+    def test_only_a_commit_that_says_so_removed_the_version_before_it(self):
+        """GitHub cuts a long list of files, so one that does not name the policy shows nothing."""
+        world = self.changing("", owned_by("someone"))
+        oldest = world.data["commits"][-1]
+        world.data["contents"][POLICY_FILE][1]["answer"] = None  # a 404 either way
+        others = [{"filename": f"docs/{n}.md", "status": "removed"} for n in range(300)]
+        for files in ({}, {"files": None}, {"files": []}, {"files": others}):
+            with self.subTest(files=str(files)[:40]):
+                world.answers[f"commits/{oldest['sha']}"] = oldest | files
+                told = tell(world)
+                self.assertEqual(told.answers[MERGE], "not read")
+                self.assertEqual((len(told.failed), told.code), (1, wait.COULD_NOT_READ))
+        moved = {"filename": "a.toml", "status": "renamed", "previous_filename": POLICY_FILE}
+        world.answers[f"commits/{oldest['sha']}"] = oldest | {"files": [moved]}
+        self.assertEqual(tell(world).answers[MERGE][:12], "yes, someone")
+
+    def test_or_its_pull_request_says_so(self):
+        for status, web, said in (
+            ("removed", WEB, "yes, someone"),
+            ("modified", WEB, "not read"),
+            ("removed", "https://github.com/other/fork", "not read"),
+        ):
+            with self.subTest(status=status, web=web):
+                world = self.changing("", owned_by("someone"))
+                oldest = world.data["commits"][-1]["sha"]
+                world.data["contents"][POLICY_FILE][1]["answer"] = None
+                world.answers[f"commits/{oldest}"] = {"sha": oldest}
+                one = {"number": 9, "changed_files": 1, "html_url": f"{web}/pull/9"}
+                world.answers[f"commits/{oldest}/pulls"] = [one]
+                head = {"sha": "9" * 40, "ref": "nine"}
+                more = {"head": head, "merge_commit_sha": oldest, "merged": True}
+                world.answers["pulls/9"] = one | more
+                world.answers["pulls/9/files"] = [{"filename": POLICY_FILE, "status": status}]
+                self.assertEqual(tell(world).answers[MERGE][: len(said)], said)
+
+    def test_a_change_that_moves_the_policy_away_before_another_is_added(self):
+        """Main has a policy again, but the one before the move judges the move."""
+        world = self.changing("", None, filename="new.toml", status="renamed",
+                              previous_filename=POLICY_FILE)  # fmt: skip
+        newer = copy.deepcopy(world.data["commits"][0]) | {"sha": "f" * 40}
+        world.data["commits"].insert(0, newer)
+        told = tell(policy(world, owned_by("someone"), since=0))
+        self.assertEqual(told.answers[POLICY], "fffffff, owner someone")
+        self.assertEqual(told.answers[MERGE][:7], "missing")
+
+    def test_main_before_the_merge_is_its_first_parent(self):
+        """The second is the change's own branch, which already holds the policy it brings."""
+        world = self.changing("", owned_by("someone"))
+        first, own = world.data["commits"][1]["sha"], "d" * 40
+        parents = [{"sha": first}, {"sha": own}]
+        world.answers[f"commits/{CHANGE_MERGE}"] = {"sha": CHANGE_MERGE, "parents": parents}
+        told = tell(world)
+        self.assertEqual((told.answers[MERGE][:7], told.code), ("missing", 0))
 
     def test_a_merge_with_no_parent_is_an_odd_answer(self):
         world = self.changing("", owned_by("someone"))
@@ -754,11 +827,12 @@ class CouldNotReadTests(unittest.TestCase):
         )
 
     def test_a_record_of_an_unexpected_shape(self):
-        world = World(335)
-        del world.pull["head"]["sha"]
-        told = tell(world)
-        self.assertEqual((told.answers[BUILD], told.answers[CARD]), ("not read", "not read"))
-        self.assertEqual(told.code, wait.COULD_NOT_READ)
+        for lose in (lambda pull: pull.pop("merged_by"), lambda pull: pull["head"].pop("sha")):
+            world = World(335)
+            lose(world.pull)
+            told = tell(world)
+            self.assertEqual((told.answers[BUILD], told.answers[CARD]), ("not read", "not read"))
+            self.assertEqual(told.code, wait.COULD_NOT_READ)
 
     def test_a_comparison_with_no_answer(self):
         world = World(342).released("v0.9.0", CHANGE_MERGE, "2026-12-23T10:00:00Z")
