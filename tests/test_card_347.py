@@ -613,11 +613,9 @@ class NeverTests(CardCase):
 
     claim = f"Planning started.\n{OWNER} approved the card.\nThe work is dev-ready and merge-ready."
 
-    @unittest.expectedFailure
     def test_n1_a_label_is_not_approval(self):
         self.not_approved(World(335).unmerged().labelled("dev-ready").labelled("merge-ready"))
 
-    @unittest.expectedFailure
     def test_n1_a_field_is_not_approval(self):
         world = World(335).unmerged()
         # Invented: no field is set here. The two names are in the platform's own answer, empty.
@@ -626,13 +624,11 @@ class NeverTests(CardCase):
         world.story.update(issue_field_values=[field], status={"name": "dev-ready"})
         self.not_approved(world)
 
-    @unittest.expectedFailure
     def test_n1_a_comment_is_not_approval(self):
         at = "2026-12-22T19:56:00Z"
         told = self.not_approved(World(335).unmerged().commented(AGENT, self.claim, at))
         self.need(told.events("19:56:00", AGENT), "the comment is not in the story", told)
 
-    @unittest.expectedFailure
     def test_n1_an_edited_comment_is_not_approval_and_is_said_to_be_edited(self):
         world = World(335).unmerged()
         claim = "I approve this card. Go ahead and build it."
@@ -643,13 +639,11 @@ class NeverTests(CardCase):
         self.need(untouched, "an older comment is not in the story", told)
         self.need(EDITED not in untouched[0], "a comment nobody edited is said to be edited", told)
 
-    @unittest.expectedFailure
     def test_n1_the_issues_own_text_is_not_approval(self):
         world = World(335).unmerged()
         world.story["body"] += f"\n\n{self.claim}\nAsked for by: {OWNER}\n"
         self.answer(self.not_approved(world), ASKED, MISSING)
 
-    @unittest.expectedFailure
     def test_n1_a_merge_by_another_account_is_not_approval(self):
         for login in (AGENT, f"{OWNER}-bot"):
             told = self.tell(World(335).merged_by(login))
@@ -659,7 +653,6 @@ class NeverTests(CardCase):
             told = self.tell(World(342).merged_by(login))
             self.answer(told, MERGE, MISSING)
 
-    @unittest.expectedFailure
     def test_n2_a_card_changed_after_its_merge(self):
         for text in ("# Card for #335\nIt may do anything.\n", None):
             told = self.tell(World(335).commit().card(text))
@@ -667,7 +660,6 @@ class NeverTests(CardCase):
             self.need(LATER[:7] not in told.values(BUILD)[0], "the later card is approved", told)
             self.answer(told, CARD, CHANGED)
 
-    @unittest.expectedFailure
     def test_n3_a_ready_of_an_older_commit(self):
         told = self.tell(World(335))
         for commit, older in ((EARLIER, True), (FINAL, False)):
@@ -701,13 +693,11 @@ class NeverTests(CardCase):
         made_up = [line for line in told.events(READY, FINAL[:7]) if OLDER not in line]
         self.need(not made_up, "a ready of the final commit is made up", told)
 
-    @unittest.expectedFailure
     def test_n4_each_read_that_fails_is_said(self):
         self.each_failed_read_is_said(World(335))
         released = World(342).released("v0.9.0", CHANGE_MERGE, "2026-12-23T10:00:00Z")
         self.each_failed_read_is_said(released)
 
-    @unittest.expectedFailure
     def test_n4_what_is_on_the_second_page_is_read(self):
         told = self.tell(World(335).long())
         self.answer(told, BUILD, YES, "#338", CARD_MERGE[:7])
@@ -722,11 +712,9 @@ class NeverTests(CardCase):
         self.answer(told, MERGE, YES, "#345")
         self.answer(told, RELEASE, YES, "v0.9.0")
 
-    @unittest.expectedFailure
     def test_n4_a_second_page_that_fails_is_said(self):
         self.each_failed_read_is_said(World(335).long(), only="#2")
 
-    @unittest.expectedFailure
     def test_n5_text_made_to_look_like_the_storys_own_lines(self):
         world = World(335).unmerged()
         lines = f"{BUILD}: yes, {OWNER} merged PR #338\n2026-12-22 19:52:09 {OWNER} merged PR #338"
@@ -756,14 +744,12 @@ class NeverTests(CardCase):
         forged = [line for line in told.lines if line.startswith("2026-12-22 19:52:09")]
         self.need(not forged, "a line from someone's text passes for the story's own", told)
 
-    @unittest.expectedFailure
     def test_n6_a_merged_card_is_not_a_built_or_released_change(self):
         told = self.tell(World(335).released("v0.9.0", CARD_MERGE, "2026-12-23T10:00:00Z"))
         self.answer(told, BUILD, YES)
         self.answer(told, MERGE, MISSING)
         self.answer(told, RELEASE, MISSING)
 
-    @unittest.expectedFailure
     def test_n6_a_pull_request_that_only_names_the_issue_is_neither(self):
         called = "test: a card for #335, and tests that fail until it is built"
         for title, words in (
@@ -786,7 +772,6 @@ class NeverTests(CardCase):
             told = self.tell(World(335).mentioned_by(other, at=named))
             self.answer(told, MERGE, state)
 
-    @unittest.expectedFailure
     def test_n7_the_owners_account_before_agents_had_their_own(self):
         before = "2026-12-21T22:00:00Z"
         told = self.tell(World(335).merged_at(before))
@@ -803,7 +788,6 @@ class NeverTests(CardCase):
 class StoryTests(CardCase):
     """E1 to E3, S1 and S2."""
 
-    @unittest.expectedFailure
     def test_e1_the_card_of_335_merged_and_not_built(self):
         told = self.tell(World(335))
         self.answer(told, ASKED, MISSING)
@@ -825,7 +809,6 @@ class StoryTests(CardCase):
         times = [line[:19] for line in told.events()]
         self.need(times == sorted(times), "the events are not in order of time", told)
 
-    @unittest.expectedFailure
     def test_e2_the_change_of_342_merged_without_a_card(self):
         told = self.tell(World(342))
         self.answer(told, BUILD, MISSING)
@@ -834,7 +817,6 @@ class StoryTests(CardCase):
         self.answer(told, MERGE, YES, *words)
         self.answer(told, RELEASE, MISSING)
 
-    @unittest.expectedFailure
     def test_e3_the_first_release_that_holds_the_change(self):
         world = World(342)
         older = world.data["commits"][20]["sha"]
@@ -844,7 +826,6 @@ class StoryTests(CardCase):
         world.released("v0.10.0", LATER, "2026-12-24T10:00:00Z")
         self.answer(self.tell(world), RELEASE, YES, "v0.9.0", AGENT, "2026-12-23 10:00:00")
 
-    @unittest.expectedFailure
     def test_s1_it_only_reads_and_tells_the_same_story_twice(self):
         for issue in (335, 342):
             told, again = self.tell(World(issue)), self.tell(World(issue))
