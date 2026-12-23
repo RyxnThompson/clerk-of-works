@@ -97,6 +97,9 @@
 !/tests/
 !/tests/*.py
 !/tests/fixtures/
+!/tests/fixtures/gates/
+!/tests/fixtures/gates/*.json
+!/tests/fixtures/gates/*.md
 !/tests/fixtures/loop_after/
 !/tests/fixtures/loop_after/*.json
 !/tests/fixtures/loop_after/*.md

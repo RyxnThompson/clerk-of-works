@@ -1,0 +1,489 @@
+{
+ "pulls/358": {
+  "id": 5991060499,
+  "number": 358,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358",
+  "state": "closed",
+  "draft": false,
+  "merged": true,
+  "title": "feat: a command that tells one issue's story (#347)",
+  "created_at": "2026-12-23T01:33:45Z",
+  "updated_at": "2026-12-23T08:32:26Z",
+  "closed_at": "2026-12-23T08:32:23Z",
+  "merged_at": "2026-12-23T08:32:23Z",
+  "merge_commit_sha": "66a90747825b1b69d03ef66e0db4c252b55f21b0",
+  "changed_files": 7,
+  "commits": 3,
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "merged_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "body": "Closes #347\n\n```loop-report\nrole: engineer\nissue: 347\npr: 358\nround: 0\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7973630735\nmodel-start: Claude Opus 5.6\nmodel: Claude Opus 5.6\nsession: session_012S1x4aEsKHhw3RyUB1dXEq\nguard: installed from main 10df5b618323d28d27abfc408c01bd9d724a9200\nbase: 4207358ed63e61fa416c41a90a2e9d35a22a2b9d\nmeasured: 5158921a59fcab9d074a2af2c6bf2293d4ca97f4\nhead: 5158921a59fcab9d074a2af2c6bf2293d4ca97f4\nstarted: 2026-12-23T00:41:35Z\nfinished: 2026-12-23T01:33:46Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 31 (0 fail there, 31 cannot be loaded there)\ncatches: commit/debug-statements/block=1\nacted-on: debug-statements: the story is written with sys.stdout.write, as tools/loop/evidence.py does; mutation: one survivor in the first run, now caught by a new test\nfalse-blocks: debug-statements: blocked print() in story.py: printing is this command's job, but only files named cli.py may; protected-paths: reported .venv/bin/clerk as new: the set-up commands Ryan asked for made it\ndecisions: eight, listed under Decisions above\nescalate: none\nfollow-ups: 3\ntokens: unknown\n```",
+  "head": {
+   "ref": "claude/brave-ritchie-hlnx32",
+   "sha": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4"
+  },
+  "base": {
+   "ref": "main",
+   "sha": "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+  }
+ },
+ "pulls/358/reviews": [
+  {
+   "id": 6471960539,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358#pullrequestreview-6471960539",
+   "submitted_at": "2026-12-23T02:04:36Z",
+   "state": "COMMENTED",
+   "commit_id": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Reviewer: claude-fable-5-2 (unchanged since the start). I did not see the engineer's reasoning.\n\n```loop-review\nrole: reviewer\npr: 358\nissue: 347\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7973631385\nround: 0\nhead-reviewed: 5158921a59fcab9d074a2af2c6bf2293d4ca97f4\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Xd2zLUPBT5F46Me49\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=3\nkinds: check=2 brief=0 judgement=1\nreproduced: 2\nfalse-blocks: protected-paths: reported .venv/bin/clerk as new: the set-up commands made it\n```"
+  },
+  {
+   "id": 6475809129,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358#pullrequestreview-6475809129",
+   "submitted_at": "2026-12-23T08:32:02Z",
+   "state": "APPROVED",
+   "commit_id": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  }
+ ],
+ "pulls/358/commits": [
+  {
+   "sha": "81d37d67602564432d77debc0fc30fe9c23d0e6d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/81d37d67602564432d77debc0fc30fe9c23d0e6d",
+   "author": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "committer": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: a command that tells one issue's story",
+    "author": {
+     "date": "2026-12-23T01:03:52Z"
+    },
+    "committer": {
+     "date": "2026-12-23T01:03:52Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+    }
+   ]
+  },
+  {
+   "sha": "0a39af81499a32c84b61199201ba52fed68aa907",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/0a39af81499a32c84b61199201ba52fed68aa907",
+   "author": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "committer": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "commit": {
+    "message": "chore: task notes for #347",
+    "author": {
+     "date": "2026-12-23T01:05:04Z"
+    },
+    "committer": {
+     "date": "2026-12-23T01:05:04Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "81d37d67602564432d77debc0fc30fe9c23d0e6d"
+    }
+   ]
+  },
+  {
+   "sha": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "author": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "committer": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: a refused list is a failed read, not an absent record",
+    "author": {
+     "date": "2026-12-23T01:16:26Z"
+    },
+    "committer": {
+     "date": "2026-12-23T01:16:26Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "0a39af81499a32c84b61199201ba52fed68aa907"
+    }
+   ]
+  }
+ ],
+ "pulls/358/comments": [
+  {
+   "id": 5026646643,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358#discussion_r5026646643",
+   "created_at": "2026-12-23T02:04:36Z",
+   "updated_at": "2026-12-23T02:04:36Z",
+   "commit_id": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "path": "tools/loop/story.py",
+   "line": 363,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Nit, not blocking. Confirmed by running.** Taking out these two lines fails no test in either file. A pending review has no `submitted_at`, so without the skip the story would lose its reviews and say `Could not read:`. Suggested: one review with `state: PENDING` in `test_what_a_review_says`."
+  },
+  {
+   "id": 5026646647,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358#discussion_r5026646647",
+   "created_at": "2026-12-23T02:04:36Z",
+   "updated_at": "2026-12-23T02:04:36Z",
+   "commit_id": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "path": "tools/loop/story.py",
+   "line": 193,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Nit, not blocking. Confirmed by running.** Replacing this condition with `True` fails no test. The merged and holds-the-card checks below still guard the answer, so nothing false is printed. Either a test where `commits/<sha>/pulls` answers with another repository's pull request, or drop the line."
+  },
+  {
+   "id": 5026646655,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358#discussion_r5026646655",
+   "created_at": "2026-12-23T02:04:36Z",
+   "updated_at": "2026-12-23T02:04:36Z",
+   "commit_id": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "path": "tools/loop/story.py",
+   "line": 413,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Nit, not blocking. Confirmed by reading.** A title made only of characters that `plain` removes (a zero-width space, say) becomes empty, so the first line reads `#N not read` with no `Could not read:` line and exit code 0. The card ties `not read` to a failed read. Suggested: print something else for an empty title, such as `(no visible title)`."
+  }
+ ],
+ "pulls/358/files": [
+  {
+   "filename": ".clerk/state/347/feature-list.json",
+   "status": "added",
+   "sha": "0f1a9ea33cdfca83b51ac49afc68859765c610df"
+  },
+  {
+   "filename": ".clerk/state/347/open-questions.md",
+   "status": "added",
+   "sha": "d9b941b74309405ee4a6fb11b1327663df037c43"
+  },
+  {
+   "filename": ".clerk/state/347/progress.md",
+   "status": "added",
+   "sha": "e5b07b6e79a233ebeba10d57fa97a54eadf98ea6"
+  },
+  {
+   "filename": ".clerk/state/347/scope.json",
+   "status": "added",
+   "sha": "b3157e4db6e4af7d7bec6a98a618bd74de0985a1"
+  },
+  {
+   "filename": "tests/test_card_347.py",
+   "status": "modified",
+   "sha": "88bb4c647129b54ff91790c912572a52bfeaad2f"
+  },
+  {
+   "filename": "tests/test_loop_story.py",
+   "status": "added",
+   "sha": "593cd0853608da5f8743471079d17d991c40db05"
+  },
+  {
+   "filename": "tools/loop/story.py",
+   "status": "added",
+   "sha": "cab134ca753f96e4ff7a221bb040a15bb28cb128"
+  }
+ ],
+ "issues/358": {
+  "id": 7202720594,
+  "number": 358,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358",
+  "state": "closed",
+  "state_reason": null,
+  "title": "feat: a command that tells one issue's story (#347)",
+  "created_at": "2026-12-23T01:33:45Z",
+  "updated_at": "2026-12-23T08:32:26Z",
+  "closed_at": "2026-12-23T08:32:23Z",
+  "comments": 0,
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "closed_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "labels": [
+   {
+    "name": "loop:ready"
+   }
+  ],
+  "body": "Closes #347\n\n```loop-report\nrole: engineer\nissue: 347\npr: 358\nround: 0\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7973630735\nmodel-start: Claude Opus 5.6\nmodel: Claude Opus 5.6\nsession: session_012S1x4aEsKHhw3RyUB1dXEq\nguard: installed from main 10df5b618323d28d27abfc408c01bd9d724a9200\nbase: 4207358ed63e61fa416c41a90a2e9d35a22a2b9d\nmeasured: 5158921a59fcab9d074a2af2c6bf2293d4ca97f4\nhead: 5158921a59fcab9d074a2af2c6bf2293d4ca97f4\nstarted: 2026-12-23T00:41:35Z\nfinished: 2026-12-23T01:33:46Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 31 (0 fail there, 31 cannot be loaded there)\ncatches: commit/debug-statements/block=1\nacted-on: debug-statements: the story is written with sys.stdout.write, as tools/loop/evidence.py does; mutation: one survivor in the first run, now caught by a new test\nfalse-blocks: debug-statements: blocked print() in story.py: printing is this command's job, but only files named cli.py may; protected-paths: reported .venv/bin/clerk as new: the set-up commands Ryan asked for made it\ndecisions: eight, listed under Decisions above\nescalate: none\nfollow-ups: 3\ntokens: unknown\n```",
+  "pull_request": {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358",
+   "merged_at": "2026-12-23T08:32:23Z"
+  }
+ },
+ "issues/358/comments": [],
+ "issues/358/timeline": [
+  {
+   "event": "committed",
+   "sha": "81d37d67602564432d77debc0fc30fe9c23d0e6d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/81d37d67602564432d77debc0fc30fe9c23d0e6d",
+   "message": "feat: a command that tells one issue's story",
+   "committer": {
+    "date": "2026-12-23T01:03:52Z"
+   },
+   "parents": [
+    {
+     "sha": "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+    }
+   ]
+  },
+  {
+   "event": "committed",
+   "sha": "0a39af81499a32c84b61199201ba52fed68aa907",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/0a39af81499a32c84b61199201ba52fed68aa907",
+   "message": "chore: task notes for #347",
+   "committer": {
+    "date": "2026-12-23T01:05:04Z"
+   },
+   "parents": [
+    {
+     "sha": "81d37d67602564432d77debc0fc30fe9c23d0e6d"
+    }
+   ]
+  },
+  {
+   "event": "committed",
+   "sha": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "message": "test: a refused list is a failed read, not an absent record",
+   "committer": {
+    "date": "2026-12-23T01:16:26Z"
+   },
+   "parents": [
+    {
+     "sha": "0a39af81499a32c84b61199201ba52fed68aa907"
+    }
+   ]
+  },
+  {
+   "id": 40358144486,
+   "event": "review_requested",
+   "created_at": "2026-12-23T01:33:46Z",
+   "commit_id": null,
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "requested_reviewer": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "event": "reviewed",
+   "id": 6471960539,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358#pullrequestreview-6471960539",
+   "updated_at": "2026-12-23T02:04:36Z",
+   "submitted_at": "2026-12-23T02:04:36Z",
+   "state": "commented",
+   "commit_id": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Reviewer: claude-fable-5-2 (unchanged since the start). I did not see the engineer's reasoning.\n\n```loop-review\nrole: reviewer\npr: 358\nissue: 347\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7973631385\nround: 0\nhead-reviewed: 5158921a59fcab9d074a2af2c6bf2293d4ca97f4\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Xd2zLUPBT5F46Me49\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=3\nkinds: check=2 brief=0 judgement=1\nreproduced: 2\nfalse-blocks: protected-paths: reported .venv/bin/clerk as new: the set-up commands made it\n```"
+  },
+  {
+   "id": 40360946733,
+   "event": "labeled",
+   "created_at": "2026-12-23T02:04:51Z",
+   "commit_id": null,
+   "actor": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "type": "Bot"
+   },
+   "label": {
+    "name": "loop:ready"
+   }
+  },
+  {
+   "event": "reviewed",
+   "id": 6475809129,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358#pullrequestreview-6475809129",
+   "updated_at": "2026-12-23T08:32:02Z",
+   "submitted_at": "2026-12-23T08:32:02Z",
+   "state": "approved",
+   "commit_id": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  },
+  {
+   "id": 40397339855,
+   "event": "merged",
+   "created_at": "2026-12-23T08:32:23Z",
+   "commit_id": "66a90747825b1b69d03ef66e0db4c252b55f21b0",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 40397340074,
+   "event": "closed",
+   "created_at": "2026-12-23T08:32:23Z",
+   "commit_id": null,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 40397345045,
+   "event": "head_ref_deleted",
+   "created_at": "2026-12-23T08:32:26Z",
+   "commit_id": null,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:05:57Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7212527528,
+     "number": 361,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+     "state": "closed",
+     "state_reason": null,
+     "title": "Release 0.9.0",
+     "created_at": "2026-12-23T10:05:55Z",
+     "updated_at": "2026-12-23T10:58:11Z",
+     "closed_at": "2026-12-23T10:58:08Z",
+     "comments": 4,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+      "merged_at": "2026-12-23T10:58:08Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:59:32Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7213484444,
+     "number": 362,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/362",
+     "state": "open",
+     "state_reason": null,
+     "title": "Record who decided each gate, starting with a person at all three",
+     "created_at": "2026-12-23T10:48:39Z",
+     "updated_at": "2026-12-23T10:59:33Z",
+     "closed_at": null,
+     "comments": 2,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  }
+ ]
+}

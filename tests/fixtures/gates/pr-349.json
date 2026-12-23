@@ -1,0 +1,1013 @@
+{
+ "pulls/349": {
+  "id": 5987231619,
+  "number": 349,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349",
+  "state": "closed",
+  "draft": false,
+  "merged": true,
+  "title": "test: a card for #347, and tests that fail until it is built",
+  "created_at": "2026-12-22T21:43:24Z",
+  "updated_at": "2026-12-23T00:11:49Z",
+  "closed_at": "2026-12-23T00:11:46Z",
+  "merged_at": "2026-12-23T00:11:46Z",
+  "merge_commit_sha": "10df5b618323d28d27abfc408c01bd9d724a9200",
+  "changed_files": 7,
+  "commits": 5,
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "merged_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "body": "Refs #347 (the card; nothing is built)\n\n```loop-report\nrole: engineer\nissue: 347\npr: 349\nround: 2\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7967807667\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4Wy7CayaENaydVZk5c\nguard: installed from main 7105ba9c591e3cebddb75bc5d36811e8159e1b8d\nbase: 8ae236725ad84a122bbe8aa30f1d8e853b49caa0\nhead: cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb\nstarted: 2026-12-22T21:15:25Z\nfinished: 2026-12-22T23:49:11Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0\ncatches: none\nacted-on: none\nfalse-blocks: none\ndecisions: Ryan's rule of 22 December, given in this session: ready does not end the loop, his merge or close does; 19 marked tests are expected failures: the brief asks for this in place of tests that fail on main\nescalate: none\nfollow-ups: 0\ntokens: unknown\n```",
+  "head": {
+   "ref": "claude/blissful-einstein-3am64k",
+   "sha": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb"
+  },
+  "base": {
+   "ref": "main",
+   "sha": "8ae236725ad84a122bbe8aa30f1d8e853b49caa0"
+  }
+ },
+ "pulls/349/reviews": [
+  {
+   "id": 6469481016,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6469481016",
+   "submitted_at": "2026-12-22T22:15:04Z",
+   "state": "COMMENTED",
+   "commit_id": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Review, round 0. Model: claude-fable-5-2. I did not see the planner's reasoning.** I wrote my own account of #347 from #347, #344 and #341 with every comment, and a rough command, before I opened the card. Then I compared.\n\n```loop-review\nrole: reviewer\npr: 349\nissue: 347\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7967808391\nround: 0\nhead-reviewed: fe1e10ce141857365f846b508e6dacf5b847e9f2\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wk2QSqxVgpinfyAeZ\nverdict: changes\nblocking: 4\nfindings: high=2 medium=3 low=3 nit=1\nkinds: check=2 brief=1 judgement=6\nreproduced: 5\nfalse-blocks: loop-detected: the wait command, twice: the standing file says to run it unchanged, and it ran the next time\n```"
+  },
+  {
+   "id": 6470306837,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6470306837",
+   "submitted_at": "2026-12-22T23:21:03Z",
+   "state": "COMMENTED",
+   "commit_id": "30d32e936f74844df14567bda550fd82af6a0ac6",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Review, round 1. Model: claude-fable-5-2. I did not see the planner's reasoning.**\n\n```loop-review\nrole: reviewer\npr: 349\nissue: 347\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7967808391\nround: 1\nhead-reviewed: 30d32e936f74844df14567bda550fd82af6a0ac6\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wk2QSqxVgpinfyAeZ\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=1\nkinds: check=1 brief=0 judgement=0\nreproduced: 0\nfalse-blocks: loop-detected: the wait command, five times so far: the standing file says to run it unchanged, and it ran the next time\n```"
+  },
+  {
+   "id": 6470512090,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6470512090",
+   "submitted_at": "2026-12-22T23:39:13Z",
+   "state": "APPROVED",
+   "commit_id": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  },
+  {
+   "id": 6470704491,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6470704491",
+   "submitted_at": "2026-12-22T23:54:27Z",
+   "state": "COMMENTED",
+   "commit_id": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Review, round 2. Model: claude-fable-5-2. I did not see the planner's reasoning.**\n\n```loop-review\nrole: reviewer\npr: 349\nissue: 347\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7967808391\nround: 2\nhead-reviewed: cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wk2QSqxVgpinfyAeZ\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=0\nkinds: check=0 brief=0 judgement=0\nreproduced: 0\nfalse-blocks: loop-detected: the wait command, six times so far: the standing file says to run it unchanged, and it ran the next time\n```"
+  },
+  {
+   "id": 6470886516,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6470886516",
+   "submitted_at": "2026-12-23T00:11:39Z",
+   "state": "APPROVED",
+   "commit_id": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  }
+ ],
+ "pulls/349/commits": [
+  {
+   "sha": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "author": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "committer": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: a card for #347, and tests that fail until it is built",
+    "author": {
+     "date": "2026-12-22T21:29:27Z"
+    },
+    "committer": {
+     "date": "2026-12-22T21:29:27Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7105ba9c591e3cebddb75bc5d36811e8159e1b8d"
+    }
+   ]
+  },
+  {
+   "sha": "1c671d65986fed9160589a06e3676e1330cc984d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/1c671d65986fed9160589a06e3676e1330cc984d",
+   "author": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "committer": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Merge main into the card for #347",
+    "author": {
+     "date": "2026-12-22T22:18:01Z"
+    },
+    "committer": {
+     "date": "2026-12-22T22:18:01Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "fe1e10ce141857365f846b508e6dacf5b847e9f2"
+    },
+    {
+     "sha": "0dba1a847ebe3e845fad136305182944632385e0"
+    }
+   ]
+  },
+  {
+   "sha": "01d1a2cd3928260113c6c966142c19e01f334c32",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/01d1a2cd3928260113c6c966142c19e01f334c32",
+   "author": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "committer": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: the card for #347 catches four more ways to be fooled",
+    "author": {
+     "date": "2026-12-22T22:30:22Z"
+    },
+    "committer": {
+     "date": "2026-12-22T22:30:22Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "1c671d65986fed9160589a06e3676e1330cc984d"
+    }
+   ]
+  },
+  {
+   "sha": "30d32e936f74844df14567bda550fd82af6a0ac6",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/30d32e936f74844df14567bda550fd82af6a0ac6",
+   "author": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "committer": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Merge main into the card for #347",
+    "author": {
+     "date": "2026-12-22T22:55:20Z"
+    },
+    "committer": {
+     "date": "2026-12-22T22:55:20Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "01d1a2cd3928260113c6c966142c19e01f334c32"
+    },
+    {
+     "sha": "032eb77cde38ff41412f9cac9f49a1ff1c73a7cd"
+    }
+   ]
+  },
+  {
+   "sha": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Merge branch 'main' into claude/blissful-einstein-3am64k",
+    "author": {
+     "date": "2026-12-22T23:39:26Z"
+    },
+    "committer": {
+     "date": "2026-12-22T23:39:26Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "30d32e936f74844df14567bda550fd82af6a0ac6"
+    },
+    {
+     "sha": "8ae236725ad84a122bbe8aa30f1d8e853b49caa0"
+    }
+   ]
+  }
+ ],
+ "pulls/349/comments": [
+  {
+   "id": 5024670325,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#discussion_r5024670325",
+   "created_at": "2026-12-22T22:15:04Z",
+   "updated_at": "2026-12-22T22:15:04Z",
+   "commit_id": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "path": "tests/test_card_347.py",
+   "line": 767,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Finding 1 (high, blocking). This test changes the text and leaves the title, and its first line never says \"the card\". A command that believes a pull request's own words about being the card passes. The test to add is in the review."
+  },
+  {
+   "id": 5024670335,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#discussion_r5024670335",
+   "created_at": "2026-12-22T22:15:04Z",
+   "updated_at": "2026-12-22T22:15:05Z",
+   "commit_id": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "path": "tests/test_card_347.py",
+   "line": 547,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Finding 2 (high, blocking). Every read fails the same way: HTTP 502 and exit code 1. A read that is refused (404) and an answer cut short are never tried, and a command that takes either for \"nothing there\" passes. The lines to add are in the review."
+  },
+  {
+   "id": 5024670345,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#discussion_r5024670345",
+   "created_at": "2026-12-22T22:15:04Z",
+   "updated_at": "2026-12-22T22:15:05Z",
+   "commit_id": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "path": "tests/test_card_347.py",
+   "line": 671,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Finding 3 (medium, blocking). Only the two reviews that say ready are looked at. A command that prints `says ready` for the review of 18:20:57, whose verdict is `changes`, passes. The test to add is in the review."
+  },
+  {
+   "id": 5024670357,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#discussion_r5024670357",
+   "created_at": "2026-12-22T22:15:04Z",
+   "updated_at": "2026-12-22T22:15:05Z",
+   "commit_id": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "path": "work/347/card.md",
+   "line": null,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Finding 5 (medium, not blocking). The issue's own timeline holds the moment the pull request first named it, and the agent account cannot edit that. A `Closes` added after the merge would show a later time. That could be one more option here. Also: which words count, and where in the text?"
+  },
+  {
+   "id": 5024670367,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#discussion_r5024670367",
+   "created_at": "2026-12-22T22:15:04Z",
+   "updated_at": "2026-12-22T22:15:05Z",
+   "commit_id": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "path": "work/347/card.md",
+   "line": null,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Finding 6 (low, not blocking). How does the command know which account is \"you\"? One line, so that no build reads it from a record an agent can write."
+  },
+  {
+   "id": 5024670374,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#discussion_r5024670374",
+   "created_at": "2026-12-22T22:15:04Z",
+   "updated_at": "2026-12-22T22:15:05Z",
+   "commit_id": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "path": "work/347/card.md",
+   "line": null,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Finding 3 and finding 7. What makes a review \"say ready\" is not said; I guessed the `verdict:` line of its one `loop-review` block. And `Card on main now` has no word for a card file that is on main and that the owner did not merge."
+  },
+  {
+   "id": 5024670383,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#discussion_r5024670383",
+   "created_at": "2026-12-22T22:15:04Z",
+   "updated_at": "2026-12-22T22:15:05Z",
+   "commit_id": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "path": "tests/fixtures/story/README.md",
+   "line": null,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Finding 8 (low, not blocking). Also cut and not named here: the repositories of a pull request's two branches, a label's description and default mark, `site_admin` and `user_view_type`, a commit's tree and signature check, the lock and archive fields, the sub-issue summaries, and `performed_via_github_app`."
+  }
+ ],
+ "pulls/349/files": [
+  {
+   "filename": ".gitignore",
+   "status": "modified",
+   "sha": "b58d42ecd9f4d9d51091ba78e49ecf342d1a0dc7"
+  },
+  {
+   "filename": "tests/fixtures/story/335.json",
+   "status": "added",
+   "sha": "cdb2e52884fa2f6b2efa742fd9818c5dbe188862"
+  },
+  {
+   "filename": "tests/fixtures/story/342.json",
+   "status": "added",
+   "sha": "4e8e6575da7872b3d062cba74d5df77ca7000e4e"
+  },
+  {
+   "filename": "tests/fixtures/story/README.md",
+   "status": "added",
+   "sha": "8049fae322f9d213b40639b3d7c3ba3f73647da6"
+  },
+  {
+   "filename": "tests/fixtures/story/repository.json",
+   "status": "added",
+   "sha": "07f70fcf76bf44df0c6e8ff9acefb71b2d16dc96"
+  },
+  {
+   "filename": "tests/test_card_347.py",
+   "status": "added",
+   "sha": "d5ba7119d3e5d595d86ab007e7eb59eaaeded069"
+  },
+  {
+   "filename": "work/347/card.md",
+   "status": "added",
+   "sha": "6f35a75e6b4d95d7e468c993542fab0bc128ea73"
+  }
+ ],
+ "issues/349": {
+  "id": 7198105780,
+  "number": 349,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349",
+  "state": "closed",
+  "state_reason": null,
+  "title": "test: a card for #347, and tests that fail until it is built",
+  "created_at": "2026-12-22T21:43:24Z",
+  "updated_at": "2026-12-23T00:11:49Z",
+  "closed_at": "2026-12-23T00:11:46Z",
+  "comments": 1,
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "closed_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "labels": [
+   {
+    "name": "loop:round-1"
+   },
+   {
+    "name": "loop:ready"
+   }
+  ],
+  "body": "Refs #347 (the card; nothing is built)\n\n```loop-report\nrole: engineer\nissue: 347\npr: 349\nround: 2\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7967807667\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4Wy7CayaENaydVZk5c\nguard: installed from main 7105ba9c591e3cebddb75bc5d36811e8159e1b8d\nbase: 8ae236725ad84a122bbe8aa30f1d8e853b49caa0\nhead: cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb\nstarted: 2026-12-22T21:15:25Z\nfinished: 2026-12-22T23:49:11Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0\ncatches: none\nacted-on: none\nfalse-blocks: none\ndecisions: Ryan's rule of 22 December, given in this session: ready does not end the loop, his merge or close does; 19 marked tests are expected failures: the brief asks for this in place of tests that fail on main\nescalate: none\nfollow-ups: 0\ntokens: unknown\n```",
+  "pull_request": {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349",
+   "merged_at": "2026-12-23T00:11:46Z"
+  }
+ },
+ "issues/349/comments": [
+  {
+   "id": 7970462702,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#issuecomment-7970462702",
+   "created_at": "2026-12-22T22:40:27Z",
+   "updated_at": "2026-12-22T22:40:27Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Round 1, in 01d1a2c. I ran the four gullible commands behind findings 1 to 3 first: each passed all 20 tests, as you said. Each now fails."
+  }
+ ],
+ "issues/349/timeline": [
+  {
+   "event": "committed",
+   "sha": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "message": "test: a card for #347, and tests that fail until it is built",
+   "committer": {
+    "date": "2026-12-22T21:29:27Z"
+   },
+   "parents": [
+    {
+     "sha": "7105ba9c591e3cebddb75bc5d36811e8159e1b8d"
+    }
+   ]
+  },
+  {
+   "id": 40334469837,
+   "event": "review_requested",
+   "created_at": "2026-12-22T21:43:25Z",
+   "commit_id": null,
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "requested_reviewer": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "event": "reviewed",
+   "id": 6469481016,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6469481016",
+   "updated_at": "2026-12-22T22:15:05Z",
+   "submitted_at": "2026-12-22T22:15:04Z",
+   "state": "commented",
+   "commit_id": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Review, round 0. Model: claude-fable-5-2. I did not see the planner's reasoning.** I wrote my own account of #347 from #347, #344 and #341 with every comment, and a rough command, before I opened the card. Then I compared.\n\n```loop-review\nrole: reviewer\npr: 349\nissue: 347\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7967808391\nround: 0\nhead-reviewed: fe1e10ce141857365f846b508e6dacf5b847e9f2\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wk2QSqxVgpinfyAeZ\nverdict: changes\nblocking: 4\nfindings: high=2 medium=3 low=3 nit=1\nkinds: check=2 brief=1 judgement=6\nreproduced: 5\nfalse-blocks: loop-detected: the wait command, twice: the standing file says to run it unchanged, and it ran the next time\n```"
+  },
+  {
+   "id": 40338035911,
+   "event": "labeled",
+   "created_at": "2026-12-22T22:15:25Z",
+   "commit_id": null,
+   "actor": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "type": "Bot"
+   },
+   "label": {
+    "name": "loop:round-1"
+   }
+  },
+  {
+   "event": "committed",
+   "sha": "1c671d65986fed9160589a06e3676e1330cc984d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/1c671d65986fed9160589a06e3676e1330cc984d",
+   "message": "Merge main into the card for #347",
+   "committer": {
+    "date": "2026-12-22T22:18:01Z"
+   },
+   "parents": [
+    {
+     "sha": "fe1e10ce141857365f846b508e6dacf5b847e9f2"
+    },
+    {
+     "sha": "0dba1a847ebe3e845fad136305182944632385e0"
+    }
+   ]
+  },
+  {
+   "event": "committed",
+   "sha": "01d1a2cd3928260113c6c966142c19e01f334c32",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/01d1a2cd3928260113c6c966142c19e01f334c32",
+   "message": "test: the card for #347 catches four more ways to be fooled",
+   "committer": {
+    "date": "2026-12-22T22:30:22Z"
+   },
+   "parents": [
+    {
+     "sha": "1c671d65986fed9160589a06e3676e1330cc984d"
+    }
+   ]
+  },
+  {
+   "event": "commented",
+   "id": 7970462702,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#issuecomment-7970462702",
+   "created_at": "2026-12-22T22:40:27Z",
+   "updated_at": "2026-12-22T22:40:27Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Round 1, in 01d1a2c. I ran the four gullible commands behind findings 1 to 3 first: each passed all 20 tests, as you said. Each now fails.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "committed",
+   "sha": "30d32e936f74844df14567bda550fd82af6a0ac6",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/30d32e936f74844df14567bda550fd82af6a0ac6",
+   "message": "Merge main into the card for #347",
+   "committer": {
+    "date": "2026-12-22T22:55:20Z"
+   },
+   "parents": [
+    {
+     "sha": "01d1a2cd3928260113c6c966142c19e01f334c32"
+    },
+    {
+     "sha": "032eb77cde38ff41412f9cac9f49a1ff1c73a7cd"
+    }
+   ]
+  },
+  {
+   "event": "reviewed",
+   "id": 6470306837,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6470306837",
+   "updated_at": "2026-12-22T23:21:03Z",
+   "submitted_at": "2026-12-22T23:21:03Z",
+   "state": "commented",
+   "commit_id": "30d32e936f74844df14567bda550fd82af6a0ac6",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Review, round 1. Model: claude-fable-5-2. I did not see the planner's reasoning.**\n\n```loop-review\nrole: reviewer\npr: 349\nissue: 347\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7967808391\nround: 1\nhead-reviewed: 30d32e936f74844df14567bda550fd82af6a0ac6\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wk2QSqxVgpinfyAeZ\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=1\nkinds: check=1 brief=0 judgement=0\nreproduced: 0\nfalse-blocks: loop-detected: the wait command, five times so far: the standing file says to run it unchanged, and it ran the next time\n```"
+  },
+  {
+   "id": 40345215698,
+   "event": "labeled",
+   "created_at": "2026-12-22T23:21:17Z",
+   "commit_id": null,
+   "actor": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "type": "Bot"
+   },
+   "label": {
+    "name": "loop:ready"
+   }
+  },
+  {
+   "event": "reviewed",
+   "id": 6470512090,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6470512090",
+   "updated_at": "2026-12-22T23:39:28Z",
+   "submitted_at": "2026-12-22T23:39:13Z",
+   "state": "approved",
+   "commit_id": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  },
+  {
+   "event": "committed",
+   "sha": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "message": "Merge branch 'main' into claude/blissful-einstein-3am64k",
+   "committer": {
+    "date": "2026-12-22T23:39:26Z"
+   },
+   "parents": [
+    {
+     "sha": "30d32e936f74844df14567bda550fd82af6a0ac6"
+    },
+    {
+     "sha": "8ae236725ad84a122bbe8aa30f1d8e853b49caa0"
+    }
+   ]
+  },
+  {
+   "id": 40347109041,
+   "event": "unlabeled",
+   "created_at": "2026-12-22T23:39:47Z",
+   "commit_id": null,
+   "actor": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "type": "Bot"
+   },
+   "label": {
+    "name": "loop:ready"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T23:45:17Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7187822004,
+     "number": 332,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332",
+     "state": "open",
+     "state_reason": null,
+     "title": "feat: a review from Ryan sends a finished pull request back round the loop",
+     "created_at": "2026-12-22T14:40:03Z",
+     "updated_at": "2026-12-23T09:27:09Z",
+     "closed_at": null,
+     "comments": 14,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "enhancement"
+      },
+      {
+       "name": "loop"
+      }
+     ],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "reviewed",
+   "id": 6470704491,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6470704491",
+   "updated_at": "2026-12-22T23:54:27Z",
+   "submitted_at": "2026-12-22T23:54:27Z",
+   "state": "commented",
+   "commit_id": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Review, round 2. Model: claude-fable-5-2. I did not see the planner's reasoning.**\n\n```loop-review\nrole: reviewer\npr: 349\nissue: 347\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7967808391\nround: 2\nhead-reviewed: cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wk2QSqxVgpinfyAeZ\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=0\nkinds: check=0 brief=0 judgement=0\nreproduced: 0\nfalse-blocks: loop-detected: the wait command, six times so far: the standing file says to run it unchanged, and it ran the next time\n```"
+  },
+  {
+   "id": 40348652421,
+   "event": "labeled",
+   "created_at": "2026-12-22T23:54:47Z",
+   "commit_id": null,
+   "actor": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "type": "Bot"
+   },
+   "label": {
+    "name": "loop:ready"
+   }
+  },
+  {
+   "event": "reviewed",
+   "id": 6470886516,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349#pullrequestreview-6470886516",
+   "updated_at": "2026-12-23T00:11:39Z",
+   "submitted_at": "2026-12-23T00:11:39Z",
+   "state": "approved",
+   "commit_id": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  },
+  {
+   "id": 40350340656,
+   "event": "merged",
+   "created_at": "2026-12-23T00:11:46Z",
+   "commit_id": "10df5b618323d28d27abfc408c01bd9d724a9200",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 40350340845,
+   "event": "closed",
+   "created_at": "2026-12-23T00:11:46Z",
+   "commit_id": null,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 40350345358,
+   "event": "head_ref_deleted",
+   "created_at": "2026-12-23T00:11:49Z",
+   "commit_id": null,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T00:36:35Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7197204931,
+     "number": 347,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/347",
+     "state": "closed",
+     "state_reason": "completed",
+     "title": "A command that tells one issue's story, from idea to release",
+     "created_at": "2026-12-22T21:03:52Z",
+     "updated_at": "2026-12-23T08:32:25Z",
+     "closed_at": "2026-12-23T08:32:25Z",
+     "comments": 4,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T00:40:09Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7198078013,
+     "number": 348,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/348",
+     "state": "closed",
+     "state_reason": null,
+     "title": "test: a card for #341, and tests that fail until it is built",
+     "created_at": "2026-12-22T21:42:11Z",
+     "updated_at": "2026-12-23T09:30:09Z",
+     "closed_at": "2026-12-23T09:30:06Z",
+     "comments": 8,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:not-converging"
+      },
+      {
+       "name": "loop:round-4"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/348",
+      "merged_at": "2026-12-23T09:30:06Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T01:33:47Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7202720594,
+     "number": 358,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358",
+     "state": "closed",
+     "state_reason": null,
+     "title": "feat: a command that tells one issue's story (#347)",
+     "created_at": "2026-12-23T01:33:45Z",
+     "updated_at": "2026-12-23T08:32:26Z",
+     "closed_at": "2026-12-23T08:32:23Z",
+     "comments": 0,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:ready"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358",
+      "merged_at": "2026-12-23T08:32:23Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T01:59:17Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7202708001,
+     "number": 357,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/357",
+     "state": "closed",
+     "state_reason": null,
+     "title": "test: a card for #332, and tests that fail until it is built",
+     "created_at": "2026-12-23T01:33:03Z",
+     "updated_at": "2026-12-23T09:14:47Z",
+     "closed_at": "2026-12-23T09:14:45Z",
+     "comments": 1,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/357",
+      "merged_at": "2026-12-23T09:14:45Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:05:57Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7212527528,
+     "number": 361,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+     "state": "closed",
+     "state_reason": null,
+     "title": "Release 0.9.0",
+     "created_at": "2026-12-23T10:05:55Z",
+     "updated_at": "2026-12-23T10:58:11Z",
+     "closed_at": "2026-12-23T10:58:08Z",
+     "comments": 4,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+      "merged_at": "2026-12-23T10:58:08Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:59:32Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7213484444,
+     "number": 362,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/362",
+     "state": "open",
+     "state_reason": null,
+     "title": "Record who decided each gate, starting with a person at all three",
+     "created_at": "2026-12-23T10:48:39Z",
+     "updated_at": "2026-12-23T10:59:33Z",
+     "closed_at": null,
+     "comments": 2,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  }
+ ]
+}

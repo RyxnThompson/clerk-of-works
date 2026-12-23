@@ -1,0 +1,2111 @@
+{
+ "commits": [
+  {
+   "sha": "68f51a1a9c65bf4a8645a4aab073822e7d48e36c",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/68f51a1a9c65bf4a8645a4aab073822e7d48e36c",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Release 0.9.0 (#361)",
+    "author": {
+     "date": "2026-12-23T10:58:07Z"
+    },
+    "committer": {
+     "date": "2026-12-23T10:58:07Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8"
+    }
+   ]
+  },
+  {
+   "sha": "8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: a card for #341, and tests that fail until it is built (#348)",
+    "author": {
+     "date": "2026-12-23T09:30:05Z"
+    },
+    "committer": {
+     "date": "2026-12-23T09:30:05Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "56597919b39e77a7c3dcd08ffadf73428e7cf024"
+    }
+   ]
+  },
+  {
+   "sha": "56597919b39e77a7c3dcd08ffadf73428e7cf024",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/56597919b39e77a7c3dcd08ffadf73428e7cf024",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: a card for #332, and tests that fail until it is built (#357)",
+    "author": {
+     "date": "2026-12-23T09:14:44Z"
+    },
+    "committer": {
+     "date": "2026-12-23T09:14:44Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "9a8e23cf3df1ea85fb8aec35f2df68a6cc90800e"
+    }
+   ]
+  },
+  {
+   "sha": "9a8e23cf3df1ea85fb8aec35f2df68a6cc90800e",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/9a8e23cf3df1ea85fb8aec35f2df68a6cc90800e",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: point documentation links at the new address (#355)",
+    "author": {
+     "date": "2026-12-23T08:58:15Z"
+    },
+    "committer": {
+     "date": "2026-12-23T08:58:15Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "66a90747825b1b69d03ef66e0db4c252b55f21b0"
+    }
+   ]
+  },
+  {
+   "sha": "66a90747825b1b69d03ef66e0db4c252b55f21b0",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/66a90747825b1b69d03ef66e0db4c252b55f21b0",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: a command that tells one issue's story (#347) (#358)",
+    "author": {
+     "date": "2026-12-23T08:32:22Z"
+    },
+    "committer": {
+     "date": "2026-12-23T08:32:22Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+    }
+   ]
+  },
+  {
+   "sha": "4207358ed63e61fa416c41a90a2e9d35a22a2b9d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/4207358ed63e61fa416c41a90a2e9d35a22a2b9d",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "chore: standing loop files and wait command, leftovers from #312 (#351)",
+    "author": {
+     "date": "2026-12-23T01:02:30Z"
+    },
+    "committer": {
+     "date": "2026-12-23T01:02:30Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "10df5b618323d28d27abfc408c01bd9d724a9200"
+    }
+   ]
+  },
+  {
+   "sha": "10df5b618323d28d27abfc408c01bd9d724a9200",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/10df5b618323d28d27abfc408c01bd9d724a9200",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: a card for #347, and tests that fail until it is built (#349)",
+    "author": {
+     "date": "2026-12-23T00:11:45Z"
+    },
+    "committer": {
+     "date": "2026-12-23T00:11:45Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "8ae236725ad84a122bbe8aa30f1d8e853b49caa0"
+    }
+   ]
+  },
+  {
+   "sha": "8ae236725ad84a122bbe8aa30f1d8e853b49caa0",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/8ae236725ad84a122bbe8aa30f1d8e853b49caa0",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: report protected files, git hooks and the hooks setting that any command changed (#352)",
+    "author": {
+     "date": "2026-12-22T23:38:34Z"
+    },
+    "committer": {
+     "date": "2026-12-22T23:38:34Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "032eb77cde38ff41412f9cac9f49a1ff1c73a7cd"
+    }
+   ]
+  },
+  {
+   "sha": "032eb77cde38ff41412f9cac9f49a1ff1c73a7cd",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/032eb77cde38ff41412f9cac9f49a1ff1c73a7cd",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "ci: check, test and try a release before it is uploaded (#280, #75) (#353)",
+    "author": {
+     "date": "2026-12-22T22:53:52Z"
+    },
+    "committer": {
+     "date": "2026-12-22T22:53:52Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "0dba1a847ebe3e845fad136305182944632385e0"
+    }
+   ]
+  },
+  {
+   "sha": "0dba1a847ebe3e845fad136305182944632385e0",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/0dba1a847ebe3e845fad136305182944632385e0",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "perf: ask git about many changed files at once (#343)",
+    "author": {
+     "date": "2026-12-22T22:04:39Z"
+    },
+    "committer": {
+     "date": "2026-12-22T22:04:39Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7105ba9c591e3cebddb75bc5d36811e8159e1b8d"
+    }
+   ]
+  },
+  {
+   "sha": "7105ba9c591e3cebddb75bc5d36811e8159e1b8d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7105ba9c591e3cebddb75bc5d36811e8159e1b8d",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: read the owner's Request changes as a request, not a broken loop review (#345)",
+    "author": {
+     "date": "2026-12-22T20:58:02Z"
+    },
+    "committer": {
+     "date": "2026-12-22T20:58:02Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "54fd48773d11daa22a3973e6a653156a11b52e66"
+    }
+   ]
+  },
+  {
+   "sha": "54fd48773d11daa22a3973e6a653156a11b52e66",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/54fd48773d11daa22a3973e6a653156a11b52e66",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: a card for #335, and tests that fail until it is built (#338)",
+    "author": {
+     "date": "2026-12-22T19:52:08Z"
+    },
+    "committer": {
+     "date": "2026-12-22T19:52:08Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "783ff6b06f096df4ddeb0a50608f1f7cd3436ada"
+    }
+   ]
+  },
+  {
+   "sha": "783ff6b06f096df4ddeb0a50608f1f7cd3436ada",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/783ff6b06f096df4ddeb0a50608f1f7cd3436ada",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "harden: the working-folder and end-of-session checks read tracked files as commit and CI do (#336)",
+    "author": {
+     "date": "2026-12-22T18:24:03Z"
+    },
+    "committer": {
+     "date": "2026-12-22T18:24:03Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "abb47d988ab7402e58a0b36a145efd3eb3f4df0d"
+    }
+   ]
+  },
+  {
+   "sha": "abb47d988ab7402e58a0b36a145efd3eb3f4df0d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/abb47d988ab7402e58a0b36a145efd3eb3f4df0d",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "harden: report a changed file nobody could read, instead of passing it (#334)",
+    "author": {
+     "date": "2026-12-22T17:22:58Z"
+    },
+    "committer": {
+     "date": "2026-12-22T17:22:58Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "214467a4e808faa0c06621f6308ea951336f5e8f"
+    }
+   ]
+  },
+  {
+   "sha": "214467a4e808faa0c06621f6308ea951336f5e8f",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/214467a4e808faa0c06621f6308ea951336f5e8f",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: say when a pull request's evidence no longer matches its commit (#337)",
+    "author": {
+     "date": "2026-12-22T16:16:15Z"
+    },
+    "committer": {
+     "date": "2026-12-22T16:16:15Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "9704ed748120dd44b636874b2bcbd315e4b962c2"
+    }
+   ]
+  },
+  {
+   "sha": "9704ed748120dd44b636874b2bcbd315e4b962c2",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/9704ed748120dd44b636874b2bcbd315e4b962c2",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: an evidence command, so nothing in a pull request's evidence is typed (#330)",
+    "author": {
+     "date": "2026-12-22T14:38:14Z"
+    },
+    "committer": {
+     "date": "2026-12-22T14:38:14Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "34bc5faa7472e451d432fabd98d70469a13d3f7c"
+    }
+   ]
+  },
+  {
+   "sha": "34bc5faa7472e451d432fabd98d70469a13d3f7c",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/34bc5faa7472e451d432fabd98d70469a13d3f7c",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: guard the person-only commands in the commands themselves, not by searching text (#329)",
+    "author": {
+     "date": "2026-12-22T14:25:00Z"
+    },
+    "committer": {
+     "date": "2026-12-22T14:25:00Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "c88b304ea23e345a33dbf55a739c017ce000bd10"
+    }
+   ]
+  },
+  {
+   "sha": "c88b304ea23e345a33dbf55a739c017ce000bd10",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/c88b304ea23e345a33dbf55a739c017ce000bd10",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: the independent reviewer's scripts, tested against stand-ins (#326)",
+    "author": {
+     "date": "2026-12-22T13:44:35Z"
+    },
+    "committer": {
+     "date": "2026-12-22T13:44:35Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "fe0f9850dbad48e4d95fe47d6765fcbcc0153468"
+    }
+   ]
+  },
+  {
+   "sha": "fe0f9850dbad48e4d95fe47d6765fcbcc0153468",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/fe0f9850dbad48e4d95fe47d6765fcbcc0153468",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: finish the standing loop files, model names and failed reads (#324)",
+    "author": {
+     "date": "2026-12-22T13:29:23Z"
+    },
+    "committer": {
+     "date": "2026-12-22T13:29:23Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "51ff76fea657fe65c9507e7728f11d026f7c34c4"
+    }
+   ]
+  },
+  {
+   "sha": "51ff76fea657fe65c9507e7728f11d026f7c34c4",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/51ff76fea657fe65c9507e7728f11d026f7c34c4",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: say when the config or a hook's input could not be read (#279) (#320)",
+    "author": {
+     "date": "2026-12-22T12:40:55Z"
+    },
+    "committer": {
+     "date": "2026-12-22T12:40:55Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "cd3eaa528c59bb55a19d94d4ea06c24e43ac39bf"
+    }
+   ]
+  },
+  {
+   "sha": "cd3eaa528c59bb55a19d94d4ea06c24e43ac39bf",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cd3eaa528c59bb55a19d94d4ea06c24e43ac39bf",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: standing loop instructions, a wait command and model notes (#317)",
+    "author": {
+     "date": "2026-12-22T11:46:37Z"
+    },
+    "committer": {
+     "date": "2026-12-22T11:46:37Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "522c516a0a4719f2e38da936a9137b94a5df7ffc"
+    }
+   ]
+  },
+  {
+   "sha": "522c516a0a4719f2e38da936a9137b94a5df7ffc",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/522c516a0a4719f2e38da936a9137b94a5df7ffc",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: fail when an eval case goes unnoticed or a rule has none (#315)",
+    "author": {
+     "date": "2026-12-22T10:56:37Z"
+    },
+    "committer": {
+     "date": "2026-12-22T10:56:37Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e54cdeefba74be3f80e330f007f3b4be8da51fcf"
+    }
+   ]
+  },
+  {
+   "sha": "e54cdeefba74be3f80e330f007f3b4be8da51fcf",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e54cdeefba74be3f80e330f007f3b4be8da51fcf",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: clerk init never writes outside the repository (#276) (#313)",
+    "author": {
+     "date": "2026-12-22T10:36:56Z"
+    },
+    "committer": {
+     "date": "2026-12-22T10:36:56Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "689a226ef66b1f4de149e545cbb3fa20906c06f9"
+    }
+   ]
+  },
+  {
+   "sha": "689a226ef66b1f4de149e545cbb3fa20906c06f9",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/689a226ef66b1f4de149e545cbb3fa20906c06f9",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "chore: Loop guard invoke (#314)",
+    "author": {
+     "date": "2026-12-22T09:59:44Z"
+    },
+    "committer": {
+     "date": "2026-12-22T09:59:44Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "3b177644fc23ee41579b90c336164a2a22142a92"
+    }
+   ]
+  },
+  {
+   "sha": "3b177644fc23ee41579b90c336164a2a22142a92",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/3b177644fc23ee41579b90c336164a2a22142a92",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: name empty and web-editor commits instead of reporting them (#305) (#310)",
+    "author": {
+     "date": "2026-12-22T09:01:39Z"
+    },
+    "committer": {
+     "date": "2026-12-22T09:01:39Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "fe6ae8057b40c6fcf54c0852a04dfe667dbfb592"
+    }
+   ]
+  },
+  {
+   "sha": "fe6ae8057b40c6fcf54c0852a04dfe667dbfb592",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/fe6ae8057b40c6fcf54c0852a04dfe667dbfb592",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: a security scan that did not run is never reported as clean (#311)",
+    "author": {
+     "date": "2026-12-22T08:57:43Z"
+    },
+    "committer": {
+     "date": "2026-12-22T08:57:43Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "790990056520098a4a26445c8f17c55133bdcab6"
+    }
+   ]
+  },
+  {
+   "sha": "790990056520098a4a26445c8f17c55133bdcab6",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/790990056520098a4a26445c8f17c55133bdcab6",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: a loop guard flags a fix loop that is not converging (#264) (#306)",
+    "author": {
+     "date": "2026-12-22T01:52:11Z"
+    },
+    "committer": {
+     "date": "2026-12-22T01:52:11Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "a00f436eff2e5c064b406941fa716c487fc2e39c"
+    }
+   ]
+  },
+  {
+   "sha": "a00f436eff2e5c064b406941fa716c487fc2e39c",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/a00f436eff2e5c064b406941fa716c487fc2e39c",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: change-size counts source lines by default (#295, step 1) (#309)",
+    "author": {
+     "date": "2026-12-22T01:49:18Z"
+    },
+    "committer": {
+     "date": "2026-12-22T01:49:18Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "23d0c21cabb28303acdff50a3aa852e0776110d9"
+    }
+   ]
+  },
+  {
+   "sha": "23d0c21cabb28303acdff50a3aa852e0776110d9",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/23d0c21cabb28303acdff50a3aa852e0776110d9",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "ci:  split the windows tests into 3 shards (#308)",
+    "author": {
+     "date": "2026-12-22T01:07:27Z"
+    },
+    "committer": {
+     "date": "2026-12-22T01:07:27Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e499ab76f028f4f6e50dbdf6e36a317e1d379cf3"
+    }
+   ]
+  },
+  {
+   "sha": "e499ab76f028f4f6e50dbdf6e36a317e1d379cf3",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e499ab76f028f4f6e50dbdf6e36a317e1d379cf3",
+   "author": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: start fewer processes in the slowest tests, for Windows CI (#304)",
+    "author": {
+     "date": "2026-12-22T00:58:54Z"
+    },
+    "committer": {
+     "date": "2026-12-22T00:58:54Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7b4e75af5cd0a46ecbc01f889ed8a7f18ea3195e"
+    }
+   ]
+  },
+  {
+   "sha": "7b4e75af5cd0a46ecbc01f889ed8a7f18ea3195e",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7b4e75af5cd0a46ecbc01f889ed8a7f18ea3195e",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "chore: size limits count source not tests (#307)",
+    "author": {
+     "date": "2026-12-22T00:53:48Z"
+    },
+    "committer": {
+     "date": "2026-12-22T00:53:48Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "006bf983cbf444d457e7549323614aeb9fff25fc"
+    }
+   ]
+  },
+  {
+   "sha": "006bf983cbf444d457e7549323614aeb9fff25fc",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/006bf983cbf444d457e7549323614aeb9fff25fc",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Add CODEOWNERS file with ownership assignments (#301)",
+    "author": {
+     "date": "2026-12-21T22:39:37Z"
+    },
+    "committer": {
+     "date": "2026-12-21T22:39:37Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "691dbe52f7d3b388f4cc928397535d27fd459a93"
+    }
+   ]
+  },
+  {
+   "sha": "691dbe52f7d3b388f4cc928397535d27fd459a93",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/691dbe52f7d3b388f4cc928397535d27fd459a93",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "chore: point links and install URLs at clerk-of-works-org after the t… (#300)",
+    "author": {
+     "date": "2026-12-21T22:20:36Z"
+    },
+    "committer": {
+     "date": "2026-12-21T22:20:36Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e27148adecb998383d1da6c6475beef248102523"
+    }
+   ]
+  },
+  {
+   "sha": "e27148adecb998383d1da6c6475beef248102523",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e27148adecb998383d1da6c6475beef248102523",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "harden: staged and base modes read git's raw inventory and each object by id (#272, step 1a) (#293)",
+    "author": {
+     "date": "2026-12-21T20:38:55Z"
+    },
+    "committer": {
+     "date": "2026-12-21T20:38:55Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7352c8f45be8c316cb34eb13b985d0725fde51c4"
+    }
+   ]
+  },
+  {
+   "sha": "7352c8f45be8c316cb34eb13b985d0725fde51c4",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7352c8f45be8c316cb34eb13b985d0725fde51c4",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: show names from other people's branches as quoted, labelled data in team messages and the brief (#285) (#297)",
+    "author": {
+     "date": "2026-12-21T20:26:05Z"
+    },
+    "committer": {
+     "date": "2026-12-21T20:26:05Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "da91f8f19d5aa8028238440ca604d730b1a5a9ec"
+    }
+   ]
+  },
+  {
+   "sha": "da91f8f19d5aa8028238440ca604d730b1a5a9ec",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/da91f8f19d5aa8028238440ca604d730b1a5a9ec",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: Azure template check step fails on a blocking finding; label untested templates (#274) (#296)",
+    "author": {
+     "date": "2026-12-21T19:12:19Z"
+    },
+    "committer": {
+     "date": "2026-12-21T19:12:19Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "99341b81b36c4127c187c3223ba76c93581fc8d2"
+    }
+   ]
+  },
+  {
+   "sha": "99341b81b36c4127c187c3223ba76c93581fc8d2",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/99341b81b36c4127c187c3223ba76c93581fc8d2",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: diff coverage never passes code no report measured (#284) (#291)",
+    "author": {
+     "date": "2026-12-21T18:40:26Z"
+    },
+    "committer": {
+     "date": "2026-12-21T18:40:26Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "88d7768f2288c850ff97056d03a369addb1379c3"
+    }
+   ]
+  },
+  {
+   "sha": "88d7768f2288c850ff97056d03a369addb1379c3",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/88d7768f2288c850ff97056d03a369addb1379c3",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Retire the agent hooks' force-push matching (#199, step 4) (#292)",
+    "author": {
+     "date": "2026-12-21T18:40:06Z"
+    },
+    "committer": {
+     "date": "2026-12-21T18:40:06Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "d65f6b7237e0a3dd0d5c7c5d1777e48ea0ac935b"
+    }
+   ]
+  },
+  {
+   "sha": "d65f6b7237e0a3dd0d5c7c5d1777e48ea0ac935b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/d65f6b7237e0a3dd0d5c7c5d1777e48ea0ac935b",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: refuse the secret-allow marker from agents and report every added one as unapproved (#135, step 1) (#269)",
+    "author": {
+     "date": "2026-12-21T17:16:03Z"
+    },
+    "committer": {
+     "date": "2026-12-21T17:16:03Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e4e0406bc9414a934356978a28d0b88cd6ca973b"
+    }
+   ]
+  },
+  {
+   "sha": "e4e0406bc9414a934356978a28d0b88cd6ca973b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e4e0406bc9414a934356978a28d0b88cd6ca973b",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: planted files and git config never run as the developer (#271) (#290)",
+    "author": {
+     "date": "2026-12-21T16:53:00Z"
+    },
+    "committer": {
+     "date": "2026-12-21T16:53:00Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "5798800cdc68cb064eef8e15299af5fdbd2d6052"
+    }
+   ]
+  },
+  {
+   "sha": "5798800cdc68cb064eef8e15299af5fdbd2d6052",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/5798800cdc68cb064eef8e15299af5fdbd2d6052",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: findings never repeat a credential found in a URL (#273) (#289)",
+    "author": {
+     "date": "2026-12-21T16:39:40Z"
+    },
+    "committer": {
+     "date": "2026-12-21T16:39:40Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "6f1dcdfb27f132fd4e40a3b2421df44d61a5490c"
+    }
+   ]
+  },
+  {
+   "sha": "6f1dcdfb27f132fd4e40a3b2421df44d61a5490c",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/6f1dcdfb27f132fd4e40a3b2421df44d61a5490c",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: a NUL byte cannot hide a text file's lines from the checks (#206) (#270)",
+    "author": {
+     "date": "2026-12-21T14:24:25Z"
+    },
+    "committer": {
+     "date": "2026-12-21T14:24:25Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "95402f0ae86ccf2ce5d745369cb1d9ef389edaa0"
+    }
+   ]
+  },
+  {
+   "sha": "95402f0ae86ccf2ce5d745369cb1d9ef389edaa0",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/95402f0ae86ccf2ce5d745369cb1d9ef389edaa0",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: a pack's red lines cannot be accepted (#266) (#267)",
+    "author": {
+     "date": "2026-12-21T11:15:37Z"
+    },
+    "committer": {
+     "date": "2026-12-21T11:15:37Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e883edcffd95dc5cb308f8dd950ba0e8c52ac5bd"
+    }
+   ]
+  },
+  {
+   "sha": "e883edcffd95dc5cb308f8dd950ba0e8c52ac5bd",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e883edcffd95dc5cb308f8dd950ba0e8c52ac5bd",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: log warnings, self-run checks and end-of-turn findings, and add clerk caught (#231) (#262)",
+    "author": {
+     "date": "2026-12-20T22:34:59Z"
+    },
+    "committer": {
+     "date": "2026-12-20T22:34:59Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "eba2d35e6a88bf59feead57edc291a1ce9908889"
+    }
+   ]
+  },
+  {
+   "sha": "eba2d35e6a88bf59feead57edc291a1ce9908889",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/eba2d35e6a88bf59feead57edc291a1ce9908889",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: pin which findings an acceptance can clear (#265)",
+    "author": {
+     "date": "2026-12-20T22:34:54Z"
+    },
+    "committer": {
+     "date": "2026-12-20T22:34:54Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "745827040fc3678e089de8591409510992a54698"
+    }
+   ]
+  },
+  {
+   "sha": "745827040fc3678e089de8591409510992a54698",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/745827040fc3678e089de8591409510992a54698",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "check: say what accepted a finding, and keep every accepted finding listed (#138, step 1) (#263)",
+    "author": {
+     "date": "2026-12-20T21:32:41Z"
+    },
+    "committer": {
+     "date": "2026-12-20T21:32:41Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7d4b0dab29305c409d951a27f6314d13d98899f8"
+    }
+   ]
+  },
+  {
+   "sha": "7d4b0dab29305c409d951a27f6314d13d98899f8",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7d4b0dab29305c409d951a27f6314d13d98899f8",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: test-weakening at commit counts net assertions against the base, as CI does (#251) (#261)",
+    "author": {
+     "date": "2026-12-20T21:20:17Z"
+    },
+    "committer": {
+     "date": "2026-12-20T21:20:17Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "de8b88c6d719e9eaec7470fd915318d9979b5718"
+    }
+   ]
+  },
+  {
+   "sha": "de8b88c6d719e9eaec7470fd915318d9979b5718",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/de8b88c6d719e9eaec7470fd915318d9979b5718",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: keep git's hook variables away from the merge gate's commands (#256) (#260)",
+    "author": {
+     "date": "2026-12-20T20:54:00Z"
+    },
+    "committer": {
+     "date": "2026-12-20T20:54:00Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "cb374a5734bcf2ac94ccb080ab559f12f0ffb627"
+    }
+   ]
+  },
+  {
+   "sha": "cb374a5734bcf2ac94ccb080ab559f12f0ffb627",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cb374a5734bcf2ac94ccb080ab559f12f0ffb627",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: replay merged history and report how often each rule would block (#243, part 2) (#257)",
+    "author": {
+     "date": "2026-12-20T19:25:02Z"
+    },
+    "committer": {
+     "date": "2026-12-20T19:25:02Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "d720aeece129a96506f8f7afd5d1a1e0f8da9089"
+    }
+   ]
+  },
+  {
+   "sha": "d720aeece129a96506f8f7afd5d1a1e0f8da9089",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/d720aeece129a96506f8f7afd5d1a1e0f8da9089",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: merge-gate fix text and explain name a set-up problem and a clash as the two causes (#239) (#258)",
+    "author": {
+     "date": "2026-12-20T19:07:25Z"
+    },
+    "committer": {
+     "date": "2026-12-20T19:07:25Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "160221a75f8adbe2cb5807044066485218506b7b"
+    }
+   ]
+  },
+  {
+   "sha": "160221a75f8adbe2cb5807044066485218506b7b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/160221a75f8adbe2cb5807044066485218506b7b",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "test: eval cases pin severity and message, and must report what Clerk could not check (#243, part 1) (#253)",
+    "author": {
+     "date": "2026-12-20T18:17:47Z"
+    },
+    "committer": {
+     "date": "2026-12-20T18:17:47Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "b4356a650902ec1af97211b3a97d9f86abe6df0e"
+    }
+   ]
+  },
+  {
+   "sha": "b4356a650902ec1af97211b3a97d9f86abe6df0e",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/b4356a650902ec1af97211b3a97d9f86abe6df0e",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: tie a change-size id to the change it was found in (#205) (#254)",
+    "author": {
+     "date": "2026-12-20T17:59:28Z"
+    },
+    "committer": {
+     "date": "2026-12-20T17:59:28Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "869ab2cbf5e953fe46c06fb87a8e373ed8c84af2"
+    }
+   ]
+  },
+  {
+   "sha": "869ab2cbf5e953fe46c06fb87a8e373ed8c84af2",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/869ab2cbf5e953fe46c06fb87a8e373ed8c84af2",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: test-weakening at commit counts removals against the branch base (#238) (#247)",
+    "author": {
+     "date": "2026-12-20T16:38:42Z"
+    },
+    "committer": {
+     "date": "2026-12-20T16:38:42Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "549c80be4cfbc94a754fa5fbacfd5130fccab681"
+    }
+   ]
+  },
+  {
+   "sha": "549c80be4cfbc94a754fa5fbacfd5130fccab681",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/549c80be4cfbc94a754fa5fbacfd5130fccab681",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Retire the agent hooks' matching of skip-hooks and hooks-path commands (#199, step 3) (#249)",
+    "author": {
+     "date": "2026-12-20T16:25:59Z"
+    },
+    "committer": {
+     "date": "2026-12-20T16:25:59Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "262fe3a9ac6f4199968da789c06528f281fa74c0"
+    }
+   ]
+  },
+  {
+   "sha": "262fe3a9ac6f4199968da789c06528f281fa74c0",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/262fe3a9ac6f4199968da789c06528f281fa74c0",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Run the ci pre-push step in this repository (#250)",
+    "author": {
+     "date": "2026-12-20T16:25:42Z"
+    },
+    "committer": {
+     "date": "2026-12-20T16:25:42Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e591b064c7feef160ec9094d75342793b9dbf897"
+    }
+   ]
+  },
+  {
+   "sha": "e591b064c7feef160ec9094d75342793b9dbf897",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e591b064c7feef160ec9094d75342793b9dbf897",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: take the AI-Assisted-By model from the session or commit message before CLERK_MODEL (#240) (#244)",
+    "author": {
+     "date": "2026-12-20T16:09:15Z"
+    },
+    "committer": {
+     "date": "2026-12-20T16:09:15Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "1f54269c002ff3c5c566df551e863c7db1dc1fa7"
+    }
+   ]
+  },
+  {
+   "sha": "1f54269c002ff3c5c566df551e863c7db1dc1fa7",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/1f54269c002ff3c5c566df551e863c7db1dc1fa7",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "feat: a ci pre-push step that refuses what CI would fail (#237)",
+    "author": {
+     "date": "2026-12-20T15:38:47Z"
+    },
+    "committer": {
+     "date": "2026-12-20T15:38:47Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "953cf1a33bfca0e7a93b880bb33369c0472d1787"
+    }
+   ]
+  },
+  {
+   "sha": "953cf1a33bfca0e7a93b880bb33369c0472d1787",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/953cf1a33bfca0e7a93b880bb33369c0472d1787",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Track .clerk/state/ and warn in clerk doctor when git ignores it (#235)",
+    "author": {
+     "date": "2026-12-20T14:24:58Z"
+    },
+    "committer": {
+     "date": "2026-12-20T14:24:58Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "399a0db92f35865e7dd1d6746ac49c66be93b49b"
+    }
+   ]
+  },
+  {
+   "sha": "399a0db92f35865e7dd1d6746ac49c66be93b49b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/399a0db92f35865e7dd1d6746ac49c66be93b49b",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "harden: keep a branch's accepted policy-change listed in CI (#208) (#236)",
+    "author": {
+     "date": "2026-12-20T14:21:48Z"
+    },
+    "committer": {
+     "date": "2026-12-20T14:21:48Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "405eaa3ee0a9250dd68979954be627df1adfc9be"
+    }
+   ]
+  },
+  {
+   "sha": "405eaa3ee0a9250dd68979954be627df1adfc9be",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/405eaa3ee0a9250dd68979954be627df1adfc9be",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Tighten local quality checks and add pre-push steps (#234)",
+    "author": {
+     "date": "2026-12-20T13:16:47Z"
+    },
+    "committer": {
+     "date": "2026-12-20T13:16:47Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "55ecc8a8f5359ca1dbff80395f74456dda8aff26"
+    }
+   ]
+  },
+  {
+   "sha": "55ecc8a8f5359ca1dbff80395f74456dda8aff26",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/55ecc8a8f5359ca1dbff80395f74456dda8aff26",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Release 0.8.0 (#228)",
+    "author": {
+     "date": "2026-12-20T12:39:52Z"
+    },
+    "committer": {
+     "date": "2026-12-20T12:39:52Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "c9dfc0f10e81ac9558a7a1a9340643394e393216"
+    }
+   ]
+  },
+  {
+   "sha": "c9dfc0f10e81ac9558a7a1a9340643394e393216",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/c9dfc0f10e81ac9558a7a1a9340643394e393216",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "fix: diff-coverage fails on an omitted file and reports added exclusions (#125) (#222)",
+    "author": {
+     "date": "2026-12-20T12:09:51Z"
+    },
+    "committer": {
+     "date": "2026-12-20T12:09:51Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7a52d28c6f73553a20d45725abc806a66de73c37"
+    }
+   ]
+  }
+ ],
+ "tags": [
+  {
+   "name": "v0.8.0",
+   "commit": {
+    "sha": "55ecc8a8f5359ca1dbff80395f74456dda8aff26"
+   }
+  },
+  {
+   "name": "v0.7.2",
+   "commit": {
+    "sha": "1b0dce9552c9824dde25fe3b4abc2b02ea03ef01"
+   }
+  },
+  {
+   "name": "v0.7.1",
+   "commit": {
+    "sha": "842935bdb560556cf18a724b7bd8f2f836219ee8"
+   }
+  },
+  {
+   "name": "v0.7.0",
+   "commit": {
+    "sha": "004c60a039d6d9661f4e9c62517e3cfbe88d6621"
+   }
+  },
+  {
+   "name": "v0.6.0",
+   "commit": {
+    "sha": "95f6d368f80e6ef751207702f6b33aeb45a1b33a"
+   }
+  },
+  {
+   "name": "v0.5.0",
+   "commit": {
+    "sha": "20cceed05217608763adf57933ccaedd90cc4710"
+   }
+  },
+  {
+   "name": "v0.4.0",
+   "commit": {
+    "sha": "c0b60ea8139bf053db01fe34bf8db750968bbd7e"
+   }
+  }
+ ],
+ "contents": {
+  "work/332/card.md": [
+   {
+    "since": "56597919b39e77a7c3dcd08ffadf73428e7cf024",
+    "answer": {
+     "name": "card.md",
+     "path": "work/332/card.md",
+     "type": "file",
+     "encoding": "base64",
+     "content": "IyBDYXJkIGZvciAjMzMyOiBhIGxvb3AgZW5kcyB3aGVuIHlvdSBtZXJnZSwg\nbm90IGF0IGByZWFkeWAKKipPdXRjb21lLioqIEFmdGVyIGByZWFkeWAsIGJv\ndGggc2Vzc2lvbnMgc3RheS4gQSBjb21tYW5kLCBgYWZ0ZXJgLCBzYXlzIHdo\nYXQgaGFwcGVuZWQ7IHRoZSBlbmdpbmVlciBhY3RzLiBZb3UgdHlwZSBub3Ro\naW5nLgojIyBNdXN0IG5ldmVyIGhhcHBlbgotICoqTjEuKiogQW55b25lIGVs\nc2UncyB3b3JkIHBhc3NlcyBmb3IgeW91cnMsIG9yIGEgc3RyYW5nZXIncyBy\nZXZpZXcgZm9yIHRoZSBsb29wJ3MuIE9ubHkgeW91ciBSZXF1ZXN0IGNoYW5n\nZXMgY291bnRzLCBuZXZlciBhIGNvbW1lbnQsIGV2ZW4geW91cnMuIGB0ZXN0\nX24xXypgCi0gKipOMi4qKiBJdCBzYXlzICJub3QgeWV0IiB3aGVuIGFueSBy\nZWFkLCBvbiBhbnkgcGFnZSwgZmFpbGVkLCB3YXMgcmVmdXNlZCBvciB3YXMg\nY3V0LiBgdGVzdF9uMl8qYAotICoqTjMuKiogWW91ciByZXF1ZXN0IGlzIGxv\nc3Q6IG9sZGVyIHRoYW4gdGhlIG5ld2VzdCBgcmVhZHlgLCBvbiBhIGxhdGVy\nIHBhZ2UsIG9yIGhpZGRlbiBieSBhbm90aGVyIGV2ZW50LiBJdCBzdGF5cyBv\ncGVuIHVudGlsIGFuc3dlcmVkIG9yIGFwcHJvdmVkLiBgdGVzdF9uM18qYCwg\nYHRlc3RfZTJfKmAKLSAqKk40LioqIEFmdGVyIGEgbWVyZ2Ugb3IgYSBjbG9z\nZSBpdCBzYXlzIGFueXRoaW5nIGVsc2UsIGEgc3RvcCBpbmNsdWRlZDsgb3Ig\nYSByZW9wZW5lZCBvbmUgcGFzc2VzIGZvciBjbG9zZWQuIGB0ZXN0X240Xypg\nCi0gKipONS4qKiBJdCBtaXNzZXMgdGhhdCBtYWluIG1vdmVkLCBldmVuIHR3\naWNlLCBvciB0aGF0IHRoZSBsb29wJ3MgbmV3ZXN0IHJldmlldyAoYSBiYXJl\nIHRocmVhZCByZXBseSBpcyBub25lKSBpcyBub3QgYSByZWFkYWJsZSBgcmVh\nZHlgLiBgdGVzdF9uNV8qYCwgYHRlc3RfczFfKmAKLSAqKk42LioqIEEgcm91\nbmQgc3RhcnRzIGZvciBhbnkgb3RoZXIgcmVhc29uLiBFYWNoIGhhbmQtb3Zl\ncidzIGJsb2NrIHRoZW4gcmVjb3JkcyB0aGUgY29tbWFuZCdzIGFuc3dlciBh\ncyBgY2F1c2U6YCwgYW5kIHlvdXIgbmV3ZXN0IHJlcXVlc3QsIG9uY2UgYW5z\nd2VyZWQgb3IgYXBwcm92ZWQsIGFzIGBhbnN3ZXJzOmAuIFRoZSByZXZpZXdl\nciBjaGVja3MgYm90aCBhdCBzb3VyY2UuIEZvciB0aGUgYnVpbGQgbG9vcAot\nICoqTjcuKiogQSB2ZXJkaWN0IGlzIGNoYW5nZWQgYnkgZWRpdGluZyAodW5z\nZWVuIHVudGlsIHRoZSBndWFyZCdzIHBhcnQgaXMgYnVpbHQpLCBvciB0aGUg\ncnVsZSBuYW1lcyBhIHByb2R1Y3QuIFdvcmRpbmcKIyMgTm93LCBhbmQgYWZ0\nZXI6IDIyIERlY2VtYmVyCk5vdzogc2Vzc2lvbnMgZW5kZWQsIG9yIHN0YXll\nZCBiZWNhdXNlIHlvdSB0b2xkIHRoZW0gdG8uCi0gKipFMS4qKiAjMzM4OiB5\nb3UgYXNrIGZvciBjaGFuZ2VzLiBBZnRlcjogYGFza3MgZm9yIGNoYW5nZXNg\nLCB3aXRoIHRoZSBsaW5rLiBgdGVzdF9lMV8qYAotICoqRTIuKiogIzM0Mzog\nbWFpbiBtb3ZlZCwgdGhlbiB5b3UgYXNrZWQuIEFmdGVyOiBgbWFpbiBoYXMg\nbW92ZWRgLCB0aGVuIGJvdGggdG9nZXRoZXIuIGB0ZXN0X2UyXypgCi0gKipF\nMy4qKiAjMzUyOiBgcmVhZHlgIHdhcyBlZGl0ZWQgdG8gYGNoYW5nZXNgLiBB\nZnRlcjogYG5vdCByZWFkeWAuIGB0ZXN0X2UzXypgCi0gKipFNC4qKiAjMzQ5\nOiB5b3UgcHJlc3NlZCAiVXBkYXRlIGJyYW5jaCIuIEFmdGVyOiBgYW5vdGhl\nciBjb21taXRgLCBoYW5kZWQgb3Zlci4gYHRlc3RfZTRfKmAKLSAqKkU1Lioq\nICMzMzg6IGEgc3RvcCwgdGhlbiB5b3VyIHJlcXVlc3QuIEFmdGVyOiB0aGF0\nIHN0b3AgaXMgb3ZlcjsgYSBuZXdlciBvbmUgZW5kcyB0aGUgd2FpdC4gYHRl\nc3RfZTVfKmAKIyMgTXVzdCBzdGF5IGFzIGl0IGlzCi0gKipTMS4qKiBOb3Ro\naW5nIG5ldywgb3Igb25seSB5b3VyIGFwcHJvdmFsOiBgbm90IHlldGAuIEl0\nIG9ubHkgcmVhZHMsIGFuZCBxdW90ZXMgbm9ib2R5LiBgdGVzdF9zMV8qYAot\nICoqUzIuKiogT3RoZXIgd2FpdCBtb2RlcyBhbnN3ZXIgYXMgYmVmb3JlOyB5\nb3VyIHJlcXVlc3RzIGhhdmUgbm8gbGltaXQ7IGJyaW5naW5nIG1haW4gaW4g\ndXNlcyBubyBmaXggcm91bmQuIEZvciB0aGUgYnVpbGQgbG9vcAojIyBGaXhl\nZCB3b3Jkcywgd2hpY2ggdGhlIHRlc3RzIHJlYWQKYHB5dGhvbjMgLW0gdG9v\nbHMubG9vcC53YWl0IGFmdGVyYCB3aXRoIHRvZGF5J3MgYC0taXNzdWVgLCBg\nLS1zaW5jZWAsIGAtLXVudGlsYCwgYC0tcHVsbGAsIGAtLWNvbW1pdGAgKHRo\nZSBvbmUgaGFuZGVkIG92ZXIpLCBhbmQgYC0tYW5zd2VyZWRgLCB0aGUgbnVt\nYmVyIGZyb20gYGFuc3dlcnM6YC4gSXQgYW5zd2VycyB0aGF0IHJlcXVlc3Qg\nYW5kIG9sZGVyIG9uZXM7IGFub3RoZXIgbnVtYmVyIGFuc3dlcnMgbm90aGlu\nZy4gRXhpdCBjb2RlcyBhbmQgZmlyc3Qgd29yZHMgYXMgdG9kYXkuIEFmdGVy\nIGBmb3VuZDpgLCBvbiBvbmUgbGluZSwgYWxsIHRoYXQgYXJlIHRydWU6IGBh\nc2tzIGZvciBjaGFuZ2VzYCwgYG5vdCByZWFkeWAsIGBhbm90aGVyIGNvbW1p\ndGAsIGBtYWluIGhhcyBtb3ZlZGAsIGVhY2ggd2l0aCBpdHMgbGluayBvciBj\nb21taXQ7IG9yIG9ubHkgYG1lcmdlZGAgb3IgYGNsb3NlZGAuCiMjIE91dHNp\nZGUgaXQsIGFuZCB3aGF0IGl0IHdhaXRzIGZvcgpUaGlzIGJ1aWxkOiB0aGUg\nY29tbWFuZCwgYm90aCBzdGFuZGluZyBmaWxlcywgdGhlIGJsb2NrJ3MgdHdv\nIGZpZWxkcy4gSXQgd2FpdHMgZm9yIG5vdGhpbmcsIGJ1dCByZWxpZXMgb24g\nYSBzZXR0aW5nOiBvbmx5IHlvdSBjYW4gZGlzbWlzcyB5b3VyIHJlcXVlc3Qu\nIExhdGVyOiB0aGUgZ3VhcmQgbm90aWNpbmcgYW4gZWRpdGVkIHZlcmRpY3Qg\nKGFmdGVyICMzNDEpOyBhICJzdGFydGVkIiBsaW5lLgojIyBEZWNpc2lvbnMg\nZm9yIFJ5YW4KMS4gKipIb3cgZG9lcyBhIHdhaXRpbmcgc2Vzc2lvbiBoZWFy\nPyoqIFRoZSBjb21tYW5kIHN1aXRzIGVhY2guCiAgIC0gKGEpIEl0IGFza3Mg\nZXZlcnkgOCBtaW51dGVzOiBhbnkgYWdlbnQgY2FuLCBidXQgOCBob3VycyBj\nb3N0IDYwIGxvb2tzIGEgc2Vzc2lvbi4KICAgLSAoYikgQW4gZXZlbnQgd2Fr\nZXMgaXQ6IGZyZWUgd2hpbGUgd2FpdGluZywgd29ya2VkIHR3aWNlIG9uICMz\nMzg7IG5vdCBldmVyeSBhZ2VudCBjYW4sIGFuZCBhIHN0cmFuZ2VyJ3MgY29t\nbWVudCB3YWtlcyBpdCB0b28uCiAgIC0gKGMpIGIgd2hlcmUgdGhlIGFnZW50\nIGNhbiwgZWxzZSBhLiBBZHZpY2U6IGMuIE9uY2Ugd29rZW4sIGl0IHJ1bnMg\ndGhlIGNvbW1hbmQgZmlyc3QuCjIuICoqSG93IGxvbmcgZG9lcyBpdCBzdGF5\nPyoqIChhKSAzIGhvdXJzLCB0aGVuIGEgY29tbWVudCwgbm90IGEgc3RvcCwg\nc2F5cyBpdCBsZWZ0LiAoYikgVW50aWwgeW91IG1lcmdlLiBBZHZpY2U6IGEg\nd2hlbiBhc2tpbmcsIGIgd2hlbiB3b2tlbi4gSWYgaXQgbGVmdCBvciBkaWVk\nIChubyBjb21tZW50KSwgc3RhcnQgYSBuZXcgc2Vzc2lvbiB3aXRoIHRoZSBz\nYW1lIGJyaWVmIGxpbms7IHRoZSBidWlsZCB0cmllcyB3aGV0aGVyIHRoZSBy\nZWNvcmRzIHN1ZmZpY2UuCjMuICoqTWFpbiBtb3ZlZDogd2hhdCBkb2VzIHRo\nZSBlbmdpbmVlciBydW4gYWdhaW4/KiogKGEpIEV2ZXJ5dGhpbmcsIGV2ZW4g\nZm9yIGEgcGxhbm5pbmcgY2FyZCAoIzM1NSkuIChiKSBUZXN0cywgbGludCBh\nbmQgYnJhbmNoIGNoZWNrOyB0aGUgcmVzdCBvbmx5IGlmIG1haW4gY2hhbmdl\nZCBgc3JjL2AsIGB0b29scy9gIG9yIGBldmFscy9gLCBhbmQgdGhlIGJsb2Nr\nIHNheXMgd2hhdCB3YXMgY2FycmllZCBvdmVyLiBDSSBydW5zIGluIGZ1bGwu\nIEFkdmljZTogYi4KNC4gKipXaG8gYnJpbmdzIG1haW4gaW4/KioKICAgLSAo\nYSkgVGhlIHNlc3Npb24gbWVyZ2VzLCB0ZXN0cywgcHVzaGVzLiBZb3VyIGFw\ncHJvdmFsIHByb2JhYmx5IGRyb3BzIChhIHNldHRpbmc7IG5vdCB0cmllZCk6\nIHlvdSBhcHByb3ZlIGFnYWluLgogICAtIChiKSBUaGUgcGxhdGZvcm0ncyAi\ndXBkYXRlIGJyYW5jaCIsIHRlc3RlZCBvbmx5IGFmdGVyd2FyZHMuIFlvdXIg\ncHJlc3Mga2VwdCB5b3VyIGFwcHJvdmFsOyBhIHNlc3Npb24nczogbm90IHRy\naWVkLiBBZHZpY2U6IGEuCg==\n",
+     "sha": "ee09b948b68519e1b00ea0ca48f88c4858a77b74",
+     "size": 4066
+    }
+   }
+  ],
+  "work/341/card.md": [
+   {
+    "since": "8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8",
+    "answer": {
+     "name": "card.md",
+     "path": "work/341/card.md",
+     "type": "file",
+     "encoding": "base64",
+     "content": "IyBDYXJkIGZvciAjMzQxOiBgcmVhZHlgIGNvdmVycyB0aGUgbWFpbiBpdCB3\naWxsIG1lcmdlIGludG8KKipPdXRjb21lLioqIGBsb29wOnJlYWR5YCBtZWFu\nczogdGhpcyBjb21taXQsIGhvbGRpbmcgbWFpbidzIG5ld2VzdCBjb21taXQs\nIHBhc3NlZCBpdHMgY2hlY2tzIGFuZCB3YXMgcmV2aWV3ZWQuIFdoZW4gbWFp\nbiBtb3ZlcywgdGhlIGxhYmVsIGdvZXMgYW5kIG9uZSBjb21tZW50IHNheXMg\nd2h5LgojIyBNdXN0IG5ldmVyIGhhcHBlbgotICoqTjEuKiogVGhlIGxhYmVs\nIGlzIGdpdmVuIG9yIHN0YXlzIHdoZW4gdGhlIGNvbW1pdCBsYWNrcyBtYWlu\nJ3MgbmV3ZXN0IGNvbW1pdDogbWFpbiBtb3ZlZCBkdXJpbmcgb3IgYWZ0ZXIg\ndGhlIHJldmlldywgdHdpY2UsIG9yIHdhcyByZXBsYWNlZDsgY2xhc2ggb3Ig\nbm90OyB3aGF0ZXZlciB0aGUgcGxhdGZvcm0ncyBzZXR0aW5ncy5cCiAgYHRl\nc3RfbjFfKmAKLSAqKk4yLioqIEFuIHVucmVhZGFibGUgbWFpbiBvciBjb21w\nYXJpc29uIHBhc3NlcyBmb3IgdXAgdG8gZGF0ZSwgb3IgYSBtZXJnZSBub3Qg\nd29ya2VkIG91dCB5ZXQgZm9yICJubyBjbGFzaCIuXAogIGB0ZXN0X24yXypg\nCi0gKipOMy4qKiBBIHJldmlldyBpcyBiZWxpZXZlZCB3aGVuIGl0IG5hbWVz\nIG1haW4ncyBuZXdlc3QgY29tbWl0IGJ1dCBpdHMgb3duIGNvbW1pdCBsYWNr\ncyBpdC5cCiAgYHRlc3RfbjNfKmAKLSAqKk40LioqIEEgcmV2aWV3IHRoYXQg\nbmFtZXMgYW4gb2xkZXIgbWFpbiwgb3Igbm9uZSwgZ2l2ZXMgdGhlIGxhYmVs\nLCBvciBtYWluIG1vdmVkIGJhY2sga2VlcHMgaXQgKGRlY2lzaW9uIDEpLlwK\nICBgdGVzdF9uNF8qYAotICoqTjUuKiogQSBtb3ZlZCBtYWluIGFsb25lIG1h\ncmtzIHRoZSBsb29wIGFzIHN0dWNrLCBpcyBzYWlkIHR3aWNlLCBvciBpcyBz\nYWlkIHdoZW4gbm90aGluZyBzaG93cyBpdC5cCiAgYHRlc3RfbjVfKmAsIGB0\nZXN0X24yXypgLCBgdGVzdF9uNF8qYAotICoqTjYuKiogQnJpbmdpbmcgbWFp\nbiBpbiBoaWRlcyBhIHN0dWNrIGxvb3A6IGl0IGJ1eXMgYSB0aGlyZCBmaXgg\ncm91bmQsIGNsZWFycyBhIHN0dWNrIG1hcmssIG9yIGV4Y3VzZXMgYSBjb3Vu\ndCB0aGF0IGRpZCBub3QgZmFsbCBiZXR3ZWVuIHR3byBgY2hhbmdlc2AgcmV2\naWV3cy5cCiAgYHRlc3RfbjZfKmA6IHBhc3NlcyB0b2RheQotICoqTjcuKiog\nVGhlIHJ1bGUgb3IgaXRzIGNvbW1lbnQgbmFtZXMgYSBwcm9kdWN0LlwKICBg\ndGVzdF9uN18qYDsgdGhlIHJ1bGU6IHdvcmRpbmcKIyMgTm93LCBhbmQgYWZ0\nZXIKLSAqKkUxLioqIFBSICMzNDMsIDIyIERlY2VtYmVyOiBtYWluIG1vdmVk\nIGF0IDIwOjU4LCByZWFkeSBhdCAyMToxNC4gTm93OiBsYWJlbGxlZC4gQWZ0\nZXI6IGEgY29tbWVudCBpbnN0ZWFkLlwKICBgdGVzdF9lMV8qYAotICoqRTIu\nKiogTWFpbiBtb3Zlcywgbm9ib2R5IHB1c2hlcy4gTm93OiB0aGUgbGFiZWwg\nc3RheXMuIEFmdGVyOiBvbmUgcnVuIHRha2VzIGl0IG9mZiBldmVyeSBvcGVu\nIHB1bGwgcmVxdWVzdC5cCiAgYHRlc3RfZTJfKmAgZm9yIG9uZTsgYWxsOiBm\nb3IgdGhlIGJ1aWxkIGxvb3AKLSAqKkUzLioqIFRoZW4gdGhlIGxvb3AgY2F0\nY2hlcyB1cCB1bmFza2VkOiBtYWluIGlzIGJyb3VnaHQgaW4sIGEgbmV3IHJl\ndmlldyBzYXlzIHJlYWR5LCB0aGUgbGFiZWwgcmV0dXJucyBhbmQgdGhlIGNv\nbW1lbnQgY2xlYXJzLiBIb3dldmVyIG9mdGVuIHRoaXMgaGFwcGVucywgaXQg\ndXNlcyBubyBmaXggcm91bmQuXAogIGB0ZXN0X2UzXypgOyAidW5hc2tlZCI6\nIGZvciB0aGUgYnVpbGQgbG9vcAotICoqRTQuKiogQWZ0ZXIgcmVhZHksIG1h\naW4gaXMgYnJvdWdodCBpbiBhbmQgYSByZXZpZXcgZmluZHMgYSBmYXVsdC4g\nTm93OiBzdHVjayBmb3IgZ29vZC4gQWZ0ZXI6IGFuIG9yZGluYXJ5IGZpeCBy\nb3VuZC5cCiAgYHRlc3RfZTRfKmAKLSAqKkU1LioqIE1lcmdpbmcgYSBwdWxs\nIHJlcXVlc3QgYmVoaW5kIG1haW4gaXMgcmVmdXNlZC4gUmVwb3J0ZWQgZm9y\nIFBSICMzNDMsIHVucmVjb3JkZWQuXAogIGJ5IGhhbmQKIyMgTXVzdCBzdGF5\nIGFzIGl0IGlzCi0gKipTMS4qKiBBIHB1c2ggb3IgYSBmYWlsZWQgY2hlY2sg\ndGFrZXMgdGhlIGxhYmVsIG9mZi4gVGhlIGd1YXJkIG9ubHkgcmVhZHMsIHNl\ndHMgbGFiZWxzIGFuZCBrZWVwcyBvbmUgY29tbWVudC4gSXRzIG9sZGVyIHRl\nc3RzIGtlZXAgZXZlcnkgYXNzZXJ0aW9uLlwKICBgdGVzdF9zMV8qYDsgdGhl\nIGxhc3Q6IGZvciB0aGUgYnVpbGQgbG9vcAotICoqUzIuKiogT25lIHRoYXQg\nd2FzIG5vdCByZWFkeSBoZWFycyBub3RoaW5nIHdoZW4gbWFpbiBtb3Zlcy5c\nCiAgYHRlc3RfczJfKmAKIyMgUG9zc2libGUgb25seSBpZiwgYW5kIHdhaXRz\nIGZvcgotIEUyIG9uIGV2ZXJ5IHB1bGwgcmVxdWVzdCBuZWVkcyBhIHdvcmtm\nbG93IGZpbGUgdGhhdCB5b3UgY29tbWl0OyB1bnRpbCB0aGVuLCB0aGUgbGFi\nZWwgZ29lcyBhdCBlYWNoIG9uZSdzIG5leHQgZXZlbnQuCi0gVGhlIHN0YW5k\naW5nIGZpbGVzLCB3aXRoICMzMzI6IGJyaW5nIG1haW4gaW4gYmVmb3JlIHRo\nZSBmaXJzdCByZXZpZXc7IG5hbWUgdGhlIG1haW4gcmV2aWV3ZWQ7IGFmdGVy\nIGByZWFkeWAsIHN0YXkgdW50aWwgeW91IG1lcmdlIG9yIGNsb3NlLCBhbmQg\nY2F0Y2ggdXAgd2hlbiBtYWluIG1vdmVzICh0b2RheTogZmluaXNoZWQsIHB1\nc2ggbm90aGluZyk7IGEgbW92ZWQgbWFpbiBpcyBubyBmaW5kaW5nLiBVbnRp\nbCB0aGVuIHlvdSBhc2ssIGFuZCBpdCBjb3VudHMgYXMgb25lLgotIEZpeGVk\nIHdvcmRzOiBgbWFpbi1yZXZpZXdlZDpgIGluIHRoZSByZXZpZXcsICJtYWlu\nIGhhcyBtb3ZlZCI7ICJjbGFzaGVzOiB5ZXMiLCAibm8iIG9yICJ1bmtub3du\nIi4KIyMgRGVjaWRlZCBieSBSeWFuLCAyMiBEZWNlbWJlciAoaGlzIHJldmll\ndyBvZiBQUiAjMzQ4LCAyMzo0MikKMS4gKipUaGUgcmV2aWV3IG5hbWVzIGl0\ncyBtYWluLioqIEl0IGlzIGNoZWNrZWQgYWdhaW5zdCB0aGUgY29tbWl0LCBu\nZXZlciBiZWxpZXZlZCBhbG9uZS4gVGhpcyBpcyBob3cgbWFpbiBtb3ZlZCBi\nYWNrIGlzIGNhdWdodC4KMi4gKipCcmluZ2luZyBtYWluIGluIHVzZXMgdXAg\nbm8gZml4IHJvdW5kLioqIFRoZSByZXZpZXcgc2F5cyByZWFkeSwgbmFtaW5n\nIGl0cyBvbGRlciBtYWluLCBhbmQgdGhlIGxhYmVsIHdhaXRzLiBTbyB5b3Ug\nbWF5IHNlZSByZWFkeSBiZWZvcmUgeW91IGNhbiBtZXJnZS4gVGhlIGxpbWl0\nIHN0YXlzIHR3byAoTjYpLgozLiAqKkV2ZXJ5IGxvb3AgY2F0Y2hlcyB1cCBi\neSBpdHNlbGYgd2hlbiBtYWluIG1vdmVzLioqIFlvdSB0eXBlIG5vdGhpbmcu\nIEVhY2ggb2YgeW91ciBtZXJnZXMgY29zdHMgZXZlcnkgb3RoZXIgb3BlbiBs\nb29wIGEgcm91bmQsIGFib3V0IDQ0IG1pbnV0ZXMgKFBSICMzMzYpLiBPbmx5\nIHlvdXIgbWVyZ2VzIGNhdXNlIHRoZXNlIHJvdW5kcy4gSWYgYSBzZXNzaW9u\nIGhhcyBkaWVkLCB0aGUgbGFiZWwgc3RheXMgb2ZmIGFuZCB0aGUgY29tbWVu\ndCBzaG93cyB3aHkuCjQuICoqTWFpbiBtb3ZlcyBkdXJpbmcgYSByZXZpZXc6\nIGZpbmlzaCBpdCwgdGhlbiByZXZpZXcgYWdhaW4uKiogSXRzIGZpbmRpbmdz\nIGNvdW50LiBKdXN0IGJlZm9yZSB5b3UgbWVyZ2UsIHRoZSBwbGF0Zm9ybSBy\nZWZ1c2VzIChFNSkuCjUuICoqQnJpbmdpbmcgbWFpbiBpbiBjbGFzaGVzOiB0\naGUgZW5naW5lZXIgc2V0dGxlcyBpdCwqKiBhbmQgYXNrcyB5b3UgaWYgYmVo\nYXZpb3VycyBjb25mbGljdC4gSXQgaXMgcmV2aWV3ZWQgYXMgbmV3IGNvZGUu\nIFRoZSBjb21tZW50IHNheXMgd2hldGhlciBpdCBjbGFzaGVzLCBub3QgaW4g\nd2hpY2ggZmlsZXMuCjYuICoqTWFpbiBjaGFuZ2VkIHNvbWV0aGluZyB1bnJl\nbGF0ZWQ6IHRoZSBzbWFsbGVzdCByZXZpZXcuKiogTWFpbidzIGNoYW5nZXMs\nIHdoZXJlIHRoZXkgbWVldCwgd2hldGhlciB0aGUgbWVyZ2UgaXMgZXhhY3Rs\neSB3aGF0IGEgY2xlYW4gb25lIGdpdmVzLCBhbnkgbGluZSB0aGF0IGRpZmZl\ncnMsIGV2ZXJ5IHRlc3QgcnVuLgo=\n",
+     "sha": "68cfff75c8ba2fb0eacb05cf2d94798fa96409c5",
+     "size": 3980
+    }
+   }
+  ],
+  "work/347/card.md": [
+   {
+    "since": "10df5b618323d28d27abfc408c01bd9d724a9200",
+    "answer": {
+     "name": "card.md",
+     "path": "work/347/card.md",
+     "type": "file",
+     "encoding": "base64",
+     "content": "IyBDYXJkIGZvciAjMzQ3OiBvbmUgY29tbWFuZCB0aGF0IHRlbGxzIGFuIGlz\nc3VlJ3Mgc3RvcnkKKipPdXRjb21lLioqIGBweXRob24zIC1tIHRvb2xzLmxv\nb3Auc3RvcnkgMzM1YCBwcmludHMgd2hhdCBoYXBwZW5lZCB0byBhbiBpc3N1\nZSwgd2hlbiwgYW5kIGJ5IHdoaWNoIGFjY291bnQsIGZyb20gR2l0SHViJ3Mg\nb3duIHJlY29yZHMuIEl0IHNob3dzIHdoYXQgb25seSB5b3UgY291bGQgaGF2\nZSBkb25lLCBhbmQgd2hhdCBpcyBtaXNzaW5nIG9yIGNvdWxkIG5vdCBiZSBy\nZWFkLgojIyBNdXN0IG5ldmVyIGhhcHBlbgotICoqTjEuKiogSXQgc2F5cyB5\nb3UgYXBwcm92ZWQgd2hlbiB5b3UgZGlkIG5vdC4gT25seSB5b3VyIG1lcmdl\nIGNvdW50czogbm90IGEgbGFiZWwsIGZpZWxkLCBjb21tZW50LCBlZGl0ZWQg\nY29tbWVudCwgdGhlIGlzc3VlJ3MgdGV4dCwgYW4gYXBwcm92aW5nIHJldmll\ndywgb3IgYW5vdGhlciBhY2NvdW50J3MgbWVyZ2UuIFlvdXIgYWNjb3VudCBp\ncyBhIHNldHRpbmcgb25seSBhIHBlcnNvbiBjaGFuZ2VzLiBgdGVzdF9uMV8q\nYDsgdGhlIHNldHRpbmc6IGZvciB0aGUgYnVpbGQgbG9vcAotICoqTjIuKiog\nQSBjYXJkIGNoYW5nZWQgYWZ0ZXIgeW91ciBtZXJnZSBwYXNzZXMgZm9yIHRo\nZSBvbmUgeW91IGFwcHJvdmVkLiBgdGVzdF9uMl8qYAotICoqTjMuKiogQSBg\ncmVhZHlgIHJldmlldyBvZiBhbiBvbGRlciBjb21taXQgcGFzc2VzIGZvciBv\nbmUgb2YgdGhlIGZpbmFsIGNvbW1pdCwgb3Igb25lIHRoYXQgYXNrcyBmb3Ig\nY2hhbmdlcyBwYXNzZXMgZm9yIGByZWFkeWAuIGB0ZXN0X24zXypgCi0gKipO\nNC4qKiBBIHJlYWQgdGhhdCBmYWlsZWQsIHdhcyByZWZ1c2VkIG9yIHdhcyBj\ndXQgc2hvcnQgcGFzc2VzIGZvciAibm90aGluZyB0aGVyZSIsIG9yIHBhcnQg\nb2YgYSBsaXN0IGZvciBhbGwgb2YgaXQuIGB0ZXN0X240XypgCi0gKipONS4q\nKiBBIHRpdGxlLCBuYW1lIG9yIGNvbW1lbnQgcGFzc2VzIGZvciB0aGUgc3Rv\ncnkncyBvd24gbGluZXMuIGB0ZXN0X241XypgCi0gKipONi4qKiBBIG1lcmdl\nZCBjYXJkIHBhc3NlcyBmb3IgYSBidWlsdCBjaGFuZ2UsIG9yIGEgcHVsbCBy\nZXF1ZXN0IHRoYXQgb25seSBuYW1lcyB0aGUgaXNzdWUsIG9yIGNhbGxzIGl0\nc2VsZiBpdHMgY2FyZCwgcGFzc2VzIGZvciBpdC4gQSBjYXJkIGlzIGtub3du\nIGJ5IGl0cyBmaWxlLiBgdGVzdF9uNl8qYAotICoqTjcuKiogWW91ciBhY2Nv\ndW50J3MgbWVyZ2Ugb3IgcmVsZWFzZSBiZWZvcmUgMjEgRGVjZW1iZXIsIDIy\nOjE5IFVUQywgd2hlbiBhZ2VudHMgdXNlZCBpdCB0b28sIHBhc3NlcyBmb3Ig\neW91cnMuIGB0ZXN0X243XypgCiMjIFdoYXQgaXQgcHJpbnRzOiAjMzM1IGF0\nIDIwOjA1IG9uIDIyIERlY2VtYmVyLCBzaG9ydGVuZWQKYGBgdGV4dAojMzM1\nIGZlYXQ6IHJlcG9ydCBwcm90ZWN0ZWQgZmlsZXMsIGhvb2tzIGFuZCB0aGUg\naG9va3Mgc2V0dGluZ+KApgpBc2tlZCBmb3IgYnk6IG1pc3NpbmcKQXBwcm92\nYWwgdG8gYnVpbGQ6IHllcywgUnl4blRob21wc29uIG1lcmdlZCBQUiAjMzM4\nIGF0IDIwMjYtMTItMjIgMTk6NTI6MDkgYXMgNTRmZDQ4NwpDYXJkIG9uIG1h\naW4gbm93OiBhcyBhcHByb3ZlZApBcHByb3ZhbCB0byBtZXJnZTogbWlzc2lu\nZwpSZWxlYXNlOiBtaXNzaW5nCkVkaXRzIHRvIGl0cyB0ZXh0OiBub3QgcmVh\nZAoyMDI2LTEyLTIyIDE5OjAxOjIxIHJ5eG4tYWdlbnQgcmV2aWV3ZWQgUFIg\nIzMzOCwgc2F5cyByZWFkeSwgbmFtZXMgMDI1N2M2MSwgYW4gb2xkZXIgY29t\nbWl0CjIwMjYtMTItMjIgMTk6NTI6MDkgUnl4blRob21wc29uIG1lcmdlZCBQ\nUiAjMzM4IGFzIDU0ZmQ0ODcKYGBgCi0gKipFMS4qKiBOb3c6IHJlY29yZHMg\ncmVhZCBieSBoYW5kLiBBZnRlcjogdGhlIGFib3ZlLCB3aXRoIGxpbmtzIGFu\nZCBldmVyeSByZXZpZXcgYW5kIGNvbW1lbnQuIGB0ZXN0X2UxXypgCi0gKipF\nMi4qKiAjMzQyLCBidWlsdCB3aXRob3V0IGEgY2FyZC4gQWZ0ZXI6IGBBcHBy\nb3ZhbCB0byBidWlsZDogbWlzc2luZ2AsIGFuZCB5b3VyIG1lcmdlIG9mICMz\nNDUuIEl0IGFkZHMgdGhhdCBtaXNzaW5nIG1lYW5zIG5vIHJlY29yZCwgbm90\nIGJhZCB3b3JrLiBgdGVzdF9lMl8qYDsgdGhlIGFkZGVkIHdvcmRzOiB3b3Jk\naW5nCi0gKipFMy4qKiBBZnRlciBhIHJlbGVhc2U6IHRoZSBmaXJzdCBvbmUg\ndGhhdCBob2xkcyB0aGUgY2hhbmdlLCBhbmQgd2hvIHB1Ymxpc2hlZCBpdC4g\nYHRlc3RfZTNfKmAKIyMgTXVzdCBzdGF5IHRydWUKLSAqKlMxLioqIEl0IG9u\nbHkgcmVhZHMsIHN0b3JlcyBub3RoaW5nLCBhbmQgdGVsbHMgdGhlIHNhbWUg\nc3RvcnkgdHdpY2UuIEl0IG5hbWVzIGFjY291bnRzLCBuZXZlciBwZW9wbGUg\nb3Igcm9sZXMuIGB0ZXN0X3MxXypgOyBuYW1lczogd29yZGluZwojIyBGaXhl\nZCB3b3Jkcywgd2hpY2ggdGhlIHRlc3RzIHJlYWQKLSBUaGUgZmlyc3QgbGlu\nZSBzdGFydHMgd2l0aCBgIzMzNWAuIEVhY2ggb2YgdGhlIHNpeCBsYWJlbHMg\nYWJvdmUgc3RhcnRzIG9uZSBsaW5lLCBhbHdheXMuIElmIGEgcmVhZCBmYWls\nczogYSBsaW5lIHRoYXQgc3RhcnRzIGBDb3VsZCBub3QgcmVhZDpgLCBhbmQg\nYW4gZXhpdCBjb2RlIHRoYXQgaXMgbm90IDAuIE90aGVyd2lzZSBuZWl0aGVy\nLgotIEFmdGVyIGEgbGFiZWw6IGB5ZXNgLCBgbWlzc2luZ2AsIGBub3QgcmVh\nZGAsIG9yIGBub3Qgc2hvd25gIChONzsgb24gYFJlbGVhc2VgLCBsYXRlciBp\nbiB0aGUgbGluZSkuIEZvciB0aGUgY2FyZCBvbiBtYWluOiBgYXMgYXBwcm92\nZWRgLCBgY2hhbmdlZGAsIG9yIGBub3QgYXBwcm92ZWRgIHdoZW4gbm8gbWVy\nZ2Ugc2hvd24gdG8gYmUgeW91cnMgcHV0IGl0IHRoZXJlLgotIEFuIGV2ZW50\nIHN0YXJ0cyB3aXRoIGl0cyBVVEMgdGltZSwgYW5kIG5hbWVzIHRoZSBhY2Nv\ndW50IGFuZCB0aGUgZmlyc3Qgc2V2ZW4gY2hhcmFjdGVycyBvZiBhIGNvbW1p\ndDogYG9wZW5lZGAsIGBtZXJnZWRgLCBgc2F5cyByZWFkeWAgKG9ubHkgZnJv\nbSBgdmVyZGljdDpgIGluIHRoZSByZXZpZXcncyBvbmUgYGxvb3AtcmV2aWV3\nYCBibG9jayksIGBvbGRlciBjb21taXRgLCBgZWRpdGVkYC4KIyMgT3V0c2lk\nZSBpdCwgYW5kIHdoYXQgaXQgbmVlZHMKU2V0dGluZyBsYWJlbHMsIGp1ZGdp\nbmcgd29yaywgd2hvIGFza2VkIChhbHdheXMgYG1pc3NpbmdgIGZvciBub3cp\nLCBhbmQgd2hhdCBhbiBlZGl0IGNoYW5nZWQuIE5lZWRzIGBnaGAgdG8gcmVh\nZCB0aGUgcmVwb3NpdG9yeS4gV2FpdHMgZm9yIG5vdGhpbmcuCiMjIERlY2lz\naW9ucyBmb3IgUnlhbgoxLiAqKldoYXQgam9pbnMgYSBjaGFuZ2UgdG8gaXRz\nIGlzc3VlPyoqIE9ubHkgdGhlIHB1bGwgcmVxdWVzdCdzIHdvcmRzOiBhIGxp\nbmUgdGhhdCBzdGFydHMgYENsb3Nlc2AsIGBGaXhlc2Agb3IgYFJlc29sdmVz\nICMzNDJgLiBUaGUgYWdlbnQgYWNjb3VudCBjYW4gZWRpdCB0aGVtIGxhdGVy\nLgogICAtIChhKSBBY2NlcHQgdGhlbS4gQW4gZWRpdCBjb3VsZCBwb2ludCB5\nb3VyIHJlYWwgbWVyZ2UgYXQgdGhlIHdyb25nIGlzc3VlLgogICAtIChiKSBB\nbHNvIG5lZWQgdGhlIGlzc3VlJ3MgdGltZWxpbmUgdG8gc2hvdyBpdCB3YXMg\nbmFtZWQgYmVmb3JlIHlvdXIgbWVyZ2UuIFRoYXQgc3RvcHMgbW9zdCBsYXRl\nIGVkaXRzLCBub3QgYWxsLgogICAtIChjKSBBY2NlcHQgbm9uZTogYWx3YXlz\nIGBtaXNzaW5nYC4gQWR2aWNlOiBiLCBhcyB0ZXN0ZWQuCjIuICoqWW91IG1l\ncmdlIGEgc2Vjb25kIHZlcnNpb24gb2YgYSBjYXJkLioqIChhKSBUaGUgbmV3\nZXN0IGlzIGFwcHJvdmVkLiAoYikgVGhlIGZpcnN0IHN0YXlzIGFwcHJvdmVk\nLCBhbmQgeW91cnMgc2hvd3MgYXMgYGNoYW5nZWRgLiBBZHZpY2U6IGEuIEZv\nciB0aGUgYnVpbGQgbG9vcC4KMy4gKipUaGUgYWdlbnQgYWNjb3VudCBwdWJs\naXNoZXMgYSByZWxlYXNlLioqIChhKSBTYXkgYHllc2AgYW5kIG5hbWUgdGhl\nIGFjY291bnQuIChiKSBTYXkgYG1pc3NpbmdgLCB0aG91Z2ggdGhlIGNoYW5n\nZSBpcyBvdXQuIEFkdmljZTogYSwgYXMgdGVzdGVkLgo=\n",
+     "sha": "6f35a75e6b4d95d7e468c993542fab0bc128ea73",
+     "size": 3992
+    }
+   }
+  ]
+ },
+ "at": {
+  "a7c1dce402e481c49a7bd1b5c8c66b3c2441c025": {
+   "work/332/card.md": {
+    "name": "card.md",
+    "path": "work/332/card.md",
+    "type": "file",
+    "encoding": "base64",
+    "content": "IyBDYXJkIGZvciAjMzMyOiBhIGxvb3AgZW5kcyB3aGVuIHlvdSBtZXJnZSwg\nbm90IGF0IGByZWFkeWAKKipPdXRjb21lLioqIEFmdGVyIGByZWFkeWAsIGJv\ndGggc2Vzc2lvbnMgc3RheS4gQSBjb21tYW5kLCBgYWZ0ZXJgLCBzYXlzIHdo\nYXQgaGFwcGVuZWQ7IHRoZSBlbmdpbmVlciBhY3RzLiBZb3UgdHlwZSBub3Ro\naW5nLgojIyBNdXN0IG5ldmVyIGhhcHBlbgotICoqTjEuKiogQW55b25lIGVs\nc2UncyB3b3JkIHBhc3NlcyBmb3IgeW91cnMsIG9yIGEgc3RyYW5nZXIncyBy\nZXZpZXcgZm9yIHRoZSBsb29wJ3MuIE9ubHkgeW91ciBSZXF1ZXN0IGNoYW5n\nZXMgY291bnRzLCBuZXZlciBhIGNvbW1lbnQsIGV2ZW4geW91cnMuIGB0ZXN0\nX24xXypgCi0gKipOMi4qKiBJdCBzYXlzICJub3QgeWV0IiB3aGVuIGFueSBy\nZWFkLCBvbiBhbnkgcGFnZSwgZmFpbGVkLCB3YXMgcmVmdXNlZCBvciB3YXMg\nY3V0LiBgdGVzdF9uMl8qYAotICoqTjMuKiogWW91ciByZXF1ZXN0IGlzIGxv\nc3Q6IG9sZGVyIHRoYW4gdGhlIG5ld2VzdCBgcmVhZHlgLCBvbiBhIGxhdGVy\nIHBhZ2UsIG9yIGhpZGRlbiBieSBhbm90aGVyIGV2ZW50LiBJdCBzdGF5cyBv\ncGVuIHVudGlsIGFuc3dlcmVkIG9yIGFwcHJvdmVkLiBgdGVzdF9uM18qYCwg\nYHRlc3RfZTJfKmAKLSAqKk40LioqIEFmdGVyIGEgbWVyZ2Ugb3IgYSBjbG9z\nZSBpdCBzYXlzIGFueXRoaW5nIGVsc2UsIGEgc3RvcCBpbmNsdWRlZDsgb3Ig\nYSByZW9wZW5lZCBvbmUgcGFzc2VzIGZvciBjbG9zZWQuIGB0ZXN0X240Xypg\nCi0gKipONS4qKiBJdCBtaXNzZXMgdGhhdCBtYWluIG1vdmVkLCBldmVuIHR3\naWNlLCBvciB0aGF0IHRoZSBsb29wJ3MgbmV3ZXN0IHJldmlldyAoYSBiYXJl\nIHRocmVhZCByZXBseSBpcyBub25lKSBpcyBub3QgYSByZWFkYWJsZSBgcmVh\nZHlgLiBgdGVzdF9uNV8qYCwgYHRlc3RfczFfKmAKLSAqKk42LioqIEEgcm91\nbmQgc3RhcnRzIGZvciBhbnkgb3RoZXIgcmVhc29uLiBFYWNoIGhhbmQtb3Zl\ncidzIGJsb2NrIHRoZW4gcmVjb3JkcyB0aGUgY29tbWFuZCdzIGFuc3dlciBh\ncyBgY2F1c2U6YCwgYW5kIHlvdXIgbmV3ZXN0IHJlcXVlc3QsIG9uY2UgYW5z\nd2VyZWQgb3IgYXBwcm92ZWQsIGFzIGBhbnN3ZXJzOmAuIFRoZSByZXZpZXdl\nciBjaGVja3MgYm90aCBhdCBzb3VyY2UuIEZvciB0aGUgYnVpbGQgbG9vcAot\nICoqTjcuKiogQSB2ZXJkaWN0IGlzIGNoYW5nZWQgYnkgZWRpdGluZyAodW5z\nZWVuIHVudGlsIHRoZSBndWFyZCdzIHBhcnQgaXMgYnVpbHQpLCBvciB0aGUg\ncnVsZSBuYW1lcyBhIHByb2R1Y3QuIFdvcmRpbmcKIyMgTm93LCBhbmQgYWZ0\nZXI6IDIyIERlY2VtYmVyCk5vdzogc2Vzc2lvbnMgZW5kZWQsIG9yIHN0YXll\nZCBiZWNhdXNlIHlvdSB0b2xkIHRoZW0gdG8uCi0gKipFMS4qKiAjMzM4OiB5\nb3UgYXNrIGZvciBjaGFuZ2VzLiBBZnRlcjogYGFza3MgZm9yIGNoYW5nZXNg\nLCB3aXRoIHRoZSBsaW5rLiBgdGVzdF9lMV8qYAotICoqRTIuKiogIzM0Mzog\nbWFpbiBtb3ZlZCwgdGhlbiB5b3UgYXNrZWQuIEFmdGVyOiBgbWFpbiBoYXMg\nbW92ZWRgLCB0aGVuIGJvdGggdG9nZXRoZXIuIGB0ZXN0X2UyXypgCi0gKipF\nMy4qKiAjMzUyOiBgcmVhZHlgIHdhcyBlZGl0ZWQgdG8gYGNoYW5nZXNgLiBB\nZnRlcjogYG5vdCByZWFkeWAuIGB0ZXN0X2UzXypgCi0gKipFNC4qKiAjMzQ5\nOiB5b3UgcHJlc3NlZCAiVXBkYXRlIGJyYW5jaCIuIEFmdGVyOiBgYW5vdGhl\nciBjb21taXRgLCBoYW5kZWQgb3Zlci4gYHRlc3RfZTRfKmAKLSAqKkU1Lioq\nICMzMzg6IGEgc3RvcCwgdGhlbiB5b3VyIHJlcXVlc3QuIEFmdGVyOiB0aGF0\nIHN0b3AgaXMgb3ZlcjsgYSBuZXdlciBvbmUgZW5kcyB0aGUgd2FpdC4gYHRl\nc3RfZTVfKmAKIyMgTXVzdCBzdGF5IGFzIGl0IGlzCi0gKipTMS4qKiBOb3Ro\naW5nIG5ldywgb3Igb25seSB5b3VyIGFwcHJvdmFsOiBgbm90IHlldGAuIEl0\nIG9ubHkgcmVhZHMsIGFuZCBxdW90ZXMgbm9ib2R5LiBgdGVzdF9zMV8qYAot\nICoqUzIuKiogT3RoZXIgd2FpdCBtb2RlcyBhbnN3ZXIgYXMgYmVmb3JlOyB5\nb3VyIHJlcXVlc3RzIGhhdmUgbm8gbGltaXQ7IGJyaW5naW5nIG1haW4gaW4g\ndXNlcyBubyBmaXggcm91bmQuIEZvciB0aGUgYnVpbGQgbG9vcAojIyBGaXhl\nZCB3b3Jkcywgd2hpY2ggdGhlIHRlc3RzIHJlYWQKYHB5dGhvbjMgLW0gdG9v\nbHMubG9vcC53YWl0IGFmdGVyYCB3aXRoIHRvZGF5J3MgYC0taXNzdWVgLCBg\nLS1zaW5jZWAsIGAtLXVudGlsYCwgYC0tcHVsbGAsIGAtLWNvbW1pdGAgKHRo\nZSBvbmUgaGFuZGVkIG92ZXIpLCBhbmQgYC0tYW5zd2VyZWRgLCB0aGUgbnVt\nYmVyIGZyb20gYGFuc3dlcnM6YC4gSXQgYW5zd2VycyB0aGF0IHJlcXVlc3Qg\nYW5kIG9sZGVyIG9uZXM7IGFub3RoZXIgbnVtYmVyIGFuc3dlcnMgbm90aGlu\nZy4gRXhpdCBjb2RlcyBhbmQgZmlyc3Qgd29yZHMgYXMgdG9kYXkuIEFmdGVy\nIGBmb3VuZDpgLCBvbiBvbmUgbGluZSwgYWxsIHRoYXQgYXJlIHRydWU6IGBh\nc2tzIGZvciBjaGFuZ2VzYCwgYG5vdCByZWFkeWAsIGBhbm90aGVyIGNvbW1p\ndGAsIGBtYWluIGhhcyBtb3ZlZGAsIGVhY2ggd2l0aCBpdHMgbGluayBvciBj\nb21taXQ7IG9yIG9ubHkgYG1lcmdlZGAgb3IgYGNsb3NlZGAuCiMjIE91dHNp\nZGUgaXQsIGFuZCB3aGF0IGl0IHdhaXRzIGZvcgpUaGlzIGJ1aWxkOiB0aGUg\nY29tbWFuZCwgYm90aCBzdGFuZGluZyBmaWxlcywgdGhlIGJsb2NrJ3MgdHdv\nIGZpZWxkcy4gSXQgd2FpdHMgZm9yIG5vdGhpbmcsIGJ1dCByZWxpZXMgb24g\nYSBzZXR0aW5nOiBvbmx5IHlvdSBjYW4gZGlzbWlzcyB5b3VyIHJlcXVlc3Qu\nIExhdGVyOiB0aGUgZ3VhcmQgbm90aWNpbmcgYW4gZWRpdGVkIHZlcmRpY3Qg\nKGFmdGVyICMzNDEpOyBhICJzdGFydGVkIiBsaW5lLgojIyBEZWNpc2lvbnMg\nZm9yIFJ5YW4KMS4gKipIb3cgZG9lcyBhIHdhaXRpbmcgc2Vzc2lvbiBoZWFy\nPyoqIFRoZSBjb21tYW5kIHN1aXRzIGVhY2guCiAgIC0gKGEpIEl0IGFza3Mg\nZXZlcnkgOCBtaW51dGVzOiBhbnkgYWdlbnQgY2FuLCBidXQgOCBob3VycyBj\nb3N0IDYwIGxvb2tzIGEgc2Vzc2lvbi4KICAgLSAoYikgQW4gZXZlbnQgd2Fr\nZXMgaXQ6IGZyZWUgd2hpbGUgd2FpdGluZywgd29ya2VkIHR3aWNlIG9uICMz\nMzg7IG5vdCBldmVyeSBhZ2VudCBjYW4sIGFuZCBhIHN0cmFuZ2VyJ3MgY29t\nbWVudCB3YWtlcyBpdCB0b28uCiAgIC0gKGMpIGIgd2hlcmUgdGhlIGFnZW50\nIGNhbiwgZWxzZSBhLiBBZHZpY2U6IGMuIE9uY2Ugd29rZW4sIGl0IHJ1bnMg\ndGhlIGNvbW1hbmQgZmlyc3QuCjIuICoqSG93IGxvbmcgZG9lcyBpdCBzdGF5\nPyoqIChhKSAzIGhvdXJzLCB0aGVuIGEgY29tbWVudCwgbm90IGEgc3RvcCwg\nc2F5cyBpdCBsZWZ0LiAoYikgVW50aWwgeW91IG1lcmdlLiBBZHZpY2U6IGEg\nd2hlbiBhc2tpbmcsIGIgd2hlbiB3b2tlbi4gSWYgaXQgbGVmdCBvciBkaWVk\nIChubyBjb21tZW50KSwgc3RhcnQgYSBuZXcgc2Vzc2lvbiB3aXRoIHRoZSBz\nYW1lIGJyaWVmIGxpbms7IHRoZSBidWlsZCB0cmllcyB3aGV0aGVyIHRoZSBy\nZWNvcmRzIHN1ZmZpY2UuCjMuICoqTWFpbiBtb3ZlZDogd2hhdCBkb2VzIHRo\nZSBlbmdpbmVlciBydW4gYWdhaW4/KiogKGEpIEV2ZXJ5dGhpbmcsIGV2ZW4g\nZm9yIGEgcGxhbm5pbmcgY2FyZCAoIzM1NSkuIChiKSBUZXN0cywgbGludCBh\nbmQgYnJhbmNoIGNoZWNrOyB0aGUgcmVzdCBvbmx5IGlmIG1haW4gY2hhbmdl\nZCBgc3JjL2AsIGB0b29scy9gIG9yIGBldmFscy9gLCBhbmQgdGhlIGJsb2Nr\nIHNheXMgd2hhdCB3YXMgY2FycmllZCBvdmVyLiBDSSBydW5zIGluIGZ1bGwu\nIEFkdmljZTogYi4KNC4gKipXaG8gYnJpbmdzIG1haW4gaW4/KioKICAgLSAo\nYSkgVGhlIHNlc3Npb24gbWVyZ2VzLCB0ZXN0cywgcHVzaGVzLiBZb3VyIGFw\ncHJvdmFsIHByb2JhYmx5IGRyb3BzIChhIHNldHRpbmc7IG5vdCB0cmllZCk6\nIHlvdSBhcHByb3ZlIGFnYWluLgogICAtIChiKSBUaGUgcGxhdGZvcm0ncyAi\ndXBkYXRlIGJyYW5jaCIsIHRlc3RlZCBvbmx5IGFmdGVyd2FyZHMuIFlvdXIg\ncHJlc3Mga2VwdCB5b3VyIGFwcHJvdmFsOyBhIHNlc3Npb24nczogbm90IHRy\naWVkLiBBZHZpY2U6IGEuCg==\n",
+    "sha": "ee09b948b68519e1b00ea0ca48f88c4858a77b74",
+    "size": 4066
+   }
+  },
+  "e7edceb33a434c9d9d2c7c45ff3a8f3351c16815": {
+   "work/341/card.md": {
+    "name": "card.md",
+    "path": "work/341/card.md",
+    "type": "file",
+    "encoding": "base64",
+    "content": "IyBDYXJkIGZvciAjMzQxOiBgcmVhZHlgIGNvdmVycyB0aGUgbWFpbiBpdCB3\naWxsIG1lcmdlIGludG8KKipPdXRjb21lLioqIGBsb29wOnJlYWR5YCBtZWFu\nczogdGhpcyBjb21taXQsIGhvbGRpbmcgbWFpbidzIG5ld2VzdCBjb21taXQs\nIHBhc3NlZCBpdHMgY2hlY2tzIGFuZCB3YXMgcmV2aWV3ZWQuIFdoZW4gbWFp\nbiBtb3ZlcywgdGhlIGxhYmVsIGdvZXMgYW5kIG9uZSBjb21tZW50IHNheXMg\nd2h5LgojIyBNdXN0IG5ldmVyIGhhcHBlbgotICoqTjEuKiogVGhlIGxhYmVs\nIGlzIGdpdmVuIG9yIHN0YXlzIHdoZW4gdGhlIGNvbW1pdCBsYWNrcyBtYWlu\nJ3MgbmV3ZXN0IGNvbW1pdDogbWFpbiBtb3ZlZCBkdXJpbmcgb3IgYWZ0ZXIg\ndGhlIHJldmlldywgdHdpY2UsIG9yIHdhcyByZXBsYWNlZDsgY2xhc2ggb3Ig\nbm90OyB3aGF0ZXZlciB0aGUgcGxhdGZvcm0ncyBzZXR0aW5ncy5cCiAgYHRl\nc3RfbjFfKmAKLSAqKk4yLioqIEFuIHVucmVhZGFibGUgbWFpbiBvciBjb21w\nYXJpc29uIHBhc3NlcyBmb3IgdXAgdG8gZGF0ZSwgb3IgYSBtZXJnZSBub3Qg\nd29ya2VkIG91dCB5ZXQgZm9yICJubyBjbGFzaCIuXAogIGB0ZXN0X24yXypg\nCi0gKipOMy4qKiBBIHJldmlldyBpcyBiZWxpZXZlZCB3aGVuIGl0IG5hbWVz\nIG1haW4ncyBuZXdlc3QgY29tbWl0IGJ1dCBpdHMgb3duIGNvbW1pdCBsYWNr\ncyBpdC5cCiAgYHRlc3RfbjNfKmAKLSAqKk40LioqIEEgcmV2aWV3IHRoYXQg\nbmFtZXMgYW4gb2xkZXIgbWFpbiwgb3Igbm9uZSwgZ2l2ZXMgdGhlIGxhYmVs\nLCBvciBtYWluIG1vdmVkIGJhY2sga2VlcHMgaXQgKGRlY2lzaW9uIDEpLlwK\nICBgdGVzdF9uNF8qYAotICoqTjUuKiogQSBtb3ZlZCBtYWluIGFsb25lIG1h\ncmtzIHRoZSBsb29wIGFzIHN0dWNrLCBpcyBzYWlkIHR3aWNlLCBvciBpcyBz\nYWlkIHdoZW4gbm90aGluZyBzaG93cyBpdC5cCiAgYHRlc3RfbjVfKmAsIGB0\nZXN0X24yXypgLCBgdGVzdF9uNF8qYAotICoqTjYuKiogQnJpbmdpbmcgbWFp\nbiBpbiBoaWRlcyBhIHN0dWNrIGxvb3A6IGl0IGJ1eXMgYSB0aGlyZCBmaXgg\ncm91bmQsIGNsZWFycyBhIHN0dWNrIG1hcmssIG9yIGV4Y3VzZXMgYSBjb3Vu\ndCB0aGF0IGRpZCBub3QgZmFsbCBiZXR3ZWVuIHR3byBgY2hhbmdlc2AgcmV2\naWV3cy5cCiAgYHRlc3RfbjZfKmA6IHBhc3NlcyB0b2RheQotICoqTjcuKiog\nVGhlIHJ1bGUgb3IgaXRzIGNvbW1lbnQgbmFtZXMgYSBwcm9kdWN0LlwKICBg\ndGVzdF9uN18qYDsgdGhlIHJ1bGU6IHdvcmRpbmcKIyMgTm93LCBhbmQgYWZ0\nZXIKLSAqKkUxLioqIFBSICMzNDMsIDIyIERlY2VtYmVyOiBtYWluIG1vdmVk\nIGF0IDIwOjU4LCByZWFkeSBhdCAyMToxNC4gTm93OiBsYWJlbGxlZC4gQWZ0\nZXI6IGEgY29tbWVudCBpbnN0ZWFkLlwKICBgdGVzdF9lMV8qYAotICoqRTIu\nKiogTWFpbiBtb3Zlcywgbm9ib2R5IHB1c2hlcy4gTm93OiB0aGUgbGFiZWwg\nc3RheXMuIEFmdGVyOiBvbmUgcnVuIHRha2VzIGl0IG9mZiBldmVyeSBvcGVu\nIHB1bGwgcmVxdWVzdC5cCiAgYHRlc3RfZTJfKmAgZm9yIG9uZTsgYWxsOiBm\nb3IgdGhlIGJ1aWxkIGxvb3AKLSAqKkUzLioqIFRoZW4gdGhlIGxvb3AgY2F0\nY2hlcyB1cCB1bmFza2VkOiBtYWluIGlzIGJyb3VnaHQgaW4sIGEgbmV3IHJl\ndmlldyBzYXlzIHJlYWR5LCB0aGUgbGFiZWwgcmV0dXJucyBhbmQgdGhlIGNv\nbW1lbnQgY2xlYXJzLiBIb3dldmVyIG9mdGVuIHRoaXMgaGFwcGVucywgaXQg\ndXNlcyBubyBmaXggcm91bmQuXAogIGB0ZXN0X2UzXypgOyAidW5hc2tlZCI6\nIGZvciB0aGUgYnVpbGQgbG9vcAotICoqRTQuKiogQWZ0ZXIgcmVhZHksIG1h\naW4gaXMgYnJvdWdodCBpbiBhbmQgYSByZXZpZXcgZmluZHMgYSBmYXVsdC4g\nTm93OiBzdHVjayBmb3IgZ29vZC4gQWZ0ZXI6IGFuIG9yZGluYXJ5IGZpeCBy\nb3VuZC5cCiAgYHRlc3RfZTRfKmAKLSAqKkU1LioqIE1lcmdpbmcgYSBwdWxs\nIHJlcXVlc3QgYmVoaW5kIG1haW4gaXMgcmVmdXNlZC4gUmVwb3J0ZWQgZm9y\nIFBSICMzNDMsIHVucmVjb3JkZWQuXAogIGJ5IGhhbmQKIyMgTXVzdCBzdGF5\nIGFzIGl0IGlzCi0gKipTMS4qKiBBIHB1c2ggb3IgYSBmYWlsZWQgY2hlY2sg\ndGFrZXMgdGhlIGxhYmVsIG9mZi4gVGhlIGd1YXJkIG9ubHkgcmVhZHMsIHNl\ndHMgbGFiZWxzIGFuZCBrZWVwcyBvbmUgY29tbWVudC4gSXRzIG9sZGVyIHRl\nc3RzIGtlZXAgZXZlcnkgYXNzZXJ0aW9uLlwKICBgdGVzdF9zMV8qYDsgdGhl\nIGxhc3Q6IGZvciB0aGUgYnVpbGQgbG9vcAotICoqUzIuKiogT25lIHRoYXQg\nd2FzIG5vdCByZWFkeSBoZWFycyBub3RoaW5nIHdoZW4gbWFpbiBtb3Zlcy5c\nCiAgYHRlc3RfczJfKmAKIyMgUG9zc2libGUgb25seSBpZiwgYW5kIHdhaXRz\nIGZvcgotIEUyIG9uIGV2ZXJ5IHB1bGwgcmVxdWVzdCBuZWVkcyBhIHdvcmtm\nbG93IGZpbGUgdGhhdCB5b3UgY29tbWl0OyB1bnRpbCB0aGVuLCB0aGUgbGFi\nZWwgZ29lcyBhdCBlYWNoIG9uZSdzIG5leHQgZXZlbnQuCi0gVGhlIHN0YW5k\naW5nIGZpbGVzLCB3aXRoICMzMzI6IGJyaW5nIG1haW4gaW4gYmVmb3JlIHRo\nZSBmaXJzdCByZXZpZXc7IG5hbWUgdGhlIG1haW4gcmV2aWV3ZWQ7IGFmdGVy\nIGByZWFkeWAsIHN0YXkgdW50aWwgeW91IG1lcmdlIG9yIGNsb3NlLCBhbmQg\nY2F0Y2ggdXAgd2hlbiBtYWluIG1vdmVzICh0b2RheTogZmluaXNoZWQsIHB1\nc2ggbm90aGluZyk7IGEgbW92ZWQgbWFpbiBpcyBubyBmaW5kaW5nLiBVbnRp\nbCB0aGVuIHlvdSBhc2ssIGFuZCBpdCBjb3VudHMgYXMgb25lLgotIEZpeGVk\nIHdvcmRzOiBgbWFpbi1yZXZpZXdlZDpgIGluIHRoZSByZXZpZXcsICJtYWlu\nIGhhcyBtb3ZlZCI7ICJjbGFzaGVzOiB5ZXMiLCAibm8iIG9yICJ1bmtub3du\nIi4KIyMgRGVjaWRlZCBieSBSeWFuLCAyMiBEZWNlbWJlciAoaGlzIHJldmll\ndyBvZiBQUiAjMzQ4LCAyMzo0MikKMS4gKipUaGUgcmV2aWV3IG5hbWVzIGl0\ncyBtYWluLioqIEl0IGlzIGNoZWNrZWQgYWdhaW5zdCB0aGUgY29tbWl0LCBu\nZXZlciBiZWxpZXZlZCBhbG9uZS4gVGhpcyBpcyBob3cgbWFpbiBtb3ZlZCBi\nYWNrIGlzIGNhdWdodC4KMi4gKipCcmluZ2luZyBtYWluIGluIHVzZXMgdXAg\nbm8gZml4IHJvdW5kLioqIFRoZSByZXZpZXcgc2F5cyByZWFkeSwgbmFtaW5n\nIGl0cyBvbGRlciBtYWluLCBhbmQgdGhlIGxhYmVsIHdhaXRzLiBTbyB5b3Ug\nbWF5IHNlZSByZWFkeSBiZWZvcmUgeW91IGNhbiBtZXJnZS4gVGhlIGxpbWl0\nIHN0YXlzIHR3byAoTjYpLgozLiAqKkV2ZXJ5IGxvb3AgY2F0Y2hlcyB1cCBi\neSBpdHNlbGYgd2hlbiBtYWluIG1vdmVzLioqIFlvdSB0eXBlIG5vdGhpbmcu\nIEVhY2ggb2YgeW91ciBtZXJnZXMgY29zdHMgZXZlcnkgb3RoZXIgb3BlbiBs\nb29wIGEgcm91bmQsIGFib3V0IDQ0IG1pbnV0ZXMgKFBSICMzMzYpLiBPbmx5\nIHlvdXIgbWVyZ2VzIGNhdXNlIHRoZXNlIHJvdW5kcy4gSWYgYSBzZXNzaW9u\nIGhhcyBkaWVkLCB0aGUgbGFiZWwgc3RheXMgb2ZmIGFuZCB0aGUgY29tbWVu\ndCBzaG93cyB3aHkuCjQuICoqTWFpbiBtb3ZlcyBkdXJpbmcgYSByZXZpZXc6\nIGZpbmlzaCBpdCwgdGhlbiByZXZpZXcgYWdhaW4uKiogSXRzIGZpbmRpbmdz\nIGNvdW50LiBKdXN0IGJlZm9yZSB5b3UgbWVyZ2UsIHRoZSBwbGF0Zm9ybSBy\nZWZ1c2VzIChFNSkuCjUuICoqQnJpbmdpbmcgbWFpbiBpbiBjbGFzaGVzOiB0\naGUgZW5naW5lZXIgc2V0dGxlcyBpdCwqKiBhbmQgYXNrcyB5b3UgaWYgYmVo\nYXZpb3VycyBjb25mbGljdC4gSXQgaXMgcmV2aWV3ZWQgYXMgbmV3IGNvZGUu\nIFRoZSBjb21tZW50IHNheXMgd2hldGhlciBpdCBjbGFzaGVzLCBub3QgaW4g\nd2hpY2ggZmlsZXMuCjYuICoqTWFpbiBjaGFuZ2VkIHNvbWV0aGluZyB1bnJl\nbGF0ZWQ6IHRoZSBzbWFsbGVzdCByZXZpZXcuKiogTWFpbidzIGNoYW5nZXMs\nIHdoZXJlIHRoZXkgbWVldCwgd2hldGhlciB0aGUgbWVyZ2UgaXMgZXhhY3Rs\neSB3aGF0IGEgY2xlYW4gb25lIGdpdmVzLCBhbnkgbGluZSB0aGF0IGRpZmZl\ncnMsIGV2ZXJ5IHRlc3QgcnVuLgo=\n",
+    "sha": "68cfff75c8ba2fb0eacb05cf2d94798fa96409c5",
+    "size": 3980
+   }
+  },
+  "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb": {
+   "work/347/card.md": {
+    "name": "card.md",
+    "path": "work/347/card.md",
+    "type": "file",
+    "encoding": "base64",
+    "content": "IyBDYXJkIGZvciAjMzQ3OiBvbmUgY29tbWFuZCB0aGF0IHRlbGxzIGFuIGlz\nc3VlJ3Mgc3RvcnkKKipPdXRjb21lLioqIGBweXRob24zIC1tIHRvb2xzLmxv\nb3Auc3RvcnkgMzM1YCBwcmludHMgd2hhdCBoYXBwZW5lZCB0byBhbiBpc3N1\nZSwgd2hlbiwgYW5kIGJ5IHdoaWNoIGFjY291bnQsIGZyb20gR2l0SHViJ3Mg\nb3duIHJlY29yZHMuIEl0IHNob3dzIHdoYXQgb25seSB5b3UgY291bGQgaGF2\nZSBkb25lLCBhbmQgd2hhdCBpcyBtaXNzaW5nIG9yIGNvdWxkIG5vdCBiZSBy\nZWFkLgojIyBNdXN0IG5ldmVyIGhhcHBlbgotICoqTjEuKiogSXQgc2F5cyB5\nb3UgYXBwcm92ZWQgd2hlbiB5b3UgZGlkIG5vdC4gT25seSB5b3VyIG1lcmdl\nIGNvdW50czogbm90IGEgbGFiZWwsIGZpZWxkLCBjb21tZW50LCBlZGl0ZWQg\nY29tbWVudCwgdGhlIGlzc3VlJ3MgdGV4dCwgYW4gYXBwcm92aW5nIHJldmll\ndywgb3IgYW5vdGhlciBhY2NvdW50J3MgbWVyZ2UuIFlvdXIgYWNjb3VudCBp\ncyBhIHNldHRpbmcgb25seSBhIHBlcnNvbiBjaGFuZ2VzLiBgdGVzdF9uMV8q\nYDsgdGhlIHNldHRpbmc6IGZvciB0aGUgYnVpbGQgbG9vcAotICoqTjIuKiog\nQSBjYXJkIGNoYW5nZWQgYWZ0ZXIgeW91ciBtZXJnZSBwYXNzZXMgZm9yIHRo\nZSBvbmUgeW91IGFwcHJvdmVkLiBgdGVzdF9uMl8qYAotICoqTjMuKiogQSBg\ncmVhZHlgIHJldmlldyBvZiBhbiBvbGRlciBjb21taXQgcGFzc2VzIGZvciBv\nbmUgb2YgdGhlIGZpbmFsIGNvbW1pdCwgb3Igb25lIHRoYXQgYXNrcyBmb3Ig\nY2hhbmdlcyBwYXNzZXMgZm9yIGByZWFkeWAuIGB0ZXN0X24zXypgCi0gKipO\nNC4qKiBBIHJlYWQgdGhhdCBmYWlsZWQsIHdhcyByZWZ1c2VkIG9yIHdhcyBj\ndXQgc2hvcnQgcGFzc2VzIGZvciAibm90aGluZyB0aGVyZSIsIG9yIHBhcnQg\nb2YgYSBsaXN0IGZvciBhbGwgb2YgaXQuIGB0ZXN0X240XypgCi0gKipONS4q\nKiBBIHRpdGxlLCBuYW1lIG9yIGNvbW1lbnQgcGFzc2VzIGZvciB0aGUgc3Rv\ncnkncyBvd24gbGluZXMuIGB0ZXN0X241XypgCi0gKipONi4qKiBBIG1lcmdl\nZCBjYXJkIHBhc3NlcyBmb3IgYSBidWlsdCBjaGFuZ2UsIG9yIGEgcHVsbCBy\nZXF1ZXN0IHRoYXQgb25seSBuYW1lcyB0aGUgaXNzdWUsIG9yIGNhbGxzIGl0\nc2VsZiBpdHMgY2FyZCwgcGFzc2VzIGZvciBpdC4gQSBjYXJkIGlzIGtub3du\nIGJ5IGl0cyBmaWxlLiBgdGVzdF9uNl8qYAotICoqTjcuKiogWW91ciBhY2Nv\ndW50J3MgbWVyZ2Ugb3IgcmVsZWFzZSBiZWZvcmUgMjEgRGVjZW1iZXIsIDIy\nOjE5IFVUQywgd2hlbiBhZ2VudHMgdXNlZCBpdCB0b28sIHBhc3NlcyBmb3Ig\neW91cnMuIGB0ZXN0X243XypgCiMjIFdoYXQgaXQgcHJpbnRzOiAjMzM1IGF0\nIDIwOjA1IG9uIDIyIERlY2VtYmVyLCBzaG9ydGVuZWQKYGBgdGV4dAojMzM1\nIGZlYXQ6IHJlcG9ydCBwcm90ZWN0ZWQgZmlsZXMsIGhvb2tzIGFuZCB0aGUg\naG9va3Mgc2V0dGluZ+KApgpBc2tlZCBmb3IgYnk6IG1pc3NpbmcKQXBwcm92\nYWwgdG8gYnVpbGQ6IHllcywgUnl4blRob21wc29uIG1lcmdlZCBQUiAjMzM4\nIGF0IDIwMjYtMTItMjIgMTk6NTI6MDkgYXMgNTRmZDQ4NwpDYXJkIG9uIG1h\naW4gbm93OiBhcyBhcHByb3ZlZApBcHByb3ZhbCB0byBtZXJnZTogbWlzc2lu\nZwpSZWxlYXNlOiBtaXNzaW5nCkVkaXRzIHRvIGl0cyB0ZXh0OiBub3QgcmVh\nZAoyMDI2LTEyLTIyIDE5OjAxOjIxIHJ5eG4tYWdlbnQgcmV2aWV3ZWQgUFIg\nIzMzOCwgc2F5cyByZWFkeSwgbmFtZXMgMDI1N2M2MSwgYW4gb2xkZXIgY29t\nbWl0CjIwMjYtMTItMjIgMTk6NTI6MDkgUnl4blRob21wc29uIG1lcmdlZCBQ\nUiAjMzM4IGFzIDU0ZmQ0ODcKYGBgCi0gKipFMS4qKiBOb3c6IHJlY29yZHMg\ncmVhZCBieSBoYW5kLiBBZnRlcjogdGhlIGFib3ZlLCB3aXRoIGxpbmtzIGFu\nZCBldmVyeSByZXZpZXcgYW5kIGNvbW1lbnQuIGB0ZXN0X2UxXypgCi0gKipF\nMi4qKiAjMzQyLCBidWlsdCB3aXRob3V0IGEgY2FyZC4gQWZ0ZXI6IGBBcHBy\nb3ZhbCB0byBidWlsZDogbWlzc2luZ2AsIGFuZCB5b3VyIG1lcmdlIG9mICMz\nNDUuIEl0IGFkZHMgdGhhdCBtaXNzaW5nIG1lYW5zIG5vIHJlY29yZCwgbm90\nIGJhZCB3b3JrLiBgdGVzdF9lMl8qYDsgdGhlIGFkZGVkIHdvcmRzOiB3b3Jk\naW5nCi0gKipFMy4qKiBBZnRlciBhIHJlbGVhc2U6IHRoZSBmaXJzdCBvbmUg\ndGhhdCBob2xkcyB0aGUgY2hhbmdlLCBhbmQgd2hvIHB1Ymxpc2hlZCBpdC4g\nYHRlc3RfZTNfKmAKIyMgTXVzdCBzdGF5IHRydWUKLSAqKlMxLioqIEl0IG9u\nbHkgcmVhZHMsIHN0b3JlcyBub3RoaW5nLCBhbmQgdGVsbHMgdGhlIHNhbWUg\nc3RvcnkgdHdpY2UuIEl0IG5hbWVzIGFjY291bnRzLCBuZXZlciBwZW9wbGUg\nb3Igcm9sZXMuIGB0ZXN0X3MxXypgOyBuYW1lczogd29yZGluZwojIyBGaXhl\nZCB3b3Jkcywgd2hpY2ggdGhlIHRlc3RzIHJlYWQKLSBUaGUgZmlyc3QgbGlu\nZSBzdGFydHMgd2l0aCBgIzMzNWAuIEVhY2ggb2YgdGhlIHNpeCBsYWJlbHMg\nYWJvdmUgc3RhcnRzIG9uZSBsaW5lLCBhbHdheXMuIElmIGEgcmVhZCBmYWls\nczogYSBsaW5lIHRoYXQgc3RhcnRzIGBDb3VsZCBub3QgcmVhZDpgLCBhbmQg\nYW4gZXhpdCBjb2RlIHRoYXQgaXMgbm90IDAuIE90aGVyd2lzZSBuZWl0aGVy\nLgotIEFmdGVyIGEgbGFiZWw6IGB5ZXNgLCBgbWlzc2luZ2AsIGBub3QgcmVh\nZGAsIG9yIGBub3Qgc2hvd25gIChONzsgb24gYFJlbGVhc2VgLCBsYXRlciBp\nbiB0aGUgbGluZSkuIEZvciB0aGUgY2FyZCBvbiBtYWluOiBgYXMgYXBwcm92\nZWRgLCBgY2hhbmdlZGAsIG9yIGBub3QgYXBwcm92ZWRgIHdoZW4gbm8gbWVy\nZ2Ugc2hvd24gdG8gYmUgeW91cnMgcHV0IGl0IHRoZXJlLgotIEFuIGV2ZW50\nIHN0YXJ0cyB3aXRoIGl0cyBVVEMgdGltZSwgYW5kIG5hbWVzIHRoZSBhY2Nv\ndW50IGFuZCB0aGUgZmlyc3Qgc2V2ZW4gY2hhcmFjdGVycyBvZiBhIGNvbW1p\ndDogYG9wZW5lZGAsIGBtZXJnZWRgLCBgc2F5cyByZWFkeWAgKG9ubHkgZnJv\nbSBgdmVyZGljdDpgIGluIHRoZSByZXZpZXcncyBvbmUgYGxvb3AtcmV2aWV3\nYCBibG9jayksIGBvbGRlciBjb21taXRgLCBgZWRpdGVkYC4KIyMgT3V0c2lk\nZSBpdCwgYW5kIHdoYXQgaXQgbmVlZHMKU2V0dGluZyBsYWJlbHMsIGp1ZGdp\nbmcgd29yaywgd2hvIGFza2VkIChhbHdheXMgYG1pc3NpbmdgIGZvciBub3cp\nLCBhbmQgd2hhdCBhbiBlZGl0IGNoYW5nZWQuIE5lZWRzIGBnaGAgdG8gcmVh\nZCB0aGUgcmVwb3NpdG9yeS4gV2FpdHMgZm9yIG5vdGhpbmcuCiMjIERlY2lz\naW9ucyBmb3IgUnlhbgoxLiAqKldoYXQgam9pbnMgYSBjaGFuZ2UgdG8gaXRz\nIGlzc3VlPyoqIE9ubHkgdGhlIHB1bGwgcmVxdWVzdCdzIHdvcmRzOiBhIGxp\nbmUgdGhhdCBzdGFydHMgYENsb3Nlc2AsIGBGaXhlc2Agb3IgYFJlc29sdmVz\nICMzNDJgLiBUaGUgYWdlbnQgYWNjb3VudCBjYW4gZWRpdCB0aGVtIGxhdGVy\nLgogICAtIChhKSBBY2NlcHQgdGhlbS4gQW4gZWRpdCBjb3VsZCBwb2ludCB5\nb3VyIHJlYWwgbWVyZ2UgYXQgdGhlIHdyb25nIGlzc3VlLgogICAtIChiKSBB\nbHNvIG5lZWQgdGhlIGlzc3VlJ3MgdGltZWxpbmUgdG8gc2hvdyBpdCB3YXMg\nbmFtZWQgYmVmb3JlIHlvdXIgbWVyZ2UuIFRoYXQgc3RvcHMgbW9zdCBsYXRl\nIGVkaXRzLCBub3QgYWxsLgogICAtIChjKSBBY2NlcHQgbm9uZTogYWx3YXlz\nIGBtaXNzaW5nYC4gQWR2aWNlOiBiLCBhcyB0ZXN0ZWQuCjIuICoqWW91IG1l\ncmdlIGEgc2Vjb25kIHZlcnNpb24gb2YgYSBjYXJkLioqIChhKSBUaGUgbmV3\nZXN0IGlzIGFwcHJvdmVkLiAoYikgVGhlIGZpcnN0IHN0YXlzIGFwcHJvdmVk\nLCBhbmQgeW91cnMgc2hvd3MgYXMgYGNoYW5nZWRgLiBBZHZpY2U6IGEuIEZv\nciB0aGUgYnVpbGQgbG9vcC4KMy4gKipUaGUgYWdlbnQgYWNjb3VudCBwdWJs\naXNoZXMgYSByZWxlYXNlLioqIChhKSBTYXkgYHllc2AgYW5kIG5hbWUgdGhl\nIGFjY291bnQuIChiKSBTYXkgYG1pc3NpbmdgLCB0aG91Z2ggdGhlIGNoYW5n\nZSBpcyBvdXQuIEFkdmljZTogYSwgYXMgdGVzdGVkLgo=\n",
+    "sha": "6f35a75e6b4d95d7e468c993542fab0bc128ea73",
+    "size": 3992
+   }
+  }
+ }
+}

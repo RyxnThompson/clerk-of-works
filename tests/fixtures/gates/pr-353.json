@@ -1,0 +1,486 @@
+{
+ "pulls/353": {
+  "id": 5988086173,
+  "number": 353,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/353",
+  "state": "closed",
+  "draft": false,
+  "merged": true,
+  "title": "ci: check, test and try a release before it is uploaded (#280, #75)",
+  "created_at": "2026-12-22T22:30:42Z",
+  "updated_at": "2026-12-22T22:53:56Z",
+  "closed_at": "2026-12-22T22:53:53Z",
+  "merged_at": "2026-12-22T22:53:53Z",
+  "merge_commit_sha": "032eb77cde38ff41412f9cac9f49a1ff1c73a7cd",
+  "changed_files": 3,
+  "commits": 3,
+  "user": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "merged_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "body": "## What this changes",
+  "head": {
+   "ref": "release-and-copyright",
+   "sha": "4bdf588467219871ffc69a9ad503fac2bdcc7cec"
+  },
+  "base": {
+   "ref": "main",
+   "sha": "0dba1a847ebe3e845fad136305182944632385e0"
+  }
+ },
+ "pulls/353/reviews": [],
+ "pulls/353/commits": [
+  {
+   "sha": "b1b947f52c787e5a1d76767305b8c12b9806bc62",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/b1b947f52c787e5a1d76767305b8c12b9806bc62",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "ci: check, test and try a release before its uploaded",
+    "author": {
+     "date": "2026-12-22T22:23:18Z"
+    },
+    "committer": {
+     "date": "2026-12-22T22:23:18Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "0dba1a847ebe3e845fad136305182944632385e0"
+    }
+   ]
+  },
+  {
+   "sha": "cf43591dae695e35d26183caa8877b8ac34a18b6",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cf43591dae695e35d26183caa8877b8ac34a18b6",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "docs: copyright adjustments and correct site address",
+    "author": {
+     "date": "2026-12-22T22:25:46Z"
+    },
+    "committer": {
+     "date": "2026-12-22T22:25:46Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "b1b947f52c787e5a1d76767305b8c12b9806bc62"
+    }
+   ]
+  },
+  {
+   "sha": "4bdf588467219871ffc69a9ad503fac2bdcc7cec",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/4bdf588467219871ffc69a9ad503fac2bdcc7cec",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "type": "User"
+   },
+   "commit": {
+    "message": "ci: share the windows tests across five machines",
+    "author": {
+     "date": "2026-12-22T22:46:55Z"
+    },
+    "committer": {
+     "date": "2026-12-22T22:46:55Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "cf43591dae695e35d26183caa8877b8ac34a18b6"
+    }
+   ]
+  }
+ ],
+ "pulls/353/comments": [],
+ "pulls/353/files": [
+  {
+   "filename": ".github/workflows/ci.yml",
+   "status": "modified",
+   "sha": "0db6a0f7a7d2785fe8ee4537db2c22bed126af10"
+  },
+  {
+   "filename": ".github/workflows/release.yml",
+   "status": "modified",
+   "sha": "842848f063df4cde3164f0b4208313c3aff5d4dc"
+  },
+  {
+   "filename": "zensical.toml",
+   "status": "modified",
+   "sha": "b96f02023811cf834e915428dd75c666bb611f10"
+  }
+ ],
+ "issues/353": {
+  "id": 7199131137,
+  "number": 353,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/353",
+  "state": "closed",
+  "state_reason": null,
+  "title": "ci: check, test and try a release before it is uploaded (#280, #75)",
+  "created_at": "2026-12-22T22:30:42Z",
+  "updated_at": "2026-12-22T22:53:56Z",
+  "closed_at": "2026-12-22T22:53:53Z",
+  "comments": 0,
+  "user": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "closed_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "labels": [],
+  "body": "## What this changes",
+  "pull_request": {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/353",
+   "merged_at": "2026-12-22T22:53:53Z"
+  }
+ },
+ "issues/353/comments": [],
+ "issues/353/timeline": [
+  {
+   "event": "committed",
+   "sha": "b1b947f52c787e5a1d76767305b8c12b9806bc62",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/b1b947f52c787e5a1d76767305b8c12b9806bc62",
+   "message": "ci: check, test and try a release before its uploaded",
+   "committer": {
+    "date": "2026-12-22T22:23:18Z"
+   },
+   "parents": [
+    {
+     "sha": "0dba1a847ebe3e845fad136305182944632385e0"
+    }
+   ]
+  },
+  {
+   "event": "committed",
+   "sha": "cf43591dae695e35d26183caa8877b8ac34a18b6",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cf43591dae695e35d26183caa8877b8ac34a18b6",
+   "message": "docs: copyright adjustments and correct site address",
+   "committer": {
+    "date": "2026-12-22T22:25:46Z"
+   },
+   "parents": [
+    {
+     "sha": "b1b947f52c787e5a1d76767305b8c12b9806bc62"
+    }
+   ]
+  },
+  {
+   "event": "committed",
+   "sha": "4bdf588467219871ffc69a9ad503fac2bdcc7cec",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/4bdf588467219871ffc69a9ad503fac2bdcc7cec",
+   "message": "ci: share the windows tests across five machines",
+   "committer": {
+    "date": "2026-12-22T22:46:55Z"
+   },
+   "parents": [
+    {
+     "sha": "cf43591dae695e35d26183caa8877b8ac34a18b6"
+    }
+   ]
+  },
+  {
+   "id": 40342333980,
+   "event": "merged",
+   "created_at": "2026-12-22T22:53:53Z",
+   "commit_id": "032eb77cde38ff41412f9cac9f49a1ff1c73a7cd",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 40342334248,
+   "event": "closed",
+   "created_at": "2026-12-22T22:53:53Z",
+   "commit_id": null,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 40342339833,
+   "event": "head_ref_deleted",
+   "created_at": "2026-12-22T22:53:56Z",
+   "commit_id": null,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T23:10:45Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7198105780,
+     "number": 349,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349",
+     "state": "closed",
+     "state_reason": null,
+     "title": "test: a card for #347, and tests that fail until it is built",
+     "created_at": "2026-12-22T21:43:24Z",
+     "updated_at": "2026-12-23T00:11:49Z",
+     "closed_at": "2026-12-23T00:11:46Z",
+     "comments": 1,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      },
+      {
+       "name": "loop:ready"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349",
+      "merged_at": "2026-12-23T00:11:46Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T23:11:09Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7199984013,
+     "number": 354,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/354",
+     "state": "open",
+     "state_reason": null,
+     "title": "CI says when a Windows test machine nears its time limit",
+     "created_at": "2026-12-22T23:11:08Z",
+     "updated_at": "2026-12-23T10:49:10Z",
+     "closed_at": null,
+     "comments": 2,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T23:14:07Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7198078013,
+     "number": 348,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/348",
+     "state": "closed",
+     "state_reason": null,
+     "title": "test: a card for #341, and tests that fail until it is built",
+     "created_at": "2026-12-22T21:42:11Z",
+     "updated_at": "2026-12-23T09:30:09Z",
+     "closed_at": "2026-12-23T09:30:06Z",
+     "comments": 8,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:not-converging"
+      },
+      {
+       "name": "loop:round-4"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/348",
+      "merged_at": "2026-12-23T09:30:06Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:05:57Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7212527528,
+     "number": 361,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+     "state": "closed",
+     "state_reason": null,
+     "title": "Release 0.9.0",
+     "created_at": "2026-12-23T10:05:55Z",
+     "updated_at": "2026-12-23T10:58:11Z",
+     "closed_at": "2026-12-23T10:58:08Z",
+     "comments": 4,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+      "merged_at": "2026-12-23T10:58:08Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:49:07Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7064587764,
+     "number": 75,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/75",
+     "state": "closed",
+     "state_reason": "completed",
+     "title": "ci: smoke-test the built package in a clean environment before release",
+     "created_at": "2026-12-16T22:35:40Z",
+     "updated_at": "2026-12-23T10:49:08Z",
+     "closed_at": "2026-12-23T10:49:08Z",
+     "comments": 2,
+     "user": {
+      "login": "RyxnThompson",
+      "id": 245373483,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "chore"
+      }
+     ],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:59:32Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7213484444,
+     "number": 362,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/362",
+     "state": "open",
+     "state_reason": null,
+     "title": "Record who decided each gate, starting with a person at all three",
+     "created_at": "2026-12-23T10:48:39Z",
+     "updated_at": "2026-12-23T10:59:33Z",
+     "closed_at": null,
+     "comments": 2,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  }
+ ]
+}

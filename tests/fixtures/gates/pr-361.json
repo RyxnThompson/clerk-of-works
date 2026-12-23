@@ -1,0 +1,811 @@
+{
+ "pulls/361": {
+  "id": 5999222441,
+  "number": 361,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+  "state": "closed",
+  "draft": false,
+  "merged": true,
+  "title": "Release 0.9.0",
+  "created_at": "2026-12-23T10:05:55Z",
+  "updated_at": "2026-12-23T10:58:11Z",
+  "closed_at": "2026-12-23T10:58:08Z",
+  "merged_at": "2026-12-23T10:58:08Z",
+  "merge_commit_sha": "68f51a1a9c65bf4a8645a4aab073822e7d48e36c",
+  "changed_files": 46,
+  "commits": 2,
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "merged_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "body": "Refs #359\n\n```loop-report\nrole: engineer\nissue: 359\npr: 361\nround: 1\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/359#issuecomment-7987325489\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4XCgGo7z6MMUujts7b\nguard: installed from main 8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8\nbase: 8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8\nmeasured: 292c84a5a077eeeab7bc4f910aa1c980de1ecf9e\nhead: 292c84a5a077eeeab7bc4f910aa1c980de1ecf9e\nstarted: 2026-12-23T09:33:06Z\nfinished: 2026-12-23T10:49:45Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0 (0 fail there, 0 cannot be loaded there)\ncatches: none\nacted-on: none\nfalse-blocks: none\ndecisions: round 1 took the four blocking findings and the small ones that could be confirmed; joined #208 into #138, #199 step 3 with step 4, #238 with #251: each pair described one behaviour twice; added the moved addresses (PR 300) to the #350 line: they had no line\nescalate: the session was on Fable 5.2 from 09:33:28 to 09:35:04 UTC (the set-up commands, reading the brief and engineer.md, asking Ryan which role to take) and on Opus 5.6 for all of the release work\nfollow-ups: 3\ntokens: unknown\n```",
+  "head": {
+   "ref": "claude/nifty-gauss-3prty2",
+   "sha": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e"
+  },
+  "base": {
+   "ref": "main",
+   "sha": "8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8"
+  }
+ },
+ "pulls/361/reviews": [
+  {
+   "id": 6477451546,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#pullrequestreview-6477451546",
+   "submitted_at": "2026-12-23T10:29:55Z",
+   "state": "DISMISSED",
+   "commit_id": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": ""
+  },
+  {
+   "id": 6477489628,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#pullrequestreview-6477489628",
+   "submitted_at": "2026-12-23T10:32:47Z",
+   "state": "COMMENTED",
+   "commit_id": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Reviewed by claude-fable-5-2 (same model at the start and now). I did not see the engineer's reasoning. Advice only: Ryan decides.\n\n```loop-review\nrole: reviewer\npr: 361\nissue: 359\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/359#issuecomment-7987326493\nround: 0\nhead-reviewed: c4b25ca545e6324de4aa65d03d160c56c0228a3f\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4aE1yGuKDZFToxxtat\nverdict: changes\nblocking: 4\nfindings: high=0 medium=3 low=4 nit=1\nkinds: check=0 brief=2 judgement=6\nreproduced: 5\nfalse-blocks: protected-paths: a read-only shell loop naming azure-pipelines.yml: it only read files\n```"
+  },
+  {
+   "id": 6477825263,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#pullrequestreview-6477825263",
+   "submitted_at": "2026-12-23T10:53:32Z",
+   "state": "APPROVED",
+   "commit_id": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  }
+ ],
+ "pulls/361/commits": [
+  {
+   "sha": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "author": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "committer": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Release 0.9.0",
+    "author": {
+     "date": "2026-12-23T09:43:11Z"
+    },
+    "committer": {
+     "date": "2026-12-23T09:43:11Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8"
+    }
+   ]
+  },
+  {
+   "sha": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/292c84a5a077eeeab7bc4f910aa1c980de1ecf9e",
+   "author": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "committer": {
+    "login": "claude",
+    "id": 81847,
+    "type": "User"
+   },
+   "commit": {
+    "message": "Correct what the review found in the 0.9.0 changelog",
+    "author": {
+     "date": "2026-12-23T10:34:40Z"
+    },
+    "committer": {
+     "date": "2026-12-23T10:34:40Z"
+    },
+    "verification": {
+     "verified": true,
+     "reason": "valid"
+    }
+   },
+   "parents": [
+    {
+     "sha": "c4b25ca545e6324de4aa65d03d160c56c0228a3f"
+    }
+   ]
+  }
+ ],
+ "pulls/361/comments": [
+  {
+   "id": 5031184550,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#discussion_r5031184550",
+   "created_at": "2026-12-23T10:32:47Z",
+   "updated_at": "2026-12-23T10:32:47Z",
+   "commit_id": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "path": "CHANGELOG.md",
+   "line": null,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Findings 2 and 3 (both medium, blocking, confirmed by running).**"
+  },
+  {
+   "id": 5031184560,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#discussion_r5031184560",
+   "created_at": "2026-12-23T10:32:47Z",
+   "updated_at": "2026-12-23T10:32:47Z",
+   "commit_id": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "path": "CHANGELOG.md",
+   "line": null,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Findings 1 and 4.**"
+  },
+  {
+   "id": 5031184567,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#discussion_r5031184567",
+   "created_at": "2026-12-23T10:32:47Z",
+   "updated_at": "2026-12-23T10:32:47Z",
+   "commit_id": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "path": "CHANGELOG.md",
+   "line": null,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Finding 5 (low, not blocking, by reading).** In all three 0.8.0 templates, when `CLERK_SSH_KEY` is set the script installs `clerk-of-works @ git+ssh://git@${CLERK_REPO}.git` and never reads `CLERK_PACKAGE`. Such a pipeline takes the default branch, so it moves when this merges, not when it is published, and the pin does nothing for it. Its `CLERK_REPO` also still names the old owner. One clause would cover it: \"a pipeline that sets `CLERK_SSH_KEY` ignores `CLERK_PACKAGE`: add `@v0.8.0` to its install line instead\". I did not run a real pipeline."
+  },
+  {
+   "id": 5031184574,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#discussion_r5031184574",
+   "created_at": "2026-12-23T10:32:47Z",
+   "updated_at": "2026-12-23T10:32:47Z",
+   "commit_id": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "path": "CHANGELOG.md",
+   "line": null,
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Finding 6 (low, not blocking, confirmed by running).** Measured against 0.8.0, medians of 5 runs, 1,000 files, 4 cores:"
+  }
+ ],
+ "pulls/361/files": [
+  {
+   "filename": ".clerk/state/359/feature-list.json",
+   "status": "added",
+   "sha": "56609be14dda79c9327d5c0cde7b124bcfe87f1d"
+  },
+  {
+   "filename": ".clerk/state/359/open-questions.md",
+   "status": "added",
+   "sha": "d9b941b74309405ee4a6fb11b1327663df037c43"
+  },
+  {
+   "filename": ".clerk/state/359/progress.md",
+   "status": "added",
+   "sha": "659b6979549b9535fa4375ac5965e07e83a6ac22"
+  },
+  {
+   "filename": ".clerk/state/359/scope.json",
+   "status": "added",
+   "sha": "c7ade4ce5622513cd750ff7b27b582ba956ab420"
+  },
+  {
+   "filename": "CHANGELOG.md",
+   "status": "modified",
+   "sha": "a894a7d5c546341181fc0fe842257ee47083451e"
+  },
+  {
+   "filename": "changelog.d/131.fixed.md",
+   "status": "removed",
+   "sha": "beecdfae21f131d3ea675bdb20bdd0fc8ae65701"
+  },
+  {
+   "filename": "changelog.d/135.security.md",
+   "status": "removed",
+   "sha": "0fa7883ab54ce01626c55e62bb25aea9cfc014c3"
+  },
+  {
+   "filename": "changelog.d/138.changed.md",
+   "status": "removed",
+   "sha": "fae2d95862ff846cb18c84e7e993e170ba8c266b"
+  },
+  {
+   "filename": "changelog.d/199-step4.changed.md",
+   "status": "removed",
+   "sha": "4c81ee474850dcb54cf5e6b8ed4f1b0ed0d31db7"
+  },
+  {
+   "filename": "changelog.d/199.changed.md",
+   "status": "removed",
+   "sha": "7d2bcc88469973a1aef1e3ab64ee2e7f2fbff573"
+  },
+  {
+   "filename": "changelog.d/205.fixed.md",
+   "status": "removed",
+   "sha": "5f135819075c9725321d7432214a8b025ee294e8"
+  },
+  {
+   "filename": "changelog.d/206.security.md",
+   "status": "removed",
+   "sha": "fa8c13c5b9b491c64a42fe61ef56cf3a713d33d1"
+  },
+  {
+   "filename": "changelog.d/208.security.md",
+   "status": "removed",
+   "sha": "991deed18f67cbbc41e0aad8179e6045954a8e14"
+  },
+  {
+   "filename": "changelog.d/226.added.md",
+   "status": "removed",
+   "sha": "93c247cb50471822ff8649b7840f11a6007cab57"
+  },
+  {
+   "filename": "changelog.d/229.added.md",
+   "status": "removed",
+   "sha": "b18ef133a27d4238af7a0b9158e205f1894c53c3"
+  },
+  {
+   "filename": "changelog.d/231.added.md",
+   "status": "removed",
+   "sha": "a749958c2214c182411c6c3e4c52a73fcc25f65d"
+  },
+  {
+   "filename": "changelog.d/238.fixed.md",
+   "status": "removed",
+   "sha": "1f669e28dcba30df546228c504aa5fafb084d65a"
+  },
+  {
+   "filename": "changelog.d/239.fixed.md",
+   "status": "removed",
+   "sha": "0475130755a1d0d08843ae09a6711ae48bc47976"
+  },
+  {
+   "filename": "changelog.d/240.fixed.md",
+   "status": "removed",
+   "sha": "4d7cb6e2603a604cfcaf090548c21ff66606f075"
+  },
+  {
+   "filename": "changelog.d/251.fixed.md",
+   "status": "removed",
+   "sha": "2352a11e9632173e019ecce21826a02a91f8c116"
+  },
+  {
+   "filename": "changelog.d/256.fixed.md",
+   "status": "removed",
+   "sha": "2f4cba4b4ee649ec4635f807754a2ffda1dc7623"
+  },
+  {
+   "filename": "changelog.d/266.security.md",
+   "status": "removed",
+   "sha": "baac96b25ace438b80ed545803d835f30095c0b8"
+  },
+  {
+   "filename": "changelog.d/271.security.md",
+   "status": "removed",
+   "sha": "4a743ea43c26ea5e35e5e13810c47be0985f63e5"
+  },
+  {
+   "filename": "changelog.d/272.security.md",
+   "status": "removed",
+   "sha": "9be0bb9dde471f094efbc6a38dcb5701bd836743"
+  },
+  {
+   "filename": "changelog.d/273.security.md",
+   "status": "removed",
+   "sha": "8d9ab194972de23a12df459f298451fc293ef90a"
+  },
+  {
+   "filename": "changelog.d/274.fixed.md",
+   "status": "removed",
+   "sha": "9d5c0e0c0c66d0afab1594c7ef25a1cf33923437"
+  },
+  {
+   "filename": "changelog.d/276.fixed.md",
+   "status": "removed",
+   "sha": "418a65c00b41ba69d8f46160a11c6ab2168ea0b9"
+  },
+  {
+   "filename": "changelog.d/279-empty-reports.fixed.md",
+   "status": "removed",
+   "sha": "2d35ec5ac6490dd192397ad46c40d9570f646807"
+  },
+  {
+   "filename": "changelog.d/279-feature-list.fixed.md",
+   "status": "removed",
+   "sha": "fcec116a27bca18a12a50d825cc457d31495d95f"
+  },
+  {
+   "filename": "changelog.d/279-hook-input.security.md",
+   "status": "removed",
+   "sha": "cda915a13c412f6d9e84109a0c02859491c5aebd"
+  },
+  {
+   "filename": "changelog.d/279.changed.md",
+   "status": "removed",
+   "sha": "943064f65fe59a0b55648fc181fa17da352dc075"
+  },
+  {
+   "filename": "changelog.d/279.fixed.md",
+   "status": "removed",
+   "sha": "48746ac01b498c132e39407676735491c888a370"
+  },
+  {
+   "filename": "changelog.d/279.security.md",
+   "status": "removed",
+   "sha": "4daa7d70e45a98835e98bfe3e6a558e270379f17"
+  },
+  {
+   "filename": "changelog.d/284.fixed.md",
+   "status": "removed",
+   "sha": "9cb18c596df0973257dfa37df6d29455283d5a5d"
+  },
+  {
+   "filename": "changelog.d/285.security.md",
+   "status": "removed",
+   "sha": "ed4fb6f3b2f044c4bc24deed3e28023fe6ac0e9f"
+  },
+  {
+   "filename": "changelog.d/287.security.md",
+   "status": "removed",
+   "sha": "0df34dad3c1586d3008ec6aecdd33790155cf988"
+  },
+  {
+   "filename": "changelog.d/295.changed.md",
+   "status": "removed",
+   "sha": "5c456b5066e59ac5bc84a11ac025999b6370e468"
+  },
+  {
+   "filename": "changelog.d/305.changed.md",
+   "status": "removed",
+   "sha": "36442806bddcfb8b93bb8cef47b796a9100a7098"
+  },
+  {
+   "filename": "changelog.d/327.changed.md",
+   "status": "removed",
+   "sha": "d5ae53971a50b04e4486ac2a9122eb4e9120aec2"
+  },
+  {
+   "filename": "changelog.d/331.security.md",
+   "status": "removed",
+   "sha": "d064abd17fe2c8a0645684cfa477930f64c72a04"
+  },
+  {
+   "filename": "changelog.d/335.added.md",
+   "status": "removed",
+   "sha": "e507d2d419e178c63f47e54c7c28f2d0c2201f57"
+  },
+  {
+   "filename": "changelog.d/339.changed.md",
+   "status": "removed",
+   "sha": "adcbd9deb605036f477b1d719de84156240f5f4f"
+  },
+  {
+   "filename": "changelog.d/350.fixed.md",
+   "status": "removed",
+   "sha": "55506bbaf14454afaff157f1a59adefa13470cde"
+  },
+  {
+   "filename": "pyproject.toml",
+   "status": "modified",
+   "sha": "d5c5e81e1f495d502411b0af8fcd68318b85ce19"
+  },
+  {
+   "filename": "src/clerk_of_works/__init__.py",
+   "status": "modified",
+   "sha": "13742b4f1ebf4d4f418918c48aa93051a6544e75"
+  },
+  {
+   "filename": "uv.lock",
+   "status": "modified",
+   "sha": "d579a1fcfd714eba0f7a17672405574bedd2d4f5"
+  }
+ ],
+ "issues/361": {
+  "id": 7212527528,
+  "number": 361,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+  "state": "closed",
+  "state_reason": null,
+  "title": "Release 0.9.0",
+  "created_at": "2026-12-23T10:05:55Z",
+  "updated_at": "2026-12-23T10:58:11Z",
+  "closed_at": "2026-12-23T10:58:08Z",
+  "comments": 4,
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "closed_by": {
+   "login": "RyxnThompson",
+   "id": 245373483,
+   "type": "User"
+  },
+  "labels": [
+   {
+    "name": "loop:round-1"
+   }
+  ],
+  "body": "Refs #359\n\n```loop-report\nrole: engineer\nissue: 359\npr: 361\nround: 1\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/359#issuecomment-7987325489\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4XCgGo7z6MMUujts7b\nguard: installed from main 8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8\nbase: 8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8\nmeasured: 292c84a5a077eeeab7bc4f910aa1c980de1ecf9e\nhead: 292c84a5a077eeeab7bc4f910aa1c980de1ecf9e\nstarted: 2026-12-23T09:33:06Z\nfinished: 2026-12-23T10:49:45Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0 (0 fail there, 0 cannot be loaded there)\ncatches: none\nacted-on: none\nfalse-blocks: none\ndecisions: round 1 took the four blocking findings and the small ones that could be confirmed; joined #208 into #138, #199 step 3 with step 4, #238 with #251: each pair described one behaviour twice; added the moved addresses (PR 300) to the #350 line: they had no line\nescalate: the session was on Fable 5.2 from 09:33:28 to 09:35:04 UTC (the set-up commands, reading the brief and engineer.md, asking Ryan which role to take) and on Opus 5.6 for all of the release work\nfollow-ups: 3\ntokens: unknown\n```",
+  "pull_request": {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+   "merged_at": "2026-12-23T10:58:08Z"
+  }
+ },
+ "issues/361/comments": [
+  {
+   "id": 7988358111,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#issuecomment-7988358111",
+   "created_at": "2026-12-23T10:06:11Z",
+   "updated_at": "2026-12-23T10:49:47Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Release notes for 0.9.0, ready to paste. Everything between the two lines is the text; Ryan's steps are below it."
+  },
+  {
+   "id": 7988358830,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#issuecomment-7988358830",
+   "created_at": "2026-12-23T10:06:13Z",
+   "updated_at": "2026-12-23T10:14:37Z",
+   "user": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "type": "Bot"
+   },
+   "body": "<!-- loop-guard -->"
+  },
+  {
+   "id": 7988745343,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#issuecomment-7988745343",
+   "created_at": "2026-12-23T10:18:32Z",
+   "updated_at": "2026-12-23T10:18:32Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**For the release notes, at Ryan's request (23 December, 10:18). Information for the loop, not a brief: no change to the pull request is asked for.**"
+  },
+  {
+   "id": 7989671700,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#issuecomment-7989671700",
+   "created_at": "2026-12-23T10:49:48Z",
+   "updated_at": "2026-12-23T10:49:48Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Round 1, commit `292c84a5a077eeeab7bc4f910aa1c980de1ecf9e`. I ran each finding on 0.8.0 and 0.9.0 before I changed a line (run 8 in the description). Only `CHANGELOG.md` and the task notes changed. The release notes comment is updated to match."
+  }
+ ],
+ "issues/361/timeline": [
+  {
+   "event": "committed",
+   "sha": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "message": "Release 0.9.0",
+   "committer": {
+    "date": "2026-12-23T09:43:11Z"
+   },
+   "parents": [
+    {
+     "sha": "8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8"
+    }
+   ]
+  },
+  {
+   "id": 40407932553,
+   "event": "review_requested",
+   "created_at": "2026-12-23T10:05:56Z",
+   "commit_id": null,
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "requested_reviewer": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7988358111,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#issuecomment-7988358111",
+   "created_at": "2026-12-23T10:06:11Z",
+   "updated_at": "2026-12-23T10:49:47Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Release notes for 0.9.0, ready to paste. Everything between the two lines is the text; Ryan's steps are below it.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7988358830,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#issuecomment-7988358830",
+   "created_at": "2026-12-23T10:06:13Z",
+   "updated_at": "2026-12-23T10:14:37Z",
+   "user": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "type": "Bot"
+   },
+   "body": "<!-- loop-guard -->",
+   "actor": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "type": "Bot"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7988745343,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#issuecomment-7988745343",
+   "created_at": "2026-12-23T10:18:32Z",
+   "updated_at": "2026-12-23T10:18:32Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**For the release notes, at Ryan's request (23 December, 10:18). Information for the loop, not a brief: no change to the pull request is asked for.**",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "reviewed",
+   "id": 6477451546,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#pullrequestreview-6477451546",
+   "updated_at": "2026-12-23T10:48:57Z",
+   "submitted_at": "2026-12-23T10:29:55Z",
+   "state": "dismissed",
+   "commit_id": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": null
+  },
+  {
+   "event": "reviewed",
+   "id": 6477489628,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#pullrequestreview-6477489628",
+   "updated_at": "2026-12-23T10:32:47Z",
+   "submitted_at": "2026-12-23T10:32:47Z",
+   "state": "commented",
+   "commit_id": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Reviewed by claude-fable-5-2 (same model at the start and now). I did not see the engineer's reasoning. Advice only: Ryan decides.\n\n```loop-review\nrole: reviewer\npr: 361\nissue: 359\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/359#issuecomment-7987326493\nround: 0\nhead-reviewed: c4b25ca545e6324de4aa65d03d160c56c0228a3f\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4aE1yGuKDZFToxxtat\nverdict: changes\nblocking: 4\nfindings: high=0 medium=3 low=4 nit=1\nkinds: check=0 brief=2 judgement=6\nreproduced: 5\nfalse-blocks: protected-paths: a read-only shell loop naming azure-pipelines.yml: it only read files\n```"
+  },
+  {
+   "id": 40411070527,
+   "event": "labeled",
+   "created_at": "2026-12-23T10:33:06Z",
+   "commit_id": null,
+   "actor": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "type": "Bot"
+   },
+   "label": {
+    "name": "loop:round-1"
+   }
+  },
+  {
+   "event": "committed",
+   "sha": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/292c84a5a077eeeab7bc4f910aa1c980de1ecf9e",
+   "message": "Correct what the review found in the 0.9.0 changelog",
+   "committer": {
+    "date": "2026-12-23T10:34:40Z"
+   },
+   "parents": [
+    {
+     "sha": "c4b25ca545e6324de4aa65d03d160c56c0228a3f"
+    }
+   ]
+  },
+  {
+   "id": 40412892721,
+   "event": "review_dismissed",
+   "created_at": "2026-12-23T10:48:57Z",
+   "commit_id": null,
+   "dismissed_review": {
+    "state": "approved",
+    "review_id": 6477451546,
+    "dismissal_message": null,
+    "dismissal_commit_id": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e"
+   },
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:49:15Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7202399729,
+     "number": 356,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/356",
+     "state": "open",
+     "state_reason": null,
+     "title": "The security scan does not run before a push in our own sessions",
+     "created_at": "2026-12-23T01:15:39Z",
+     "updated_at": "2026-12-23T10:49:14Z",
+     "closed_at": null,
+     "comments": 2,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7989671700,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#issuecomment-7989671700",
+   "created_at": "2026-12-23T10:49:48Z",
+   "updated_at": "2026-12-23T10:49:48Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "Round 1, commit `292c84a5a077eeeab7bc4f910aa1c980de1ecf9e`. I ran each finding on 0.8.0 and 0.9.0 before I changed a line (run 8 in the description). Only `CHANGELOG.md` and the task notes changed. The release notes comment is updated to match.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "reviewed",
+   "id": 6477825263,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361#pullrequestreview-6477825263",
+   "updated_at": "2026-12-23T10:53:32Z",
+   "submitted_at": "2026-12-23T10:53:32Z",
+   "state": "approved",
+   "commit_id": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e",
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "body": "LGTM"
+  },
+  {
+   "id": 40413998444,
+   "event": "merged",
+   "created_at": "2026-12-23T10:58:08Z",
+   "commit_id": "68f51a1a9c65bf4a8645a4aab073822e7d48e36c",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 40413998704,
+   "event": "closed",
+   "created_at": "2026-12-23T10:58:08Z",
+   "commit_id": null,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 40414004578,
+   "event": "head_ref_deleted",
+   "created_at": "2026-12-23T10:58:11Z",
+   "commit_id": null,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:59:32Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7213484444,
+     "number": 362,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/362",
+     "state": "open",
+     "state_reason": null,
+     "title": "Record who decided each gate, starting with a person at all three",
+     "created_at": "2026-12-23T10:48:39Z",
+     "updated_at": "2026-12-23T10:59:33Z",
+     "closed_at": null,
+     "comments": 2,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  }
+ ]
+}
