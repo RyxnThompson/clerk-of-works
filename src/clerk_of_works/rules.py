@@ -315,8 +315,10 @@ RULES: dict[str, dict[str, str]] = {
         "(or `// nosemgrep`) on the line with a reason, so a reviewer can see why.",
     },
     "security-scan": {
-        "what": "`clerk scan` could not run security analysis: Semgrep is missing, timed out "
-        "or could not fetch its rules.",
+        "what": "The security analysis `clerk scan` runs did not run or did not finish: Semgrep is "
+        "missing, cannot start, timed out, stopped with an error or printed no report. In CI "
+        "this blocks, whatever the config says; elsewhere it warns. A scan that finished but "
+        "lists errors, such as a file it could not read, only warns.",
         "why": "A scan that did not run must never look like a scan that passed.",
         "fix": "Install Semgrep (`pip install semgrep`), allow access to semgrep.dev, or list "
         "local rule files in [security] semgrep_configs.",
