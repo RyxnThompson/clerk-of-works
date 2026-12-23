@@ -1,8 +1,10 @@
 """Run the test suite with several files at once, each in a process of its own.
 
 It runs the files that `python -m unittest discover -s tests -t .` finds, from the folder it is
-started in. It says OK only if every file ran every one of its tests, and if that is as many as
-`discover` finds. The last lines are those of unittest. Run it with: python tools/run_tests.py
+started in. It says OK only if every file ran all its tests, but for those it skips, and if they
+are as many as `discover` finds. A file with no tests, tests in a package's __init__.py and a
+linked folder are never OK. One file cannot see what another left in memory, so tests that need
+that, or suffer from it, can end differently. Run it with: python tools/run_tests.py
 """
 
 import argparse
@@ -24,6 +26,7 @@ from pathlib import Path
 WINDOWS = sys.platform == "win32"
 STOP_WAIT = 5  # seconds a test process has to clean up once it is interrupted
 POLL = 0.05
+TOOL_LIMIT = 300  # seconds for coverage to join the files' results
 FINDING = "finding the tests"
 COUNTS = ("failures", "errors", "skipped", "expected failures", "unexpected successes")
 INTERRUPTED = 130
@@ -37,11 +40,11 @@ class _Loader(unittest.TestLoader):
 
     def __init__(self, only: str) -> None:
         super().__init__()
-        self.only = None if only == FINDING else Path(only).resolve()
+        self.only = None if only == FINDING else os.path.abspath(only)
         self.files: dict[str, int] = {}
 
     def _match_path(self, path, full_path, pattern) -> bool:  # unittest says to override this
-        wanted = self.only is None or Path(full_path).resolve() == self.only
+        wanted = self.only is None or os.path.abspath(full_path) == self.only
         return wanted and super()._match_path(path, full_path, pattern)
 
     def loadTestsFromModule(self, module, *args, **options):
@@ -61,7 +64,8 @@ class _Result(unittest.TextTestResult):
 
 
 def _file_of(module: str) -> str:
-    return module.replace(".", "/") + ".py"
+    path = module.replace(".", "/")
+    return f"{path}/__init__.py" if os.path.isdir(path) else f"{path}.py"
 
 
 def _names(suite) -> list[str]:
@@ -190,6 +194,8 @@ class _Children:
 
     def ended(self) -> list[_Child]:
         done = [child for child in self.running if child.process.poll() is not None]
+        for child in done:
+            _kill(child.process)  # what its tests left running
         self.running = [child for child in self.running if child not in done]
         return done
 
@@ -197,7 +203,9 @@ class _Children:
 def _kill(process: subprocess.Popen) -> None:
     """A test process and what it started."""
     if WINDOWS:
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+        words = ["taskkill", "/T", "/F", "/PID", str(process.pid)]
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            subprocess.run(words, capture_output=True, timeout=STOP_WAIT)
     else:
         with contextlib.suppress(OSError):
             os.killpg(process.pid, signal.SIGKILL)
@@ -262,7 +270,9 @@ def _problem(child: _Child, said: dict, expected: dict[str, int], coverage: bool
 def _combine(done: list[_Child]) -> str:
     """Join the files' coverage into the usual .coverage. Why that failed, or nothing."""
     words = [sys.executable, "-m", "coverage", "combine", "-q", *(str(c.data) for c in done)]
-    ran = subprocess.run(words, capture_output=True, text=True, errors="replace")
+    ran = subprocess.run(
+        words, capture_output=True, text=True, errors="replace", timeout=TOOL_LIMIT
+    )
     return f"coverage combine: {ran.stdout}{ran.stderr}".strip() if ran.returncode else ""
 
 
@@ -291,7 +301,7 @@ def _report(files: list[str], done: dict, coverage: bool) -> tuple[list[str], st
     )
     for name in problems:
         if name in done:
-            log = done[name][0].log.read_text(encoding="utf-8", errors="replace")
+            log = done[name][0].log.read_text(errors="replace")  # in the tests' own encoding
             sys.stdout.write(f"===== {name}: {problems[name]}\n{log.rstrip()}\n\n")
     if coverage and not problems and (why := _combine([done[name][0] for name in files])):
         problems["coverage"] = why
@@ -299,8 +309,8 @@ def _report(files: list[str], done: dict, coverage: bool) -> tuple[list[str], st
     lines = [f"not OK: {name}: {why}" for name, why in problems.items()]
     lines += [
         "Slowest: " + ", ".join(f"{name} {done[name][1]:.0f} s" for name in slowest),
-        f"`discover` finds {sum(expected.values())} tests in {len(expected)} files. "
-        f"{len(files)} files ran.",
+        f"Tests that `discover` finds: {sum(expected.values())}, in files: {len(expected)}. "
+        f"Files run: {len(files)}.",
         f"Ran {ran} tests",
     ]
     return lines, _verdict(not problems, totals), not problems
@@ -310,10 +320,14 @@ def run(jobs: int, coverage: bool) -> int:
     started = time.monotonic()
     files = test_files()
     if coverage:  # an old result must not pass for this one
-        subprocess.run([sys.executable, "-m", "coverage", "erase"], check=True)
+        subprocess.run([sys.executable, "-m", "coverage", "erase"], check=True, timeout=TOOL_LIMIT)
     with tempfile.TemporaryDirectory(prefix="run-tests-", ignore_cleanup_errors=True) as folder:
         with _Children(Path(folder), coverage) as children:
-            done = _run_all(files, jobs, children)
+            try:
+                done = _run_all(files, jobs, children)
+            except KeyboardInterrupt as stopped:
+                stopped.add_note(", ".join(child.name for child in children.running))
+                raise
         lines, verdict, passed = _report(files, done, coverage)
     sys.stdout.flush()
     lines[-1] += f" in {time.monotonic() - started:.3f}s"
@@ -344,8 +358,9 @@ def main(arguments: list[str] | None = None) -> int:
     if not options.child:
         try:
             return run(options.jobs, options.coverage)
-        except KeyboardInterrupt:
-            sys.stderr.write("interrupted: the tests have no result\n")
+        except KeyboardInterrupt as stopped:
+            running = "".join(getattr(stopped, "__notes__", []))
+            sys.stderr.write(f"interrupted: the tests have no result. Still running: {running}\n")
             return INTERRUPTED
     if options.runner is not None:
         _end_with(options.runner, options.answer.parent)
@@ -357,4 +372,5 @@ def main(arguments: list[str] | None = None) -> int:
 if __name__ == "__main__":
     if "--child" not in sys.argv:  # the tests get the usual handler
         signal.signal(signal.SIGTERM, signal.default_int_handler)  # stop them, then clean up
+        sys.stdout.reconfigure(errors="replace")  # a test's output must not stop the report
     sys.exit(main())

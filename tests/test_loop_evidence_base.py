@@ -300,6 +300,11 @@ class MutationTests(CopyCase):
         self.assertIn("**mutation**: ran: 1 of 1 not noticed\n", self.call(*TEXT)[1])
         with mock.patch.object(evidence_steps, "MUTATE", ("-c", "raise SystemExit(1)")):
             self.assertEqual(self.step("mutation"), said)  # kept, and not run again
+        branch = evidence.find_branch(self.repo.root)
+        old = evidence._record("pass", 1, evidence_steps.Outcome(True, "clerk mutate", "x"))
+        evidence._keep(branch, "mutation", old)
+        self.assertIn("| did not run |", self.row("mutation"))
+        self.assertEqual(self.step("mutation"), said)
 
     def test_every_change_noticed(self):
         self.save(app=APP, test_a=CHECKED)

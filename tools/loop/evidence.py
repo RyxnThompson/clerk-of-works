@@ -92,7 +92,8 @@ def _keep(branch: steps.Branch, name: str, record: dict) -> dict:
 def _kept(branch: steps.Branch, name: str) -> dict:
     with contextlib.suppress(OSError, ValueError, RecursionError):  # JSON nested too deeply
         record = json.loads(_file(branch, name).read_text(encoding="utf-8"))
-        if _well_formed(record):
+        # An older version called mutants that nothing noticed a plain pass: run that again.
+        if _well_formed(record) and (name, _said(record)) != ("mutation", "pass"):
             return record
     return _record("did not run")
 

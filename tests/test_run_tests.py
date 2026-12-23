@@ -29,6 +29,7 @@ def method(name, body="pass"):
     return f"    def test_{name}(self):\n        {body}\n"
 
 
+STOPPED = "interrupted: the tests have no result. Still running: tests/test_slow.py\n"
 GOOD = HEAD + method("one") + method("two", "print('quiet words')")
 
 
@@ -90,7 +91,7 @@ class VerdictTests(SuiteCase):
         code, out, err = self.call()
         self.assertEqual((code, out), (0, ""))
         self.assertRegex(err[0], r"^Slowest: tests/test_[ab]\.py \d+ s, tests/test_[ab]\.py \d+ s$")
-        self.assertEqual(err[1], "`discover` finds 3 tests in 2 files. 2 files ran.")
+        self.assertEqual(err[1], "Tests that `discover` finds: 3, in files: 2. Files run: 2.")
         self.assertRegex(err[2], r"^Ran 3 tests in \d+\.\d{3}s$")
         self.assertEqual(err[3:], ["", "OK"])
 
@@ -143,6 +144,37 @@ class LostTests(SuiteCase):
     def setUp(self):
         super().setUp()
         self.save("test_good", GOOD)
+
+    def test_a_list_of_tests_that_ended_badly_is_not_trusted(self):
+        self.save("test_bad", "import atexit, os\natexit.register(os._exit, 3)\n" + GOOD)
+        err = self.call()[2]
+        why = "`discover` gave no list of tests (exit code 3)"
+        self.assertEqual(err[0], f"not OK: {run_tests.FINDING}: {why}")
+
+    def test_the_runners_own_folder_is_not_there_to_import_from(self):
+        self.save("test_bad", "import run_tests\n" + GOOD)
+        out = self.assert_not_ok("tests/test_bad.py", "tests failed")
+        self.assertIn("No module named 'run_tests'", out)
+
+    def test_tests_in_a_packages_own_file_are_named_as_found_and_not_run(self):
+        self.save("inner/__init__", GOOD)
+        self.save("inner/test_a", GOOD)
+        why = "`discover` finds it, and it did not run"
+        self.assert_not_ok("tests/inner/__init__.py", why)
+
+    @POSIX
+    def test_a_linked_file_is_counted_as_discover_counts_it(self):
+        (self.root / "tests/test_link.py").symlink_to("test_good.py")
+        self.assert_as_discover()
+
+    def test_output_that_the_terminal_cannot_show_does_not_stop_the_report(self):
+        self.save("test_bad", HEAD + method("bad", "self.assertEqual('na\u00efve\u2192', 'x')"))
+        done = subprocess.run(
+            [sys.executable, RUNNER], cwd=self.root, capture_output=True,
+            env=os.environ | {"PYTHONIOENCODING": "ascii:backslashreplace"},
+        )  # fmt: skip
+        self.assertEqual(done.returncode, 1)
+        self.assertRegex(done.stderr.decode(), r"\nFAILED \(failures=1\)\r?\n$")
 
     def test_a_file_that_cannot_be_imported(self):
         for text in ("import no_such_module\n", "import sys\nsys.exit(0)\n", "def broken(:\n"):
@@ -294,7 +326,8 @@ class StoppedTests(SuiteCase):
         )
         body = f"subprocess.Popen([sys.executable, '-c', {sleeper!r}])\n"
         body += f"        while not os.path.exists({str(inner)!r}): time.sleep(0.01)\n"
-        body += f"        open({str(note)!r}, 'w').write(str(os.getpid()))\n        time.sleep(60)"
+        body += f"        open({str(note)!r}, 'w').write(str(os.getpid()))\n"
+        body += f"        try: time.sleep(60)\n        finally: os.remove({str(note)!r})"
         self.save("test_slow", HEAD + method("slow", body))
         words = [sys.executable, RUNNER]
         if importlib.util.find_spec("coverage"):
@@ -307,6 +340,7 @@ class StoppedTests(SuiteCase):
         process.send_signal(number)
         out, err = process.communicate(timeout=30)
         self.assertEqual([gone(pid) for pid in pids], [True, True])
+        self.assertFalse(note.exists())  # it was asked first, and cleaned up
         for _ in range(100):
             left = [*self.root.glob(".coverage*"), *(self.root / "tmp").glob("run-tests-*")]
             if not left:
@@ -321,8 +355,7 @@ class StoppedTests(SuiteCase):
             with self.subTest(number):
                 for name in ("note", "inner"):
                     (self.root / name).unlink(missing_ok=True)
-                said = (run_tests.INTERRUPTED, "", "interrupted: the tests have no result\n")
-                self.assertEqual(self.stop_with(number), said)
+                self.assertEqual(self.stop_with(number), (run_tests.INTERRUPTED, "", STOPPED))
 
     def test_a_runner_that_is_killed(self):
         self.assertEqual(self.stop_with(signal.SIGKILL), (-signal.SIGKILL, "", ""))
@@ -330,7 +363,15 @@ class StoppedTests(SuiteCase):
     def test_a_runner_whose_starter_is_killed(self):
         starter = "import subprocess, sys; subprocess.run(sys.argv[1:], start_new_session=True)"
         said = self.stop_with(signal.SIGKILL, sys.executable, "-c", starter)
-        self.assertEqual(said, (-signal.SIGKILL, "", "interrupted: the tests have no result\n"))
+        self.assertEqual(said, (-signal.SIGKILL, "", STOPPED))
+
+    def test_what_a_finished_file_left_running_is_stopped(self):
+        inner = self.root / "inner"
+        start = "p = subprocess.Popen(['sleep', '60']); "
+        body = start + f"open({str(inner)!r}, 'w').write(str(p.pid))"
+        self.save("test_a", HEAD + method("a", body))
+        self.assertEqual(self.call()[0], 0)
+        self.assertTrue(gone(read_note(inner)[0]))
 
     def test_a_test_that_ignores_the_interrupt_is_killed(self):
         self.save("test_deaf", "import signal\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\n"
