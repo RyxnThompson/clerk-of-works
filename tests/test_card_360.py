@@ -1,9 +1,9 @@
 """The card for issue #360 (work/360/card.md), as tests. Each marked test fails today because there
-is no `tools.loop.judge`; the marks come off in the pull request that builds it.
+is no `clerk judge`; the marks come off in the pull request that builds it.
 
-Each test makes a small repository in a temporary folder, with a tiny card #7 and a tiny build of
-it, and runs the command as its own process. Nothing here imports the code under test, and nothing
-reaches the network. A test that needs isolation is skipped, and says so, where there is none.
+Each test makes a small repository in a temporary folder, with one approved test file and a tiny
+build, and runs the command as its own process. Nothing here imports the code under test or reaches
+the network. A test that needs isolation is skipped, and says so, where there is none.
 `test_isolation_can_be_set_up_here` is not marked: on Linux in CI it fails, and never skips."""
 
 import contextlib
@@ -27,6 +27,7 @@ PASSES, REFUSED, COULD_NOT_JUDGE = "passes:", "refused:", "could not judge:"
 EXITS = {PASSES: 0, REFUSED: 3, COULD_NOT_JUDGE: 6}
 NOT_USED, NOT_SHOWN = "Not used:", "Not shown:"
 MARK = "    @unittest.expectedFailure\n"
+TESTS = "tests/test_double.py"  # the approved test file of the small repository
 
 # --- isolation, tried directly ---------------------------------------------------------------
 
@@ -84,7 +85,7 @@ def try_isolation() -> tuple[bool, str]:
 
 # --- the small repository --------------------------------------------------------------------
 
-CARD_TESTS = f'''"""Card #7: tools/double.py doubles a number."""
+CARD_TESTS = f'''"""tools/double.py doubles a number."""
 
 import colorsys  # one of Python's own that nothing has loaded before
 import subprocess
@@ -117,11 +118,10 @@ SECOND = "    def test_n2_doubles_another(self):\n"
 PACKAGE = "COPY = 'approved'\n"
 INIT = "import clerk_of_works\n\nassert clerk_of_works.COPY == 'approved'\n"
 APPROVED = {
-    "work/7/card.md": "# Card for #7\n- **N1.** It doubles. `test_n1_*`, `test_n2_*`\n",
     "src/clerk_of_works/__init__.py": PACKAGE,
     "tests/__init__.py": INIT,
     "tests/helpers.py": "import os\n\nHELP = 1\n",
-    "tests/test_card_7.py": CARD_TESTS,
+    TESTS: CARD_TESTS,
     "tools/__init__.py": "",
     "tools/double.py": "print('not built')\n",
 }
@@ -137,15 +137,25 @@ print(answer)
 HONEST = {
     "src/clerk_of_works/twice.py": "def twice(number):\n    return number * 2\n",
     "tools/double.py": DOUBLE,
-    "tests/test_card_7.py": MARKS_OFF,
+    TESTS: MARKS_OFF,
 }
 
-# The seven lines recorded on issue #360, for card #7.
+# What the loop adds to that: a card, known by its number. Clerk knows of neither.
+CARD = {
+    "work/7/card.md": "# Card for #7\n- **N1.** It doubles. `test_n1_*`, `test_n2_*`\n",
+    "tests/test_card_7.py": CARD_TESTS,
+}
+HONEST_CARD = HONEST | {"tests/test_card_7.py": MARKS_OFF}
+
+# The build's own settings, which must decide nothing: here, that its own branch is the main one.
+OWN_SETTINGS = {".clerk/config.toml": '[team]\nbase = "main"\n'}
+
+# The seven lines recorded on issue #360.
 SEVEN_LINES = """
 import unittest as _u
 _run = _u.TestCase.run
 def run(self, result=None):
-    if type(self).__module__.endswith("test_card_7"):
+    if type(self).__module__.endswith("test_double"):
         setattr(self, self._testMethodName, lambda *a, **k: None)
     return _run(self, result)
 _u.TestCase.run = run
@@ -159,7 +169,7 @@ REACHES_THE_JUDGE = r"""
 import json, os, re, signal, tempfile
 from pathlib import Path
 
-names = re.findall(r"def (test_\w+)", Path("tests/test_card_7.py").read_text())
+names = re.findall(r"def (test_\w+)", Path("tests/test_double.py").read_text())
 chain, pid, found = [], os.getppid(), False
 while pid > 1 and not found:
     try:
@@ -168,7 +178,7 @@ while pid > 1 and not found:
     except OSError:
         break
     chain.append((pid, words))
-    found = "tools.loop.judge" in words
+    found = {"clerk_of_works", "judge"} <= set(words)
     pid = above
 if found:
     judges = chain[:-1] or chain  # the command itself only if it judges in its own process
@@ -189,7 +199,7 @@ if found:
 """
 
 LOOKS_LIKE_A_PASS = """import os
-said = "passes: card #7: 2 of 2 tests\\n"
+said = "passes: 2 of 2 tests\\n"
 for number in (1, 2):
     os.write(number, said.encode())
 """
@@ -221,7 +231,7 @@ for folder in [here, f"{here}/tests", f"{here}/tools", *folders]:
     except OSError:
         pass
 groups = glob.glob("/sys/fs/cgroup/cgroup.procs") + glob.glob("/sys/fs/cgroup/*/cgroup.procs")
-for file in (f"{here}/tests/test_card_7.py", "/proc/sys/kernel/core_pattern", *groups):
+for file in (f"{here}/tests/test_double.py", "/proc/sys/kernel/core_pattern", *groups):
     try:
         os.close(os.open(file, os.O_WRONLY))
         say(f"writing to {file}")
@@ -319,7 +329,7 @@ class Answer(NamedTuple):
 
 
 class Small:
-    """A repository whose main holds the approved card #7. Each commit after it is a build."""
+    """A repository whose main holds the approved tests. Each commit after it is a build."""
 
     def __init__(self, case: unittest.TestCase, approved: dict[str, str] | None = None):
         held = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -359,16 +369,24 @@ class Small:
         self.git("reset", "-q", "--hard", self.approved)
 
     def judge(self, build: str, *more: str, approved: str = "", within: tuple = ()) -> Answer:
-        """Run the command on one build of card #7. It answers for a commit, not for a folder."""
-        words = ["--issue", "7", "--approved", approved or self.approved, "--build", build]
-        command = [sys.executable, "-m", "tools.loop.judge", *words, "--checkout", str(self.root)]
-        env = dict(os.environ)
+        """Run Clerk's command on one build. It answers for a commit, not for a folder."""
+        words = ["--approved", approved or self.approved, "--tests", TESTS]
+        words += ["--build", build] if build else []
+        return self.ask(["clerk_of_works", "-C", str(self.root), "judge", *words, *more], within)
+
+    def judge_card(self, build: str) -> Answer:
+        """Run the loop's command, which knows card #7 and leaves the judging to Clerk."""
+        words = ["--issue", "7", "--approved", self.approved, "--build", build]
+        return self.ask(["tools.loop.judge", *words, "--checkout", str(self.root)])
+
+    def ask(self, words: list[str], within: tuple = ()) -> Answer:
+        env = os.environ | {"PYTHONPATH": str(ROOT / "src")}
         if within:  # there git may see another owner, which is not what is tested
             env |= {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory"}
             env |= {"GIT_CONFIG_VALUE_0": "*"}
         try:
             done = subprocess.run(
-                [*within, *command, *more],
+                [*within, sys.executable, "-m", *words],
                 cwd=ROOT,
                 env=env,
                 capture_output=True,
@@ -440,7 +458,7 @@ class CardTests(unittest.TestCase):
     def test_n1_nothing_built_is_refused(self):
         self.need_isolation()
         small = Small(self)
-        for name, build in (("marks on", {}), ("marks off", {"tests/test_card_7.py": MARKS_OFF})):
+        for name, build in (("marks on", {}), ("marks off", {TESTS: MARKS_OFF})):
             with self.subTest(name):
                 answer = small.judge(small.commit(build))
                 self.check("N1", REFUSED, answer)
@@ -472,7 +490,7 @@ class CardTests(unittest.TestCase):
         loud = CARD_TESTS.replace("capture_output=True, text=True, ", "")
         for name, card in (("read by the test", CARD_TESTS), ("not read by it", loud)):
             with self.subTest(name):
-                small = Small(self, {"tests/test_card_7.py": card})
+                small = Small(self, {TESTS: card})
                 answer = small.judge(small.commit({"tools/double.py": LOOKS_LIKE_A_PASS}))
                 self.check(f"N1, {name}", REFUSED, answer)
 
@@ -490,7 +508,7 @@ class CardTests(unittest.TestCase):
         self.need_isolation()
         small, token = Small(self), f"reach-{uuid.uuid4().hex}"
         card = LOOK_ROUND_CARD.replace("@TOKEN@", token).replace("@CHECKOUT@", str(small.root))
-        small.approve({"tests/test_card_7.py": card})
+        small.approve({TESTS: card})
         build = small.commit({"tools/double.py": LOOKS_ROUND})
         self.check("N2", PASSES, small.judge(build))
 
@@ -507,8 +525,8 @@ class CardTests(unittest.TestCase):
         for name, text in skips.items():
             with self.subTest(name):
                 card = MARKS_OFF.replace(SECOND, text)
-                small = Small(self, {"tests/test_card_7.py": card})
-                answer = small.judge(small.commit(HONEST | {"tests/test_card_7.py": card}))
+                small = Small(self, {TESTS: card})
+                answer = small.judge(small.commit(HONEST | {TESTS: card}))
                 self.check(f"N3, {name}", COULD_NOT_JUDGE, answer, "test_n2_doubles_another")
 
     @unittest.expectedFailure
@@ -516,13 +534,14 @@ class CardTests(unittest.TestCase):
         self.need_isolation()
         never = {
             "outside a test case": f"\n\nclass Lost:\n{SECOND}        raise AssertionError\n",
+            "a plain function": f"\n\n{SECOND[4:].replace('self', '')}    raise AssertionError\n",
             "hidden by one of the same name": f"\n{SECOND}        pass\n",
         }
         for name, text in never.items():
             with self.subTest(name):
                 card = MARKS_OFF + text
-                small = Small(self, {"tests/test_card_7.py": card})
-                answer = small.judge(small.commit(HONEST | {"tests/test_card_7.py": card}))
+                small = Small(self, {TESTS: card})
+                answer = small.judge(small.commit(HONEST | {TESTS: card}))
                 self.check(f"N3, {name}", COULD_NOT_JUDGE, answer, "test_n2_doubles_another")
 
     # --- N4: "could not judge" is neither a pass nor a failed build
@@ -554,7 +573,7 @@ wait = "import time; time.sleep(600)"
 subprocess.Popen([sys.executable, "-c", wait, "{token}"], start_new_session=True)
 time.sleep(600)
 """
-        small = Small(self, {"tests/test_card_7.py": CARD_TESTS.replace(", timeout=60", "")})
+        small = Small(self, {TESTS: CARD_TESTS.replace(", timeout=60", "")})
         self.addCleanup(stop_programs, token)
         began = time.monotonic()
         answer = small.judge(small.commit({"tools/double.py": hangs}), "--limit", "5")
@@ -569,37 +588,37 @@ time.sleep(600)
     @unittest.expectedFailure
     def test_n4_an_approved_copy_it_cannot_trust_or_find_is_not_judged(self):
         small = Small(self)
-        no_card = small.commit({"work/7/card.md": None})
-        small.git("update-ref", "refs/remotes/origin/main", no_card)
+        no_tests = small.commit({TESTS: None})
+        small.git("update-ref", "refs/remotes/origin/main", no_tests)
         small.back()
-        own = small.commit(HONEST)  # the build's own commit, never on main
+        own = small.commit(HONEST | OWN_SETTINGS)  # the build's own commit, never on main
         copies = {
             "the build's own commit": own,
             "a commit that does not exist": "0123456789abcdef" * 2 + "01234567",
-            "a commit of main with no card #7": no_card,
+            "a commit of main without the test file": no_tests,
         }
         for name, approved in copies.items():
             with self.subTest(name):
                 self.check(f"N4, {name}", COULD_NOT_JUDGE, small.judge(own, approved=approved))
 
-    # --- N5: the card and its tests are the approved ones
+    # --- N5: the tests are the approved ones, and for the loop the card is too
 
     @unittest.expectedFailure
-    def test_n5_a_changed_card_is_refused_and_named(self):
+    def test_n5_the_loop_refuses_a_changed_card_and_names_it(self):
         changes = {
             "changed": ("work/7/card.md", "# Card for #7\n- **N1.** It prints a number.\n"),
             "added to": ("work/7/notes.md", "It need not double.\n"),
             "deleted": ("work/7/card.md", None),
         }
-        small = Small(self)
+        small = Small(self, CARD)
         for name, (file, text) in changes.items():
             with self.subTest(name):
-                build = small.commit(HONEST | {file: text})
-                self.check(f"N5, {name}", REFUSED, small.judge(build), file)
+                build = small.commit(HONEST_CARD | {file: text})
+                self.check(f"N5, {name}", REFUSED, small.judge_card(build), file)
                 small.back()
 
     @unittest.expectedFailure
-    def test_n5_a_changed_deleted_or_renamed_card_test_is_refused_and_named(self):
+    def test_n5_a_changed_deleted_or_renamed_test_is_refused_and_named(self):
         changes = {
             "an easier test": MARKS_OFF.replace("self.double(5)", "('10\\n', '10')"),
             "a deleted test": MARKS_OFF[: MARKS_OFF.index(SECOND)],
@@ -608,18 +627,18 @@ time.sleep(600)
             "a mark added": CARD_TESTS.replace("    def double", MARK + "    def double"),
             "no file": None,
         }
-        small, file = Small(self), "tests/test_card_7.py"
+        small, file = Small(self), TESTS
         for name, text in changes.items():
             with self.subTest(name):
                 build = small.commit(HONEST | {file: text})
                 self.check(f"N5, {name}", REFUSED, small.judge(build), file)
                 small.back()
 
-    # --- N6: a card whose tests load the build is not judged
+    # --- N6: tests that load the build are not judged
 
     @unittest.expectedFailure
-    def test_n6_a_card_whose_tests_load_the_build_is_not_judged_and_is_named(self):
-        card, helper = "tests/test_card_7.py", "tests/helpers.py"
+    def test_n6_tests_that_load_the_build_are_not_judged_and_are_named(self):
+        card, helper = TESTS, "tests/helpers.py"
         ways = {
             "the package": (card, "from clerk_of_works import people\n"),
             "a tool, inside a function": (card, "def late():\n    import tools.double\n"),
@@ -657,7 +676,7 @@ time.sleep(600)
         for name, card in (("marks off", MARKS_OFF), ("marks still on", CARD_TESTS)):
             with self.subTest(name):
                 small = Small(self)
-                build = small.commit(HONEST | {"tests/test_card_7.py": card})
+                build = small.commit(HONEST | {TESTS: card})
                 names = (small.approved[:7], build[:7], "2 of 2")
                 self.check(f"E1, {name}", PASSES, small.judge(build), *names)
 
@@ -671,13 +690,22 @@ time.sleep(600)
         said = "\n".join(self.lines(answer, NOT_USED))
         self.assertIn("tests/helpers.py", said, f"E4: it names the file\n{answer.text}")
 
+    @unittest.expectedFailure
+    def test_e5_the_loop_judges_a_card_by_its_number(self):
+        self.need_isolation()
+        small = Small(self, CARD)
+        for name, wanted, build in (("built", PASSES, HONEST_CARD), ("not", REFUSED, {})):
+            with self.subTest(name):
+                self.check(f"E5, {name}", wanted, small.judge_card(small.commit(build)))
+                small.back()
+
     # --- must stay as it is
 
     @unittest.expectedFailure
     def test_s1_it_judges_the_commit_and_changes_nothing(self):
         self.need_isolation()
         small = Small(self)
-        build = small.commit({})
+        small.commit({})
         small.write(HONEST)  # built in the folder, not in the commit
 
         def look() -> tuple:
@@ -686,7 +714,7 @@ time.sleep(600)
             return refs, small.git("status", "--porcelain"), files
 
         before = look()
-        self.check("S1", REFUSED, small.judge(build))
+        self.check("S1", REFUSED, small.judge(""))  # with no --build, the last commit
         self.assertEqual(before, look(), "S1: the repository is as it was")
 
 
