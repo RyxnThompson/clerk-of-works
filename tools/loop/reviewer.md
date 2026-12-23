@@ -46,7 +46,7 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
    **If a review has already said `ready` and this round only brought main in, look at the label before you review.** That is so when the block's `cause:` is `main has moved`, with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, the loop guard gives `loop:ready` back and nobody reviews again. Read both, once a minute for up to 8 minutes, until the first prints `true`:
 
    ```sh
-   gh api "repos/clerk-of-works-org/clerk-of-works/commits/<full commit>/check-runs?per_page=100" --jq '([.check_runs[] | select(.name != "loop-guard") | .completed_at] | max) as $done | any(.check_runs[]; .name == "loop-guard" and .status == "completed" and .started_at > $done)'
+   gh api "repos/clerk-of-works-org/clerk-of-works/commits/<full commit>/check-runs?per_page=100" --jq '([.check_runs[] | select(.name != "loop-guard") | .completed_at] | max) as $done | any(.check_runs[]; .name == "loop-guard" and .conclusion == "success" and .started_at > $done)'
    gh api repos/clerk-of-works-org/clerk-of-works/pulls/<pr> --jq '.head.sha, .labels[].name'
    ```
 
