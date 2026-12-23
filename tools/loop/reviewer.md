@@ -16,7 +16,7 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the round y
 
 ## If the loop has already reviewed the pull request
 
-You are a new session with an old brief link. Do steps 1 to 3, then read the pull request's newest block, in its description. `round:` is `<round>`, `answers:` is `<answered>` and `head:` is `<full commit>`. If the newest `loop-review` is of that round and commit, go to step 8. If not, go to step 4, with one round above that review's. Count the 3 hours of step 9 from your own start.
+You are a new session with an old brief link. Do steps 1 to 3, then read the pull request's newest block, in its description. `round:` is `<round>`, `answers:` is `<answered>` and `head:` is `<full commit>`. If the newest `loop-review` is of that round and commit, go to step 8. If not, go to step 4 with one round above that review's, and look out for a merge as the end of step 9 says. Before you wait for anything, look through the pull request's reviews for Ryan's newest Request changes, or `<answered>` if that is newer: `<since>` is its time. With the brief's time, a stop from before it would end you at once. Count the 3 hours of step 9 from your own start.
 
 ## Steps
 
@@ -117,13 +117,13 @@ false-blocks: <rule: what it blocked: why false; or none>
 
    - **`not yet`:** run it again. After the 3 hours, post one comment on the pull request: that the reviewer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
    - **`merged` or `closed`:** end.
-   - **`not ready`, and the link is your own review, which does not say a readable `changes`:** post a new review of that commit and round, as in steps 6 and 7, and go to step 8.
+   - **`not ready`, and the link is a review by the loop's account, yours or not, that does not say a readable `changes`:** post a new review of that commit and round, as in steps 6 and 7, and go to step 8.
    - **Anything else after `found:`** is the engineer's to act on. Go to step 4 with `<round>` one higher. Each time that says `not yet`, run the command above once with a past `<until>`: `merged` or `closed` ends the loop, and `not yet` means the reason is gone, so carry on here with the round you had.
 10. Stop when one of these is true. The engineer follows the same limits.
    - a third review still says `changes`
    - `blocking` did not fall from one `changes` review to the next
    - only Ryan can settle something
-   - the waiting time runs out
+   - the waiting time runs out. Once a review has said `ready`, post the leaving comment of step 9 instead of a stop: a stop would end every new session too
 
    Both counts start again at each Request changes by Ryan, and his requests have no limit. A round that only brings main in counts for neither, and a `changes` review that follows a `ready` is an ordinary fix round.
 

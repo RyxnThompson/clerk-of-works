@@ -18,7 +18,7 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the `round:
 
 ## If the pull request is already open
 
-You are a new session with an old brief link. Do steps 1 to 3, check out the pull request's branch, and take everything from its newest block, in the description. Count the 3 hours of step 13 from your own start.
+You are a new session with an old brief link. Do steps 1 to 3, check out the pull request's branch, and take everything from its newest block, in the description. Before you wait for anything, look through the pull request's reviews for Ryan's newest Request changes, or `<answered>` if that is newer: `<since>` is its time. With the brief's time, a stop from before it would end you at once. Count the 3 hours of step 13 from your own start.
 
 - `head:` is a commit: that is `<full commit>`, `round:` is `<round>` and `answers:` is `<answered>`. Go to step 11.
 - `head: pending` and no review by the loop yet: carry on with the build from step 5.
@@ -136,7 +136,7 @@ tokens: <number, or unknown>
 
     - **`not yet`:** run it again. After the 3 hours, post one comment on the pull request: that the engineer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
     - **`merged` or `closed`:** end.
-    - **Only `not ready`, and its link does not show a readable review that says `changes`:** the reviewer posts a new review of the same commit and round. Sleep 5 minutes and run the command again, for up to 2 hours, then stop.
+    - **Only `not ready`, and its link does not show a readable review that says `changes`:** the reviewer posts a new review of the same commit and round. Sleep 5 minutes and run the command again, for up to 2 hours, then leave as above.
     - **Anything else after `found:`** starts one new round, which deals with all of it: step 14.
 14. **A round after `ready`.** Keep the text after `found: ` for `cause:`. Set `head: pending` before you push. Then, for each thing it says:
     - `asks for changes`: open each link. Do every point of every request, with a test first where it is a fault, or say with evidence why not. Ryan may widen the brief this way, but not loosen the "Never" list.
@@ -149,7 +149,7 @@ tokens: <number, or unknown>
     - a third review still says `changes` (you get two fix rounds)
     - `blocking` did not fall from one `changes` review to the next
     - a fix would go outside the brief's scope, or needs a decision that is Ryan's
-    - 2 hours pass with no review
+    - 2 hours pass with no review. Once a review has said `ready`, post the leaving comment of step 13 instead of a stop: a stop would end every new session too
 
     Both counts start again at each Request changes by Ryan, and his requests have no limit. A round that only brings main in counts for neither. A `changes` review that follows a `ready` is an ordinary fix round: the loop guard may still show `loop:not-converging` then, so carry on and say so in the hand-over.
 

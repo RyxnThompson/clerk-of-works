@@ -118,6 +118,24 @@ class AfterTests(unittest.TestCase):
         answered = ("--answered", first["id"])
         self.says(f"found: asks for changes {second['html_url']}", world, *answered)
 
+    def test_an_answered_request_stays_answered_when_he_dismisses_it(self):
+        world = World(349, READY_349)
+        older = world.review(OWNER, "CHANGES_REQUESTED", at="2026-12-22T23:21:31Z")
+        world.at = "2026-12-22T23:21:32Z"
+        world.comment(AGENT, STOP)  # over too, as his answered request is newer
+        answered = world.review(OWNER, "CHANGES_REQUESTED", at="2026-12-22T23:21:33Z")
+        words = ("--answered", answered["id"])
+        nothing = f"not yet: nothing new on PR 349 at {world.head}"
+        self.says(nothing, world, *words, code=card.NOT_YET)
+        answered["state"] = "DISMISSED"
+        self.says(nothing, world, *words, code=card.NOT_YET)
+        newer = world.review(OWNER, "CHANGES_REQUESTED", at="2026-12-22T23:21:34Z")
+        self.says(f"found: asks for changes {newer['html_url']}", world, *words)
+        # Dismissed, and not the one answered: it was withdrawn, so it closes nothing.
+        answered["state"], newer["state"] = "CHANGES_REQUESTED", "DISMISSED"
+        both = f"{older['html_url']} {answered['html_url']}"
+        self.says(f"found: asks for changes {both}", world)
+
     def test_another_commit_does_not_hide_his_request(self):
         handed_over = World(349, "23:38:40").head
         world = World(349, "23:39:30")

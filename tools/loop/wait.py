@@ -264,10 +264,13 @@ def _owner_requests(
         entry = rules.review_from_api(review)
         if entry.author not in owners:
             continue
-        if entry.state == "CHANGES_REQUESTED":
+        asked = entry.state == "CHANGES_REQUESTED"
+        # GitHub no longer says what a dismissed review was, but only a request is ever answered.
+        is_answered = review["id"] == answered and (asked or entry.state == "DISMISSED")
+        if asked or is_answered:
             requests.append(entry)
             still_open.append(entry)
-            if review["id"] == answered:
+            if is_answered:
                 still_open.clear()
         elif entry.state == "APPROVED":
             still_open.clear()
