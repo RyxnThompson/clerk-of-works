@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from tools.loop import cli, wait
+from tools.loop import cli, evidence, wait
 
 from tests.test_loop_guard_rules import AGENT, CONFIG, HEAD, REPO, ROOT, report_body, review_body
 
@@ -333,8 +333,30 @@ class FailureTests(WaitCase):
         for path, name in ((stops, "stops"), (answer, "answer")):
             with self.subTest(name):
                 line = f"could not read: the {name} (HTTP 404)"
+                if name == "stops":
+                    line += f"; seen but not confirmed: review {WEB}/pull/500#pullrequestreview-7"
                 gh = self.failing([path], refused())
                 self.assertEqual(gh.wait(REVIEW), (wait.COULD_NOT_READ, line))
+
+    def test_an_answer_is_shown_when_the_stops_cannot_be_read(self):
+        gh = Gh(checks=checks())
+        gh.broken = lambda path, turn: refused() if path == "issues/264/comments" else None
+        code, line = gh.wait(CI)
+        seen = f"seen but not confirmed: CI on {HEAD} finished, all passed"
+        self.assertEqual(
+            (code, line), (wait.COULD_NOT_READ, f"could not read: the stops (HTTP 404); {seen}")
+        )
+        self.assertNotIn("found", line)
+
+    def test_an_unreadable_answer_is_not_shown(self):
+        gh = self.failing(["issues/264/comments"], refused())
+        gh.lists["pulls/500/reviews"] = [review("no block")]
+        self.assertEqual(gh.wait(REVIEW)[1], "could not read: the stops (HTTP 404)")
+
+    def test_the_last_reason_is_the_one_shown(self):
+        gh = Gh()
+        gh.broken = lambda path, turn: refused(500 + turn) if path == "pulls/500/reviews" else None
+        self.assertEqual(gh.wait(REVIEW)[1], "could not read: the answer (HTTP 508)")
 
     def test_one_failed_read_is_tried_again(self):
         for path in ("issues/264/comments", "pulls/500/reviews"):
@@ -533,7 +555,8 @@ class CommandTests(unittest.TestCase):
         )
         self.assertEqual(codes, (0, 3, 4, 5, 6))
 
-    def test_standing_files_only_show_commands_that_parse(self):
+    def standing(self, module, parse):
+        """{file: each command of one tool shown in it, as the tool's own parser reads it}"""
         values = {
             "<n>": "264",
             "<pr>": "500",
@@ -541,19 +564,59 @@ class CommandTests(unittest.TestCase):
             "<full commit>": HEAD,
             "<since>": SINCE,
             "<until>": "2026-12-22T12:08",
+            "<path>": "checkout",
+            "<pr-folder>": "checkout",
+            "<link>": f"{WEB}/issues/264#issuecomment-1",
         }
-        modes = set()
+        shown = {}
         for name in ("engineer.md", "reviewer.md"):
             text = (ROOT / "tools/loop" / name).read_text(encoding="utf-8")
-            for line in re.findall(r"python3 -m tools\.loop\.wait (.*?)\)$", text, re.MULTILINE):
-                for shown, value in values.items():
-                    line = line.replace(shown, value)
-                options = cli._parser().parse_args(line.replace('"', "").split())
+            lines = re.findall(rf"python3 -m {module} (.*?)\)`?$", text, re.MULTILINE)
+            for number, line in enumerate(lines):
+                for placeholder, value in values.items():
+                    line = line.replace(placeholder, value)
+                lines[number] = parse(line.replace('"', "").split())
+            shown[name] = lines
+        return shown
+
+    def test_standing_files_only_show_commands_that_parse(self):
+        modes = set()
+        parsed = self.standing(r"tools\.loop\.wait", cli._parser().parse_args)
+        for name, commands in parsed.items():
+            for options in commands:
                 self.assertEqual(options.issue, 264)
                 modes.add((name, options.mode))
         engineer, reviewer = "engineer.md", "reviewer.md"
         wanted = {(engineer, "ci"), (engineer, "review"), (engineer, "head")}
         self.assertEqual(modes, wanted | {(reviewer, "head"), (reviewer, "review")})
+
+    def test_standing_files_show_exactly_these_evidence_calls(self):
+        parsed = self.standing(r"tools\.loop\.evidence", evidence._parser().parse_args)
+        steps = ["lint", "check-branch", "evals", "coverage", "base"]
+        engineer = [*steps, "mutation", "size", "catches", "text", "compare"]
+        wanted = {"engineer.md": engineer, "reviewer.md": [*steps, "compare"]}
+        self.assertEqual({name: [o.call for o in found] for name, found in parsed.items()}, wanted)
+        for found in parsed.values():
+            self.assertEqual({str(options.checkout) for options in found}, {"checkout"})
+
+    def test_the_pull_request_opens_with_its_block(self):
+        """The loop guard escalates an agent's pull request that opens without one, for good."""
+        text = (ROOT / "tools/loop/engineer.md").read_text(encoding="utf-8")
+        written = text.index("Before you open it, write the evidence")
+        self.assertLess(written, text.index("tools.loop.evidence text"))
+        self.assertIn("leave out `--pr <pr>`", text)
+        self.assertNotIn("Once it is open, write the evidence", text)
+
+    def test_a_gate_that_still_fails_stops_the_engineer(self):
+        """`compare` cannot exit 0 after a failed gate, so there must be a way out."""
+        text = (ROOT / "tools/loop/engineer.md").read_text(encoding="utf-8")
+        gates = "`lint`, `check-branch`, `evals`, `coverage` or `base`"
+        self.assertIn(f"If {gates} still fails and your change cannot fix it, stop", text)
+
+    def test_the_mise_commands_the_steps_replace_are_gone(self):
+        for name in ("engineer.md", "reviewer.md"):
+            text = (ROOT / "tools/loop" / name).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"mise run (test|lint|check:branch|evals|coverage)\b")
 
 
 if __name__ == "__main__":
