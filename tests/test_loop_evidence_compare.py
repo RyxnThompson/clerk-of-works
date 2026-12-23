@@ -1,5 +1,6 @@
 """Tests for `evidence compare`: what it refuses, what each field says, and what it never says."""
 
+import json
 import os
 import subprocess
 import sys
@@ -153,6 +154,23 @@ class MatchingTests(CompareCase):
         self.assertFalse((self.repo.root / ".git" / "loop-evidence").exists())
         self.assertEqual(self.repo.git("status", "--porcelain", "--ignored"), before)
 
+    def test_git_does_not_refresh_its_index(self):
+        os.utime(self.repo.root / "src/app.py", (1_000_000_000, 1_000_000_000))
+        index = self.repo.root / ".git" / "index"
+        before = index.read_bytes()
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GIT_OPTIONAL_LOCKS", None)
+            self.compare()
+            self.assertNotIn("GIT_OPTIONAL_LOCKS", os.environ)
+        self.assertEqual(index.read_bytes(), before)
+
+    def test_very_deep_json_is_a_step_that_did_not_run(self):
+        self.measure()
+        next(self.repo.root.glob(".git/loop-evidence/*/lint.json")).write_text(
+            "[" * 100_000 + "]" * 100_000, encoding="utf-8"
+        )
+        self.assertEqual(self.compare()[1]["lint"], "not measured: did not run")
+
 
 class CommitTests(CompareCase):
     def setUp(self):
@@ -274,6 +292,14 @@ class FailsOnMainTests(CompareCase):
 
     def test_a_split_that_does_not_add_up_is_unreadable(self):
         self.assertEqual(self.said("21 (1 fail there, 1 cannot be loaded there)"), "unreadable")
+
+    def test_a_count_kept_by_a_base_step_that_failed_is_not_used(self):
+        self.measure()
+        file = next(self.repo.root.glob(".git/loop-evidence/*/base.json"))
+        kept = json.loads(file.read_text(encoding="utf-8")) | {"passed": False, "result": "FAIL"}
+        file.write_text(json.dumps(kept), encoding="utf-8")
+        code, said = self.compare()
+        self.assertEqual((code, said["fails-on-main"]), (1, "not measured: FAIL"))
 
     def test_a_failed_base_step_is_not_measured(self):
         outcome = evidence_steps.Outcome(False, "new tests", "", "it broke")
