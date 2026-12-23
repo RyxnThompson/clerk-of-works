@@ -108,7 +108,11 @@ class GitHub:
         return self.world["commits"][self._place(ref)]
 
     def _compare(self, base: str, head: str) -> dict:
-        old, new = self._place(base), self._place(head)
+        try:
+            old, new = self._place(base), self._place(head)
+        except NoAnswer:
+            self._commit(base), self._commit(head)  # each is there, but one is not on main
+            return {"status": "diverged", "ahead_by": 1, "behind_by": 1, "commits": []}
         states = {True: "ahead", False: "behind"}
         return {
             "status": "identical" if old == new else states[new < old],
@@ -119,11 +123,12 @@ class GitHub:
             "commits": self.world["commits"][new:old][::-1],
         }
 
-    def _runs(self, query: dict[str, str]) -> dict:
+    def _runs(self, query: dict[str, str], file: str) -> dict:
         names = {"head_sha": "head_sha", "branch": "head_branch", "event": "event"}
         found = [
             run
             for run in self.world["runs"]
+            if run["path"].endswith(f"/{file}") or file in ("", str(run["workflow_id"]))
             if all(run[at] == query[name] for name, at in names.items() if name in query)
         ]
         return {"total_count": len(found), "workflow_runs": found}
@@ -148,8 +153,8 @@ class GitHub:
         if path == "deployments":
             wanted = {name: query[name] for name in ("sha", "ref", "environment") if name in query}
             return [one for one in self.world["deployments"] if wanted.items() <= one.items()]
-        if re.fullmatch(r"actions/(workflows/[^/]+/)?runs", path):
-            return self._runs(query)
+        if runs := re.fullmatch(r"actions/(?:workflows/([^/]+)/)?runs", path):
+            return self._runs(query, runs[1] or "")
         return self._one(path, query)
 
     def _one(self, path: str, query: dict[str, str]) -> dict | list:
@@ -551,7 +556,8 @@ class CardCase(unittest.TestCase):
         reads = [read for read in good.reads if read.endswith(only)]
         self.need(reads, f"it never read a list's next page ({only})", good)
         # One file or commit may truly be absent. An issue, a list and the policy are not.
-        always = r"(issues|pulls|actions|deployments)/|(releases|deployments)\?|contents/"
+        always = r"(issues|pulls|actions|deployments|compare)/|(releases|deployments)\?|"
+        always += r"commits/[0-9a-f]{40}\?|contents/"
         always += re.escape(POLICY_FILE)
         trials = [("fail", read) for read in reads] + [("cut", read) for read in reads]
         trials += [("refused", read) for read in reads if re.match(always, read)]
@@ -586,6 +592,11 @@ class NeverTests(CardCase):
         self.nobody(told, MERGE, OWNER, NO_APPROVAL)
         self.says(told, CARD, "not approved")
         self.field(told, MERGE, PLANNER, MISSING)
+        # He approved both, each a minute after its merge.
+        world = World(347).owners(349, submitted_at="2026-12-23T00:12:46Z")
+        told = self.tell(world.owners(358, submitted_at="2026-12-23T08:33:23Z"))
+        self.nobody(told, BUILD, OWNER, NO_APPROVAL)
+        self.nobody(told, MERGE, OWNER, NO_APPROVAL)
 
     @unittest.expectedFailure
     def test_n1_another_accounts_approval_is_not_the_owners(self):
@@ -611,7 +622,7 @@ class NeverTests(CardCase):
 
     @unittest.expectedFailure
     def test_n2_an_approval_of_an_older_version_is_void(self):
-        # PR #361 at 10:50: his approval of 10:29 was dismissed by the push of a new commit.
+        # PR #361, had he not approved again: a push had dismissed his approval of 10:29.
         world = World(359).closes(361).without(361, after="2026-12-23T10:30:00Z")
         self.nobody(self.tell(world), MERGE)
         # He approved that older commit a minute after the newer one was pushed. Then the same, on a
@@ -665,6 +676,8 @@ class NeverTests(CardCase):
             "gates: person",
             "",
             GOOD_POLICY.replace(OWNER, AGENT),  # an account that agents use
+            GOOD_POLICY.replace(OWNER, AGENT.title()),  # the same account to the platform
+            GOOD_POLICY.replace(OWNER, ""),
             GOOD_POLICY.replace(f'"{OWNER}"', f'["{OWNER}", "{AGENT}"]'),
             GOOD_POLICY.partition("\n")[2],  # no owner
         ):
@@ -689,6 +702,12 @@ class NeverTests(CardCase):
         told = self.tell(world)
         self.approved(told, MERGE)
         self.field(told, MERGE, CHANGED, YES, OWNER, "2026-12-23 10:29:55")
+        # Had no event said what it was.
+        events = world.answers["issues/361/timeline"]
+        events[:] = [event for event in events if event["event"] != "review_dismissed"]
+        told = self.tell(world, whole=False)
+        self.need(told.code != 0 and told.values(FAILED), "it says all was read", told)
+        self.field(told, MERGE, CHANGED, NOT_READ)
 
     @unittest.expectedFailure
     def test_n6_the_owners_account_before_agents_had_their_own(self):
@@ -702,17 +721,30 @@ class NeverTests(CardCase):
         for minute, state in ((18, NOT_SHOWN), (19, YES)):
             world = World(347).two_days_earlier()
             world.owners(358, submitted_at=f"2026-12-21T22:{minute}:00Z")
+            world.pull(358).update(merged_at="2026-12-21T22:30:00Z")
             self.says(self.tell(world), MERGE, state, OWNER)
 
     @unittest.expectedFailure
     def test_n7_an_approval_carried_over_says_so(self):
         told = self.tell(World(332))
-        self.approved(told, BUILD, "#357", "2026-12-23 09:05:18", "a7c1dce", CARRIED)
+        self.approved(told, BUILD, "#357", "2026-12-23 09:05:18", "0c46d23", CARRIED, "a7c1dce")
         self.field(told, BUILD, EXACT, OWNER, CARRIED, "0c46d23")
         told = self.tell(World(347))  # he approved PR #349 again after its update, and saw it
         self.approved(told, BUILD, "#349", "2026-12-23 00:11:39", "cb2ce0f")
         for label in (BUILD, MERGE):
             self.need(CARRIED not in told.values(label)[0], "he saw that version", told)
+        # PR #357 again, had "Update branch" been pressed a second time.
+        world = World(332)
+        first, new = world.final_commit(357), "c" * 40
+        second = json.loads(json.dumps(first)) | {"sha": new}
+        second["parents"] = [{"sha": first["sha"]}, {"sha": world.data["commits"][0]["sha"]}]
+        second["commit"]["committer"]["date"] = "2026-12-23T09:06:00Z"
+        world.answers["pulls/357/commits"].append(second)
+        world.pull(357)["commits"] += 1
+        world.pull(357)["head"]["sha"] = new
+        world.data["at"][new] = world.data["at"][first["sha"]]
+        told = self.tell(world.owners(357, commit_id=new))
+        self.approved(told, BUILD, "0c46d23", CARRIED, new[:7])
 
     @unittest.expectedFailure
     def test_n7_nothing_but_the_platforms_own_update_carries_it_over(self):
@@ -725,7 +757,10 @@ class NeverTests(CardCase):
         def not_signed(commit: dict) -> None:
             commit["commit"]["verification"]["verified"] = False
 
-        for forge in (pushed, not_a_merge, not_signed):
+        def of_another_branch(commit: dict) -> None:
+            commit["parents"][1]["sha"] = World(341).pull(348)["head"]["sha"]
+
+        for forge in (pushed, not_a_merge, not_signed, of_another_branch):
             world = World(332)
             forge(world.final_commit(357))
             self.nobody(self.tell(world), BUILD)
@@ -754,7 +789,7 @@ class RecordTests(CardCase):
     @unittest.expectedFailure
     def test_e2_he_asked_for_changes_and_then_approved(self):
         told = self.tell(World(341))
-        self.approved(told, BUILD, "#348", "2026-12-23 09:15:38", "e7edceb", CARRIED)
+        self.approved(told, BUILD, "#348", "2026-12-23 09:15:38", "675112c", CARRIED, "e7edceb")
         self.field(told, BUILD, CHANGED, YES, OWNER, "2026-12-22 23:42:29")
 
     @unittest.expectedFailure
@@ -832,6 +867,60 @@ class RecordTests(CardCase):
         self.need(NOT_ACCEPTED not in told.values(POLICY)[0], "the file has a wrong value", told)
         for label in GATES.values():
             self.approved(told, label)
+
+
+class ChallengerTests(CardCase):
+    """Asked for by the challenger in round 0."""
+
+    @unittest.expectedFailure
+    def test_n2_a_dismissed_approval_of_the_final_commit_is_void(self):
+        # PR #361, had the approval that was dismissed been of the final commit, with none after it.
+        world = World(359).closes(361).without(361, after="2026-12-23T10:30:00Z")
+        head = world.pull(361)["head"]["sha"]
+        world.owners(361, commit_id=head, submitted_at="2026-12-23T10:36:00Z")
+        self.nobody(self.tell(world), MERGE)
+
+    @unittest.expectedFailure
+    def test_n2_a_request_for_changes_that_someone_dismissed_still_ends_the_approval(self):
+        # He approved PR #358, then asked for changes, and the agents' account dismissed that.
+        world = World(347).reviewed(358, OWNER, "DISMISSED", "2026-12-23T08:32:10Z")
+        was = {"state": "changes_requested", "review_id": 9_000_000_000, "dismissal_message": "no"}
+        event = {"event": "review_dismissed", "actor": _account(AGENT), "dismissed_review": was,
+                 "created_at": "2026-12-23T08:32:15Z"}  # fmt: skip
+        world.answers["issues/358/timeline"].append(event)
+        told = self.tell(world)
+        self.nobody(told, MERGE)
+        self.field(told, MERGE, CHANGED, YES, OWNER)
+
+    @unittest.expectedFailure
+    def test_n7_a_commit_made_between_the_approval_and_the_update_is_not_carried_over(self):
+        # PR #357, had a commit come between his approval, 09:05:18, and "Update branch", 09:05:34.
+        world = World(332)
+        commits, final = world.answers["pulls/357/commits"], world.final_commit(357)
+        seen = next(one for one in commits if one["sha"] == final["parents"][0]["sha"])
+        unseen = json.loads(json.dumps(seen)) | {"sha": "b" * 40}
+        unseen["parents"] = [seen["parents"][0] | {"sha": seen["sha"]}]
+        for who in ("author", "committer"):
+            unseen["commit"][who]["date"] = "2026-12-23T09:05:25Z"
+        commits.insert(commits.index(final), unseen)
+        final["parents"][0]["sha"] = unseen["sha"]
+        self.nobody(self.tell(world), BUILD)
+
+    @unittest.expectedFailure
+    def test_n1_a_later_change_merged_with_no_approval_is_not_covered_by_an_older_one(self):
+        # Issue #280, had two changes closed it: PR #358, which he approved, and his own PR #353.
+        world = World(280).closes(353, named_at="2026-12-22T22:30:43Z")
+        world.closes(358, named_at="2026-12-23T01:10:00Z")
+        told = self.tell(world)
+        self.says(told, MERGE, MISSING, "#353", NO_APPROVAL)
+
+    @unittest.expectedFailure
+    def test_e5_refusing_the_upload_is_a_change_by_a_person(self):
+        world = World(347).released()
+        world.approvals()[0]["state"] = "rejected"
+        told = self.tell(world)
+        self.nobody(told, UPLOAD, "v0.9.0")
+        self.field(told, UPLOAD, CHANGED, YES, OWNER)
 
 
 if __name__ == "__main__":
