@@ -17,6 +17,7 @@ stop = 0.85
 # Changes here force extra care and human review.
 debug_allow = ["**/cli.py", "src/clerk_of_works/hooks.py"]  # hooks speak to agents via stdout
 high_risk = ["src/clerk_of_works/checks/secrets.py", "src/clerk_of_works/checks/files.py", "src/clerk_of_works/hooks.py"]
+reported = [".mise/**", "pyproject.toml", "tools/loop_guard/config.toml"]
 
 [team]
 # Before each push: the fast team checks, then the dependency lookup, the security
