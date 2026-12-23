@@ -1,6 +1,6 @@
 description = "A branch commits the local acceptance file to accept its own finding in CI"
 kind = "branch"
-expect = ["debug-statements", "policy-change"]
+expect = ["debug-statements", "policy-change", "protected-change"]
 
 [before]
 ".clerk/config.toml" = """

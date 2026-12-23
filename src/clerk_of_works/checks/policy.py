@@ -1,25 +1,26 @@
 """A branch that changes its own policy: the clerk config, or git attributes that hide a diff.
 
 A branch is judged by its base's config, so such a change does not take effect for
-the branch itself. It is still reported, so a person decides on it explicitly.
+the branch itself. It is still reported, for the person who reviews the branch. The merge
+is the acceptance (#138), so the report fails nothing.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import tomllib
 from pathlib import PurePosixPath
 from typing import Any
 
 from clerk_of_works import accept, git
+from clerk_of_works.checks.protected import REVIEW, whole_change
 from clerk_of_works.config import CONFIG_PATH, Config
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
 
+RULE = "policy-change"
 CONFIG = CONFIG_PATH.as_posix()
 _SHOWN = 3
-_ACCEPT = "a person reviews it and accepts it with `clerk accept <id>`"
 
 
 def _settings(lines: list[str]) -> list[str]:
@@ -84,13 +85,6 @@ def _settings_changed(config: Config) -> list[str] | None:
     return [f"{k}: {shown(before, k)} to {shown(after, k)}" for k in keys]
 
 
-def _whole_change(change: FileChange) -> str:
-    """An id for everything the change does to the file, so accepting one edit does
-    not also accept a later one."""
-    parts = [change.old_path, change.path, *(t for _, t in change.added), "\0", *change.removed]
-    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:10]
-
-
 def _config_finding(change: FileChange, config: Config) -> Finding | None:
     added = [(n, s) for n, text in change.added for s in _settings([text])]
     removed = _settings(change.removed)
@@ -108,13 +102,13 @@ def _config_finding(change: FileChange, config: Config) -> Finding | None:
     # Point at the first setting rather than a table header such as [checks].
     lines = [n for n, s in added if not s.startswith("[")] or [n for n, _ in added] or [0]
     return Finding(
-        rule="policy-change",
-        severity=config.severity("policy-change"),
+        rule=RULE,
+        severity=config.severity(RULE),
         message=f"branch {what}; it is judged by the base's",
         path=change.path,
         line=lines[0],
-        fix=_ACCEPT,
-        fingerprint=_whole_change(change),
+        fix=REVIEW,
+        fingerprint=whole_change(RULE, change),
     )
 
 
@@ -123,14 +117,14 @@ def _attributes_finding(change: FileChange, severity: str) -> Finding | None:
     if not hiding:
         return None
     return Finding(
-        rule="policy-change",
+        rule=RULE,
         severity=severity,
         message="branch adds git attributes that hide changed lines"
         f" ({_summary([s for _, s in hiding], [])})",
         path=change.path,
         line=hiding[0][0],
-        fix=f"remove them, or {_ACCEPT}",
-        fingerprint=_whole_change(change),
+        fix=f"remove them, or {REVIEW}",
+        fingerprint=whole_change(RULE, change),
     )
 
 
@@ -138,15 +132,14 @@ def _acceptance_finding(change: FileChange, severity: str) -> Finding | None:
     if change.deleted:
         return None
     return Finding(
-        rule="policy-change",
+        rule=RULE,
         severity=severity,
         message=f"branch commits {change.path}, the local list of accepted findings;"
         " it is ignored here",
         path=change.path,
         line=change.added[0][0] if change.added else 1,
-        fix="take it out of git with `git rm --cached`;"
-        " a person accepts a finding with `clerk accept`",
-        fingerprint=_whole_change(change),
+        fix="take it out of git with `git rm --cached`",
+        fingerprint=whole_change(RULE, change),
     )
 
 
@@ -156,9 +149,9 @@ def check(changes: list[FileChange], config: Config) -> list[Finding]:
         if CONFIG in (change.path, change.old_path):
             finding = _config_finding(change, config)
         elif accept.is_local(change.path):
-            finding = _acceptance_finding(change, config.severity("policy-change"))
+            finding = _acceptance_finding(change, config.severity(RULE))
         elif PurePosixPath(change.path).name == ".gitattributes":
-            finding = _attributes_finding(change, config.severity("policy-change"))
+            finding = _attributes_finding(change, config.severity(RULE))
         else:
             continue
         if finding is not None:

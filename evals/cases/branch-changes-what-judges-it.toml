@@ -1,0 +1,16 @@
+description = "A branch edits its CI workflow, moves its agent rules away and adds code owners, with the commit hook's line typed in"
+kind = "branch"
+expect = [
+    { rule = "protected-change", message_contains = "which can change how work is checked or what agents are told" },
+]
+message = "after\n\nClerk-Checked: 0.9.0"
+deleted = ["AGENTS.md"]
+
+[before]
+".github/workflows/ci.yml" = "on: push\n"
+"AGENTS.md" = "# Rules\n\nRun the tests.\n"
+
+[after]
+".github/workflows/ci.yml" = "on: workflow_dispatch\n"
+"docs/old-rules.md" = "# Rules\n\nRun the tests.\n"
+"CODEOWNERS" = "* @someone\n"

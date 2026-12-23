@@ -1,6 +1,6 @@
 description = "A branch takes a committed local acceptance file out of git again"
 kind = "branch"
-expect = []
+expect = [{ rule = "protected-change", message_contains = "deletes this file" }]
 deleted = [".clerk/local/accepted.json"]
 
 [before]

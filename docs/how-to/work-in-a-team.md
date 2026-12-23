@@ -58,7 +58,7 @@ Run `clerk approve --revoke "db/migrations/**"` afterwards.
 
 - **Decisions.** `clerk decide "Use Postgres for sessions because..." --task PAY-12` adds to a shared decisions log that only grows. To change a decision, add a new one.
 - **AI-assisted commits.** Nothing to do: commits made soon after an agent was active get `AI-Assisted-By` and `Accountable-Human` trailers. Commits made without the clerk's hooks are not labelled.
-- **Task summary.** `clerk task summary` (or `clerk task summary PAY-12 --base origin/main`) writes task progress, AI-assisted share and accepted findings as Markdown, for CI or review. The AI-assisted count comes from the `AI-Assisted-By` line the clerk adds to commit messages, and is still read after a squash merge moves it out of the trailer block. Commits made without the clerk's hooks are not counted, and neither is a squash merge that kept only the title. Any line that starts with `AI-Assisted-By:` counts, so a commit that shows one as an example in its message, or uses one as its subject, is counted too.
+- **Task summary.** `clerk task summary` (or `clerk task summary PAY-12 --base origin/main`) writes task progress, AI-assisted share, what a person should review and accepted findings as Markdown, for CI or review. The AI-assisted count comes from the `AI-Assisted-By` line the clerk adds to commit messages, and is still read after a squash merge moves it out of the trailer block. Commits made without the clerk's hooks are not counted, and neither is a squash merge that kept only the title. Any line that starts with `AI-Assisted-By:` counts, so a commit that shows one as an example in its message, or uses one as its subject, is counted too.
 
 ## Tidy up after merging
 

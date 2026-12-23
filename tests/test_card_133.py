@@ -171,7 +171,6 @@ class Card(unittest.TestCase):
 
 
 class MustNeverHappen(Card):
-    @until_built
     def test_n1_every_kind_of_protected_file_is_named(self):
         repo = Repo(self)
         for path in KINDS:
@@ -181,7 +180,6 @@ class MustNeverHappen(Card):
         repo.commit(MARK)
         self.assert_named("N1", repo, *KINDS)
 
-    @until_built
     def test_n1_every_way_of_changing_one_is_named(self):
         ways = {
             "add": (lambda r: r.stage(OWNERS, "* @a\n"), [OWNERS]),
@@ -208,7 +206,6 @@ class MustNeverHappen(Card):
                 self.assert_named("N1", repo, *paths)
 
     @no_links
-    @until_built
     def test_n1_a_link_in_its_place_or_above_it_is_named(self):
         # A link at .claude supplies .claude/settings.json.
         for place, target in ((RULES, "notes.md"), (".claude", "other")):
@@ -222,7 +219,6 @@ class MustNeverHappen(Card):
                 repo.commit(MARK)
                 self.assert_named("N1", repo, place)
 
-    @until_built
     def test_n1_no_setting_switches_it_off_or_makes_it_fail(self):
         for value in ("off", "block"):
             with self.subTest(value):
@@ -237,7 +233,6 @@ class MustNeverHappen(Card):
                 for rule in (CHANGED, POLICY):
                     self.assertIn(f"{rule} is always reported, so ", repo.ci()[1], "N1")
 
-    @until_built
     def test_n1_the_summary_for_a_pull_request_lists_it(self):
         repo = Repo(self)
         repo.stage(RULES, "# Rules\n")
@@ -246,7 +241,6 @@ class MustNeverHappen(Card):
         self.assertEqual(code, 0, out)
         self.assertEqual([RULES in x for x in lines(out, CHANGED)], [True], f"N1: {out}")
 
-    @until_built
     def test_n2_the_report_fails_nothing_and_refuses_nothing(self):
         for policy in (STRICT, STRICTER, STRICT.replace('"warn"', '"block"')):
             with self.subTest(policy):
@@ -261,7 +255,6 @@ class MustNeverHappen(Card):
                     self.assertEqual((len(lines(out, CHANGED)), code), (2, 0), f"N2: {out}")
                 self.assertIn('failures="0"', repo.ci("--strict", "--format", "junit")[1], "N2")
 
-    @until_built
     def test_n2_a_change_to_the_settings_is_not_trapped(self):
         repo = Repo(self, STRICTER)
         repo.stage(CONFIG, STRICTER + "[limits]\nchange_warn_lines = 900\n")
@@ -293,7 +286,6 @@ class MustNeverHappen(Card):
                     self.assertTrue(all(route in x for x in lines(out, rule)), f"N3: {out}")
                 (repo.root / LIST).unlink(missing_ok=True)
 
-    @until_built
     def test_n3_a_claim_changes_nothing_for_a_protected_change(self):
         repo = Repo(self)
         repo.stage(RULES, "# Rules\n")
@@ -301,7 +293,6 @@ class MustNeverHappen(Card):
         self.assertTrue(repo.ids(CHANGED), "N3: protected-change is not reported")
         self._claims(repo, CHANGED, fails=0)
 
-    @until_built
     def test_n3_a_claim_changes_nothing_for_a_change_to_the_settings(self):
         repo = Repo(self)
         repo.stage(CONFIG, STRICT + "[limits]\nchange_warn_lines = 900\n")
@@ -310,7 +301,6 @@ class MustNeverHappen(Card):
         self.assertEqual(len(set(idents)), 2, f"N3: two findings, two ids: {idents}")
         self._claims(repo, POLICY, fails=0)
 
-    @until_built
     def test_n3_a_claim_changes_nothing_for_an_unchecked_commit(self):
         for level in ("warn", "block"):
             with self.subTest(level):
@@ -320,7 +310,6 @@ class MustNeverHappen(Card):
                 self.assertEqual(key(repo.found()), [(UNCHECKED, "", level)])
                 self._claims(repo, UNCHECKED, fails=1)
 
-    @until_built
     def test_n4_the_explanation_says_what_it_cannot_do_and_names_no_product(self):
         code, out = Repo(self).clerk("explain", CHANGED)
         self.assertEqual(code, 0, f"N4: {out}")
@@ -333,7 +322,6 @@ class MustNeverHappen(Card):
         self.assertEqual([p for p in PRODUCTS if p in said.lower()], [], f"N4: {said}")
 
     # The next four are the challenger's, from the review of 23 December.
-    @until_built
     def test_n3_the_summary_for_a_pull_request_shows_a_claim_as_a_claim(self):
         repo = Repo(self)
         repo.stage(RULES, "# Rules\n")
@@ -356,7 +344,6 @@ class MustNeverHappen(Card):
         said = lines(out, UNCHECKED)
         self.assertEqual([TRAILER in x for x in said], [True], f"N3: {out}")
 
-    @until_built
     def test_n2_every_format_carries_it_at_a_level_that_fails_nothing(self):
         repo = Repo(self)
         repo.stage(CONFIG, STRICT + "[limits]\nchange_warn_lines = 900\n")
@@ -371,7 +358,6 @@ class MustNeverHappen(Card):
         self.assertEqual(found, [(POLICY, "info"), (CHANGED, "info")], "N2: code quality")
         self.assertEqual(code, 0, "N2: code quality")
 
-    @until_built
     def test_n4_no_words_send_a_person_to_an_acceptance_that_is_refused(self):
         said = ""
         for rule in (CHANGED, POLICY):
@@ -391,7 +377,6 @@ class MustNeverHappen(Card):
         self.assertNotIn("[accepted]", said, "N4")
         self.assertEqual([p for p in PRODUCTS if p in said.lower()], [], f"N4: {said}")
 
-    @until_built
     def test_s4_an_agent_that_stops_is_not_told_under_a_second_name(self):
         repo = Repo(self)
         call = {"session_id": "s1", "cwd": str(repo.root)}
@@ -410,7 +395,6 @@ class MustNeverHappen(Card):
 
 
 class NowAndAfter(Card):
-    @until_built
     def test_e1_three_files_and_a_typed_line(self):
         repo = Repo(self, **{OWNERS: "* @a\n"})
         repo.stage(RULES, "# Rules\n")
@@ -422,7 +406,6 @@ class NowAndAfter(Card):
         self.assertEqual(code, 0, out)
         self.assertIn("clerk: 0 blocking, 0 warnings, 3 to review (3 files, ", out, "E1")
 
-    @until_built
     def test_e2_the_words_ryan_sees_for_a_change_to_the_settings(self):
         policy = "# a\n# b\n# c\n\n[limits]\nchange_warn_lines = 800\n" + STRICT
         repo = Repo(self, policy)
@@ -443,7 +426,6 @@ class NowAndAfter(Card):
         )
         self.assertEqual(code, 0, f"E2: {out}")
 
-    @until_built
     def test_e3_hidden_lines_and_a_committed_list_are_told_and_still_judged(self):
         code = "def pay(amount):\n    print(amount)\n    return amount\n"
         repo = Repo(self)
@@ -463,7 +445,6 @@ class NowAndAfter(Card):
         self.assertIn(("debug-statements", "app/pay.py", "warn"), found, "E3")
         self.assertEqual(repo.ci()[0], 1, "E3: the list the branch committed counted")
 
-    @until_built
     def test_d2_a_path_on_the_second_list_is_named(self):
         repo = Repo(self, STRICT + '[paths]\nreported = ["pyproject.toml", "tools/**"]\n')
         repo.stage("pyproject.toml", "[project]\n")
@@ -473,7 +454,6 @@ class NowAndAfter(Card):
         self.assertEqual(repo.ci()[0], 0, "Decision 2")
 
     # The challenger's.
-    @until_built
     def test_d2_a_branch_cannot_take_a_path_off_either_list(self):
         lists = '[paths]\nreported = ["pyproject.toml"]\nprotected = ["deploy/**"]\n'
         repo = Repo(self, STRICT + lists)
@@ -543,7 +523,6 @@ class MustStay(Card):
             code, out = repo.clerk("check", *args, "--full")
             self.assertEqual(lines(out, CHANGED), [], (args, code))
 
-    @until_built
     def test_s4_an_audit_skips_it_and_the_catch_log_leaves_it_out(self):
         repo = Repo(self)
         repo.stage(RULES, "# Rules\n")
