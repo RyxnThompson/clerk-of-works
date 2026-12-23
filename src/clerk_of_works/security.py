@@ -12,7 +12,9 @@ its results into clerk findings:
 - telemetry is off (``--metrics=off``);
 - if Semgrep is not installed, cannot start, times out, exits with an error or
   prints something that is not a report, a warning says so, beside any findings
-  it did return. Only a scan that finished can come back clean.
+  it did return. Only a scan that finished can come back clean;
+- where a scan is ``required`` (`clerk scan` in CI), that warning is a ``block``,
+  which no setting turns down.
 
 Rule sets come from ``[security] semgrep_configs``. Registry sets such as
 ``p/owasp-top-ten`` need access to semgrep.dev; locked-down teams can point it at
@@ -32,11 +34,23 @@ from clerk_of_works.git import FileChange
 
 HIGH = {"ERROR", "CRITICAL", "HIGH"}
 NO_REASON = "no reason given"
+LOCAL_RULES = (
+    "if this network blocks semgrep.dev, keep rule files in the repository and list them in "
+    "[security] semgrep_configs (with --base, the base branch's config is used)"
+)
 Runner = Callable[..., subprocess.CompletedProcess]
 
 
 def _warning(message: str, fix: str) -> Finding:
     return Finding("security-scan", "warn", message, fix=fix)
+
+
+def _did_not_run(required: bool, message: str, fix: str, fix_in_ci: str) -> Finding:
+    """A scan that did not run or finish: a warning, or a block where one is required."""
+    if not required:
+        return _warning(message, fix)
+    why = "This fails the job: in CI, a security scan has to run and finish"
+    return Finding("security-scan", "block", f"{message}. {why}", fix=fix_in_ci)
 
 
 def command(config: Config, targets: list[str]) -> list[str]:
@@ -71,8 +85,8 @@ def _first_error(report: dict) -> str:
     return _one_line(str(message or first)) or NO_REASON
 
 
-def _problem(proc: subprocess.CompletedProcess, report: dict) -> Finding | None:
-    """The warning for a scan that did not run, did not finish or reported errors."""
+def _problem(proc: subprocess.CompletedProcess, report: dict, required: bool) -> Finding | None:
+    """The finding for a scan that did not run, did not finish or reported errors."""
     error = _first_error(report)
     has_results = isinstance(report.get("results"), list)
     if proc.returncode == 0 and has_results:
@@ -87,10 +101,12 @@ def _problem(proc: subprocess.CompletedProcess, report: dict) -> Finding | None:
     if not proc.stdout.strip():
         error = error or "no output"
     error = error or (NO_REASON if has_results else "its output was not a report")
-    return _warning(
+    return _did_not_run(
+        required,
         "security analysis failed: it did not run or did not finish "
         f"(Semgrep exit code {proc.returncode}): {error}",
         "run semgrep directly to see why; if it cannot reach semgrep.dev, use local rule files",
+        f"run semgrep directly in the job to see why; {LOCAL_RULES}",
     )
 
 
@@ -123,32 +139,41 @@ def parse(report: dict, config: Config, added: dict[str, set[int]] | None) -> li
     return findings
 
 
+def _targets(
+    config: Config, changes: list[FileChange], audit: bool
+) -> tuple[list[str], dict[str, set[int]] | None]:
+    """What to scan, and the lines to report on: all of them (None) in an audit."""
+    if audit:
+        return ["."], None
+    live = [c for c in changes if not c.deleted and c.added and (config.root / c.path).is_file()]
+    return [c.path for c in live], {c.path: {n for n, _ in c.added} for c in live}
+
+
 def scan(
     config: Config,
     changes: list[FileChange],
     audit: bool = False,
     run: Runner = subprocess.run,
+    required: bool = False,
 ) -> list[Finding]:
-    if shutil.which("semgrep") is None and run is subprocess.run:
+    """Semgrep's findings. ``required`` makes a scan that did not run or finish a block."""
+    targets, added = _targets(config, changes, audit)
+    missing = shutil.which("semgrep") is None and run is subprocess.run
+    if not targets and (required or not missing):
+        return []
+    if missing:
         return [
-            _warning(
+            _did_not_run(
+                required,
                 "Semgrep is not installed, so no security analysis ran",
                 "pip install semgrep (or pipx install semgrep), or run CodeQL in CI",
+                "add `pip install semgrep` to the job, before `clerk scan`",
             )
         ]
-    root = config.root
-    if audit:
-        targets, added = ["."], None
-    else:
-        live = [c for c in changes if not c.deleted and c.added and (root / c.path).is_file()]
-        if not live:
-            return []
-        targets = [c.path for c in live]
-        added = {c.path: {n for n, _ in c.added} for c in live}
     try:
         proc = run(
             command(config, targets),
-            cwd=root,
+            cwd=config.root,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -157,15 +182,18 @@ def scan(
             timeout=config.section("security")["timeout"],
         )
     except subprocess.TimeoutExpired:
-        return [_warning("security analysis timed out", "raise [security] timeout")]
+        fix = "raise [security] timeout"
+        return [_did_not_run(required, "security analysis timed out", fix, f"{fix}; {LOCAL_RULES}")]
     except OSError as exc:  # found, but not something this system can start
         reason = _one_line(str(exc)) or type(exc).__name__
         return [
-            _warning(
+            _did_not_run(
+                required,
                 f"security analysis failed: Semgrep could not be started: {reason}",
                 "run `semgrep --version` to see why, then reinstall it, or run CodeQL in CI",
+                "run `semgrep --version` in the job to see why, then reinstall it",
             )
         ]
     report = _load(proc.stdout)
-    problem = _problem(proc, report)
-    return parse(report, config, added) + ([problem] if problem else [])
+    unfinished = _problem(proc, report, required)
+    return parse(report, config, added) + ([unfinished] if unfinished else [])
