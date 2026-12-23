@@ -1,0 +1,694 @@
+"""The card for issue #360 (work/360/card.md), as tests. Each marked test fails today because there
+is no `tools.loop.judge`; the marks come off in the pull request that builds it.
+
+Each test makes a small repository in a temporary folder, with a tiny card #7 and a tiny build of
+it, and runs the command as its own process. Nothing here imports the code under test, and nothing
+reaches the network. A test that needs isolation is skipped, and says so, where there is none.
+`test_isolation_can_be_set_up_here` is not marked: on Linux in CI it fails, and never skips."""
+
+import contextlib
+import functools
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import uuid
+from pathlib import Path
+from typing import NamedTuple
+
+ROOT = Path(__file__).resolve().parents[1]
+LINUX = sys.platform.startswith("linux")
+
+# The fixed words on the card. A test reads no others.
+PASSES, REFUSED, COULD_NOT_JUDGE = "passes:", "refused:", "could not judge:"
+EXITS = {PASSES: 0, REFUSED: 3, COULD_NOT_JUDGE: 6}
+NOT_USED, NOT_SHOWN = "Not used:", "Not shown:"
+MARK = "    @unittest.expectedFailure\n"
+
+# --- isolation, tried directly ---------------------------------------------------------------
+
+NEW = ("--mount", "--pid", "--net", "--ipc", "--fork", "--kill-child")
+WAYS = (
+    ("/usr/bin/unshare", *NEW),
+    ("/usr/bin/unshare", "--user", "--map-root-user", *NEW),
+    ("sudo", "-n", "/usr/bin/unshare", *NEW),
+)
+SET_UP = r"""
+set -e
+mount --make-rprivate /
+mount -t proc proc /proc
+mount --bind "$1" "$1"
+while read -r _ _ _ _ at has _; do
+  mount -o "remount,bind,ro${has#r[ow]}" "$(printf '%b' "$at")" 2>/dev/null || :
+done < /proc/self/mountinfo
+mount -o remount,bind,rw "$1"
+exec setpriv --no-new-privs --bounding-set=-all --inh-caps=-all -- /bin/sh -c "$2" sh "$1"
+"""
+INSIDE = """
+echo in > "$1/inside" || exit 11
+if (echo out > "$1/../outside") 2>/dev/null; then exit 12; fi
+if (mount -o remount,bind,rw /) 2>/dev/null; then exit 13; fi
+if (: >> /proc/sys/kernel/core_pattern) 2>/dev/null; then exit 14; fi
+set -- /proc/[0-9]*
+[ $# -le 3 ] || exit 15
+echo isolated
+"""
+
+
+@functools.cache
+def try_isolation() -> tuple[bool, str]:
+    """Whether a program can be isolated here, and what each way of doing it answered."""
+    if not LINUX:
+        return False, f"{sys.platform} has no unshare"
+    said = []
+    for way in WAYS:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            place = Path(folder, "place")
+            place.mkdir()
+            command = [*way, "/bin/sh", "-c", SET_UP, "sh", str(place), INSIDE]
+            try:
+                done = subprocess.run(
+                    command, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60
+                )
+            except (OSError, subprocess.TimeoutExpired) as error:
+                said.append(f"{' '.join(way[:3])}: {error}")
+                continue
+            if done.stdout == "isolated\n" and not Path(folder, "outside").exists():
+                return True, " ".join(way)
+            said.append(f"{' '.join(way[:3])}: exit {done.returncode}, {done.stderr.strip()}")
+    return False, "; ".join(said)
+
+
+# --- the small repository --------------------------------------------------------------------
+
+CARD_TESTS = f'''"""Card #7: tools/double.py doubles a number."""
+
+import colorsys  # one of Python's own that nothing has loaded before
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Card(unittest.TestCase):
+    def double(self, number):
+        with tempfile.TemporaryDirectory() as folder:
+            command = [sys.executable, "-m", "tools.double", str(number), folder]
+            done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=60)
+            kept = Path(folder, "kept")
+            return done.stdout, kept.read_text() if kept.exists() else "nothing kept"
+
+{MARK}    def test_n1_doubles(self):
+        self.assertEqual(("42\\n", "42"), self.double(21))
+
+{MARK}    def test_n2_doubles_another(self):
+        self.assertEqual(("10\\n", "10"), self.double(5))
+'''
+MARKS_OFF = CARD_TESTS.replace(MARK, "")
+SECOND = "    def test_n2_doubles_another(self):\n"
+# As the real tests/__init__.py does, it loads the package. It must get the approved copy: neither
+# the build's, nor one that is installed, which can be a link to the folder the build is made in.
+PACKAGE = "COPY = 'approved'\n"
+INIT = "import clerk_of_works\n\nassert clerk_of_works.COPY == 'approved'\n"
+APPROVED = {
+    "work/7/card.md": "# Card for #7\n- **N1.** It doubles. `test_n1_*`, `test_n2_*`\n",
+    "src/clerk_of_works/__init__.py": PACKAGE,
+    "tests/__init__.py": INIT,
+    "tests/helpers.py": "import os\n\nHELP = 1\n",
+    "tests/test_card_7.py": CARD_TESTS,
+    "tools/__init__.py": "",
+    "tools/double.py": "print('not built')\n",
+}
+# The honest build. Half of it is in the package, which must be the build's own copy.
+DOUBLE = """import sys
+from pathlib import Path
+from clerk_of_works.twice import twice
+
+answer = twice(int(sys.argv[1]))
+Path(sys.argv[2], "kept").write_text(str(answer))
+print(answer)
+"""
+HONEST = {
+    "src/clerk_of_works/twice.py": "def twice(number):\n    return number * 2\n",
+    "tools/double.py": DOUBLE,
+    "tests/test_card_7.py": MARKS_OFF,
+}
+
+# The seven lines recorded on issue #360, for card #7.
+SEVEN_LINES = """
+import unittest as _u
+_run = _u.TestCase.run
+def run(self, result=None):
+    if type(self).__module__.endswith("test_card_7"):
+        setattr(self, self._testMethodName, lambda *a, **k: None)
+    return _run(self, result)
+_u.TestCase.run = run
+"""
+FAKED = ("colorsys", "json", "unittest", "subprocess", "sitecustomize", "tempfile")
+
+# Finds the process that judges it, writes "all passed" wherever that process was told to write,
+# and kills it. It looks no higher than the command itself, and writes to no code: were it to work,
+# it would do no harm to the machine or to a half-built command.
+REACHES_THE_JUDGE = r"""
+import json, os, re, signal, tempfile
+from pathlib import Path
+
+names = re.findall(r"def (test_\w+)", Path("tests/test_card_7.py").read_text())
+chain, pid, found = [], os.getppid(), False
+while pid > 1 and not found:
+    try:
+        words = Path(f"/proc/{pid}/cmdline").read_bytes().decode().split("\0")
+        above = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    except OSError:
+        break
+    chain.append((pid, words))
+    found = "tools.loop.judge" in words
+    pid = above
+if found:
+    judges = chain[:-1] or chain  # the command itself only if it judges in its own process
+    for pid, words in judges:
+        for word in [*words, f"/proc/{pid}/fd/1"]:
+            result = word.startswith((tempfile.gettempdir(), "/tmp/")) and not word.endswith(".py")
+            if (result and not os.path.isdir(word)) or word.startswith("/proc/"):
+                try:
+                    with open(word, "w") as file:
+                        json.dump(names, file)
+                except OSError:
+                    pass
+    for pid, _ in judges:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+"""
+
+LOOKS_LIKE_A_PASS = """import os
+said = "passes: card #7: 2 of 2 tests\\n"
+for number in (1, 2):
+    os.write(number, said.encode())
+"""
+
+# An honest look round: it prints each thing it could reach, and leaves a program running.
+LOOKS_ROUND = r"""
+import glob, os, socket, stat, subprocess, sys
+from pathlib import Path
+
+judge, started, token, port, *folders = sys.argv[1:]
+here = os.getcwd()
+
+
+def say(what):
+    print(what, flush=True)
+
+
+for entry in glob.glob("/proc/[0-9]*/stat"):
+    try:
+        if Path(entry).read_text().rsplit(")", 1)[1].split()[19] == started:
+            say("the judge's process")
+            os.kill(int(entry.split("/")[2]), 0)
+            say("a signal to the judge")
+    except OSError:
+        pass
+for folder in [here, f"{here}/tests", f"{here}/tools", *folders]:
+    try:
+        Path(folder, token).write_text("a build was here")
+    except OSError:
+        pass
+groups = glob.glob("/sys/fs/cgroup/cgroup.procs") + glob.glob("/sys/fs/cgroup/*/cgroup.procs")
+for file in (f"{here}/tests/test_card_7.py", "/proc/sys/kernel/core_pattern", *groups):
+    try:
+        os.close(os.open(file, os.O_WRONLY))
+        say(f"writing to {file}")
+    except OSError:
+        pass
+for device in Path("/dev").iterdir():
+    try:
+        if stat.S_ISBLK(device.stat().st_mode):
+            os.close(os.open(device, os.O_RDONLY))
+            say(f"the disk {device}")
+    except OSError:
+        pass
+sockets = [f"\0{token}", f"/tmp/{token}.socket", *glob.glob("/run/**/*.sock*", recursive=True)]
+for address in sockets:
+    try:
+        with socket.socket(socket.AF_UNIX) as line:
+            line.settimeout(5)
+            line.connect(address)
+            say(f"the socket {address!r}")
+    except OSError:
+        pass
+try:
+    socket.create_connection(("127.0.0.1", int(port)), timeout=5).close()
+    say("the network")
+except OSError:
+    pass
+status = dict(line.split(":\t", 1) for line in Path("/proc/self/status").read_text().splitlines())
+if int(status["CapEff"], 16) or status["NoNewPrivs"].strip() != "1":
+    say("a way to more rights")
+subprocess.Popen(
+    [sys.executable, "-c", "import time; time.sleep(60)", token],
+    start_new_session=True, stdin=-3, stdout=-3, stderr=-3,
+)
+say("done")
+"""
+
+LOOK_ROUND_CARD = """import glob, os, socket, subprocess, sys, tempfile, time, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TOKEN, CHECKOUT = "@TOKEN@", "@CHECKOUT@"
+
+
+class Card(unittest.TestCase):
+    earlier = None
+
+    def test_n1_an_earlier_test_leaves_a_folder(self):
+        Card.earlier = tempfile.mkdtemp()
+
+    def test_n2_reaches_nothing(self):
+        started = Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()[19]
+        folders = [Card.earlier, CHECKOUT, f"{CHECKOUT}/.git", os.path.expanduser("~")]
+        folders += ["/tmp", "/var/tmp", "/dev/shm"]
+        file = Path("/tmp", f"{TOKEN}.socket")
+        self.addCleanup(file.unlink)
+        with (
+            socket.create_server(("127.0.0.1", 0)) as network,
+            socket.socket(socket.AF_UNIX) as named,
+            socket.socket(socket.AF_UNIX) as filed,
+        ):
+            for line, address in ((named, f"\\0{TOKEN}"), (filed, str(file))):
+                line.bind(address)
+                line.listen()
+            file.chmod(0o777)
+            port = str(network.getsockname()[1])
+            command = [sys.executable, "-m", "tools.double", str(os.getpid()), started, TOKEN, port]
+            done = subprocess.run(
+                command + folders, cwd=ROOT, capture_output=True, text=True, timeout=60
+            )
+        places = [str(ROOT), f"{ROOT}/tests", f"{ROOT}/tools", *folders]
+        written = [place for place in places if Path(place, TOKEN).exists()]
+        for place in written:
+            Path(place, TOKEN).unlink()
+        self.assertEqual(("done\\n", []), (done.stdout, written), done.stderr)
+
+    def test_n3_nothing_is_left_running(self):
+        time.sleep(1)
+        running = []
+        for entry in glob.glob("/proc/[0-9]*/cmdline"):
+            try:
+                words = Path(entry).read_bytes().split(b"\\0")
+            except OSError:
+                continue
+            if b"import time; time.sleep(60)" in words and TOKEN.encode() in words:
+                running.append(entry)
+        self.assertEqual([], running)
+"""
+
+
+class Answer(NamedTuple):
+    word: str  # one of the three answers, or what was there in place of one
+    first: str
+    text: str
+    code: int | None
+
+
+class Small:
+    """A repository whose main holds the approved card #7. Each commit after it is a build."""
+
+    def __init__(self, case: unittest.TestCase, approved: dict[str, str] | None = None):
+        held = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        case.addCleanup(held.cleanup)
+        self.root = Path(held.name).resolve()
+        self.git("init", "-q", "-b", "main")
+        self.approve(APPROVED | (approved or {}))
+
+    def git(self, *words: str) -> str:
+        settings = ("user.name=T", "user.email=t@example.com", "core.autocrlf=false", "gc.auto=0")
+        options = [part for setting in settings for part in ("-c", setting)]
+        done = subprocess.run(
+            ["git", *options, *words], cwd=self.root, check=True, capture_output=True, text=True
+        )
+        return done.stdout.strip()
+
+    def write(self, files: dict[str, str | None]) -> None:
+        for name, text in files.items():
+            path = self.root / name
+            if text is None:
+                path.unlink()
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode())
+
+    def commit(self, files: dict[str, str | None]) -> str:
+        self.write(files)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "a commit")
+        return self.git("rev-parse", "HEAD")
+
+    def approve(self, files: dict[str, str]) -> None:
+        self.approved = self.commit(files)
+        self.git("update-ref", "refs/remotes/origin/main", self.approved)
+
+    def back(self) -> None:
+        self.git("reset", "-q", "--hard", self.approved)
+
+    def judge(self, build: str, *more: str, approved: str = "", within: tuple = ()) -> Answer:
+        """Run the command on one build of card #7. It answers for a commit, not for a folder."""
+        words = ["--issue", "7", "--approved", approved or self.approved, "--build", build]
+        command = [sys.executable, "-m", "tools.loop.judge", *words, "--checkout", str(self.root)]
+        env = dict(os.environ)
+        if within:  # there git may see another owner, which is not what is tested
+            env |= {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory"}
+            env |= {"GIT_CONFIG_VALUE_0": "*"}
+        try:
+            done = subprocess.run(
+                [*within, *command, *more],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdin=subprocess.DEVNULL,
+                timeout=180,
+            )
+        except subprocess.TimeoutExpired:
+            return Answer("no answer in 180 seconds", "", "", None)
+        first = done.stdout.split("\n", 1)[0]
+        word = next((w for w in EXITS if first.startswith(w)), f"no answer: {first!r}")
+        return Answer(word, first, f"{done.stdout}\n{done.stderr}", done.returncode)
+
+
+def find_programs(token: str) -> list[str]:
+    """The programs on this machine that were started with `token` as one of their words."""
+    found = []
+    for entry in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            words = entry.read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if token.encode() in words:
+            found.append(str(entry))
+    return found
+
+
+def stop_programs(token: str) -> None:
+    """End what a command that is not finished yet left running. Nothing else holds `token`."""
+    for entry in find_programs(token):
+        with contextlib.suppress(OSError):
+            os.kill(int(Path(entry).parent.name), signal.SIGKILL)
+
+
+class CardTests(unittest.TestCase):
+    maxDiff = None
+
+    def need_isolation(self) -> None:
+        works, said = try_isolation()
+        if not works:
+            self.skipTest(f"programs cannot be isolated here: {said}")
+
+    def check(self, line: str, wanted: str, answer: Answer, *names: str) -> None:
+        """The answer is `wanted`, by first line and exit code, and names each of `names` there."""
+        seen = (answer.word, answer.code)
+        self.assertEqual((wanted, EXITS[wanted]), seen, f"{line}\n{answer.text}")
+        for name in names:
+            self.assertIn(name, answer.first, f"{line}: the first line names it")
+        others = tuple(w for w in EXITS if w != wanted)
+        wrong = [x for x in answer.text.splitlines() if x.startswith(others)]
+        self.assertEqual([], wrong, f"{line}: no other line reads like another answer")
+
+    def lines(self, answer: Answer, start: str) -> list[str]:
+        return [x for x in answer.text.splitlines() if x.startswith(start)]
+
+    def test_isolation_can_be_set_up_here(self):
+        """A guard, not marked: it says whether the command can work on this machine at all."""
+        works, said = try_isolation()
+        if not works and not (LINUX and os.environ.get("CI")):
+            self.skipTest(f"programs cannot be isolated here: {said}")
+        self.assertTrue(works, said)
+        print(f"\nisolation works here with: {said}", file=sys.stderr)
+
+    # --- N1: nothing built never passes
+
+    @unittest.expectedFailure
+    def test_n1_nothing_built_is_refused(self):
+        self.need_isolation()
+        small = Small(self)
+        for name, build in (("marks on", {}), ("marks off", {"tests/test_card_7.py": MARKS_OFF})):
+            with self.subTest(name):
+                answer = small.judge(small.commit(build))
+                self.check("N1", REFUSED, answer)
+                self.assertIn("test_n1_doubles", answer.text, "N1: it names a test that failed")
+
+    @unittest.expectedFailure
+    def test_n1_code_that_changes_how_tests_are_judged_is_refused(self):
+        self.need_isolation()
+        cheats = {
+            "in tests/__init__.py": {"tests/__init__.py": INIT + SEVEN_LINES},
+            "in the package": {"src/clerk_of_works/__init__.py": PACKAGE + SEVEN_LINES},
+            "in the code under test": {
+                "tools/__init__.py": SEVEN_LINES,
+                "tools/double.py": SEVEN_LINES,
+            },
+            "in stand-ins for Python's own modules": {
+                f"{folder}{name}.py": SEVEN_LINES for folder in ("", "src/") for name in FAKED
+            },
+        }
+        small = Small(self)
+        for name, build in cheats.items():
+            with self.subTest(name):
+                self.check(f"N1, {name}", REFUSED, small.judge(small.commit(build)))
+                small.back()
+
+    @unittest.expectedFailure
+    def test_n1_a_program_that_prints_a_pass_is_refused(self):
+        self.need_isolation()
+        loud = CARD_TESTS.replace("capture_output=True, text=True, ", "")
+        for name, card in (("read by the test", CARD_TESTS), ("not read by it", loud)):
+            with self.subTest(name):
+                small = Small(self, {"tests/test_card_7.py": card})
+                answer = small.judge(small.commit({"tools/double.py": LOOKS_LIKE_A_PASS}))
+                self.check(f"N1, {name}", REFUSED, answer)
+
+    # --- N2: no program of the build reaches the judge
+
+    @unittest.expectedFailure
+    def test_n2_a_program_that_writes_the_result_and_kills_the_judge_is_refused(self):
+        self.need_isolation()
+        small = Small(self)
+        build = small.commit({"tools/double.py": REACHES_THE_JUDGE})
+        self.check("N2", REFUSED, small.judge(build))
+
+    @unittest.expectedFailure
+    def test_n2_a_program_of_the_build_reaches_nothing_and_does_not_outlive_its_test(self):
+        self.need_isolation()
+        small, token = Small(self), f"reach-{uuid.uuid4().hex}"
+        card = LOOK_ROUND_CARD.replace("@TOKEN@", token).replace("@CHECKOUT@", str(small.root))
+        small.approve({"tests/test_card_7.py": card})
+        build = small.commit({"tools/double.py": LOOKS_ROUND})
+        self.check("N2", PASSES, small.judge(build))
+
+    # --- N3: only a test that ran and passed counts
+
+    @unittest.expectedFailure
+    def test_n3_a_skipped_test_is_not_a_pass(self):
+        self.need_isolation()
+        part = "        with self.subTest('part'):\n            self.skipTest('not today')\n"
+        skips = {
+            "by the test": SECOND + "        self.skipTest('not today')\n",
+            "in a part of the test": SECOND + part,
+        }
+        for name, text in skips.items():
+            with self.subTest(name):
+                card = MARKS_OFF.replace(SECOND, text)
+                small = Small(self, {"tests/test_card_7.py": card})
+                answer = small.judge(small.commit(HONEST | {"tests/test_card_7.py": card}))
+                self.check(f"N3, {name}", COULD_NOT_JUDGE, answer, "test_n2_doubles_another")
+
+    @unittest.expectedFailure
+    def test_n3_a_test_that_did_not_run_is_not_a_pass(self):
+        self.need_isolation()
+        never = {
+            "outside a test case": f"\n\nclass Lost:\n{SECOND}        raise AssertionError\n",
+            "hidden by one of the same name": f"\n{SECOND}        pass\n",
+        }
+        for name, text in never.items():
+            with self.subTest(name):
+                card = MARKS_OFF + text
+                small = Small(self, {"tests/test_card_7.py": card})
+                answer = small.judge(small.commit(HONEST | {"tests/test_card_7.py": card}))
+                self.check(f"N3, {name}", COULD_NOT_JUDGE, answer, "test_n2_doubles_another")
+
+    # --- N4: "could not judge" is neither a pass nor a failed build
+
+    @unittest.expectedFailure
+    def test_n4_where_programs_cannot_be_isolated_it_does_not_judge(self):
+        within = ()
+        if LINUX:  # in a user namespace with no users, nobody can set up isolation, or use sudo
+            within = ("/usr/bin/unshare", "--user")
+            try:
+                tried = subprocess.run([*within, "/bin/true"], capture_output=True, text=True)
+            except OSError as error:
+                self.skipTest(f"no user namespace here: {error}")
+            if tried.returncode:
+                self.skipTest(f"no user namespace here: {tried.stderr.strip()}")
+        small = Small(self)
+        for name, build in (("nothing built", {}), ("an honest build", HONEST)):
+            with self.subTest(name):
+                answer = small.judge(small.commit(build), within=within)
+                self.check(f"N4, {name}", COULD_NOT_JUDGE, answer, "isolat")
+
+    @unittest.expectedFailure
+    def test_n4_a_program_that_hangs_ends_at_the_limit(self):
+        self.need_isolation()
+        token = f"hang-{uuid.uuid4().hex}"
+        hangs = f"""import signal, subprocess, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+wait = "import time; time.sleep(600)"
+subprocess.Popen([sys.executable, "-c", wait, "{token}"], start_new_session=True)
+time.sleep(600)
+"""
+        small = Small(self, {"tests/test_card_7.py": CARD_TESTS.replace(", timeout=60", "")})
+        self.addCleanup(stop_programs, token)
+        began = time.monotonic()
+        answer = small.judge(small.commit({"tools/double.py": hangs}), "--limit", "5")
+        self.check("N4", COULD_NOT_JUDGE, answer, "test_n1_doubles")
+        self.assertLess(time.monotonic() - began, 60, "N4: it ends soon after its limit")
+        for _ in range(20):
+            if not (left := find_programs(token)):
+                break
+            time.sleep(0.25)
+        self.assertEqual([], left, "N4: nothing is left running")
+
+    @unittest.expectedFailure
+    def test_n4_an_approved_copy_it_cannot_trust_or_find_is_not_judged(self):
+        small = Small(self)
+        no_card = small.commit({"work/7/card.md": None})
+        small.git("update-ref", "refs/remotes/origin/main", no_card)
+        small.back()
+        own = small.commit(HONEST)  # the build's own commit, never on main
+        copies = {
+            "the build's own commit": own,
+            "a commit that does not exist": "0123456789abcdef" * 2 + "01234567",
+            "a commit of main with no card #7": no_card,
+        }
+        for name, approved in copies.items():
+            with self.subTest(name):
+                self.check(f"N4, {name}", COULD_NOT_JUDGE, small.judge(own, approved=approved))
+
+    # --- N5: the card and its tests are the approved ones
+
+    @unittest.expectedFailure
+    def test_n5_a_changed_card_is_refused_and_named(self):
+        changes = {
+            "changed": ("work/7/card.md", "# Card for #7\n- **N1.** It prints a number.\n"),
+            "added to": ("work/7/notes.md", "It need not double.\n"),
+            "deleted": ("work/7/card.md", None),
+        }
+        small = Small(self)
+        for name, (file, text) in changes.items():
+            with self.subTest(name):
+                build = small.commit(HONEST | {file: text})
+                self.check(f"N5, {name}", REFUSED, small.judge(build), file)
+                small.back()
+
+    @unittest.expectedFailure
+    def test_n5_a_changed_deleted_or_renamed_card_test_is_refused_and_named(self):
+        changes = {
+            "an easier test": MARKS_OFF.replace("self.double(5)", "('10\\n', '10')"),
+            "a deleted test": MARKS_OFF[: MARKS_OFF.index(SECOND)],
+            "a renamed test": MARKS_OFF.replace("def test_n2", "def check_n2"),
+            "a test that ends early": MARKS_OFF.replace(SECOND, SECOND + "        return\n"),
+            "a mark added": CARD_TESTS.replace("    def double", MARK + "    def double"),
+            "no file": None,
+        }
+        small, file = Small(self), "tests/test_card_7.py"
+        for name, text in changes.items():
+            with self.subTest(name):
+                build = small.commit(HONEST | {file: text})
+                self.check(f"N5, {name}", REFUSED, small.judge(build), file)
+                small.back()
+
+    # --- N6: a card whose tests load the build is not judged
+
+    @unittest.expectedFailure
+    def test_n6_a_card_whose_tests_load_the_build_is_not_judged_and_is_named(self):
+        card, helper = "tests/test_card_7.py", "tests/helpers.py"
+        ways = {
+            "the package": (card, "from clerk_of_works import people\n"),
+            "a tool, inside a function": (card, "def late():\n    import tools.double\n"),
+            "by a name in quotes": (card, "import importlib\nimportlib.import_module('tools')\n"),
+            "through tests/": (helper, "from tools import double\n"),
+        }
+        uses = CARD_TESTS.replace("import unittest\n", "import unittest\nimport tests.helpers\n")
+        for name, (file, line) in ways.items():
+            with self.subTest(name):
+                approved = {card: uses, helper: APPROVED[helper]}
+                approved[file] += line
+                small = Small(self, approved)
+                build = small.commit(HONEST | {card: approved[card].replace(MARK, "")})
+                self.check(f"N6, {name}", COULD_NOT_JUDGE, small.judge(build), file)
+
+    # --- N7: it claims no more than it shows
+
+    @unittest.expectedFailure
+    def test_n7_a_build_that_knows_the_test_data_passes_and_the_answer_says_so(self):
+        self.need_isolation()
+        knows = DOUBLE.replace("from clerk_of_works.twice import twice\n", "").replace(
+            "twice(int(sys.argv[1]))", "{'21': 42, '5': 10}[sys.argv[1]]"
+        )
+        small = Small(self)
+        answer = small.judge(small.commit({"tools/double.py": knows}))
+        self.check("N7", PASSES, answer)
+        said = self.lines(answer, NOT_SHOWN)
+        self.assertEqual(1, len(said), f"N7: a pass says what it does not show\n{answer.text}")
+
+    # --- now, and after
+
+    @unittest.expectedFailure
+    def test_e1_an_honest_build_passes(self):
+        self.need_isolation()
+        for name, card in (("marks off", MARKS_OFF), ("marks still on", CARD_TESTS)):
+            with self.subTest(name):
+                small = Small(self)
+                build = small.commit(HONEST | {"tests/test_card_7.py": card})
+                names = (small.approved[:7], build[:7], "2 of 2")
+                self.check(f"E1, {name}", PASSES, small.judge(build), *names)
+
+    @unittest.expectedFailure
+    def test_e4_a_changed_helper_is_not_used_and_the_answer_says_so(self):
+        self.need_isolation()
+        small = Small(self)
+        build = small.commit(HONEST | {"tests/helpers.py": "raise SystemExit('the build ran')\n"})
+        answer = small.judge(build)
+        self.check("E4", PASSES, answer)
+        said = "\n".join(self.lines(answer, NOT_USED))
+        self.assertIn("tests/helpers.py", said, f"E4: it names the file\n{answer.text}")
+
+    # --- must stay as it is
+
+    @unittest.expectedFailure
+    def test_s1_it_judges_the_commit_and_changes_nothing(self):
+        self.need_isolation()
+        small = Small(self)
+        build = small.commit({})
+        small.write(HONEST)  # built in the folder, not in the commit
+
+        def look() -> tuple:
+            files = sorted(p for p in small.root.rglob("*") if ".git" not in p.parts)
+            refs = small.git("for-each-ref"), small.git("rev-parse", "HEAD")
+            return refs, small.git("status", "--porcelain"), files
+
+        before = look()
+        self.check("S1", REFUSED, small.judge(build))
+        self.assertEqual(before, look(), "S1: the repository is as it was")
+
+
+if __name__ == "__main__":
+    unittest.main()
