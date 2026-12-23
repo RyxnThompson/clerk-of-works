@@ -329,7 +329,8 @@ class StoppedTests(SuiteCase):
         body += f"        open({str(note)!r}, 'w').write(str(os.getpid()))\n"
         body += f"        try: time.sleep(60)\n        finally: os.remove({str(note)!r})"
         self.save("test_slow", HEAD + method("slow", body))
-        words = [sys.executable, RUNNER]
+        # one at a time: the tests are counted, and that has ended, before the slow file starts
+        words = [sys.executable, RUNNER, "--jobs", "1"]
         if importlib.util.find_spec("coverage"):
             words.append("--coverage")
         process = subprocess.Popen(
