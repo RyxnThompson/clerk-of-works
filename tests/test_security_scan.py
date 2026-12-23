@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from clerk_of_works import security
+from clerk_of_works import caught, security
 from clerk_of_works.config import CONFIG_PATH, load
 from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
@@ -211,7 +211,7 @@ class DidNotRunTests(unittest.TestCase):
 
 
 class CommandLineTests(unittest.TestCase):
-    """The real `clerk scan`, with a stand-in scanner first on the PATH."""
+    """The real `clerk scan` outside CI, with a stand-in scanner first on the PATH."""
 
     def _scan(self, script: str) -> subprocess.CompletedProcess[str]:
         with TempRepo() as repo, tempfile.TemporaryDirectory() as tools:
@@ -221,10 +221,11 @@ class CommandLineTests(unittest.TestCase):
             fake.chmod(0o755)
             # Only git's folder beside it, so no real Semgrep is found instead.
             path = os.pathsep.join([tools, os.path.dirname(shutil.which("git"))])
+            env = {k: v for k, v in os.environ.items() if k not in caught.CI_VARIABLES}
             return subprocess.run(
                 [sys.executable, "-m", "clerk_of_works", "scan", "--worktree"],
                 cwd=repo.root,
-                env={**os.environ, "PATH": path},
+                env={**env, "PATH": path},
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,

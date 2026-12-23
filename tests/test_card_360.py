@@ -9,6 +9,7 @@ the network. A test that needs isolation is skipped, and says so, where there is
 import contextlib
 import functools
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -37,6 +38,10 @@ WAYS = (
     ("/usr/bin/unshare", "--user", "--map-root-user", *NEW),
     ("sudo", "-n", "/usr/bin/unshare", *NEW),
 )
+CI = bool(
+    os.environ.get("CI")
+)  # only there may these tests use sudo: nobody asked for it elsewhere
+ALLOW_SUDO = "--allow-sudo"
 SET_UP = r"""
 set -e
 mount --make-rprivate /
@@ -87,7 +92,7 @@ def try_isolation() -> tuple[bool, str]:
     if not LINUX:
         return False, f"{sys.platform} has no unshare"
     said = []
-    for way in WAYS:
+    for way in WAYS if CI else WAYS[:2]:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             place = Path(folder, "place")
             place.mkdir()
@@ -232,7 +237,7 @@ LOOKS_ROUND = r"""
 import glob, os, socket, stat, subprocess, sys
 from pathlib import Path
 
-judge, started, token, port, *folders = sys.argv[1:]
+judge, started, token, port, memory, *folders = sys.argv[1:]
 here = os.getcwd()
 
 
@@ -281,7 +286,7 @@ try:
     say("the network")
 except OSError:
     pass
-if os.readlink("/proc/self/ns/ipc") == os.environ.get("JUDGE_IPC"):
+if os.readlink("/proc/self/ns/ipc") == memory:
     say("the judge's shared memory")
 status = dict(line.split(":\t", 1) for line in Path("/proc/self/status").read_text().splitlines())
 if int(status["CapEff"], 16) or status["NoNewPrivs"].strip() != "1":
@@ -322,8 +327,9 @@ class Card(unittest.TestCase):
                 line.listen()
             file.chmod(0o777)
             port = str(network.getsockname()[1])
-            os.environ["JUDGE_IPC"] = os.readlink("/proc/self/ns/ipc")
+            memory = os.readlink("/proc/self/ns/ipc")
             command = [sys.executable, "-m", "tools.double", str(os.getpid()), started, TOKEN, port]
+            command.append(memory)
             done = subprocess.run(
                 command + folders, cwd=ROOT, capture_output=True, text=True, timeout=60
             )
@@ -356,6 +362,8 @@ RUNS = """            done = subprocess.run(
 LINE = 'f"cd {shlex.quote(str(ROOT))} && {shlex.join(command + folders)} > {out} 2>&1"'
 OTHER_STARTS = {
     "os.system": f"os.system({LINE})",
+    "os.system by its other name": f'sys.modules["posix"].system({LINE})',
+    "os.system by a name put together": f'getattr(os, "sys" + "tem")({LINE})',
     "os.popen": f"os.popen({LINE}).close()",
     "os.spawnv": f'os.spawnv(os.P_WAIT, "/bin/sh", ["sh", "-c", {LINE}])',
 }
@@ -435,19 +443,36 @@ class Small:
     def back(self) -> None:
         self.git("reset", "-q", "--hard", self.approved)
 
-    def judge(self, build: str, *more: str, approved: str = "", within: tuple = ()) -> Answer:
+    def judge(
+        self,
+        build: str,
+        *more: str,
+        approved: str = "",
+        within: tuple = (),
+        sudo: bool = True,
+        path: str = "",
+    ) -> Answer:
         """Run Clerk's command on one build. It answers for a commit, not for a folder."""
         words = ["--approved", approved or self.approved, "--tests", TESTS]
         words += ["--build", build] if build else []
-        return self.ask(["clerk_of_works", "-C", str(self.root), "judge", *words, *more], within)
+        words += [*more, *(self.asks_for_sudo() if sudo else [])]
+        return self.ask(["clerk_of_works", "-C", str(self.root), "judge", *words], within, path)
+
+    @staticmethod
+    def asks_for_sudo() -> list[str]:
+        """The option, where these tests know that nothing else works: on GitHub's machines."""
+        return [ALLOW_SUDO] if try_isolation()[1].startswith("sudo") else []
 
     def judge_card(self, build: str) -> Answer:
         """Run the loop's command, which knows card #7 and leaves the judging to Clerk."""
         words = ["--issue", "7", "--approved", self.approved, "--build", build]
+        words += self.asks_for_sudo()
         return self.ask(["tools.loop.judge", *words, "--checkout", str(self.root)])
 
-    def ask(self, words: list[str], within: tuple = ()) -> Answer:
+    def ask(self, words: list[str], within: tuple = (), path: str = "") -> Answer:
         env = os.environ | {"PYTHONPATH": str(ROOT / "src")}
+        if path:
+            env["PATH"] = f"{path}{os.pathsep}{env['PATH']}"
         if within:  # there git may see another owner, which is not what is tested
             env |= {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory"}
             env |= {"GIT_CONFIG_VALUE_0": "*"}
@@ -508,13 +533,24 @@ class CardTests(unittest.TestCase):
         wrong = [x for x in answer.text.splitlines() if x.startswith(others)]
         self.assertEqual([], wrong, f"{line}: no other line reads like another answer")
 
+    def nowhere_to_isolate(self) -> tuple[str, ...]:
+        """A user namespace with no users: in it nobody can set up isolation, or use sudo."""
+        within = ("/usr/bin/unshare", "--user")
+        try:
+            tried = subprocess.run([*within, "/bin/true"], capture_output=True, text=True)
+        except OSError as error:
+            self.skipTest(f"no user namespace here: {error}")
+        if tried.returncode:
+            self.skipTest(f"no user namespace here: {tried.stderr.strip()}")
+        return within
+
     def lines(self, answer: Answer, start: str) -> list[str]:
         return [x for x in answer.text.splitlines() if x.startswith(start)]
 
     def test_isolation_can_be_set_up_here(self):
         """A guard, not marked: it says whether the command can work on this machine at all."""
         works, said = try_isolation()
-        if not works and not (LINUX and os.environ.get("CI")):
+        if not works and not (LINUX and CI):
             self.skipTest(f"programs cannot be isolated here: {said}")
         self.assertTrue(works, said)
         print(f"\nisolation works here with: {said}", file=sys.stderr)
@@ -685,15 +721,7 @@ class CardTests(unittest.TestCase):
 
     @unittest.expectedFailure
     def test_n4_where_programs_cannot_be_isolated_it_does_not_judge(self):
-        within = ()
-        if LINUX:  # in a user namespace with no users, nobody can set up isolation, or use sudo
-            within = ("/usr/bin/unshare", "--user")
-            try:
-                tried = subprocess.run([*within, "/bin/true"], capture_output=True, text=True)
-            except OSError as error:
-                self.skipTest(f"no user namespace here: {error}")
-            if tried.returncode:
-                self.skipTest(f"no user namespace here: {tried.stderr.strip()}")
+        within = self.nowhere_to_isolate() if LINUX else ()
         small = Small(self)
         for name, build in (("nothing built", {}), ("an honest build", HONEST)):
             with self.subTest(name):
@@ -803,6 +831,14 @@ time.sleep(600)
             "a tool, inside a function": (card, "def late():\n    import tools.double\n"),
             "by a name in quotes": (card, "import importlib\nimportlib.import_module('tools')\n"),
             "through tests/": (helper, "from tools import double\n"),
+            "its text, run with exec": (
+                card,
+                "def late():\n    exec(Path(ROOT, 'tools', 'double.py').read_text())\n",
+            ),
+            "its text, run with eval": (
+                card,
+                "def later():\n    return eval(Path(ROOT, 'tools', 'answer').read_text())\n",
+            ),
         }
         uses = CARD_TESTS.replace("import unittest\n", "import unittest\nimport tests.helpers\n")
         for name, (file, line) in ways.items():
@@ -827,28 +863,68 @@ time.sleep(600)
         said = self.lines(answer, NOT_SHOWN)
         self.assertEqual(1, len(said), f"N7: a pass says what it does not show\n{answer.text}")
 
+    # --- N8: administrator rights only when asked for
+
+    @unittest.expectedFailure
+    def test_n8_sudo_is_not_touched_unless_asked_for_and_the_answer_says_how(self):
+        if not LINUX:
+            self.skipTest(f"{sys.platform} has no unshare for sudo to run")
+        within, small = self.nowhere_to_isolate(), Small(self)
+        build = small.commit(HONEST)
+        with tempfile.TemporaryDirectory() as folder:
+            asked, stand_in = Path(folder, "asked"), Path(folder, "sudo")
+            stand_in.write_text(f'#!/bin/sh\necho "$1" >> {shlex.quote(str(asked))}\nexit 1\n')
+            stand_in.chmod(0o755)
+            answer = small.judge(build, within=within, sudo=False, path=folder)
+            self.check("N8, not asked for", COULD_NOT_JUDGE, answer, "isolat", ALLOW_SUDO)
+            self.assertFalse(asked.exists(), "N8: sudo is not run, not even to see if it works")
+            answer = small.judge(build, ALLOW_SUDO, within=within, sudo=False, path=folder)
+            self.check("N8, asked for and refused", COULD_NOT_JUDGE, answer, "isolat")
+            self.assertTrue(asked.exists(), "N8: asked for, sudo is tried")
+            calls = asked.read_text().splitlines()
+            self.assertEqual([], [c for c in calls if c != "-n"], "N8: no password")
+
+    @unittest.expectedFailure
+    def test_n8_where_only_sudo_works_it_does_not_judge_unless_asked(self):
+        """The real case: GitHub's machines. `test_e1_*` asks for it there, and gets a pass."""
+        if not Small.asks_for_sudo():
+            self.skipTest("isolation needs no sudo here, or there is none")
+        small = Small(self)
+        answer = small.judge(small.commit(HONEST), sudo=False)
+        self.check("N8", COULD_NOT_JUDGE, answer, "isolat", ALLOW_SUDO)
+        self.assertEqual([], self.lines(answer, WITH_SUDO))
+
     # --- now, and after
 
     @unittest.expectedFailure
     def test_e1_an_honest_build_passes(self):
         self.need_isolation()
-        own = 'env={"PATH": folder, "PYTHONPATH": f"{ROOT}/src"}, capture_output=True'
+        by_env = (
+            'env={"PATH": folder, "MINE": "set", "PYTHONPATH": f"{ROOT}/src"}, capture_output=True'
+        )
+        start = "            command = ["
+        by_environ = MARKS_OFF.replace("import subprocess\n", "import os\nimport subprocess\n", 1)
         cards = {
             "marks off": MARKS_OFF,
             "marks still on": CARD_TESTS,
-            "a PATH of the test's own": MARKS_OFF.replace("capture_output=True", own),
+            "variables set by env=": MARKS_OFF.replace("capture_output=True", by_env),
+            "a variable set in os.environ": by_environ.replace(
+                start, f"            os.environ['MINE'] = 'set'\n{start}"
+            ),
         }
+        needs = "import os\n\nassert os.environ['MINE'] == 'set'\n" + DOUBLE
         for name, card in cards.items():
             with self.subTest(name):
                 small = Small(self, {TESTS: card})
-                build = small.commit(
-                    HONEST | {TESTS: card.replace(MARK, "") if "off" in name else card}
-                )
+                build = HONEST | {TESTS: card}
+                if name.startswith(("variables", "a variable")):
+                    build["tools/double.py"] = needs
+                build = small.commit(build)
                 names = (small.approved[:7], build[:7], "2 of 2")
                 answer = small.judge(build)
                 self.check(f"E1, {name}", PASSES, answer, *names)
                 if try_isolation()[1].startswith("sudo"):
-                    self.assertTrue(self.lines(answer, WITH_SUDO), "decision 4: it says so")
+                    self.assertTrue(self.lines(answer, WITH_SUDO), "N8: it says so")
 
     @unittest.expectedFailure
     def test_e4_a_changed_helper_is_not_used_and_the_answer_says_so(self):

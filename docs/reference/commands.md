@@ -45,7 +45,7 @@ These take `--base REF` (default: `[team] base`) to compare with a branch. `cove
 | `clerk caught`   | Counts what the clerk caught before CI, by layer, rule and severity, as markdown for a pull request. `--since REF` leaves out lines logged before this branch left REF (the merge base). Counts only: no paths, lines or text |
 | `clerk mutate`   | Makes up to 10 small deliberate bugs in your committed changes, in a throwaway copy, and lists any your tests miss. `--max N` changes the limit                                                                               |
 | `clerk deps`     | Looks up each new dependency on PyPI, npm, crates.io, the Go proxy or the Terraform Registry, and flags names that do not exist or are brand new                                                                              |
-| `clerk scan`     | Runs Semgrep on the lines you changed and reports injection, unsafe deserialisation, weak cryptography and similar flaws. `--all` audits the whole repository. Needs `pip install semgrep`                                    |
+| `clerk scan`     | Runs Semgrep on the lines you changed and reports injection, unsafe deserialisation, weak cryptography and similar flaws. `--all` audits it all. Needs `pip install semgrep`. In CI, a scan that did not run or finish fails  |
 
 ## Exceptions and approvals
 

@@ -91,7 +91,7 @@ Only running the tests against changed code can catch these: see `clerk mutate`.
 | Check                 | Default | What it catches                                                                                               |
 | --------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
 | `security-issue`      | block   | `clerk scan`: Semgrep found a likely security flaw in an added line. High-severity results block, others warn |
-| `security-scan`       | warn    | `clerk scan` could not run (Semgrep missing, timed out, or rules unreachable), so it never looks like a pass  |
+| `security-scan`       | warn    | `clerk scan` did not run or finish, for example with no Semgrep or no rules. In CI it always blocks           |
 | `dependency-missing`  | block   | `clerk deps`: a new dependency does not exist on its registry                                                 |
 | `dependency-new`      | warn    | `clerk deps`: a new dependency was first published under `min_age_days` ago                                   |
 | `dependency-unpinned` | warn    | A new dependency with no version, `*` or `latest`                                                             |

@@ -36,7 +36,7 @@ Dependency checks read manifests in the diff (package.json, requirements files, 
 
 ## Security analysis
 
-`clerk scan` runs Semgrep (OWASP rules by default, telemetry off) rather than a scanner of our own, and turns its results into findings on the lines a change adds, so existing issues never block new work and `--all` audits everything. High-severity results block. A scan that cannot run, or that stops before it finishes, is a visible warning with the reason, beside any findings it did return. It is never a silent pass, but a warning does not fail CI.
+`clerk scan` runs Semgrep (OWASP rules by default, telemetry off) rather than a scanner of our own, and turns its results into findings on the lines a change adds, so existing issues never block new work and `--all` audits everything. High-severity results block. A scan that cannot run, or that stops before it finishes, is reported with the reason, beside any findings it did return. In CI that fails the job, whatever the config says; on a person's or agent's own machine it is a warning.
 
 It is a separate command, not part of `clerk check`, because it needs an external tool and takes seconds rather than milliseconds. The pipeline templates run both.
 
