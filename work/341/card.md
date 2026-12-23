@@ -34,7 +34,7 @@
 - **S2.** One that was not ready hears nothing when main moves.\
   `test_s2_*`
 ## Possible only if, and waits for
-- E2 on every pull request needs a workflow file that you commit; until then, the label goes at its next event. All waits for #332's build.
+- E2 on every pull request needs a workflow file that you commit; until then, the label goes at its next event. #332's build is on main.
 - **Your approval.** A session pushes main in, which drops it; you approve the final commit. "Update branch" keeps it, on one you have not seen (#357, #348, #349).
 ## Decided by Ryan, 22 December (his review of PR #348, 23:42)
 1. **The review names its main.** It is checked against the commit, never believed alone. This is how main moved back is caught.
@@ -49,9 +49,9 @@
    - (b) Only if N8's check fails; else you wait for tests alone. Risk: different files clash in meaning; no test or agent notices.
    - (c) b, but a when both sides changed `src/` or `tools/`: less risk, more waiting. **Advice: b.**
 ## For the engineer
-**Waiting and catching up** are #332's: by its 4 (a) and Ryan's decisions of 23 December, 11:25 (in place of its 1 (c) and 3 (b)), every waiting session looks at least every 8 minutes and leaves after 3 hours; when main moves, the engineer brings it in, runs everything again and pushes. Start once that build is on main: it changes the same standing files.
+**Waiting and catching up** are #332's: by its 4 (a) and Ryan's decisions of 23 December, 11:25 (in place of its 1 (c) and 3 (b)), every waiting session looks at least every 8 minutes and leaves after 3 hours; when main moves, the engineer brings it in, runs everything again and pushes. That is on main (#373). This build changes the same standing files.
 
-**You may change:** `tools/loop_guard/` except `config.toml`; `tools/loop/engineer.md` and `reviewer.md`; `tests/test_loop_guard_*.py`; in `tests/fixtures/loop_guard/` new files only, never a recording that is there; in `tests/test_loop_wait.py` only the texts it pins from the standing files; in `tests/test_card_341.py` only the `expectedFailure` marks; `.gitignore`, for a new file's line. The older tests may change what they set up, such as adding `main-reviewed:` to an old recording's review as they load it, never what they expect (S1). The reviewer reads each line removed from them, as S1's command misses an expected value on a line of its own. Anything else, this card included: stop and ask Ryan.
+**You may change:** `tools/loop_guard/` except `config.toml`; `tools/loop/engineer.md`, `reviewer.md` and, for `after` only, `wait.py`; `tests/test_loop_after.py`; `tests/test_loop_guard_*.py`; in `tests/fixtures/loop_guard/` new files only, never a recording that is there; in `tests/test_loop_wait.py` only the texts it pins from the standing files; in `tests/test_card_341.py` only the `expectedFailure` marks; `.gitignore`, for a new file's line. The older tests may change what they set up, such as adding `main-reviewed:` to an old recording's review as they load it, never what they expect (S1). The reviewer reads each line removed from them, as S1's command misses an expected value on a line of its own. Anything else, this card included: stop and ask Ryan.
 
 **Only Ryan can:** commit under `.github/`, and change `config.toml`. Put the workflow for E2 in `tools/loop_guard/` as a second draft, since the first one's tests are exact. It starts when main moves and runs the guard on every open pull request, one run at a time for each, so that no comment is posted twice. Today's permissions are enough to read files and commits.
 
@@ -74,7 +74,9 @@
 
 **When the pull request, its reviews, its comments or its checks cannot be read,** the run fails and changes nothing, as today: a label that is there stays until the next run. **When main, or how the commits compare, cannot be read,** the run does not fail: the label goes, and if the newest review is a `ready` that still counts, the comment says that main could not be read. The reviewer tries this.
 
-**The standing files say:** the reviewer writes `main-reviewed:`, and a moved main is no finding. The engineer brings main in before the first review and whenever it moves after that, and hands over only when the checks are green: that edit is the event that lets the guard look again. The reviewer then reads the label first: if it is back, no review; if the guard has run and it is not, decision 6's review.
+**The `after` command** (`tools/loop/wait.py`) says `not ready` today unless the newest review is of the very commit handed over. After a catch-up that passed the check by code, both sessions would hear that without end, and the reviewer would review after all. So it must not say it then: by the same check, not by the label, which can be a run behind. When the check fails or cannot be read, it answers as today, and card #332's tests stay as they are. Shown by your own test, and the reviewer tries it on such a catch-up.
+
+**The standing files must come to say:** the reviewer writes `main-reviewed:`, and a moved main is no finding. The engineer brings main in before the first review and whenever it moves after that, and hands over only when the checks are green: that edit is the event that lets the guard look again. The reviewer then reads the label first: if it is back, no review, and both go on as after a `ready`; if the guard has run and it is not, decision 6's review. The engineer looks at the label before waiting for a review.
 
 **You decide alone, and list in the pull request:** how main is read, how often a read is tried again, the comment's other words, the name of the second draft and of the way to run on every open pull request.
 
