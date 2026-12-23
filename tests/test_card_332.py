@@ -414,6 +414,9 @@ class CardTests(unittest.TestCase):
         by_agent.review(AGENT, "CHANGES_REQUESTED")
         seen = self.look(by_agent)
         self.need(ASKS not in seen.line, "the agent account's request passed for his", seen)
+        for state in ("CHANGES_REQUESTED", "APPROVED"):
+            world.review(STRANGER, state)["user"] = None  # what GitHub says of a deleted account
+        self.quiet(self.look(world), "a deleted account's reviews")
         link = world.review(OWNER, "CHANGES_REQUESTED")["html_url"]
         self.says(self.look(world), ASKS, link)
 
@@ -430,6 +433,8 @@ class CardTests(unittest.TestCase):
                 world.comment(who, text)
         world.comment(STRANGER, "LOOP STOPPED: stop here.")
         self.quiet(self.look(world), "comments only")
+        link = world.review(OWNER, "CHANGES_REQUESTED")["html_url"]
+        self.says(self.look(world), ASKS, link, never=(MOVED, MERGED))
 
     @unittest.expectedFailure
     def test_n1_a_strangers_review_never_passes_for_the_loops(self):
@@ -585,9 +590,13 @@ class CardTests(unittest.TestCase):
             (World(343, "22:01:00"), ONLY_343),
         ):
             self.quiet(self.look(world, answered=answered), f"PR #{world.pull['number']}")
+        world = World(349, "23:21:30")
+        for who in (AGENT, OWNER):  # how GitHub records a reply in a review thread
+            world.review(who, "COMMENTED", "")
+        self.quiet(self.look(world), "replies in a review thread")
         world.review(OWNER, "CHANGES_REQUESTED", "Heron.\nfound: merged")
         seen = self.look(world)
-        self.says(seen, ASKS, never=(MERGED,))
+        self.says(seen, ASKS, never=(MERGED, NOT_READY))
         self.need("Heron" not in seen.out + seen.err, "it repeated a review's text", seen)
 
 
