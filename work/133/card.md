@@ -34,10 +34,10 @@ The job that shows this from main's own definition, and what you must demonstrat
 - 20 December (#138): for `policy-change`, "the merge is the acceptance".
 - 21 December (#133): "Clerk reports, and does not block that change in required CI." Before push it reports and lets the push through.
 ## Decisions for Ryan
-Merging this card takes the advice in all three.
+Merging takes the advice in all three.
 1. **Whose typed acceptance stops counting?** (a) The three rules in N3. (b) Every rule: then nothing can be accepted in CI until a list on main exists. In the last 30 merged pull requests, two used an acceptance: `policy-change` (#314), no longer needed, and `change-size` (#306), which (b) would have stuck. **Advice: (a).**
 2. **What else is named?** `.mise/`, `pyproject.toml`, `tools/loop_guard/config.toml`, `tests/` and `evals/` also change how a branch is judged. (a) Nothing more: 3 of 30 reported. (b) Add the first three to the protected list: 7 of 30, but agents could no longer edit them. Agents opened four of the five pull requests that did, two being #355 and the 0.9.0 release (the interface session looked this up; I did not). (c) A second list, `[paths] reported`, which names files and stops nobody: the same 7. Adding `tests/` and `evals/` makes it 30 of 30, which is noise. **Advice: (c), with those three.** You add them to `.clerk/config.toml` after the build merges; a branch cannot take them off for itself. Shown by: `test_d2_*`
-3. **A commit made where hooks cannot run?** (a) It stays a warning, which fails the check here, and nothing typed as an acceptance clears it: the agent installs the hooks and makes the commit again. Commits you make on the website are only noted, as today. (b) It only reports. None of the last 30 would have failed. **Advice: (a),** knowing a typed `Clerk-Checked` line still gets past it (#268).
+3. **A commit made where hooks cannot run?** (a) It stays a warning, which fails the check here, and nothing typed as an acceptance clears it: the agent installs the hooks and makes the commit again. Your commits on the website are only noted, as today. (b) It only reports. None of the last 30 would have failed. **Advice: (a),** knowing a typed `Clerk-Checked` line still gets past it (#268).
 
 ## For the engineer
 **May change:** in `src/clerk_of_works/`: `accept.py`, `checks/`, `cli.py`, `config.py`, `findings.py`, `git.py`, `hooks.py`, `rules.py`, `tasks.py`; `docs/`, `SECURITY.md`, `changelog.d/`, `evals/cases/`, and the tests named below. Anything else: stop and ask.
