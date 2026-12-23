@@ -27,7 +27,10 @@
   "body": "## What this changes",
   "head": {
    "ref": "release-and-copyright",
-   "sha": "4bdf588467219871ffc69a9ad503fac2bdcc7cec"
+   "sha": "4bdf588467219871ffc69a9ad503fac2bdcc7cec",
+   "repo": {
+    "full_name": "clerk-of-works-org/clerk-of-works"
+   }
   },
   "base": {
    "ref": "main",
@@ -480,6 +483,60 @@
      "labels": [],
      "body": null
     }
+   }
+  }
+ ],
+ "activity/release-and-copyright": [
+  {
+   "id": 56066192529,
+   "before": "4bdf588467219871ffc69a9ad503fac2bdcc7cec",
+   "after": "0000000000000000000000000000000000000000",
+   "ref": "refs/heads/release-and-copyright",
+   "timestamp": "2026-12-22T22:53:55Z",
+   "activity_type": "branch_deletion",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56065149525,
+   "before": "cf43591dae695e35d26183caa8877b8ac34a18b6",
+   "after": "4bdf588467219871ffc69a9ad503fac2bdcc7cec",
+   "ref": "refs/heads/release-and-copyright",
+   "timestamp": "2026-12-22T22:46:56Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56061944196,
+   "before": "b1b947f52c787e5a1d76767305b8c12b9806bc62",
+   "after": "cf43591dae695e35d26183caa8877b8ac34a18b6",
+   "ref": "refs/heads/release-and-copyright",
+   "timestamp": "2026-12-22T22:25:46Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56061566748,
+   "before": "0000000000000000000000000000000000000000",
+   "after": "b1b947f52c787e5a1d76767305b8c12b9806bc62",
+   "ref": "refs/heads/release-and-copyright",
+   "timestamp": "2026-12-22T22:23:18Z",
+   "activity_type": "branch_creation",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
    }
   }
  ]

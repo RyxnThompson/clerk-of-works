@@ -27,7 +27,10 @@
   "body": "Refs #347 (the card; nothing is built)\n\n```loop-report\nrole: engineer\nissue: 347\npr: 349\nround: 2\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7967807667\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4Wy7CayaENaydVZk5c\nguard: installed from main 7105ba9c591e3cebddb75bc5d36811e8159e1b8d\nbase: 8ae236725ad84a122bbe8aa30f1d8e853b49caa0\nhead: cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb\nstarted: 2026-12-22T21:15:25Z\nfinished: 2026-12-22T23:49:11Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0\ncatches: none\nacted-on: none\nfalse-blocks: none\ndecisions: Ryan's rule of 22 December, given in this session: ready does not end the loop, his merge or close does; 19 marked tests are expected failures: the brief asks for this in place of tests that fail on main\nescalate: none\nfollow-ups: 0\ntokens: unknown\n```",
   "head": {
    "ref": "claude/blissful-einstein-3am64k",
-   "sha": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb"
+   "sha": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "repo": {
+    "full_name": "clerk-of-works-org/clerk-of-works"
+   }
   },
   "base": {
    "ref": "main",
@@ -1007,6 +1010,73 @@
      "labels": [],
      "body": null
     }
+   }
+  }
+ ],
+ "activity/claude/blissful-einstein-3am64k": [
+  {
+   "id": 56077564585,
+   "before": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "after": "0000000000000000000000000000000000000000",
+   "ref": "refs/heads/claude/blissful-einstein-3am64k",
+   "timestamp": "2026-12-23T00:11:48Z",
+   "activity_type": "branch_deletion",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56072940451,
+   "before": "30d32e936f74844df14567bda550fd82af6a0ac6",
+   "after": "cb2ce0f9fcb195a330e76d395b47b7f1bd3d5aeb",
+   "ref": "refs/heads/claude/blissful-einstein-3am64k",
+   "timestamp": "2026-12-22T23:39:26Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56067625428,
+   "before": "01d1a2cd3928260113c6c966142c19e01f334c32",
+   "after": "30d32e936f74844df14567bda550fd82af6a0ac6",
+   "ref": "refs/heads/claude/blissful-einstein-3am64k",
+   "timestamp": "2026-12-22T23:03:19Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56064112982,
+   "before": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "after": "01d1a2cd3928260113c6c966142c19e01f334c32",
+   "ref": "refs/heads/claude/blissful-einstein-3am64k",
+   "timestamp": "2026-12-22T22:40:04Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56055230115,
+   "before": "0000000000000000000000000000000000000000",
+   "after": "fe1e10ce141857365f846b508e6dacf5b847e9f2",
+   "ref": "refs/heads/claude/blissful-einstein-3am64k",
+   "timestamp": "2026-12-22T21:42:55Z",
+   "activity_type": "branch_creation",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
    }
   }
  ]

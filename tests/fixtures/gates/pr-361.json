@@ -27,7 +27,10 @@
   "body": "Refs #359\n\n```loop-report\nrole: engineer\nissue: 359\npr: 361\nround: 1\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/359#issuecomment-7987325489\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4XCgGo7z6MMUujts7b\nguard: installed from main 8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8\nbase: 8e543ba22c5a8f528eec6f4a0794643e0e9f5fe8\nmeasured: 292c84a5a077eeeab7bc4f910aa1c980de1ecf9e\nhead: 292c84a5a077eeeab7bc4f910aa1c980de1ecf9e\nstarted: 2026-12-23T09:33:06Z\nfinished: 2026-12-23T10:49:45Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0 (0 fail there, 0 cannot be loaded there)\ncatches: none\nacted-on: none\nfalse-blocks: none\ndecisions: round 1 took the four blocking findings and the small ones that could be confirmed; joined #208 into #138, #199 step 3 with step 4, #238 with #251: each pair described one behaviour twice; added the moved addresses (PR 300) to the #350 line: they had no line\nescalate: the session was on Fable 5.2 from 09:33:28 to 09:35:04 UTC (the set-up commands, reading the brief and engineer.md, asking Ryan which role to take) and on Opus 5.6 for all of the release work\nfollow-ups: 3\ntokens: unknown\n```",
   "head": {
    "ref": "claude/nifty-gauss-3prty2",
-   "sha": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e"
+   "sha": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e",
+   "repo": {
+    "full_name": "clerk-of-works-org/clerk-of-works"
+   }
   },
   "base": {
    "ref": "main",
@@ -805,6 +808,47 @@
      "labels": [],
      "body": null
     }
+   }
+  }
+ ],
+ "activity/claude/nifty-gauss-3prty2": [
+  {
+   "id": 56170892354,
+   "before": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e",
+   "after": "0000000000000000000000000000000000000000",
+   "ref": "refs/heads/claude/nifty-gauss-3prty2",
+   "timestamp": "2026-12-23T10:58:10Z",
+   "activity_type": "branch_deletion",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56169402600,
+   "before": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "after": "292c84a5a077eeeab7bc4f910aa1c980de1ecf9e",
+   "ref": "refs/heads/claude/nifty-gauss-3prty2",
+   "timestamp": "2026-12-23T10:48:56Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56160862368,
+   "before": "0000000000000000000000000000000000000000",
+   "after": "c4b25ca545e6324de4aa65d03d160c56c0228a3f",
+   "ref": "refs/heads/claude/nifty-gauss-3prty2",
+   "timestamp": "2026-12-23T09:56:53Z",
+   "activity_type": "branch_creation",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
    }
   }
  ]

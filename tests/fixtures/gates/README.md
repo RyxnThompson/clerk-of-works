@@ -1,6 +1,6 @@
 # Records of who approved what
 
-GitHub's own REST answers, read on 23 December 2026 at 11:05 UTC, for `tests/test_card_362.py`. All times are UTC.
+GitHub's own REST answers, read on 23 December 2026 at 11:05 UTC, for `tests/test_card_362.py`. The push logs were read at 14:17. All times are UTC.
 
 - `pr-357.json`: a card Ryan approved at 09:05:18. "Update branch" then made a new final commit at 09:05:34, and the approval moved to it.
 - `pr-348.json`: a card with a Request changes from Ryan, then an approval moved the same way.
@@ -8,6 +8,7 @@ GitHub's own REST answers, read on 23 December 2026 at 11:05 UTC, for `tests/tes
 - `pr-358.json`: a build approved at its final commit.
 - `pr-361.json`: an approval dismissed by a push, then a live one.
 - `pr-353.json`: Ryan's own change, merged with no review.
+- `activity/<branch>` in each `pr-*.json`: the platform's log of every push to that pull request's branch, newest first.
 - `issue-*.json`: the issues those belong to (#332, #341, #347, #359, #280).
 - `release-v0.8.0.json`: the release, its workflow run and that run's approvals, and its deployment with its statuses.
 - `repository.json`: the commits on `main` back to 20 December 12:09, the tags, the three cards as each commit on `main` left them (`contents`), and as each approved commit held them (`at`).
@@ -23,4 +24,4 @@ GitHub's own REST answers, read on 23 December 2026 at 11:05 UTC, for `tests/tes
 
 **Changed:** nothing. Every forgery is made in the test that uses it.
 
-**Not as it was then:** GitHub gives only today's state. The approvals of #357 and #348, and the first of #349, show the commit they were moved to, not the one Ryan saw. A dismissed review shows only `DISMISSED`; the timeline's `review_dismissed` event says what it was. PR #353 names its issues in its title only, and no issue's timeline shows it, so the test adds both.
+**Not as it was then:** GitHub gives only today's state. The approvals of #357 and #348, and the first of #349, show the commit they were moved to, not the one Ryan saw. The push logs do show it: they say when each commit reached the branch. A dismissed review shows only `DISMISSED`; the timeline's `review_dismissed` event says what it was. PR #353 names its issues in its title only, and no issue's timeline shows it, so the test adds both.

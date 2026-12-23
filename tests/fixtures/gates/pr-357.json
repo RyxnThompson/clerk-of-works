@@ -27,7 +27,10 @@
   "body": "Refs #332 (the card; nothing is built)\n\n```loop-report\nrole: engineer\nissue: 332\npr: 357\nround: 1\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7973632010\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4YXuCYzpsHKf3jpdbN\nguard: installed from main 10df5b618323d28d27abfc408c01bd9d724a9200\nbase: 4207358ed63e61fa416c41a90a2e9d35a22a2b9d\nmeasured: 0c46d23e40d5bb8013c1939d83a206ca49bfb98e\nhead: 0c46d23e40d5bb8013c1939d83a206ca49bfb98e\nstarted: 2026-12-23T00:42:11Z\nfinished: 2026-12-23T02:16:00Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0 (0 fail there, 0 cannot be loaded there)\ncatches: push/security-scan/warn=1\nacted-on: own review: two faults in the tests and one tie in invented times; round 0: findings 1 to 9, on the card or in the tests\nfalse-blocks: protected-paths: .venv/bin/clerk reported as new after `mise run setup`, which makes it: ordinary set-up, nothing undone\ndecisions: 19 marked tests, each fails today with its card line; 7 guesses the brief did not settle, listed under Decisions the tests fix; round 1 adds two fields to the block, for the build\nescalate: none\nfollow-ups: 4\ntokens: unknown\n```",
   "head": {
    "ref": "claude/admiring-darwin-ojbcvw",
-   "sha": "a7c1dce402e481c49a7bd1b5c8c66b3c2441c025"
+   "sha": "a7c1dce402e481c49a7bd1b5c8c66b3c2441c025",
+   "repo": {
+    "full_name": "clerk-of-works-org/clerk-of-works"
+   }
   },
   "base": {
    "ref": "main",
@@ -791,6 +794,60 @@
      "labels": [],
      "body": null
     }
+   }
+  }
+ ],
+ "activity/claude/admiring-darwin-ojbcvw": [
+  {
+   "id": 56154022306,
+   "before": "a7c1dce402e481c49a7bd1b5c8c66b3c2441c025",
+   "after": "0000000000000000000000000000000000000000",
+   "ref": "refs/heads/claude/admiring-darwin-ojbcvw",
+   "timestamp": "2026-12-23T09:14:47Z",
+   "activity_type": "branch_deletion",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56152528725,
+   "before": "0c46d23e40d5bb8013c1939d83a206ca49bfb98e",
+   "after": "a7c1dce402e481c49a7bd1b5c8c66b3c2441c025",
+   "ref": "refs/heads/claude/admiring-darwin-ojbcvw",
+   "timestamp": "2026-12-23T09:05:34Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56095371089,
+   "before": "d1ff261a4530740ee522a49c4322d5186df69e96",
+   "after": "0c46d23e40d5bb8013c1939d83a206ca49bfb98e",
+   "ref": "refs/heads/claude/admiring-darwin-ojbcvw",
+   "timestamp": "2026-12-23T02:21:00Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56088806237,
+   "before": "0000000000000000000000000000000000000000",
+   "after": "d1ff261a4530740ee522a49c4322d5186df69e96",
+   "ref": "refs/heads/claude/admiring-darwin-ojbcvw",
+   "timestamp": "2026-12-23T01:32:51Z",
+   "activity_type": "branch_creation",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
    }
   }
  ]

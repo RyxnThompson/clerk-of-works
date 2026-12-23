@@ -27,7 +27,10 @@
   "body": "Refs #341 (the card; nothing is built)\n\n```loop-report\nrole: engineer\nissue: 341\npr: 348\nround: 6\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967835376\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4Yt4eJeKCPzQ8t7q63\nguard: installed from main 7105ba9\nbase: 4207358ed63e61fa416c41a90a2e9d35a22a2b9d\nmeasured: 675112c3e56213d717421377fb330a916640938f\nhead: 675112c3e56213d717421377fb330a916640938f\nstarted: 2026-12-22T21:16:00Z\nfinished: 2026-12-23T01:27:00Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0 (0 fail there, 0 cannot be loaded there)\ncatches: none\nacted-on: none from Clerk; the review's four blocking findings, then Ryan's review\nfalse-blocks: none\ndecisions: 23 tests are marked as expected failures and each fails on main with its mark off: the brief's step 7 counts these in place of fails-on-main; E3 now holds decision 3, with a new test, and the guard itself still only labels: catching up is the loop's work\nescalate: none\nfollow-ups: 0\ntokens: unknown\n```",
   "head": {
    "ref": "claude/vigilant-heisenberg-wbu8go",
-   "sha": "e7edceb33a434c9d9d2c7c45ff3a8f3351c16815"
+   "sha": "e7edceb33a434c9d9d2c7c45ff3a8f3351c16815",
+   "repo": {
+    "full_name": "clerk-of-works-org/clerk-of-works"
+   }
   },
   "base": {
    "ref": "main",
@@ -1536,6 +1539,138 @@
      "labels": [],
      "body": null
     }
+   }
+  }
+ ],
+ "activity/claude/vigilant-heisenberg-wbu8go": [
+  {
+   "id": 56156496200,
+   "before": "e7edceb33a434c9d9d2c7c45ff3a8f3351c16815",
+   "after": "0000000000000000000000000000000000000000",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-23T09:30:08Z",
+   "activity_type": "branch_deletion",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56154411195,
+   "before": "675112c3e56213d717421377fb330a916640938f",
+   "after": "e7edceb33a434c9d9d2c7c45ff3a8f3351c16815",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-23T09:17:09Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56087016496,
+   "before": "8b535edbbaa1869f91b29e5384311ce5ef3bcf56",
+   "after": "675112c3e56213d717421377fb330a916640938f",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-23T01:19:38Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56083500389,
+   "before": "75272c5bccbc514f58cc284683906d53003ddc28",
+   "after": "8b535edbbaa1869f91b29e5384311ce5ef3bcf56",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-23T00:54:19Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56076836376,
+   "before": "ca4ab45d9a05be29ae2930d59610508d7142e39a",
+   "after": "75272c5bccbc514f58cc284683906d53003ddc28",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-23T00:06:44Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56074320196,
+   "before": "9694dfdbd59c6583bbef8f63f11fb308e8a169bf",
+   "after": "ca4ab45d9a05be29ae2930d59610508d7142e39a",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-22T23:49:13Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56069246108,
+   "before": "a7acba3e456361ec74fe5d07b6ce781c060abac3",
+   "after": "9694dfdbd59c6583bbef8f63f11fb308e8a169bf",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-22T23:14:05Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56065544484,
+   "before": "820ff040713439b4b302ae658a222879bc8775aa",
+   "after": "a7acba3e456361ec74fe5d07b6ce781c060abac3",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-22T22:49:36Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56060373489,
+   "before": "242d6152477c1d9cf092d2d8e333327abd94108a",
+   "after": "820ff040713439b4b302ae658a222879bc8775aa",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-22T22:15:35Z",
+   "activity_type": "push",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56054578381,
+   "before": "0000000000000000000000000000000000000000",
+   "after": "242d6152477c1d9cf092d2d8e333327abd94108a",
+   "ref": "refs/heads/claude/vigilant-heisenberg-wbu8go",
+   "timestamp": "2026-12-22T21:38:46Z",
+   "activity_type": "branch_creation",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
    }
   }
  ]

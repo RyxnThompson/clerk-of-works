@@ -27,7 +27,10 @@
   "body": "Closes #347\n\n```loop-report\nrole: engineer\nissue: 347\npr: 358\nround: 0\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/347#issuecomment-7973630735\nmodel-start: Claude Opus 5.6\nmodel: Claude Opus 5.6\nsession: session_012S1x4aEsKHhw3RyUB1dXEq\nguard: installed from main 10df5b618323d28d27abfc408c01bd9d724a9200\nbase: 4207358ed63e61fa416c41a90a2e9d35a22a2b9d\nmeasured: 5158921a59fcab9d074a2af2c6bf2293d4ca97f4\nhead: 5158921a59fcab9d074a2af2c6bf2293d4ca97f4\nstarted: 2026-12-23T00:41:35Z\nfinished: 2026-12-23T01:33:46Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 31 (0 fail there, 31 cannot be loaded there)\ncatches: commit/debug-statements/block=1\nacted-on: debug-statements: the story is written with sys.stdout.write, as tools/loop/evidence.py does; mutation: one survivor in the first run, now caught by a new test\nfalse-blocks: debug-statements: blocked print() in story.py: printing is this command's job, but only files named cli.py may; protected-paths: reported .venv/bin/clerk as new: the set-up commands Ryan asked for made it\ndecisions: eight, listed under Decisions above\nescalate: none\nfollow-ups: 3\ntokens: unknown\n```",
   "head": {
    "ref": "claude/brave-ritchie-hlnx32",
-   "sha": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4"
+   "sha": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "repo": {
+    "full_name": "clerk-of-works-org/clerk-of-works"
+   }
   },
   "base": {
    "ref": "main",
@@ -483,6 +486,34 @@
      "labels": [],
      "body": null
     }
+   }
+  }
+ ],
+ "activity/claude/brave-ritchie-hlnx32": [
+  {
+   "id": 56147245950,
+   "before": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "after": "0000000000000000000000000000000000000000",
+   "ref": "refs/heads/claude/brave-ritchie-hlnx32",
+   "timestamp": "2026-12-23T08:32:25Z",
+   "activity_type": "branch_deletion",
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 56088884526,
+   "before": "0000000000000000000000000000000000000000",
+   "after": "5158921a59fcab9d074a2af2c6bf2293d4ca97f4",
+   "ref": "refs/heads/claude/brave-ritchie-hlnx32",
+   "timestamp": "2026-12-23T01:33:26Z",
+   "activity_type": "branch_creation",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
    }
   }
  ]
