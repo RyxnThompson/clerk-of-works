@@ -298,6 +298,10 @@ class CouldNotReadTests(unittest.TestCase):
                     self.assertEqual((told.code, bool(told.failed)), (wait.COULD_NOT_READ, True))
                     self.assertNotIn("secret text", "\n".join(told.lines))
 
+    def test_a_list_that_is_refused_is_not_an_absent_one(self):
+        told = tell(World(335), failing=("issues/335/comments",), status=404)
+        self.assertEqual(told.failed, ["Could not read: the comments on #335 (HTTP 404)"])
+
     def test_a_list_of_files_that_github_cut(self):
         world = World(335)
         world.pull["changed_files"] = 4
