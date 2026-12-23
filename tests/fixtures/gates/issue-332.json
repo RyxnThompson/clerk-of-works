@@ -1,0 +1,839 @@
+{
+ "issues/332": {
+  "id": 7187822004,
+  "number": 332,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332",
+  "state": "open",
+  "state_reason": null,
+  "title": "feat: a review from Ryan sends a finished pull request back round the loop",
+  "created_at": "2026-12-22T14:40:03Z",
+  "updated_at": "2026-12-23T09:27:09Z",
+  "closed_at": null,
+  "comments": 14,
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "closed_by": null,
+  "labels": [
+   {
+    "name": "enhancement"
+   },
+   {
+    "name": "loop"
+   }
+  ],
+  "body": "### Type"
+ },
+ "issues/332/comments": [
+  {
+   "id": 7961540880,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7961540880",
+   "created_at": "2026-12-22T17:50:08Z",
+   "updated_at": "2026-12-22T17:50:08Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**First live try of an owner round (22 December, PR #338).** Ryan answered a finished pull request with Request changes at 17:46, then told both sessions by hand."
+  },
+  {
+   "id": 7962826808,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7962826808",
+   "created_at": "2026-12-22T18:30:23Z",
+   "updated_at": "2026-12-22T18:30:23Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Tested, 22 December, PR #338: a finished session can be woken by Ryan's review.** This answers the first question under \"To find out first\"."
+  },
+  {
+   "id": 7963016856,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7963016856",
+   "created_at": "2026-12-22T18:36:13Z",
+   "updated_at": "2026-12-22T18:36:13Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**A condition from Ryan (22 December, 18:35): the loop must stay plug and play.** Any agent, source control or ticket system should be able to take part. So auto-fix is one way to wake a session, and never the rule itself."
+  },
+  {
+   "id": 7963463736,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7963463736",
+   "created_at": "2026-12-22T18:50:32Z",
+   "updated_at": "2026-12-22T18:50:32Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Split, so that each part can close.** The loop guard misreading the owner's review is now #342 and can start first, because it touches only `tools/loop_guard/`. What stays here: waking a finished session, and what the two standing files say about owner rounds. That waits for #328, which is changing those files now."
+  },
+  {
+   "id": 7964175570,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7964175570",
+   "created_at": "2026-12-22T19:13:08Z",
+   "updated_at": "2026-12-22T19:13:08Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Two more results, 22 December, PR #338.**"
+  },
+  {
+   "id": 7965101023,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7965101023",
+   "created_at": "2026-12-22T19:42:07Z",
+   "updated_at": "2026-12-22T19:42:07Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**A fault in our own set-up, found by the 19:02 test (22 December, PR #338).** The test request was posted from the agent account. The engineer left it alone. The reviewer also left it alone, but told Ryan it was \"your note\"."
+  },
+  {
+   "id": 7966698239,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7966698239",
+   "created_at": "2026-12-22T20:33:55Z",
+   "updated_at": "2026-12-22T20:33:55Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**One line to add when this is built (from #333, closed today).** Both standing files say that the work is defined by the merged card at its commit, never by the issue's text as it stands. A change to the work is a new card merged by the owner, or an owner round."
+  },
+  {
+   "id": 7968603078,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7968603078",
+   "created_at": "2026-12-22T21:36:33Z",
+   "updated_at": "2026-12-22T21:36:33Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**One more gap in the records: a loop that never started looks the same as a slow one (22 December, #328).**"
+  },
+  {
+   "id": 7971019267,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7971019267",
+   "created_at": "2026-12-22T23:00:17Z",
+   "updated_at": "2026-12-22T23:00:17Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**An edited verdict was missed (22 December, PR #352).** The reviewer posted `ready` at 22:54:48, while main was where the pull request had it. Main moved at 22:53:53 to 22:54, the reviewer noticed, and at about 22:55 it edited that same review to `changes`. The engineer had already read `ready` and ended its loop, so the reviewer now waits for a round that nobody is making. Nothing on GitHub shows the change of verdict except the text itself."
+  },
+  {
+   "id": 7971123475,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7971123475",
+   "created_at": "2026-12-22T23:04:01Z",
+   "updated_at": "2026-12-22T23:04:01Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Proposed shape for this issue (22 December, 23:05; the owner: \"Need to make sure this doesn't happen again\"). A loop ends at the merge, not at `ready`.**"
+  },
+  {
+   "id": 7972253454,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7972253454",
+   "created_at": "2026-12-22T23:45:16Z",
+   "updated_at": "2026-12-22T23:50:53Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**The owner should not have to press \"Update branch\"** (Ryan, 22 December, 23:41, after merging PR #352: \"wish it would auto update branch with main but i have done it\")."
+  },
+  {
+   "id": 7973632010,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7973632010",
+   "created_at": "2026-12-23T00:36:37Z",
+   "updated_at": "2026-12-23T00:36:37Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-332-card-engineer-r0-20261223-0040`** (GO-AHEAD, Ryan, 23 December, 00:25: \"Prep the sessions i need to run to plan\")"
+  },
+  {
+   "id": 7973632623,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7973632623",
+   "created_at": "2026-12-23T00:36:39Z",
+   "updated_at": "2026-12-23T00:36:39Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-332-card-reviewer-r0-20261223-0040`** (GO-AHEAD, Ryan, 23 December, 00:25: \"Prep the sessions i need to run to plan\")"
+  },
+  {
+   "id": 7987209374,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7987209374",
+   "created_at": "2026-12-23T09:27:09Z",
+   "updated_at": "2026-12-23T09:27:09Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Dry run of the merged card, for its build's brief.** Information, not a brief: start nothing from this. A fresh session read only the card, its tests and the code on main `5659791`, and listed where it would have to guess. Points 1 to 3 were then checked in the code by the interface session; the rest is relayed."
+  }
+ ],
+ "issues/332/timeline": [
+  {
+   "id": 40281772266,
+   "event": "labeled",
+   "created_at": "2026-12-22T14:40:04Z",
+   "commit_id": null,
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "label": {
+    "name": "enhancement"
+   }
+  },
+  {
+   "id": 40281772783,
+   "event": "labeled",
+   "created_at": "2026-12-22T14:40:04Z",
+   "commit_id": null,
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "label": {
+    "name": "loop"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T14:43:09Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7187904937,
+     "number": 333,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/333",
+     "state": "closed",
+     "state_reason": "not_planned",
+     "title": "feat: say what an engineer and reviewer do when their issue changes while they work",
+     "created_at": "2026-12-22T14:43:08Z",
+     "updated_at": "2026-12-22T20:34:03Z",
+     "closed_at": "2026-12-22T20:34:03Z",
+     "comments": 1,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "enhancement"
+      },
+      {
+       "name": "loop"
+      }
+     ],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7961540880,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7961540880",
+   "created_at": "2026-12-22T17:50:08Z",
+   "updated_at": "2026-12-22T17:50:08Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**First live try of an owner round (22 December, PR #338).** Ryan answered a finished pull request with Request changes at 17:46, then told both sessions by hand.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T18:28:57Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7185928317,
+     "number": 328,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/328",
+     "state": "closed",
+     "state_reason": "completed",
+     "title": "chore: standing loop files and wait command, leftovers from #312",
+     "created_at": "2026-12-22T13:27:51Z",
+     "updated_at": "2026-12-23T01:02:32Z",
+     "closed_at": "2026-12-23T01:02:32Z",
+     "comments": 5,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop"
+      }
+     ],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T18:29:20Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7193628729,
+     "number": 341,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341",
+     "state": "open",
+     "state_reason": null,
+     "title": "A review must cover the main it will merge into",
+     "created_at": "2026-12-22T18:29:19Z",
+     "updated_at": "2026-12-23T10:49:11Z",
+     "closed_at": null,
+     "comments": 4,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7962826808,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7962826808",
+   "created_at": "2026-12-22T18:30:23Z",
+   "updated_at": "2026-12-22T18:30:23Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Tested, 22 December, PR #338: a finished session can be woken by Ryan's review.** This answers the first question under \"To find out first\".",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7963016856,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7963016856",
+   "created_at": "2026-12-22T18:36:13Z",
+   "updated_at": "2026-12-22T18:36:13Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**A condition from Ryan (22 December, 18:35): the loop must stay plug and play.** Any agent, source control or ticket system should be able to take part. So auto-fix is one way to wake a session, and never the rule itself.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T18:50:14Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7194125633,
+     "number": 342,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/342",
+     "state": "closed",
+     "state_reason": "completed",
+     "title": "The loop guard takes the owner's review for a broken loop review",
+     "created_at": "2026-12-22T18:50:13Z",
+     "updated_at": "2026-12-22T20:58:04Z",
+     "closed_at": "2026-12-22T20:58:04Z",
+     "comments": 2,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7963463736,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7963463736",
+   "created_at": "2026-12-22T18:50:32Z",
+   "updated_at": "2026-12-22T18:50:32Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Split, so that each part can close.** The loop guard misreading the owner's review is now #342 and can start first, because it touches only `tools/loop_guard/`. What stays here: waking a finished session, and what the two standing files say about owner rounds. That waits for #328, which is changing those files now.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7964175570,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7964175570",
+   "created_at": "2026-12-22T19:13:08Z",
+   "updated_at": "2026-12-22T19:13:08Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Two more results, 22 December, PR #338.**",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7965101023,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7965101023",
+   "created_at": "2026-12-22T19:42:07Z",
+   "updated_at": "2026-12-22T19:42:07Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**A fault in our own set-up, found by the 19:02 test (22 December, PR #338).** The test request was posted from the agent account. The engineer left it alone. The reviewer also left it alone, but told Ryan it was \"your note\".",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7966698239,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7966698239",
+   "created_at": "2026-12-22T20:33:55Z",
+   "updated_at": "2026-12-22T20:33:55Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**One line to add when this is built (from #333, closed today).** Both standing files say that the work is defined by the merged card at its commit, never by the issue's text as it stands. A change to the work is a new card merged by the owner, or an owner round.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7968603078,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7968603078",
+   "created_at": "2026-12-22T21:36:33Z",
+   "updated_at": "2026-12-22T21:36:33Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**One more gap in the records: a loop that never started looks the same as a slow one (22 December, #328).**",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T21:59:45Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7198078013,
+     "number": 348,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/348",
+     "state": "closed",
+     "state_reason": null,
+     "title": "test: a card for #341, and tests that fail until it is built",
+     "created_at": "2026-12-22T21:42:11Z",
+     "updated_at": "2026-12-23T09:30:09Z",
+     "closed_at": "2026-12-23T09:30:06Z",
+     "comments": 8,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:not-converging"
+      },
+      {
+       "name": "loop:round-4"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/348",
+      "merged_at": "2026-12-23T09:30:06Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7971019267,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7971019267",
+   "created_at": "2026-12-22T23:00:17Z",
+   "updated_at": "2026-12-22T23:00:17Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**An edited verdict was missed (22 December, PR #352).** The reviewer posted `ready` at 22:54:48, while main was where the pull request had it. Main moved at 22:53:53 to 22:54, the reviewer noticed, and at about 22:55 it edited that same review to `changes`. The engineer had already read `ready` and ended its loop, so the reviewer now waits for a round that nobody is making. Nothing on GitHub shows the change of verdict except the text itself.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7971123475,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7971123475",
+   "created_at": "2026-12-22T23:04:01Z",
+   "updated_at": "2026-12-22T23:04:01Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Proposed shape for this issue (22 December, 23:05; the owner: \"Need to make sure this doesn't happen again\"). A loop ends at the merge, not at `ready`.**",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7972253454,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7972253454",
+   "created_at": "2026-12-22T23:45:16Z",
+   "updated_at": "2026-12-22T23:50:53Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**The owner should not have to press \"Update branch\"** (Ryan, 22 December, 23:41, after merging PR #352: \"wish it would auto update branch with main but i have done it\").",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7973632010,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7973632010",
+   "created_at": "2026-12-23T00:36:37Z",
+   "updated_at": "2026-12-23T00:36:37Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-332-card-engineer-r0-20261223-0040`** (GO-AHEAD, Ryan, 23 December, 00:25: \"Prep the sessions i need to run to plan\")",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7973632623,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7973632623",
+   "created_at": "2026-12-23T00:36:39Z",
+   "updated_at": "2026-12-23T00:36:39Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-332-card-reviewer-r0-20261223-0040`** (GO-AHEAD, Ryan, 23 December, 00:25: \"Prep the sessions i need to run to plan\")",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T01:33:04Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7202708001,
+     "number": 357,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/357",
+     "state": "closed",
+     "state_reason": null,
+     "title": "test: a card for #332, and tests that fail until it is built",
+     "created_at": "2026-12-23T01:33:03Z",
+     "updated_at": "2026-12-23T09:14:47Z",
+     "closed_at": "2026-12-23T09:14:45Z",
+     "comments": 1,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/357",
+      "merged_at": "2026-12-23T09:14:45Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7987209374,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7987209374",
+   "created_at": "2026-12-23T09:27:09Z",
+   "updated_at": "2026-12-23T09:27:09Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Dry run of the merged card, for its build's brief.** Information, not a brief: start nothing from this. A fresh session read only the card, its tests and the code on main `5659791`, and listed where it would have to guess. Points 1 to 3 were then checked in the code by the interface session; the rest is relayed.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T09:49:04Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7212145408,
+     "number": 360,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/360",
+     "state": "open",
+     "state_reason": null,
+     "title": "A build must not be able to weaken the plan it is judged by",
+     "created_at": "2026-12-23T09:49:03Z",
+     "updated_at": "2026-12-23T09:52:38Z",
+     "closed_at": null,
+     "comments": 1,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:06:13Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7212527528,
+     "number": 361,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+     "state": "closed",
+     "state_reason": null,
+     "title": "Release 0.9.0",
+     "created_at": "2026-12-23T10:05:55Z",
+     "updated_at": "2026-12-23T10:58:11Z",
+     "closed_at": "2026-12-23T10:58:08Z",
+     "comments": 4,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+      "merged_at": "2026-12-23T10:58:08Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:48:42Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7213484943,
+     "number": 363,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/363",
+     "state": "open",
+     "state_reason": null,
+     "title": "Check a card by code before it reaches the owner",
+     "created_at": "2026-12-23T10:48:41Z",
+     "updated_at": "2026-12-23T10:48:41Z",
+     "closed_at": null,
+     "comments": 0,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:49:02Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7195748344,
+     "number": 344,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/344",
+     "state": "open",
+     "state_reason": null,
+     "title": "Follow one piece of work from idea to release",
+     "created_at": "2026-12-22T19:59:41Z",
+     "updated_at": "2026-12-23T10:49:01Z",
+     "closed_at": null,
+     "comments": 11,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  }
+ ]
+}
