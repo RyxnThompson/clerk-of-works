@@ -99,6 +99,9 @@
 !/tests/fixtures/
 !/tests/fixtures/loop_guard/
 !/tests/fixtures/loop_guard/*.json
+!/tests/fixtures/story/
+!/tests/fixtures/story/*.json
+!/tests/fixtures/story/*.md
 
 !/evals/
 !/evals/*.py

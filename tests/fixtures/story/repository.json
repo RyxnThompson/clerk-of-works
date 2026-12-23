@@ -1,0 +1,2516 @@
+{
+ "commits": [
+  {
+   "sha": "7105ba9c591e3cebddb75bc5d36811e8159e1b8d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7105ba9c591e3cebddb75bc5d36811e8159e1b8d",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "fix: read the owner's Request changes as a request, not a broken loop review (#345)",
+    "committer": {
+     "date": "2026-12-22T20:58:02Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "54fd48773d11daa22a3973e6a653156a11b52e66"
+    }
+   ]
+  },
+  {
+   "sha": "54fd48773d11daa22a3973e6a653156a11b52e66",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/54fd48773d11daa22a3973e6a653156a11b52e66",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "test: a card for #335, and tests that fail until it is built (#338)",
+    "committer": {
+     "date": "2026-12-22T19:52:08Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "783ff6b06f096df4ddeb0a50608f1f7cd3436ada"
+    }
+   ]
+  },
+  {
+   "sha": "783ff6b06f096df4ddeb0a50608f1f7cd3436ada",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/783ff6b06f096df4ddeb0a50608f1f7cd3436ada",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "harden: the working-folder and end-of-session checks read tracked files as commit and CI do (#336)",
+    "committer": {
+     "date": "2026-12-22T18:24:03Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "abb47d988ab7402e58a0b36a145efd3eb3f4df0d"
+    }
+   ]
+  },
+  {
+   "sha": "abb47d988ab7402e58a0b36a145efd3eb3f4df0d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/abb47d988ab7402e58a0b36a145efd3eb3f4df0d",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "harden: report a changed file nobody could read, instead of passing it (#334)",
+    "committer": {
+     "date": "2026-12-22T17:22:58Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "214467a4e808faa0c06621f6308ea951336f5e8f"
+    }
+   ]
+  },
+  {
+   "sha": "214467a4e808faa0c06621f6308ea951336f5e8f",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/214467a4e808faa0c06621f6308ea951336f5e8f",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "feat: say when a pull request's evidence no longer matches its commit (#337)",
+    "committer": {
+     "date": "2026-12-22T16:16:15Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "9704ed748120dd44b636874b2bcbd315e4b962c2"
+    }
+   ]
+  },
+  {
+   "sha": "9704ed748120dd44b636874b2bcbd315e4b962c2",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/9704ed748120dd44b636874b2bcbd315e4b962c2",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "feat: an evidence command, so nothing in a pull request's evidence is typed (#330)",
+    "committer": {
+     "date": "2026-12-22T14:38:14Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "34bc5faa7472e451d432fabd98d70469a13d3f7c"
+    }
+   ]
+  },
+  {
+   "sha": "34bc5faa7472e451d432fabd98d70469a13d3f7c",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/34bc5faa7472e451d432fabd98d70469a13d3f7c",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "fix: guard the person-only commands in the commands themselves, not by searching text (#329)",
+    "committer": {
+     "date": "2026-12-22T14:25:00Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "c88b304ea23e345a33dbf55a739c017ce000bd10"
+    }
+   ]
+  },
+  {
+   "sha": "c88b304ea23e345a33dbf55a739c017ce000bd10",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/c88b304ea23e345a33dbf55a739c017ce000bd10",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "feat: the independent reviewer's scripts, tested against stand-ins (#326)",
+    "committer": {
+     "date": "2026-12-22T13:44:35Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "fe0f9850dbad48e4d95fe47d6765fcbcc0153468"
+    }
+   ]
+  },
+  {
+   "sha": "fe0f9850dbad48e4d95fe47d6765fcbcc0153468",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/fe0f9850dbad48e4d95fe47d6765fcbcc0153468",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "feat: finish the standing loop files, model names and failed reads (#324)",
+    "committer": {
+     "date": "2026-12-22T13:29:23Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "51ff76fea657fe65c9507e7728f11d026f7c34c4"
+    }
+   ]
+  },
+  {
+   "sha": "51ff76fea657fe65c9507e7728f11d026f7c34c4",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/51ff76fea657fe65c9507e7728f11d026f7c34c4",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "fix: say when the config or a hook's input could not be read (#279) (#320)",
+    "committer": {
+     "date": "2026-12-22T12:40:55Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "cd3eaa528c59bb55a19d94d4ea06c24e43ac39bf"
+    }
+   ]
+  },
+  {
+   "sha": "cd3eaa528c59bb55a19d94d4ea06c24e43ac39bf",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cd3eaa528c59bb55a19d94d4ea06c24e43ac39bf",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "feat: standing loop instructions, a wait command and model notes (#317)",
+    "committer": {
+     "date": "2026-12-22T11:46:37Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "522c516a0a4719f2e38da936a9137b94a5df7ffc"
+    }
+   ]
+  },
+  {
+   "sha": "522c516a0a4719f2e38da936a9137b94a5df7ffc",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/522c516a0a4719f2e38da936a9137b94a5df7ffc",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "test: fail when an eval case goes unnoticed or a rule has none (#315)",
+    "committer": {
+     "date": "2026-12-22T10:56:37Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e54cdeefba74be3f80e330f007f3b4be8da51fcf"
+    }
+   ]
+  },
+  {
+   "sha": "e54cdeefba74be3f80e330f007f3b4be8da51fcf",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e54cdeefba74be3f80e330f007f3b4be8da51fcf",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "fix: clerk init never writes outside the repository (#276) (#313)",
+    "committer": {
+     "date": "2026-12-22T10:36:56Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "689a226ef66b1f4de149e545cbb3fa20906c06f9"
+    }
+   ]
+  },
+  {
+   "sha": "689a226ef66b1f4de149e545cbb3fa20906c06f9",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/689a226ef66b1f4de149e545cbb3fa20906c06f9",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "chore: Loop guard invoke (#314)",
+    "committer": {
+     "date": "2026-12-22T09:59:44Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "3b177644fc23ee41579b90c336164a2a22142a92"
+    }
+   ]
+  },
+  {
+   "sha": "3b177644fc23ee41579b90c336164a2a22142a92",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/3b177644fc23ee41579b90c336164a2a22142a92",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "fix: name empty and web-editor commits instead of reporting them (#305) (#310)",
+    "committer": {
+     "date": "2026-12-22T09:01:39Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "fe6ae8057b40c6fcf54c0852a04dfe667dbfb592"
+    }
+   ]
+  },
+  {
+   "sha": "fe6ae8057b40c6fcf54c0852a04dfe667dbfb592",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/fe6ae8057b40c6fcf54c0852a04dfe667dbfb592",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "fix: a security scan that did not run is never reported as clean (#311)",
+    "committer": {
+     "date": "2026-12-22T08:57:43Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "790990056520098a4a26445c8f17c55133bdcab6"
+    }
+   ]
+  },
+  {
+   "sha": "790990056520098a4a26445c8f17c55133bdcab6",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/790990056520098a4a26445c8f17c55133bdcab6",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "feat: a loop guard flags a fix loop that is not converging (#264) (#306)",
+    "committer": {
+     "date": "2026-12-22T01:52:11Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "a00f436eff2e5c064b406941fa716c487fc2e39c"
+    }
+   ]
+  },
+  {
+   "sha": "a00f436eff2e5c064b406941fa716c487fc2e39c",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/a00f436eff2e5c064b406941fa716c487fc2e39c",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "feat: change-size counts source lines by default (#295, step 1) (#309)",
+    "committer": {
+     "date": "2026-12-22T01:49:18Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "23d0c21cabb28303acdff50a3aa852e0776110d9"
+    }
+   ]
+  },
+  {
+   "sha": "23d0c21cabb28303acdff50a3aa852e0776110d9",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/23d0c21cabb28303acdff50a3aa852e0776110d9",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "ci:  split the windows tests into 3 shards (#308)",
+    "committer": {
+     "date": "2026-12-22T01:07:27Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e499ab76f028f4f6e50dbdf6e36a317e1d379cf3"
+    }
+   ]
+  },
+  {
+   "sha": "e499ab76f028f4f6e50dbdf6e36a317e1d379cf3",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e499ab76f028f4f6e50dbdf6e36a317e1d379cf3",
+   "author": {
+    "login": "ryxn-agent"
+   },
+   "commit": {
+    "message": "test: start fewer processes in the slowest tests, for Windows CI (#304)",
+    "committer": {
+     "date": "2026-12-22T00:58:54Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7b4e75af5cd0a46ecbc01f889ed8a7f18ea3195e"
+    }
+   ]
+  },
+  {
+   "sha": "7b4e75af5cd0a46ecbc01f889ed8a7f18ea3195e",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7b4e75af5cd0a46ecbc01f889ed8a7f18ea3195e",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "chore: size limits count source not tests (#307)",
+    "committer": {
+     "date": "2026-12-22T00:53:48Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "006bf983cbf444d457e7549323614aeb9fff25fc"
+    }
+   ]
+  },
+  {
+   "sha": "006bf983cbf444d457e7549323614aeb9fff25fc",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/006bf983cbf444d457e7549323614aeb9fff25fc",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Add CODEOWNERS file with ownership assignments (#301)",
+    "committer": {
+     "date": "2026-12-21T22:39:37Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "691dbe52f7d3b388f4cc928397535d27fd459a93"
+    }
+   ]
+  },
+  {
+   "sha": "691dbe52f7d3b388f4cc928397535d27fd459a93",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/691dbe52f7d3b388f4cc928397535d27fd459a93",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "chore: point links and install URLs at clerk-of-works-org after the t… (#300)",
+    "committer": {
+     "date": "2026-12-21T22:20:36Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e27148adecb998383d1da6c6475beef248102523"
+    }
+   ]
+  },
+  {
+   "sha": "e27148adecb998383d1da6c6475beef248102523",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e27148adecb998383d1da6c6475beef248102523",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "harden: staged and base modes read git's raw inventory and each object by id (#272, step 1a) (#293)",
+    "committer": {
+     "date": "2026-12-21T20:38:55Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7352c8f45be8c316cb34eb13b985d0725fde51c4"
+    }
+   ]
+  },
+  {
+   "sha": "7352c8f45be8c316cb34eb13b985d0725fde51c4",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7352c8f45be8c316cb34eb13b985d0725fde51c4",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: show names from other people's branches as quoted, labelled data in team messages and the brief (#285) (#297)",
+    "committer": {
+     "date": "2026-12-21T20:26:05Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "da91f8f19d5aa8028238440ca604d730b1a5a9ec"
+    }
+   ]
+  },
+  {
+   "sha": "da91f8f19d5aa8028238440ca604d730b1a5a9ec",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/da91f8f19d5aa8028238440ca604d730b1a5a9ec",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: Azure template check step fails on a blocking finding; label untested templates (#274) (#296)",
+    "committer": {
+     "date": "2026-12-21T19:12:19Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "99341b81b36c4127c187c3223ba76c93581fc8d2"
+    }
+   ]
+  },
+  {
+   "sha": "99341b81b36c4127c187c3223ba76c93581fc8d2",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/99341b81b36c4127c187c3223ba76c93581fc8d2",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: diff coverage never passes code no report measured (#284) (#291)",
+    "committer": {
+     "date": "2026-12-21T18:40:26Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "88d7768f2288c850ff97056d03a369addb1379c3"
+    }
+   ]
+  },
+  {
+   "sha": "88d7768f2288c850ff97056d03a369addb1379c3",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/88d7768f2288c850ff97056d03a369addb1379c3",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Retire the agent hooks' force-push matching (#199, step 4) (#292)",
+    "committer": {
+     "date": "2026-12-21T18:40:06Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "d65f6b7237e0a3dd0d5c7c5d1777e48ea0ac935b"
+    }
+   ]
+  },
+  {
+   "sha": "d65f6b7237e0a3dd0d5c7c5d1777e48ea0ac935b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/d65f6b7237e0a3dd0d5c7c5d1777e48ea0ac935b",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: refuse the secret-allow marker from agents and report every added one as unapproved (#135, step 1) (#269)",
+    "committer": {
+     "date": "2026-12-21T17:16:03Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e4e0406bc9414a934356978a28d0b88cd6ca973b"
+    }
+   ]
+  },
+  {
+   "sha": "e4e0406bc9414a934356978a28d0b88cd6ca973b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e4e0406bc9414a934356978a28d0b88cd6ca973b",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: planted files and git config never run as the developer (#271) (#290)",
+    "committer": {
+     "date": "2026-12-21T16:53:00Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "5798800cdc68cb064eef8e15299af5fdbd2d6052"
+    }
+   ]
+  },
+  {
+   "sha": "5798800cdc68cb064eef8e15299af5fdbd2d6052",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/5798800cdc68cb064eef8e15299af5fdbd2d6052",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: findings never repeat a credential found in a URL (#273) (#289)",
+    "committer": {
+     "date": "2026-12-21T16:39:40Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "6f1dcdfb27f132fd4e40a3b2421df44d61a5490c"
+    }
+   ]
+  },
+  {
+   "sha": "6f1dcdfb27f132fd4e40a3b2421df44d61a5490c",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/6f1dcdfb27f132fd4e40a3b2421df44d61a5490c",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: a NUL byte cannot hide a text file's lines from the checks (#206) (#270)",
+    "committer": {
+     "date": "2026-12-21T14:24:25Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "95402f0ae86ccf2ce5d745369cb1d9ef389edaa0"
+    }
+   ]
+  },
+  {
+   "sha": "95402f0ae86ccf2ce5d745369cb1d9ef389edaa0",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/95402f0ae86ccf2ce5d745369cb1d9ef389edaa0",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: a pack's red lines cannot be accepted (#266) (#267)",
+    "committer": {
+     "date": "2026-12-21T11:15:37Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e883edcffd95dc5cb308f8dd950ba0e8c52ac5bd"
+    }
+   ]
+  },
+  {
+   "sha": "e883edcffd95dc5cb308f8dd950ba0e8c52ac5bd",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e883edcffd95dc5cb308f8dd950ba0e8c52ac5bd",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: log warnings, self-run checks and end-of-turn findings, and add clerk caught (#231) (#262)",
+    "committer": {
+     "date": "2026-12-20T22:34:59Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "eba2d35e6a88bf59feead57edc291a1ce9908889"
+    }
+   ]
+  },
+  {
+   "sha": "eba2d35e6a88bf59feead57edc291a1ce9908889",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/eba2d35e6a88bf59feead57edc291a1ce9908889",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "test: pin which findings an acceptance can clear (#265)",
+    "committer": {
+     "date": "2026-12-20T22:34:54Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "745827040fc3678e089de8591409510992a54698"
+    }
+   ]
+  },
+  {
+   "sha": "745827040fc3678e089de8591409510992a54698",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/745827040fc3678e089de8591409510992a54698",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "check: say what accepted a finding, and keep every accepted finding listed (#138, step 1) (#263)",
+    "committer": {
+     "date": "2026-12-20T21:32:41Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7d4b0dab29305c409d951a27f6314d13d98899f8"
+    }
+   ]
+  },
+  {
+   "sha": "7d4b0dab29305c409d951a27f6314d13d98899f8",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7d4b0dab29305c409d951a27f6314d13d98899f8",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: test-weakening at commit counts net assertions against the base, as CI does (#251) (#261)",
+    "committer": {
+     "date": "2026-12-20T21:20:17Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "de8b88c6d719e9eaec7470fd915318d9979b5718"
+    }
+   ]
+  },
+  {
+   "sha": "de8b88c6d719e9eaec7470fd915318d9979b5718",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/de8b88c6d719e9eaec7470fd915318d9979b5718",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: keep git's hook variables away from the merge gate's commands (#256) (#260)",
+    "committer": {
+     "date": "2026-12-20T20:54:00Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "cb374a5734bcf2ac94ccb080ab559f12f0ffb627"
+    }
+   ]
+  },
+  {
+   "sha": "cb374a5734bcf2ac94ccb080ab559f12f0ffb627",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cb374a5734bcf2ac94ccb080ab559f12f0ffb627",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "test: replay merged history and report how often each rule would block (#243, part 2) (#257)",
+    "committer": {
+     "date": "2026-12-20T19:25:02Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "d720aeece129a96506f8f7afd5d1a1e0f8da9089"
+    }
+   ]
+  },
+  {
+   "sha": "d720aeece129a96506f8f7afd5d1a1e0f8da9089",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/d720aeece129a96506f8f7afd5d1a1e0f8da9089",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: merge-gate fix text and explain name a set-up problem and a clash as the two causes (#239) (#258)",
+    "committer": {
+     "date": "2026-12-20T19:07:25Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "160221a75f8adbe2cb5807044066485218506b7b"
+    }
+   ]
+  },
+  {
+   "sha": "160221a75f8adbe2cb5807044066485218506b7b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/160221a75f8adbe2cb5807044066485218506b7b",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "test: eval cases pin severity and message, and must report what Clerk could not check (#243, part 1) (#253)",
+    "committer": {
+     "date": "2026-12-20T18:17:47Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "b4356a650902ec1af97211b3a97d9f86abe6df0e"
+    }
+   ]
+  },
+  {
+   "sha": "b4356a650902ec1af97211b3a97d9f86abe6df0e",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/b4356a650902ec1af97211b3a97d9f86abe6df0e",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: tie a change-size id to the change it was found in (#205) (#254)",
+    "committer": {
+     "date": "2026-12-20T17:59:28Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "869ab2cbf5e953fe46c06fb87a8e373ed8c84af2"
+    }
+   ]
+  },
+  {
+   "sha": "869ab2cbf5e953fe46c06fb87a8e373ed8c84af2",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/869ab2cbf5e953fe46c06fb87a8e373ed8c84af2",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: test-weakening at commit counts removals against the branch base (#238) (#247)",
+    "committer": {
+     "date": "2026-12-20T16:38:42Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "549c80be4cfbc94a754fa5fbacfd5130fccab681"
+    }
+   ]
+  },
+  {
+   "sha": "549c80be4cfbc94a754fa5fbacfd5130fccab681",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/549c80be4cfbc94a754fa5fbacfd5130fccab681",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Retire the agent hooks' matching of skip-hooks and hooks-path commands (#199, step 3) (#249)",
+    "committer": {
+     "date": "2026-12-20T16:25:59Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "262fe3a9ac6f4199968da789c06528f281fa74c0"
+    }
+   ]
+  },
+  {
+   "sha": "262fe3a9ac6f4199968da789c06528f281fa74c0",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/262fe3a9ac6f4199968da789c06528f281fa74c0",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Run the ci pre-push step in this repository (#250)",
+    "committer": {
+     "date": "2026-12-20T16:25:42Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e591b064c7feef160ec9094d75342793b9dbf897"
+    }
+   ]
+  },
+  {
+   "sha": "e591b064c7feef160ec9094d75342793b9dbf897",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e591b064c7feef160ec9094d75342793b9dbf897",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: take the AI-Assisted-By model from the session or commit message before CLERK_MODEL (#240) (#244)",
+    "committer": {
+     "date": "2026-12-20T16:09:15Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "1f54269c002ff3c5c566df551e863c7db1dc1fa7"
+    }
+   ]
+  },
+  {
+   "sha": "1f54269c002ff3c5c566df551e863c7db1dc1fa7",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/1f54269c002ff3c5c566df551e863c7db1dc1fa7",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: a ci pre-push step that refuses what CI would fail (#237)",
+    "committer": {
+     "date": "2026-12-20T15:38:47Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "953cf1a33bfca0e7a93b880bb33369c0472d1787"
+    }
+   ]
+  },
+  {
+   "sha": "953cf1a33bfca0e7a93b880bb33369c0472d1787",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/953cf1a33bfca0e7a93b880bb33369c0472d1787",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Track .clerk/state/ and warn in clerk doctor when git ignores it (#235)",
+    "committer": {
+     "date": "2026-12-20T14:24:58Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "399a0db92f35865e7dd1d6746ac49c66be93b49b"
+    }
+   ]
+  },
+  {
+   "sha": "399a0db92f35865e7dd1d6746ac49c66be93b49b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/399a0db92f35865e7dd1d6746ac49c66be93b49b",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "harden: keep a branch's accepted policy-change listed in CI (#208) (#236)",
+    "committer": {
+     "date": "2026-12-20T14:21:48Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "405eaa3ee0a9250dd68979954be627df1adfc9be"
+    }
+   ]
+  },
+  {
+   "sha": "405eaa3ee0a9250dd68979954be627df1adfc9be",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/405eaa3ee0a9250dd68979954be627df1adfc9be",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Tighten local quality checks and add pre-push steps (#234)",
+    "committer": {
+     "date": "2026-12-20T13:16:47Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "55ecc8a8f5359ca1dbff80395f74456dda8aff26"
+    }
+   ]
+  },
+  {
+   "sha": "55ecc8a8f5359ca1dbff80395f74456dda8aff26",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/55ecc8a8f5359ca1dbff80395f74456dda8aff26",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Release 0.8.0 (#228)",
+    "committer": {
+     "date": "2026-12-20T12:39:52Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "c9dfc0f10e81ac9558a7a1a9340643394e393216"
+    }
+   ]
+  },
+  {
+   "sha": "c9dfc0f10e81ac9558a7a1a9340643394e393216",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/c9dfc0f10e81ac9558a7a1a9340643394e393216",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: diff-coverage fails on an omitted file and reports added exclusions (#125) (#222)",
+    "committer": {
+     "date": "2026-12-20T12:09:51Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7a52d28c6f73553a20d45725abc806a66de73c37"
+    }
+   ]
+  },
+  {
+   "sha": "7a52d28c6f73553a20d45725abc806a66de73c37",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7a52d28c6f73553a20d45725abc806a66de73c37",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: a branch cannot clear its own findings by committing the local list (#207) (#224)",
+    "committer": {
+     "date": "2026-12-20T11:42:07Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7cea3076b4ac369ba46eead63cc0ab26694befa9"
+    }
+   ]
+  },
+  {
+   "sha": "7cea3076b4ac369ba46eead63cc0ab26694befa9",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7cea3076b4ac369ba46eead63cc0ab26694befa9",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: mark every commit the clerk checked, and report in CI the ones it did not (#223)",
+    "committer": {
+     "date": "2026-12-20T11:08:57Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "512e63a2cb60da8ab06a1910f7bdb4bb03349a07"
+    }
+   ]
+  },
+  {
+   "sha": "512e63a2cb60da8ab06a1910f7bdb4bb03349a07",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/512e63a2cb60da8ab06a1910f7bdb4bb03349a07",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: record what the clerk catches before CI (#211) (#213)",
+    "committer": {
+     "date": "2026-12-20T10:24:35Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "ed3df717bf2eddf0c7063eae81a735001725ea11"
+    }
+   ]
+  },
+  {
+   "sha": "ed3df717bf2eddf0c7063eae81a735001725ea11",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/ed3df717bf2eddf0c7063eae81a735001725ea11",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: doctor reports a stale hook launcher; init leaves this repository's tree clean (#137) (#212)",
+    "committer": {
+     "date": "2026-12-20T09:30:50Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "fdb8025c594d6fbea6ac05d5937700a5267331ae"
+    }
+   ]
+  },
+  {
+   "sha": "fdb8025c594d6fbea6ac05d5937700a5267331ae",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/fdb8025c594d6fbea6ac05d5937700a5267331ae",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Update ci.yml (#210)",
+    "committer": {
+     "date": "2026-12-20T00:53:15Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "88dec4ccf8c47104f78eade78444d997ae10d80b"
+    }
+   ]
+  },
+  {
+   "sha": "88dec4ccf8c47104f78eade78444d997ae10d80b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/88dec4ccf8c47104f78eade78444d997ae10d80b",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: git attributes and diff drivers cannot hide changed lines (#130, 3 of 3) (#204)",
+    "committer": {
+     "date": "2026-12-20T00:37:34Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "de62acdea88184602ea6e72d3499e6d8a5268006"
+    }
+   ]
+  },
+  {
+   "sha": "de62acdea88184602ea6e72d3499e6d8a5268006",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/de62acdea88184602ea6e72d3499e6d8a5268006",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: report a branch that changes its own clerk config (#130, 2 of 3) (#203)",
+    "committer": {
+     "date": "2026-12-20T00:12:57Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "d613d98b38542ba37392dd32d156885d84157a9f"
+    }
+   ]
+  },
+  {
+   "sha": "d613d98b38542ba37392dd32d156885d84157a9f",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/d613d98b38542ba37392dd32d156885d84157a9f",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: judge a branch by its base branch's config (#130, 1 of 3) (#202)",
+    "committer": {
+     "date": "2026-12-20T00:04:15Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "457830bbd32b63fee9904e970945a60d52acf1d4"
+    }
+   ]
+  },
+  {
+   "sha": "457830bbd32b63fee9904e970945a60d52acf1d4",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/457830bbd32b63fee9904e970945a60d52acf1d4",
+   "author": {
+    "login": "adam-moss"
+   },
+   "commit": {
+    "message": "Refactor/tooling (#201)",
+    "committer": {
+     "date": "2026-12-19T23:09:30Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "5dbfba45d30f281e439f4264763b5128f5d23763"
+    }
+   ]
+  },
+  {
+   "sha": "5dbfba45d30f281e439f4264763b5128f5d23763",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/5dbfba45d30f281e439f4264763b5128f5d23763",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Revert \"fix: only a person can install, upgrade or remove the clerk package\" (#200)",
+    "committer": {
+     "date": "2026-12-19T22:06:22Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "71adade1dbd201a97598b6c2a58ca653f9d805e9"
+    }
+   ]
+  },
+  {
+   "sha": "71adade1dbd201a97598b6c2a58ca653f9d805e9",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/71adade1dbd201a97598b6c2a58ca653f9d805e9",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: count AI provenance after a squash merge (#187)",
+    "committer": {
+     "date": "2026-12-19T13:33:28Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "ae87bab935798935f593d424eb25571d04072ba0"
+    }
+   ]
+  },
+  {
+   "sha": "ae87bab935798935f593d424eb25571d04072ba0",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/ae87bab935798935f593d424eb25571d04072ba0",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "docs: record type, risk, complexity and model on issues and pull requests (#189)",
+    "committer": {
+     "date": "2026-12-19T13:17:07Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "ac27be2a537d947feb5cb8ff6c9b4b44b7341cca"
+    }
+   ]
+  },
+  {
+   "sha": "ac27be2a537d947feb5cb8ff6c9b4b44b7341cca",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/ac27be2a537d947feb5cb8ff6c9b4b44b7341cca",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: protect agent settings and instruction files by default (#151)",
+    "committer": {
+     "date": "2026-12-19T10:39:14Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "82e954ca719caf4c4d5e1159971b786cb4dd352f"
+    }
+   ]
+  },
+  {
+   "sha": "82e954ca719caf4c4d5e1159971b786cb4dd352f",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/82e954ca719caf4c4d5e1159971b786cb4dd352f",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: only a person can install, upgrade or remove the clerk package (#154)",
+    "committer": {
+     "date": "2026-12-19T10:34:02Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "0f7b918421c2623a7dbd95ac16bdb31189696801"
+    }
+   ]
+  },
+  {
+   "sha": "0f7b918421c2623a7dbd95ac16bdb31189696801",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/0f7b918421c2623a7dbd95ac16bdb31189696801",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: scan binary and non-UTF-8 files for known secret formats (#150)",
+    "committer": {
+     "date": "2026-12-19T10:33:18Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "200642fdd93dad939c519e95b6247d5a421ee6e5"
+    }
+   ]
+  },
+  {
+   "sha": "200642fdd93dad939c519e95b6247d5a421ee6e5",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/200642fdd93dad939c519e95b6247d5a421ee6e5",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: detect Anthropic, OpenAI, npm, SendGrid and Twilio key formats (#132)",
+    "committer": {
+     "date": "2026-12-18T19:57:07Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "124f6dbaeb3bb050648a40c8d4141ff00628df61"
+    }
+   ]
+  },
+  {
+   "sha": "124f6dbaeb3bb050648a40c8d4141ff00628df61",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/124f6dbaeb3bb050648a40c8d4141ff00628df61",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: anchor session commits on the start reflog entry, not on dates (#123) (#124)",
+    "committer": {
+     "date": "2026-12-18T18:27:11Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "01163b32a2011c148b851eaf75a8b27f7d358bc3"
+    }
+   ]
+  },
+  {
+   "sha": "01163b32a2011c148b851eaf75a8b27f7d358bc3",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/01163b32a2011c148b851eaf75a8b27f7d358bc3",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: track session commits from reflog, covering merge, cherry-pick and revert (#117)",
+    "committer": {
+     "date": "2026-12-18T18:13:28Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "358d588cf8d242c9e8976fdacc92db0ae3ff819c"
+    }
+   ]
+  },
+  {
+   "sha": "358d588cf8d242c9e8976fdacc92db0ae3ff819c",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/358d588cf8d242c9e8976fdacc92db0ae3ff819c",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "perf: injectable mutation timeout and fewer brief-test branches (#122)",
+    "committer": {
+     "date": "2026-12-18T17:35:05Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "4efe93c04c4ced317c0d78d98d42022e2dd41ab0"
+    }
+   ]
+  },
+  {
+   "sha": "4efe93c04c4ced317c0d78d98d42022e2dd41ab0",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/4efe93c04c4ced317c0d78d98d42022e2dd41ab0",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "docs: replace agent-merge wording with human merge gate (#121)",
+    "committer": {
+     "date": "2026-12-18T17:01:11Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "25d60fabf83c043418c25341b8a3927b1674f748"
+    }
+   ]
+  },
+  {
+   "sha": "25d60fabf83c043418c25341b8a3927b1674f748",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/25d60fabf83c043418c25341b8a3927b1674f748",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "chore: self-review rules for evidence, status and changelog (#116) (#120)",
+    "committer": {
+     "date": "2026-12-18T16:39:05Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "dbe1e2a8cc9ca1ce49e3f104c4bb1792af750664"
+    }
+   ]
+  },
+  {
+   "sha": "dbe1e2a8cc9ca1ce49e3f104c4bb1792af750664",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/dbe1e2a8cc9ca1ce49e3f104c4bb1792af750664",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "refactor: deduplicate shell launcher fallback chain (#119)",
+    "committer": {
+     "date": "2026-12-18T16:38:04Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e242d6ff37ef98a9c113ff44b530d4e296cc49eb"
+    }
+   ]
+  },
+  {
+   "sha": "e242d6ff37ef98a9c113ff44b530d4e296cc49eb",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e242d6ff37ef98a9c113ff44b530d4e296cc49eb",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "docs: review default checks with evidence and measurement script (#105) (#113)",
+    "committer": {
+     "date": "2026-12-18T15:09:36Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "773a6f30f0fedcc29d3abbf9db63257b012572e1"
+    }
+   ]
+  },
+  {
+   "sha": "773a6f30f0fedcc29d3abbf9db63257b012572e1",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/773a6f30f0fedcc29d3abbf9db63257b012572e1",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "perf: compute added_dependencies once per clerk check run (#114)",
+    "committer": {
+     "date": "2026-12-18T15:02:57Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "a64ef61b3825a705318c3fa6794249e2fdb13662"
+    }
+   ]
+  },
+  {
+   "sha": "a64ef61b3825a705318c3fa6794249e2fdb13662",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/a64ef61b3825a705318c3fa6794249e2fdb13662",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "perf: add fail-fast flag to mutation test runs (#110)",
+    "committer": {
+     "date": "2026-12-18T14:23:24Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "f995ca51f48cce89fd372c186a5803b310a7d52a"
+    }
+   ]
+  },
+  {
+   "sha": "f995ca51f48cce89fd372c186a5803b310a7d52a",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/f995ca51f48cce89fd372c186a5803b310a7d52a",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "test: cover parallel pre-tool interleaving for session commit tracking (#111)",
+    "committer": {
+     "date": "2026-12-18T14:03:39Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "dbb40e8c80c76607b21990330941592629de9540"
+    }
+   ]
+  },
+  {
+   "sha": "dbb40e8c80c76607b21990330941592629de9540",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/dbb40e8c80c76607b21990330941592629de9540",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "refactor: shared git.head()/parent() helpers and clean clerk check --all (#107)",
+    "committer": {
+     "date": "2026-12-18T13:32:55Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "5c84ec54c390075ed08b9b1a07de87d0aa1cf6fe"
+    }
+   ]
+  },
+  {
+   "sha": "5c84ec54c390075ed08b9b1a07de87d0aa1cf6fe",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/5c84ec54c390075ed08b9b1a07de87d0aa1cf6fe",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "docs: lead the README with what better models don't fix (#106)",
+    "committer": {
+     "date": "2026-12-18T12:02:57Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "1b0dce9552c9824dde25fe3b4abc2b02ea03ef01"
+    }
+   ]
+  },
+  {
+   "sha": "1b0dce9552c9824dde25fe3b4abc2b02ea03ef01",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/1b0dce9552c9824dde25fe3b4abc2b02ea03ef01",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "chore: release 0.7.2 (#102)",
+    "committer": {
+     "date": "2026-12-17T01:40:48Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "381760daed9044f85481e064d7c4c4e97dbae9a7"
+    }
+   ]
+  },
+  {
+   "sha": "381760daed9044f85481e064d7c4c4e97dbae9a7",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/381760daed9044f85481e064d7c4c4e97dbae9a7",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "docs: guide to building the clerk into a solo or team workflow (#101)",
+    "committer": {
+     "date": "2026-12-17T01:33:23Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "aeaca465d86e77c47b7520d981eafea8c9a2d0f6"
+    }
+   ]
+  },
+  {
+   "sha": "aeaca465d86e77c47b7520d981eafea8c9a2d0f6",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/aeaca465d86e77c47b7520d981eafea8c9a2d0f6",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: atomic session state writes via os.replace (#99)",
+    "committer": {
+     "date": "2026-12-17T01:04:15Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "d259830f18b4d11f3a2f2eeac18305ae4e87ac55"
+    }
+   ]
+  },
+  {
+   "sha": "d259830f18b4d11f3a2f2eeac18305ae4e87ac55",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/d259830f18b4d11f3a2f2eeac18305ae4e87ac55",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: include line number in CodeQuality fingerprint (#97)",
+    "committer": {
+     "date": "2026-12-17T00:46:02Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "116daed8bdd582c5df54317f8867d769c46cdefd"
+    }
+   ]
+  },
+  {
+   "sha": "116daed8bdd582c5df54317f8867d769c46cdefd",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/116daed8bdd582c5df54317f8867d769c46cdefd",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "chore: changelog fragments to stop CHANGELOG.md conflicts (#98)",
+    "committer": {
+     "date": "2026-12-17T00:37:12Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "bb45f4455d58076504cfae40f8876d629548ec6c"
+    }
+   ]
+  },
+  {
+   "sha": "bb45f4455d58076504cfae40f8876d629548ec6c",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/bb45f4455d58076504cfae40f8876d629548ec6c",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "perf: cut test suite time from ~4 min to ~2.5 min (#96)",
+    "committer": {
+     "date": "2026-12-17T00:06:12Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "842935bdb560556cf18a724b7bd8f2f836219ee8"
+    }
+   ]
+  },
+  {
+   "sha": "842935bdb560556cf18a724b7bd8f2f836219ee8",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/842935bdb560556cf18a724b7bd8f2f836219ee8",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "chore: release 0.7.1 (#95)",
+    "committer": {
+     "date": "2026-12-16T23:56:43Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "79f5d531b67b95f13fde9fa7ac96eac52957a267"
+    }
+   ]
+  },
+  {
+   "sha": "79f5d531b67b95f13fde9fa7ac96eac52957a267",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/79f5d531b67b95f13fde9fa7ac96eac52957a267",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: pre-push conflict check only reports files the current branch touches (#93)",
+    "committer": {
+     "date": "2026-12-16T23:46:32Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "004c60a039d6d9661f4e9c62517e3cfbe88d6621"
+    }
+   ]
+  },
+  {
+   "sha": "004c60a039d6d9661f4e9c62517e3cfbe88d6621",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/004c60a039d6d9661f4e9c62517e3cfbe88d6621",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "chore: release 0.7.0 (#61)",
+    "committer": {
+     "date": "2026-12-16T22:28:25Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "9536d72b617ec3dce7f3200c3b8a37ff0beb2c2e"
+    }
+   ]
+  },
+  {
+   "sha": "9536d72b617ec3dce7f3200c3b8a37ff0beb2c2e",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/9536d72b617ec3dce7f3200c3b8a37ff0beb2c2e",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: stop hook checks committed work, task reminders and brief carries next step (#68)",
+    "committer": {
+     "date": "2026-12-16T22:19:18Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "6b777c4f5b41e623be9af2634e9c5aa5e37d6e82"
+    }
+   ]
+  },
+  {
+   "sha": "6b777c4f5b41e623be9af2634e9c5aa5e37d6e82",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/6b777c4f5b41e623be9af2634e9c5aa5e37d6e82",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: kill process tree on timeout, not just the shell (#66)",
+    "committer": {
+     "date": "2026-12-16T22:18:37Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "efe703c51b30c773ce92dcd79314c6e78653f856"
+    }
+   ]
+  },
+  {
+   "sha": "efe703c51b30c773ce92dcd79314c6e78653f856",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/efe703c51b30c773ce92dcd79314c6e78653f856",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "test: E2E team scenario, scope and merge-gate evals, brief speed limit (#67)",
+    "committer": {
+     "date": "2026-12-16T21:46:06Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "fbdfbae27014e8730a861d928bc13ad9a47a758f"
+    }
+   ]
+  },
+  {
+   "sha": "fbdfbae27014e8730a861d928bc13ad9a47a758f",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/fbdfbae27014e8730a861d928bc13ad9a47a758f",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "refactor: clear the clerk's own long-function and many-parameter warnings (#65)",
+    "committer": {
+     "date": "2026-12-16T21:45:31Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "f6418a283e9bcbc561f8ee8e9fe24c83b2b0d2a7"
+    }
+   ]
+  },
+  {
+   "sha": "f6418a283e9bcbc561f8ee8e9fe24c83b2b0d2a7",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/f6418a283e9bcbc561f8ee8e9fe24c83b2b0d2a7",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "test: make doctor probe test machine-independent (#64)",
+    "committer": {
+     "date": "2026-12-16T21:44:56Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "39878057a9392347cf94c3d6099d793083a59380"
+    }
+   ]
+  },
+  {
+   "sha": "39878057a9392347cf94c3d6099d793083a59380",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/39878057a9392347cf94c3d6099d793083a59380",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "chore: quality gates for agents working on the clerk (#69)",
+    "committer": {
+     "date": "2026-12-16T21:44:28Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "8d51652e7614b7bb4e8f4fb9659b0535b67537ef"
+    }
+   ]
+  },
+  {
+   "sha": "8d51652e7614b7bb4e8f4fb9659b0535b67537ef",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/8d51652e7614b7bb4e8f4fb9659b0535b67537ef",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "docs: point contributors and agents at the checks that catch review findings (#62)",
+    "committer": {
+     "date": "2026-12-16T19:41:11Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "90860831e964bcd84953fed3d4db03dad5bc7184"
+    }
+   ]
+  },
+  {
+   "sha": "90860831e964bcd84953fed3d4db03dad5bc7184",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/90860831e964bcd84953fed3d4db03dad5bc7184",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: launcher finds clerk from mise shims and pipx when not on PATH (#54)",
+    "committer": {
+     "date": "2026-12-16T19:05:35Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "eb2b04536c482b537dfc6ffeacc9eb36d70df470"
+    }
+   ]
+  },
+  {
+   "sha": "eb2b04536c482b537dfc6ffeacc9eb36d70df470",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/eb2b04536c482b537dfc6ffeacc9eb36d70df470",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: detect pre-commit/prek as lint runner, print YAML block in doctor and init (#53)",
+    "committer": {
+     "date": "2026-12-16T18:57:40Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "0e0593c5a42c918040077a826de8bc20310c5611"
+    }
+   ]
+  },
+  {
+   "sha": "0e0593c5a42c918040077a826de8bc20310c5611",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/0e0593c5a42c918040077a826de8bc20310c5611",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: mutation outcome breakdown, coverage awareness, skill fresh-repo path (#52)",
+    "committer": {
+     "date": "2026-12-16T18:49:17Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "7be37ea75834c8eb781ff0c7e83353a4c003d8f8"
+    }
+   ]
+  },
+  {
+   "sha": "7be37ea75834c8eb781ff0c7e83353a4c003d8f8",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/7be37ea75834c8eb781ff0c7e83353a4c003d8f8",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: empty-worktree hint and actionable protected-paths message (#51)",
+    "committer": {
+     "date": "2026-12-16T18:41:58Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "168811c20b2dd1f23336f361d1abdb1370bf33c9"
+    }
+   ]
+  },
+  {
+   "sha": "168811c20b2dd1f23336f361d1abdb1370bf33c9",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/168811c20b2dd1f23336f361d1abdb1370bf33c9",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "docs: install notes, state file wording, fail-open language, scope fence (#50)",
+    "committer": {
+     "date": "2026-12-16T18:31:03Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "353af17a8b3993e55b6c6de8efc48fd576c9c132"
+    }
+   ]
+  },
+  {
+   "sha": "353af17a8b3993e55b6c6de8efc48fd576c9c132",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/353af17a8b3993e55b6c6de8efc48fd576c9c132",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "refactor: extract helpers from doctor() to clear 60-line warning (#56)",
+    "committer": {
+     "date": "2026-12-16T18:30:40Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "a066570d9b8b7a0eadb73e1e0492f39d378ef681"
+    }
+   ]
+  },
+  {
+   "sha": "a066570d9b8b7a0eadb73e1e0492f39d378ef681",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/a066570d9b8b7a0eadb73e1e0492f39d378ef681",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: prune stale remote branches and detect scope prefix overlap (#35)",
+    "committer": {
+     "date": "2026-12-16T14:38:36Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "c8b70a48f244650e2155294b2594533ecd0b3b58"
+    }
+   ]
+  },
+  {
+   "sha": "c8b70a48f244650e2155294b2594533ecd0b3b58",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/c8b70a48f244650e2155294b2594533ecd0b3b58",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: CLI UX improvements -- verbose flag and finish without worktree (#31)",
+    "committer": {
+     "date": "2026-12-16T13:42:39Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "886e4ce0820708210134b9e70e24a100ac8d75f2"
+    }
+   ]
+  },
+  {
+   "sha": "886e4ce0820708210134b9e70e24a100ac8d75f2",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/886e4ce0820708210134b9e70e24a100ac8d75f2",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: merge gate UX -- info-level on clean merge, attribution hint (#32)",
+    "committer": {
+     "date": "2026-12-16T13:34:27Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "db3688ba14328fb3159df231c15ac87f9eedcc39"
+    }
+   ]
+  },
+  {
+   "sha": "db3688ba14328fb3159df231c15ac87f9eedcc39",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/db3688ba14328fb3159df231c15ac87f9eedcc39",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: scope overlap reads branch's own tasks, numstat for locale safety (#30)",
+    "committer": {
+     "date": "2026-12-16T13:32:13Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "5ef02e2bf5dbaad0fce715c84af414a94e6846da"
+    }
+   ]
+  },
+  {
+   "sha": "5ef02e2bf5dbaad0fce715c84af414a94e6846da",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/5ef02e2bf5dbaad0fce715c84af414a94e6846da",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "docs: clarify AI trailer counting, locale independence, and git version (#33)",
+    "committer": {
+     "date": "2026-12-16T13:32:08Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "95f6d368f80e6ef751207702f6b33aeb45a1b33a"
+    }
+   ]
+  },
+  {
+   "sha": "95f6d368f80e6ef751207702f6b33aeb45a1b33a",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/95f6d368f80e6ef751207702f6b33aeb45a1b33a",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "feat: team-based working and release 0.6.0 (#23)",
+    "committer": {
+     "date": "2026-12-16T11:33:31Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "f94788bbe913ea2996d0f165fae9d259e775fe32"
+    }
+   ]
+  },
+  {
+   "sha": "f94788bbe913ea2996d0f165fae9d259e775fe32",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/f94788bbe913ea2996d0f165fae9d259e775fe32",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Add a maintainer guide: principles, decisions and a review checklist (#22)",
+    "committer": {
+     "date": "2026-12-16T01:29:04Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "d8eb6ba07a34e131af32168867f728c39a6b154f"
+    }
+   ]
+  },
+  {
+   "sha": "d8eb6ba07a34e131af32168867f728c39a6b154f",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/d8eb6ba07a34e131af32168867f728c39a6b154f",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Follow-ups from reviewing PRs #13 to #19 (#20)",
+    "committer": {
+     "date": "2026-12-16T01:01:08Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "b1ad09705a8b1c8539f273470791078a91b068ca"
+    }
+   ]
+  },
+  {
+   "sha": "b1ad09705a8b1c8539f273470791078a91b068ca",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/b1ad09705a8b1c8539f273470791078a91b068ca",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: review cleanup — timeouts, tests, gitignore (#19)",
+    "committer": {
+     "date": "2026-12-16T00:35:29Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "0c8b5ed6d6068c52be4977850a8da94d09b776ac"
+    }
+   ]
+  },
+  {
+   "sha": "0c8b5ed6d6068c52be4977850a8da94d09b776ac",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/0c8b5ed6d6068c52be4977850a8da94d09b776ac",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: hook launcher probes .venv/bin/clerk before giving up (#18)",
+    "committer": {
+     "date": "2026-12-16T00:27:42Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "9e4fdda9802a4e1b6e2e36df374806315f82c5e3"
+    }
+   ]
+  },
+  {
+   "sha": "9e4fdda9802a4e1b6e2e36df374806315f82c5e3",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/9e4fdda9802a4e1b6e2e36df374806315f82c5e3",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Improve onboarding docs and fix task finish error message (#17)",
+    "committer": {
+     "date": "2026-12-16T00:14:27Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "9b61b4faeb787f412cfdd31621f40b46947c6dd5"
+    }
+   ]
+  },
+  {
+   "sha": "9b61b4faeb787f412cfdd31621f40b46947c6dd5",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/9b61b4faeb787f412cfdd31621f40b46947c6dd5",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "refactor: dedup _is_test, harden coverage and JUnit XML, add type hints (#16)",
+    "committer": {
+     "date": "2026-12-15T23:57:55Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "a5d221355f154bbee43814fba7e92030cec499fb"
+    }
+   ]
+  },
+  {
+   "sha": "a5d221355f154bbee43814fba7e92030cec499fb",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/a5d221355f154bbee43814fba7e92030cec499fb",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "docs: fix broken table, stale references, and misleading examples (#15)",
+    "committer": {
+     "date": "2026-12-15T23:47:53Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e6c44ac6f8f45fe46c1444b58ed7749028edcf51"
+    }
+   ]
+  },
+  {
+   "sha": "e6c44ac6f8f45fe46c1444b58ed7749028edcf51",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e6c44ac6f8f45fe46c1444b58ed7749028edcf51",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "fix: add timeouts to git and guards subprocess calls (#14)",
+    "committer": {
+     "date": "2026-12-15T23:40:32Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "796c0e98bbc1c83667558539e814a4150a864439"
+    }
+   ]
+  },
+  {
+   "sha": "796c0e98bbc1c83667558539e814a4150a864439",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/796c0e98bbc1c83667558539e814a4150a864439",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Fix NUL check and triple-quote masking guardrails that could not fire (#13)",
+    "committer": {
+     "date": "2026-12-15T23:35:36Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "20cceed05217608763adf57933ccaedd90cc4710"
+    }
+   ]
+  },
+  {
+   "sha": "20cceed05217608763adf57933ccaedd90cc4710",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/20cceed05217608763adf57933ccaedd90cc4710",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Release 0.5.0 and publish to PyPI with trusted publishing (#2)",
+    "committer": {
+     "date": "2026-12-15T22:45:38Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "2465d2f54ae2dc7ce19f9306478a7b8156a6a6c1"
+    }
+   ]
+  },
+  {
+   "sha": "2465d2f54ae2dc7ce19f9306478a7b8156a6a6c1",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/2465d2f54ae2dc7ce19f9306478a7b8156a6a6c1",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Terraform support (#12)",
+    "committer": {
+     "date": "2026-12-15T22:17:23Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "37d3c9ca8e921c2b46472fd9b961c880914a7e77"
+    }
+   ]
+  },
+  {
+   "sha": "37d3c9ca8e921c2b46472fd9b961c880914a7e77",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/37d3c9ca8e921c2b46472fd9b961c880914a7e77",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Tidy-ups from the external review (#11)",
+    "committer": {
+     "date": "2026-12-15T22:17:16Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "cfcc224b68292a65b9a957d6a79134cfa0009d92"
+    }
+   ]
+  },
+  {
+   "sha": "cfcc224b68292a65b9a957d6a79134cfa0009d92",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/cfcc224b68292a65b9a957d6a79134cfa0009d92",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Enforce good code in every language: untested changes, commented-out code, strict CI (#10)",
+    "committer": {
+     "date": "2026-12-15T21:40:45Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "a9087cf94ac625abb24149484c4cb785e9d4f5bf"
+    }
+   ]
+  },
+  {
+   "sha": "a9087cf94ac625abb24149484c4cb785e9d4f5bf",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/a9087cf94ac625abb24149484c4cb785e9d4f5bf",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Code quality checks in every common language (#9)",
+    "committer": {
+     "date": "2026-12-15T21:11:50Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "9b2bdacbf222d59a0ba2912aae29afd6d870cc3d"
+    }
+   ]
+  },
+  {
+   "sha": "9b2bdacbf222d59a0ba2912aae29afd6d870cc3d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/9b2bdacbf222d59a0ba2912aae29afd6d870cc3d",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Harden the guardrails after a full and independent review (#8)",
+    "committer": {
+     "date": "2026-12-15T20:30:17Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "2f9957ae4e0c72a9e4a1931dcc12fddc2301802b"
+    }
+   ]
+  },
+  {
+   "sha": "2f9957ae4e0c72a9e4a1931dcc12fddc2301802b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/2f9957ae4e0c72a9e4a1931dcc12fddc2301802b",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Tidy after a full review: config docs, testers' guide, eval numbers, pinned Semgrep (#7)",
+    "committer": {
+     "date": "2026-12-15T17:08:41Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "003f3586ca75b6d7ae7205bb1914280d7c30c71b"
+    }
+   ]
+  },
+  {
+   "sha": "003f3586ca75b6d7ae7205bb1914280d7c30c71b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/003f3586ca75b6d7ae7205bb1914280d7c30c71b",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Testers' guide: pin the v0.4.0 release, which exists in this repository (#6)",
+    "committer": {
+     "date": "2026-12-15T17:01:43Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "0cc9a37f69db51fe7439e5a5dff37968b472d938"
+    }
+   ]
+  },
+  {
+   "sha": "0cc9a37f69db51fe7439e5a5dff37968b472d938",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/0cc9a37f69db51fe7439e5a5dff37968b472d938",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "README: show what the clerk does across a whole session, not just secrets (#5)",
+    "committer": {
+     "date": "2026-12-15T16:50:30Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "e8aa130383021a14e179784b43e45d2cc335778d"
+    }
+   ]
+  },
+  {
+   "sha": "e8aa130383021a14e179784b43e45d2cc335778d",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/e8aa130383021a14e179784b43e45d2cc335778d",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Add a 10-minute guide and a clearer README; fix leftover old-name wording (#4)",
+    "committer": {
+     "date": "2026-12-15T16:39:05Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "aad75767b22388aafc193c1ea33aeed524a2374b"
+    }
+   ]
+  },
+  {
+   "sha": "aad75767b22388aafc193c1ea33aeed524a2374b",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/aad75767b22388aafc193c1ea33aeed524a2374b",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Check changed GitHub workflows with zizmor in the pipeline template (#3)",
+    "committer": {
+     "date": "2026-12-15T16:35:24Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "f15cf45c4042a12d14e6eb7b17a309cc888485d5"
+    }
+   ]
+  },
+  {
+   "sha": "f15cf45c4042a12d14e6eb7b17a309cc888485d5",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/f15cf45c4042a12d14e6eb7b17a309cc888485d5",
+   "author": {
+    "login": "RyxnThompson"
+   },
+   "commit": {
+    "message": "Point the 0.2.0 and 0.3.0 changelog links at their commits (#1)",
+    "committer": {
+     "date": "2026-12-15T16:20:28Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "c0b60ea8139bf053db01fe34bf8db750968bbd7e"
+    }
+   ]
+  },
+  {
+   "sha": "c0b60ea8139bf053db01fe34bf8db750968bbd7e",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/commit/c0b60ea8139bf053db01fe34bf8db750968bbd7e",
+   "author": {
+    "login": "claude"
+   },
+   "commit": {
+    "message": "Rename to Clerk of Works",
+    "committer": {
+     "date": "2026-12-15T15:45:32Z"
+    }
+   },
+   "parents": [
+    {
+     "sha": "128407785bd5366f0ff15e473e69277b7280fa70"
+    }
+   ]
+  }
+ ],
+ "releases": [
+  {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/releases/tag/v0.8.0",
+   "id": 490013539,
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "tag_name": "v0.8.0",
+   "target_commitish": "main",
+   "name": "v0.8.0",
+   "draft": false,
+   "immutable": false,
+   "prerelease": false,
+   "created_at": "2026-12-20T12:39:52Z",
+   "updated_at": "2026-12-20T12:42:44Z",
+   "published_at": "2026-12-20T12:42:44Z"
+  },
+  {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/releases/tag/v0.7.2",
+   "id": 485706324,
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "tag_name": "v0.7.2",
+   "target_commitish": "main",
+   "name": "v0.7.2",
+   "draft": false,
+   "immutable": false,
+   "prerelease": false,
+   "created_at": "2026-12-17T01:40:48Z",
+   "updated_at": "2026-12-17T01:42:51Z",
+   "published_at": "2026-12-17T01:42:51Z"
+  },
+  {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/releases/tag/v0.7.1",
+   "id": 485647858,
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "tag_name": "v0.7.1",
+   "target_commitish": "842935bdb560556cf18a724b7bd8f2f836219ee8",
+   "name": "v0.7.1",
+   "draft": false,
+   "immutable": false,
+   "prerelease": false,
+   "created_at": "2026-12-16T23:56:43Z",
+   "updated_at": "2026-12-17T00:24:35Z",
+   "published_at": "2026-12-17T00:24:35Z"
+  },
+  {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/releases/tag/v0.7.0",
+   "id": 485552107,
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "tag_name": "v0.7.0",
+   "target_commitish": "main",
+   "name": "v0.7.0",
+   "draft": false,
+   "immutable": false,
+   "prerelease": false,
+   "created_at": "2026-12-16T22:28:25Z",
+   "updated_at": "2026-12-16T22:33:36Z",
+   "published_at": "2026-12-16T22:33:36Z"
+  },
+  {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/releases/tag/v0.6.0",
+   "id": 484751406,
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "tag_name": "v0.6.0",
+   "target_commitish": "main",
+   "name": "v0.6.0",
+   "draft": false,
+   "immutable": false,
+   "prerelease": false,
+   "created_at": "2026-12-16T11:33:31Z",
+   "updated_at": "2026-12-16T12:17:15Z",
+   "published_at": "2026-12-16T12:17:15Z"
+  },
+  {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/releases/tag/v0.5.0",
+   "id": 483994118,
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "tag_name": "v0.5.0",
+   "target_commitish": "main",
+   "name": "v0.5.0",
+   "draft": false,
+   "immutable": false,
+   "prerelease": false,
+   "created_at": "2026-12-15T22:45:38Z",
+   "updated_at": "2026-12-15T22:47:35Z",
+   "published_at": "2026-12-15T22:47:35Z"
+  },
+  {
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/releases/tag/v0.4.0",
+   "id": 483488983,
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "tag_name": "v0.4.0",
+   "target_commitish": "c0b60ea8139bf053db01fe34bf8db750968bbd7e",
+   "name": "v0.4.0",
+   "draft": false,
+   "immutable": false,
+   "prerelease": false,
+   "created_at": "2026-12-15T15:45:32Z",
+   "updated_at": "2026-12-15T16:09:56Z",
+   "published_at": "2026-12-15T15:55:45Z"
+  }
+ ],
+ "tags": [
+  {
+   "name": "v0.8.0",
+   "commit": {
+    "sha": "55ecc8a8f5359ca1dbff80395f74456dda8aff26"
+   }
+  },
+  {
+   "name": "v0.7.2",
+   "commit": {
+    "sha": "1b0dce9552c9824dde25fe3b4abc2b02ea03ef01"
+   }
+  },
+  {
+   "name": "v0.7.1",
+   "commit": {
+    "sha": "842935bdb560556cf18a724b7bd8f2f836219ee8"
+   }
+  },
+  {
+   "name": "v0.7.0",
+   "commit": {
+    "sha": "004c60a039d6d9661f4e9c62517e3cfbe88d6621"
+   }
+  },
+  {
+   "name": "v0.6.0",
+   "commit": {
+    "sha": "95f6d368f80e6ef751207702f6b33aeb45a1b33a"
+   }
+  },
+  {
+   "name": "v0.5.0",
+   "commit": {
+    "sha": "20cceed05217608763adf57933ccaedd90cc4710"
+   }
+  },
+  {
+   "name": "v0.4.0",
+   "commit": {
+    "sha": "c0b60ea8139bf053db01fe34bf8db750968bbd7e"
+   }
+  }
+ ]
+}
