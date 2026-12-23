@@ -26,7 +26,7 @@ It reads GitHub's records, works the answer out again each time, and stores noth
 
 Each gate's value is `person`, and nothing else is accepted: no rule decides a gate. Any other value, a missing gate or an unknown setting is read as `person`, and the story says that it was not accepted.
 
-One owner is one named person, not a second reviewer. GitHub does not let anyone approve their own pull request, so nobody else approved the owner's own work: the story says `missing`, and `merged by its author`.
+One owner is one named person, not a second reviewer. GitHub does not let anyone approve their own pull request, so nobody else approved the owner's own work: the story says `missing`, and `merged by its author` if the owner merged it too.
 
 ## What counts, and what does not
 
@@ -34,6 +34,7 @@ One owner is one named person, not a second reviewer. GitHub does not let anyone
 - **Only the owner's newest verdict.** A later Request changes ends an approval, and so does dismissing the approval.
 - **Never a merge,** a label, a comment, or a review by any other account.
 - **Never an approval in the second of the merge, or after it.**
+- **Every merged change needs its own approval.** For a plan, one approved version of the card is enough. "Card on main now" then says whether `main` holds that version (`as approved`) or another (`changed`).
 
 ## What the words mean
 

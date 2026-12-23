@@ -186,7 +186,7 @@ def uploaded(world, state="approved", tag="v0.9.0", queued=("2026-12-23T10:05:00
     world.released("v0.9.0", CHANGE_MERGE, "2026-12-23T10:00:00Z", by=AGENT)
     run = {"id": 71, "path": ".github/workflows/release.yml", "head_branch": tag}
     run |= {"head_sha": CHANGE_MERGE, "html_url": f"{WEB}/actions/runs/71"}
-    run |= {"updated_at": "2026-12-23T10:06:00Z"}
+    run |= {"created_at": "2026-12-23T10:00:02Z", "updated_at": "2026-12-23T10:06:00Z"}
     world.answers["actions/runs"] = {"total_count": 1, "workflow_runs": [run]}
     said = {"user": {"login": OWNER}, "state": state, "environments": [{"name": "pypi"}]}
     world.answers["actions/runs/71/approvals"] = [said]
@@ -243,6 +243,7 @@ class SecondVersionTests(unittest.TestCase):
                 review["state"] = "DISMISSED"  # and no event says what it was
         told = tell(world)
         self.assertEqual(told.answers[BUILD], "not read, PR #338; PR #360: missing")
+        self.assertEqual(told.answers[CARD], "not read")
         self.assertEqual(told.records[BUILD]["changed by a person"], "not read")
         self.assertEqual(told.code, wait.COULD_NOT_READ)
 
@@ -408,6 +409,23 @@ class PolicyChangeTests(unittest.TestCase):
         )
         self.assertEqual(told.code, wait.COULD_NOT_READ)
 
+    def test_a_refused_read_of_the_version_before_it_is_not_its_removal(self):
+        world = self.changing("", owned_by("someone"))
+        oldest = world.data["commits"][-1]
+        world.data["contents"][POLICY_FILE][1]["answer"] = None  # a 404 either way
+        file = {"filename": POLICY_FILE, "status": "added"}
+        world.answers[f"commits/{oldest['sha']}"] = oldest | {"files": [file]}
+        told = tell(world)
+        self.assertEqual((told.answers[MERGE], told.code), ("not read", wait.COULD_NOT_READ))
+        file["status"] = "removed"
+        self.assertEqual(tell(world).answers[MERGE][:12], "yes, someone")
+
+    def test_a_merge_with_no_parent_is_an_odd_answer(self):
+        world = self.changing("", owned_by("someone"))
+        world.answers[f"commits/{CHANGE_MERGE}"] = {"sha": CHANGE_MERGE, "parents": []}
+        told = tell(world)
+        self.assertEqual((told.answers[MERGE], told.code), ("not read", wait.COULD_NOT_READ))
+
     def test_a_version_before_it_that_cannot_be_used(self):
         world = self.changing("", owned_by("someone"))
         world.data["contents"][POLICY_FILE][1]["answer"]["content"] = "?"
@@ -516,6 +534,19 @@ class ExactVersionTests(unittest.TestCase):
         world.reviews.append(world.reviews.pop(0))
         self.assertEqual(tell(world).answers[MERGE], f"{self.MERGED}, says Closes #342")
 
+    def test_only_what_came_before_the_merge_counts(self):
+        final = [(self.final(), "20:00:00")]
+        for second, state in (("01", "yes"), ("02", "missing"), ("03", "missing")):
+            told = self.told(final, {"submitted_at": f"2026-12-22T20:58:{second}Z"})
+            self.assertEqual(told.answers[MERGE].partition(",")[0], state, second)
+
+    def test_a_request_from_before_agents_had_their_own_account(self):
+        review = {"state": "CHANGES_REQUESTED", "submitted_at": "2026-12-21T22:18:00Z"}
+        told = self.told(review=review)
+        self.assertEqual(told.answers[MERGE], f"{self.MERGED}, says Closes #342")
+        said = told.records[MERGE]["changed by a person"]
+        self.assertEqual(said, "not shown, agents used that account too then")
+
     def test_a_dismissed_approval(self):
         world = World(342)
         approval = next(one for one in world.reviews if one["state"] == "APPROVED")
@@ -534,7 +565,7 @@ class ExactVersionTests(unittest.TestCase):
         log = [{"after": "a" * 40, "timestamp": "2026-12-22T20:57:58Z"}] * 100
         world.answers["activity"] = log
         told = tell(world)
-        self.assertIn(f"approved an earlier version {when}; {CHANGE} was not", told.answers[MERGE])
+        self.assertIn(f"approved an earlier version {when}, says", told.answers[MERGE])
         self.assertEqual((told.failed, told.code), ([], 0))
 
 
@@ -701,10 +732,10 @@ class CouldNotReadTests(unittest.TestCase):
                 with self.subTest(read):
                     told = tell(world, failing=(read,))
                     now = {label: said.partition(",")[0] for label, said in told.answers.items()}
-                    kept = {label: now[label] for label in LABELS if label not in unread}
+                    kept = {name: told.answers[name] for name in LABELS if name not in unread}
                     self.assertEqual(set(now), set(LABELS))
                     self.assertEqual({now[label] for label in unread} - {"not read"}, set())
-                    self.assertEqual(kept, {label: good[label].partition(",")[0] for label in kept})
+                    self.assertEqual(kept, {label: good[label] for label in kept})
                     self.assertEqual((told.code, bool(told.failed)), (wait.COULD_NOT_READ, True))
                     self.assertNotIn("secret text", "\n".join(told.lines))
 
@@ -859,7 +890,7 @@ class UploadTests(unittest.TestCase):
     def test_a_refusal_from_before_agents_had_their_own_account(self):
         world = uploaded(World(342), state="rejected")
         run = world.answers["actions/runs"]["workflow_runs"][0]
-        run["updated_at"] = "2026-12-21T22:18:00Z"
+        run["created_at"] = "2026-12-21T22:18:00Z"  # and run again since
         said = tell(world).records[UPLOAD]["changed by a person"]
         self.assertEqual(said, "not shown, agents used that account too then")
 

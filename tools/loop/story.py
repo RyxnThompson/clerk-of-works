@@ -124,7 +124,7 @@ class Records:
             return find()
         except wait.ReadError:
             return otherwise
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except (LookupError, TypeError, ValueError, AttributeError):
             self.fail(what, ODD_SHAPE)
             return otherwise
 
@@ -261,6 +261,8 @@ class Story:
         now = self.records.one(
             "the card on main", path + quote(self.branch(), safe=""), may_be_absent=True
         )
+        if plan.state == NOT_READ:
+            return NOT_READ
         if plan.state != YES:
             return "not approved" if now else MISSING
         what = f"the card as approved in PR #{plan.pull['number']}"
@@ -533,12 +535,9 @@ class Gates:
 
     def policy_line(self, read: bool) -> str:
         unread = f"{NOT_READ}, treated as {PERSON}"
-        find = self.policy
-        return (
-            self.records.attempt("the gate policy", lambda: find().line(), unread)
-            if read
-            else unread
-        )
+        if not read:
+            return unread
+        return self.records.attempt("the gate policy", lambda: self.policy().line(), unread)
 
     # --- the policy ---
 
@@ -548,9 +547,10 @@ class Gates:
             return policy
         raise self.records.fail("the gate policy", f"main has no {POLICY_FILE}")
 
-    def _policies(self, ref: str, path: str, but: int = 0):
+    def _policies(self, ref: str, path: str, but: str = ""):
         """Each version that a line of commits held, newest first, or None where it was removed.
-        `but` is a pull request whose own commits are left out: a rebase puts several on main."""
+        `but` links to a pull request whose own commits are left out: a rebase puts several on
+        main."""
         place = f"commits?sha={quote(ref, safe='')}&path={quote(path)}"
         for commit in self.records.every(f"the history of {plain(path)}", place):
             sha = commit["sha"]
@@ -558,18 +558,28 @@ class Gates:
                 continue
             what = f"the gate policy at {sha[:7]}"
             file = self.records.one(what, f"contents/{quote(path)}?ref={sha}", may_be_absent=True)
+            if file is None and self._left(sha, path):
+                raise self.records.fail(what, f"{ABSENT}, and its commit did not remove it")
             yield self._parsed(what, sha, file) if file else None
 
-    def _pulls_of(self, sha: str) -> list[int]:
+    def _left(self, sha: str, path: str) -> bool:
+        """True when the commit says that it left the file there. A refused read is a 404 too."""
+        files = self.records.one(f"commit {sha[:7]}", f"commits/{sha}").get("files", [])
+        return any(
+            file["filename"] == path and file.get("status", "removed") != "removed"
+            for file in files
+        )
+
+    def _pulls_of(self, sha: str) -> list[str]:
         what = f"the pull requests of commit {sha[:7]}"
-        return [pull["number"] for pull in self.records.every(what, f"commits/{sha}/pulls")]
+        return [pull["html_url"] for pull in self.records.every(what, f"commits/{sha}/pulls")]
 
     def _parsed(self, what: str, version: str, file: dict) -> Policy:
         try:
             if file["encoding"] != "base64":
                 raise ValueError("no text")
             settings = tomllib.loads(base64.b64decode(file["content"]).decode())
-        except ValueError:
+        except (ValueError, RecursionError):
             raise self.records.fail(what, "it is not a TOML file") from None
         owner = settings.pop("owner", None)
         usable = isinstance(owner, str) and owner.strip() and owner.lower() not in self.story.agents
@@ -596,7 +606,7 @@ class Gates:
         parent = self.records.one(f"commit {merge[:7]}", f"commits/{merge}")["parents"][0]["sha"]
         # Its older name comes second: a file moved there may never have been a policy.
         for path in dict.fromkeys([POLICY_FILE, *(old for _, old in names if old)]):
-            held = self._policies(parent, path, but=pull["number"])
+            held = self._policies(parent, path, but=pull["html_url"])
             if before := next(filter(None, held), None):
                 return before
         if brought := next(self._policies(merge, POLICY_FILE), None):
@@ -678,6 +688,7 @@ class Gates:
         if newest is None or newest.kind == REQUEST:
             return gate
         state, version = self.seen(pull, newest) if newest.kind else (NOT_READ, "")
+        another = state == MISSING and version != pull["head"]["sha"]
         if newest.kind and newest.dismissed:
             state = MISSING
         if state == NOT_READ:
@@ -686,7 +697,7 @@ class Gates:
         if state == MISSING:
             said = f"{gate.said}; {by} approved {version[:7] or 'an earlier version'} at {at}"
             said += ", since dismissed" if newest.dismissed else ""
-            said += "" if version == final else f"; {final[:7]} was not approved"
+            said += f"; {final[:7]} was not approved" if another else ""
             return replace(gate, said=said)
         said = f", {by} approved PR #{number} at {at}, commit {final[:7]}"
         said += "" if self.story.merged(pull) else ", not merged yet"
@@ -792,7 +803,8 @@ class Gates:
     def _refused(refused: list) -> str:
         if not refused:
             return "no"
-        late = [user for run, user in refused if not early(moment(run["updated_at"]))]
+        # A refusal has no time. In a run made before then, it may be from before then too.
+        late = [user for run, user in refused if not early(moment(run["created_at"]))]
         if not late:
             return f"{NOT_SHOWN}, agents used that account too then"
         return f"{YES}, {account(late[-1])} refused it"
