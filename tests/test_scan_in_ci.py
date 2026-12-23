@@ -185,16 +185,19 @@ class ScanInCITests(unittest.TestCase):
                 self.assertEqual(self._scan(repo, script, ci=ci), (0, [expected]))
 
     def test_nothing_to_scan_passes_in_ci_without_a_scanner(self):
-        empty, deleted = self._repo(), self._repo()
-        empty.git("reset", "-q", "--hard", "main")
-        deleted.git("reset", "-q", "--hard", "main")
+        empty, deleted, renamed = self._repo(), self._repo(), self._repo()
+        for repo in (empty, deleted, renamed):
+            repo.git("reset", "-q", "--hard", "main")
         deleted.git("rm", "-q", "README.md")
         deleted.git("commit", "-q", "-m", "delete")
+        renamed.git("mv", "README.md", "ABOUT.md")
+        renamed.git("commit", "-q", "-m", "rename")
         clean = "clerk: no security issues found in the changed code"
         for name, repo, mode in (
             ("no commits", empty, BASE),
             ("clean worktree", empty, ("--worktree",)),
             ("only a deletion", deleted, BASE),
+            ("only a rename", renamed, BASE),
         ):
             with self.subTest(name):
                 self.assertEqual(self._scan(repo, None, mode), (0, [clean]))
