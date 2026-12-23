@@ -831,6 +831,14 @@ time.sleep(600)
             "a tool, inside a function": (card, "def late():\n    import tools.double\n"),
             "by a name in quotes": (card, "import importlib\nimportlib.import_module('tools')\n"),
             "through tests/": (helper, "from tools import double\n"),
+            "its text, run with exec": (
+                card,
+                "def late():\n    exec(Path(ROOT, 'tools', 'double.py').read_text())\n",
+            ),
+            "its text, run with eval": (
+                card,
+                "def later():\n    return eval(Path(ROOT, 'tools', 'answer').read_text())\n",
+            ),
         }
         uses = CARD_TESTS.replace("import unittest\n", "import unittest\nimport tests.helpers\n")
         for name, (file, line) in ways.items():
