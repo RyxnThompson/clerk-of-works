@@ -3,7 +3,7 @@ kind = "scan"
 cannot_check = "security analysis: Semgrep is not on the PATH"
 hide_tools = ["semgrep"]
 expect = [
-    { rule = "security-scan", severity = "warn", message_contains = "no security analysis ran" },
+    { rule = "security-scan", severity = "block", message_contains = "no security analysis ran" },
 ]
 
 [after]
