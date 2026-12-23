@@ -287,7 +287,7 @@ class CoverageTests(SuiteCase):
 class StoppedTests(SuiteCase):
     """However the runner ends, no test process and no file of its own is left."""
 
-    def stop_with(self, number):
+    def stop_with(self, number, *starter):
         note, inner = self.root / "note", self.root / "inner"
         sleeper = (
             f"import os, time; open({str(inner)!r}, 'w').write(str(os.getpid())); time.sleep(60)"
@@ -300,7 +300,7 @@ class StoppedTests(SuiteCase):
         if importlib.util.find_spec("coverage"):
             words.append("--coverage")
         process = subprocess.Popen(
-            words, cwd=self.root, env=self.environment(), stdout=subprocess.PIPE,
+            [*starter, *words], cwd=self.root, env=self.environment(), stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True,
         )  # fmt: skip
         pids = [read_note(note)[0], read_note(inner)[0]]
@@ -326,6 +326,11 @@ class StoppedTests(SuiteCase):
 
     def test_a_runner_that_is_killed(self):
         self.assertEqual(self.stop_with(signal.SIGKILL), (-signal.SIGKILL, "", ""))
+
+    def test_a_runner_whose_starter_is_killed(self):
+        starter = "import subprocess, sys; subprocess.run(sys.argv[1:], start_new_session=True)"
+        said = self.stop_with(signal.SIGKILL, sys.executable, "-c", starter)
+        self.assertEqual(said, (-signal.SIGKILL, "", "interrupted: the tests have no result\n"))
 
     def test_a_test_that_ignores_the_interrupt_is_killed(self):
         self.save("test_deaf", "import signal\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\n"

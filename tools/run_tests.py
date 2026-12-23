@@ -219,7 +219,10 @@ def _run_all(files: list[str], jobs: int, children: _Children) -> dict[str, tupl
     """Each file, and the count of all tests, with how many seconds it took."""
     waiting = [FINDING, *files]
     done = {}
+    parent = os.getppid()
     while waiting or children.running:
+        if os.getppid() != parent:  # mise gives a task its own group, so a time-out misses it
+            raise KeyboardInterrupt
         while waiting and len(children.running) < jobs:
             children.start(waiting.pop(0), len(done) + len(children.running))
         for child in children.ended():
