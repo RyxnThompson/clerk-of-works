@@ -1,0 +1,136 @@
+{
+ "releases": [
+  {
+   "id": 490013539,
+   "tag_name": "v0.8.0",
+   "name": "v0.8.0",
+   "target_commitish": "main",
+   "draft": false,
+   "prerelease": false,
+   "created_at": "2026-12-20T12:39:52Z",
+   "published_at": "2026-12-20T12:42:44Z",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/releases/tag/v0.8.0",
+   "author": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  }
+ ],
+ "runs": [
+  {
+   "id": 50626636059,
+   "name": "release",
+   "path": ".github/workflows/release.yml",
+   "event": "release",
+   "status": "completed",
+   "conclusion": "success",
+   "head_branch": "v0.8.0",
+   "head_sha": "55ecc8a8f5359ca1dbff80395f74456dda8aff26",
+   "run_attempt": 1,
+   "created_at": "2026-12-20T12:42:46Z",
+   "run_started_at": "2026-12-20T12:42:46Z",
+   "updated_at": "2026-12-20T12:44:00Z",
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/actions/runs/50626636059",
+   "workflow_id": 455766105,
+   "actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "triggering_actor": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  }
+ ],
+ "actions/runs/50626636059/approvals": [
+  {
+   "user": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   },
+   "state": "approved",
+   "comment": "Approved",
+   "environments": [
+    {
+     "id": 30921050883,
+     "name": "pypi",
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/deployments/activity_log?environments_filter=pypi"
+    }
+   ]
+  }
+ ],
+ "deployments": [
+  {
+   "id": 8704654081,
+   "sha": "55ecc8a8f5359ca1dbff80395f74456dda8aff26",
+   "ref": "v0.8.0",
+   "task": "deploy",
+   "environment": "pypi",
+   "created_at": "2026-12-20T12:43:15Z",
+   "updated_at": "2026-12-20T12:44:00Z",
+   "creator": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  }
+ ],
+ "deployments/8704654081/statuses": [
+  {
+   "id": 25346140848,
+   "state": "success",
+   "description": "",
+   "environment": "pypi",
+   "created_at": "2026-12-20T12:44:00Z",
+   "log_url": "https://github.com/RyxnThompson/clerk-of-works/actions/runs/50626636059/job/156216078510",
+   "creator": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 25346128885,
+   "state": "in_progress",
+   "description": "",
+   "environment": "pypi",
+   "created_at": "2026-12-20T12:43:43Z",
+   "log_url": "https://github.com/RyxnThompson/clerk-of-works/actions/runs/50626636059/job/156216078510",
+   "creator": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 25346123846,
+   "state": "queued",
+   "description": "",
+   "environment": "pypi",
+   "created_at": "2026-12-20T12:43:35Z",
+   "log_url": "https://github.com/RyxnThompson/clerk-of-works/actions/runs/50626636059/job/156216078510",
+   "creator": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  },
+  {
+   "id": 25346110002,
+   "state": "waiting",
+   "description": "",
+   "environment": "pypi",
+   "created_at": "2026-12-20T12:43:16Z",
+   "log_url": "https://github.com/RyxnThompson/clerk-of-works/actions/runs/50626636059/job/156216078510",
+   "creator": {
+    "login": "RyxnThompson",
+    "id": 245373483,
+    "type": "User"
+   }
+  }
+ ]
+}
