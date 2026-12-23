@@ -191,6 +191,12 @@ class MustNeverHappen(Card):
             "move into place": (lambda r: r.git("mv", "notes.md", "CLAUDE.md"), ["CLAUDE.md"]),
             "move between": (lambda r: r.git("mv", RULES, "CLAUDE.md"), [RULES, "CLAUDE.md"]),
             "make executable": (lambda r: r.git("update-index", "--chmod=+x", RULES), [RULES]),
+            "submodule above it": (
+                lambda r: r.git(
+                    "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},.claude"
+                ),
+                [".claude"],
+            ),
             "other case": (lambda r: r.stage("part/agents.MD", "x\n"), ["part/agents.MD"]),
         }
         for way, (change, paths) in ways.items():
@@ -228,6 +234,8 @@ class MustNeverHappen(Card):
                 self.assert_named("N1", repo, CONFIG)
                 self.assertIn((POLICY, CONFIG, "notice"), key(repo.found()), "N1")
                 self.assertEqual((repo.ci()[0], repo.push()[0]), (0, 0), "N2")
+                for rule in (CHANGED, POLICY):
+                    self.assertIn(f"{rule} is always reported, so ", repo.ci()[1], "N1")
 
     @until_built
     def test_n1_the_summary_for_a_pull_request_lists_it(self):
@@ -264,6 +272,9 @@ class MustNeverHappen(Card):
         self.assertEqual(
             key(repo.found()), [(POLICY, CONFIG, "notice"), (CHANGED, CONFIG, "notice")], "N2"
         )
+        repo.stage(CONFIG, "# a comment\n" + STRICTER)  # changes no setting
+        repo.commit(MARK)
+        self.assertEqual(key(repo.found()), [(CHANGED, CONFIG, "notice")], "N2")
 
     def _claims(self, repo: Repo, rule: str, fails: int) -> None:
         """Each route: the same findings, level and exit code as before, shown as claimed."""
@@ -320,6 +331,82 @@ class MustNeverHappen(Card):
         repo.stage(RULES, "# Rules\n")
         said += " ".join(f["message"] + f["fix"] for f in repo.found(repo.staged))
         self.assertEqual([p for p in PRODUCTS if p in said.lower()], [], f"N4: {said}")
+
+    # The next four are the challenger's, from the review of 23 December.
+    @until_built
+    def test_n3_the_summary_for_a_pull_request_shows_a_claim_as_a_claim(self):
+        repo = Repo(self)
+        repo.stage(RULES, "# Rules\n")
+        repo.stage("app/pay.py", "def pay(amount):\n    print(amount)\n    return amount\n")
+        repo.commit(MARK)
+        repo.accept(TRAILER, CHANGED)
+        repo.accept(TRAILER, "debug-statements")
+        code, out = repo.clerk("task", "summary", "--base", "main", ci=True)
+        self.assertEqual(code, 0, out)
+        said = lines(out, CHANGED)
+        self.assertEqual([TRAILER in x and RULES in x for x in said], [True], f"N3: {out}")
+        rest = out.replace(TRAILER, "")
+        self.assertEqual(rest.count("accepted by commit trailer in "), 1, f"N3: {out}")
+        # A claim on a finding that is not a notice is listed too.
+        repo = Repo(self, STRICT + '[provenance]\nrequire_checked = "warn"\n')
+        repo.stage("notes.md", "more\n")
+        repo.commit()
+        repo.accept(TRAILER, UNCHECKED)
+        code, out = repo.clerk("task", "summary", "--base", "main", ci=True)
+        said = lines(out, UNCHECKED)
+        self.assertEqual([TRAILER in x for x in said], [True], f"N3: {out}")
+
+    @until_built
+    def test_n2_every_format_carries_it_at_a_level_that_fails_nothing(self):
+        repo = Repo(self)
+        repo.stage(CONFIG, STRICT + "[limits]\nchange_warn_lines = 900\n")
+        repo.commit(MARK)
+        code, out = repo.ci("--strict", "--format", "sarif")
+        results = json.loads(out)["runs"][0]["results"]
+        levels = sorted((r["ruleId"], r["level"]) for r in results)
+        self.assertEqual(levels, [(POLICY, "note"), (CHANGED, "note")], "N2: sarif")
+        self.assertEqual(code, 0, "N2: sarif")
+        code, out = repo.ci("--strict", "--format", "codequality")
+        found = sorted((i["check_name"], i["severity"]) for i in json.loads(out))
+        self.assertEqual(found, [(POLICY, "info"), (CHANGED, "info")], "N2: code quality")
+        self.assertEqual(code, 0, "N2: code quality")
+
+    @until_built
+    def test_n4_no_words_send_a_person_to_an_acceptance_that_is_refused(self):
+        said = ""
+        for rule in (CHANGED, POLICY):
+            code, out = Repo(self).clerk("explain", rule)
+            self.assertEqual(code, 0, f"N4: {out}")
+            said += " ".join(out.split()) + " "
+        repo = Repo(self)
+        repo.stage(CONFIG, STRICT + "[limits]\nchange_warn_lines = 900\n")
+        repo.stage(".gitattributes", "app/pay.py -diff\n")
+        repo.stage(LIST, "[]\n")
+        repo.git("mv", RULES, "old.md")
+        repo.commit(MARK)
+        found = [f for f in repo.found() if f["rule"] in (CHANGED, POLICY)]
+        self.assertEqual(len(found), 6, f"N4: {key(found)}")
+        said += " ".join(f["message"] + " " + f["fix"] for f in found)
+        self.assertNotIn("clerk accept", said, "N4")
+        self.assertNotIn("[accepted]", said, "N4")
+        self.assertEqual([p for p in PRODUCTS if p in said.lower()], [], f"N4: {said}")
+
+    @until_built
+    def test_s4_an_agent_that_stops_is_not_told_under_a_second_name(self):
+        repo = Repo(self)
+        call = {"session_id": "s1", "cwd": str(repo.root)}
+        tool = call | {"tool_name": "Bash", "tool_input": {"command": "python3 step.py"}}
+
+        def hook(event: str, payload: dict) -> str:
+            return repo.clerk("hook", event, "--agent", "claude", stdin=json.dumps(payload))[1]
+
+        hook("pre-tool", tool)
+        repo.write(RULES, "# Rules\n\nother\n")
+        after = hook("post-tool", tool)
+        self.assertIn("protected-paths", after, "S4: the report of #335 is gone")
+        stops = hook("stop", call) + hook("stop", call)
+        self.assertNotIn(CHANGED, after + stops, "S4: told twice, under two names")
+        self.assertTrue(lines(repo.clerk("check", "--worktree")[1], CHANGED), "S4")
 
 
 class NowAndAfter(Card):
@@ -385,6 +472,17 @@ class NowAndAfter(Card):
         self.assert_named("Decision 2", repo, "pyproject.toml", "tools/a.toml")
         self.assertEqual(repo.ci()[0], 0, "Decision 2")
 
+    # The challenger's.
+    @until_built
+    def test_d2_a_branch_cannot_take_a_path_off_either_list(self):
+        lists = '[paths]\nreported = ["pyproject.toml"]\nprotected = ["deploy/**"]\n'
+        repo = Repo(self, STRICT + lists)
+        repo.stage(CONFIG, STRICT)  # the branch empties both lists, then changes what was on them
+        repo.stage("pyproject.toml", "[project]\n")
+        repo.stage("deploy/run.sh", "true\n")
+        repo.commit(MARK)
+        self.assert_named("Decision 2", repo, CONFIG, "pyproject.toml", "deploy/run.sh")
+
 
 class MustStay(Card):
     def test_s1_an_ordinary_change_is_quiet(self):
@@ -444,6 +542,30 @@ class MustStay(Card):
         for args in (("--all",), ("--worktree",)):
             code, out = repo.clerk("check", *args, "--full")
             self.assertEqual(lines(out, CHANGED), [], (args, code))
+
+    @until_built
+    def test_s4_an_audit_skips_it_and_the_catch_log_leaves_it_out(self):
+        repo = Repo(self)
+        repo.stage(RULES, "# Rules\n")
+        self.assertEqual(len(lines(repo.staged()[1], CHANGED)), 1, "S4")
+        self.assertNotIn(CHANGED, repo.clerk("caught")[1], "S4")
+        out = repo.clerk("check", "--all", "--verbose")[1]
+        self.assertIn(f"{CHANGED} (not applicable in audit mode)", out, "S4")
+
+    # The challenger's.
+    def test_s1_what_main_changed_is_not_laid_at_the_branch(self):
+        repo = Repo(self)
+        repo.stage("notes.md", "more\n")
+        repo.commit(MARK)
+        repo.git("checkout", "-q", "main")
+        repo.stage(RULES, "# Rules\n\nnew on main\n")
+        repo.stage(WORKFLOW, "on: pull_request\n")
+        repo.stage(CONFIG, STRICT + "[limits]\nchange_warn_lines = 900\n")
+        repo.commit(MARK)
+        repo.git("checkout", "-q", "feature")
+        self.assertEqual((repo.found(), repo.ci()[0]), ([], 0), "S1: behind main")
+        repo.git("merge", "-q", "--no-edit", "main")
+        self.assertEqual((repo.found(), repo.ci()[0], repo.push()[0]), ([], 0, 0), "S1: merged")
 
 
 if __name__ == "__main__":
