@@ -21,7 +21,8 @@ class Unreadable(Exception):
 
 
 class History:
-    """One main, and the commits compared with it. Each good answer is asked for once."""
+    """One main, and the commits compared with it. Nothing is asked for twice, a read that
+    failed included: `get` has tried it often enough."""
 
     def __init__(
         self,
@@ -33,13 +34,19 @@ class History:
         self._get = get
         self._branch = branch
         self._newest = newest  # when the caller has read it already
-        self._answers: dict[str, dict] = {}
+        self._answers: dict[str, dict | Unreadable] = {}
         self.clashes = clashes  # whether main can be brought in without a clash; None: not known
 
     def _read(self, path: str) -> dict:
         if path not in self._answers:
-            self._answers[path] = self._get(path)
-        return self._answers[path]
+            try:
+                self._answers[path] = self._get(path)
+            except Unreadable as error:
+                self._answers[path] = error
+        answer = self._answers[path]
+        if isinstance(answer, Unreadable):
+            raise answer
+        return answer
 
     def newest(self) -> str:
         """Main's newest commit."""

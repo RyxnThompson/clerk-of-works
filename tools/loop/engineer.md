@@ -20,7 +20,7 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the `round:
 
 You are a new session with an old brief link. Do steps 1 to 3, check out the pull request's branch, and take everything from its newest block, in the description. Before you wait for anything, look through the pull request's reviews for Ryan's newest Request changes, or `<answered>` if that is newer: `<since>` is its time. With the brief's time, a stop from before it would end you at once. Count the 3 hours of step 13 from your own start.
 
-- `head:` is a commit: that is `<full commit>`, `round:` is `<round>` and `answers:` is `<answered>`. Go to step 11.
+- `head:` is a commit: that is `<full commit>`, `round:` is `<round>` and `answers:` is `<answered>`. If an earlier review said `ready` and none is of this commit, run the command of step 13 once with a past `<until>`: `main has moved` in its answer starts a round, step 14. If not, go to step 11.
 - `head: pending` and no review by the loop yet: carry on with the build from step 5.
 - `head: pending` after a review: a round was cut short. Run the command of step 13 once with a past `<until>`, `<answered>` from the block, and `<full commit>` the `head-reviewed:` of the newest `loop-review`. Do that round again from step 12 or 14, as the answer says, with the block's own `round:`, which was already raised. Keep what the branch already holds.
 
@@ -119,14 +119,14 @@ tokens: <number, or unknown>
     (cd <folder> && python3 -m tools.loop.wait head --issue <n> --since <since> --until <until> --round <round>)
     ```
 
-11. **If a review has already said `ready` and this round only brought main in, look at the label first.** That is so when `cause:` is `main has moved`, with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, the loop guard gives `loop:ready` back and nobody reviews again. Read both, once a minute for up to 8 minutes, until the first prints `true`:
+11. **If a review has already said `ready` and this round only brought main in, look at the label first.** That is so when `cause:` is `main has moved`, or an `another commit` that only merged main (step 14), with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, the loop guard gives `loop:ready` back and nobody reviews again. Read both, once a minute for up to 8 minutes, until the first prints `true`:
 
     ```sh
     gh api "repos/clerk-of-works-org/clerk-of-works/commits/<full commit>/check-runs?per_page=100" --jq '([.check_runs[] | select(.name != "loop-guard") | .completed_at] | max) as $done | any(.check_runs[]; .name == "loop-guard" and .conclusion == "success" and .started_at > $done)'
     gh api repos/clerk-of-works-org/clerk-of-works/pulls/<pr> --jq '.head.sha, .labels[].name'
     ```
 
-    The first is whether the loop guard has run since the checks finished. If it is `true`, and the second shows your commit and `loop:ready`, there is no review: go to step 13 with this commit. In every other case, wait for the review of that commit, for up to 2 hours:
+    The first is whether the loop guard has run since the checks finished. If it is `true`, and the second shows your commit and `loop:ready`, there is no review: go to step 13 with this commit. In every other case, wait for the review of that commit, for up to 2 hours. In such a round, look at the label again each time that says `not yet`: if it is on by then, go to step 13.
 
     ```sh
     (cd <folder> && python3 -m tools.loop.wait review --issue <n> --since <since> --until <until> --pull <pr> --commit <full commit> --round <round>)

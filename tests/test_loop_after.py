@@ -357,6 +357,17 @@ class CaughtUpTests(unittest.TestCase):
         self.assertTrue(reader.says(main.MERGED).endswith(f"another commit {main.FIXED}"))
         self.assertEqual(reader.says(main.WORK), line)
 
+    def test_the_owners_pasted_block_does_not_speak_for_the_loop(self):
+        ready = review_body("ready", "0", main_reviewed=main.OLD)
+        for head, newest in ((main.WORK, main.OLD), (main.MERGED, main.NEW)):
+            with self.subTest(head):
+                reader = CaughtUp(head=head, newest=newest)
+                reader.reviews = [
+                    reader.review(review_body("changes", "1", head_reviewed=head), head),
+                    reader.review(ready, author=OWNER, hour=11),
+                ]
+                self.assertEqual(reader.says(), self.not_ready)
+
     def test_a_draft_review_is_left_out(self):
         reader = CaughtUp()
         draft = reader.review("", state="PENDING", hour=11)

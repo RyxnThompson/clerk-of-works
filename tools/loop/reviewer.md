@@ -43,14 +43,18 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
    (cd <folder> && python3 -m tools.loop.wait head --issue <n> --since <since> --until <until> --round <round>)
    ```
 
-   **If a review has already said `ready` and this round only brought main in, look at the label before you review.** That is so when the block's `cause:` is `main has moved`, with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, the loop guard gives `loop:ready` back and nobody reviews again. Read both, once a minute for up to 8 minutes, until the first prints `true`:
+   If the block already shows a higher round than `<round>`, wait for that one instead.
+
+   **If a review has already said `ready` and this round only brought main in, look at the label before you review.** That is so when the block's `cause:` is `main has moved`, or an `another commit` that only merged main, with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, the loop guard gives `loop:ready` back and nobody reviews again. Read both, once a minute for up to 8 minutes, until the first prints `true`:
 
    ```sh
    gh api "repos/clerk-of-works-org/clerk-of-works/commits/<full commit>/check-runs?per_page=100" --jq '([.check_runs[] | select(.name != "loop-guard") | .completed_at] | max) as $done | any(.check_runs[]; .name == "loop-guard" and .conclusion == "success" and .started_at > $done)'
    gh api repos/clerk-of-works-org/clerk-of-works/pulls/<pr> --jq '.head.sha, .labels[].name'
    ```
 
-   The first is whether the loop guard has run since the checks finished. If it is `true`, and the second shows that commit and `loop:ready`, post nothing and go to step 9 with that commit. In every other case, review it. **That review is the smallest one:** what main changed since the last review, where the two meet, and every step below. Check that `git merge-tree --write-tree <first parent> <second parent>` prints the merge's own tree (`git rev-parse <merge>^{tree}`), and read every line that differs.
+   The first is whether the loop guard has run since the checks finished. If it is `true`, and the second shows that commit and `loop:ready`, post nothing and go to step 9 with that commit. In every other case, review it. **That review is the smallest one:** what main changed since the last review, where the two meet, and every step below. Check that `git merge-tree --write-tree <first parent> <second parent>` prints the merge's own tree (`git rev-parse <merge>^{tree}`), and read every line that differs. Where the engineer settled a clash, review those files as new code.
+
+   **If you skipped the review of a commit and are now waiting for the round after it,** the engineer may be waiting for that review. If the block still shows the old round and commit after 10 minutes, review that commit, with its own round.
 
 5. Review that commit in a separate folder, so that the pull request's hooks and settings never become yours.
 

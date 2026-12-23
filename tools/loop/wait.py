@@ -282,12 +282,16 @@ def _owner_requests(
 def _not_ready(reviews: list[dict], config: rules.Config, commit: str, pull_url: str) -> str:
     """The link to the loop's newest review unless it says ready for this commit. The pull
     request's own link when there is no review at all."""
+    newest = _newest_of_the_loop(reviews, config)
+    if newest is None:
+        return pull_url
+    return "" if newest.says_ready_for(commit) else newest.url
+
+
+def _newest_of_the_loop(reviews: list[dict], config: rules.Config) -> rules.Review | None:
     entries = [rules.review_from_api(one) for one in reviews if one["state"] != "PENDING"]
     entries = [entry for entry in entries if not rules.is_brief(entry)]
-    counted = rules.counted_reviews(entries, config.agent_authors)
-    if not counted:
-        return pull_url
-    return "" if counted[-1].says_ready_for(commit) else counted[-1].url
+    return next(reversed(rules.counted_reviews(entries, config.agent_authors)), None)
 
 
 def _only_main_was_added(
@@ -308,6 +312,9 @@ def _only_main_was_added(
             raise Unreadable(str(error)) from None
 
     pull, reviews = read
+    loops = _newest_of_the_loop(reviews, config)
+    if loops is None or not loops.stands or loops.commit == over.commit:
+        return False
     pull = pull | {"head": {"sha": over.commit}}
     reviews = [one for one in reviews if one["state"] != "PENDING"]
     try:

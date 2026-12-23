@@ -92,6 +92,14 @@ class HistoryTests(unittest.TestCase):
             history.main_held_by(WORK)
         self.assertEqual(world.asked, ["git/ref/heads/main", f"compare/{NEW}...{WORK}?per_page=1"])
 
+    def test_a_read_that_failed_is_not_tried_again(self):
+        world = World(broken=["git/ref"])
+        history = world.history()
+        for _ in range(2):
+            with self.assertRaises(Unreadable):
+                history.main_held_by(WORK)
+        self.assertEqual(world.asked, ["git/ref/heads/main"])
+
     def test_a_main_that_the_caller_read_is_not_read_again(self):
         world = World()
         self.assertEqual(History(world.get, newest=OLD).newest(), OLD)
@@ -163,6 +171,28 @@ class OnlyMainTests(unittest.TestCase):
         self.assertFalse(self.added(main=OLD))
         self.assertFalse(self.added(main=NEWER))
         self.assertFalse(self.added(head=SIDE))
+
+    def test_the_head_must_hold_the_reviewed_commit_whatever_its_files(self):
+        with mock.patch.dict(PARENTS, {SIDE: [NEW]}):
+            world = World(files=FILES | {SIDE: FILES[MERGED]})
+            self.assertFalse(world.history().only_main_was_added(WORK, SIDE))
+
+    def test_task_notes_alone_when_main_has_not_moved(self):
+        noted = FILES[WORK] | {".clerk/state/1/a.md": "more"}
+        with mock.patch.dict(PARENTS, {SIDE: [WORK]}):
+            world = World(OLD, FILES | {SIDE: noted})
+            self.assertFalse(world.history().only_main_was_added(WORK, SIDE))
+
+    def test_a_file_whose_mode_alone_differs(self):
+        world = World()
+
+        def get(path):
+            answer = world.get(path)
+            if f"trees/{MERGED}" in path:
+                answer["tree"][0]["mode"] = "100755"
+            return answer
+
+        self.assertFalse(History(get).only_main_was_added(WORK, MERGED))
 
     def test_a_list_of_files_that_is_not_whole(self):
         world = World()
@@ -323,6 +353,9 @@ class PlatformTests(unittest.TestCase):
             ([unknown] * 4 + [{"mergeable": False}], True),
             ([unknown] * 5 + [{"mergeable": True}], None),
             ([{}] * 5, None),
+            ([None], None),
+            ([[]], None),
+            (["odd"], None),
             ([urllib.error.URLError("no")] * 3, None),
         ):
             with self.subTest(answers):

@@ -80,7 +80,7 @@ An owner is an account in `trusted_authors` that is not in `agent_authors`. This
 - **Different files can clash in meaning.** Main and a pull request may each change a file that the other relies on. The check by code does not see that; only the tests can.
 - Whether main clashes is GitHub's word, asked up to five times while it is still working it out. The next run corrects it.
 - It judges one pull request at a time. A replacement pull request starts again at round one.
-- A finished CI run does not start it. If CI finishes after a `ready` review, `loop:ready` waits for the next review, edit or push, or until someone re-runs the check.
+- A finished CI run does not start it. If CI finishes after a `ready` review, `loop:ready` waits for the next review, edit or push, for main to move, or until someone re-runs the check.
 - `loop:ready` speaks only for the review and CI. A pull request can carry it and `loop:escalated` together.
 - A `loop-report` in a comment is newer than the one in the description, even if the description was edited later. Correct the comment.
 - GitHub takes the workflow file itself from the pull request, so a branch in this repository can change it for its own run. The code owner's review of `.github/` protects what merges.

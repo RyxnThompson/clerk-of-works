@@ -70,9 +70,12 @@ class GitHub:
         """Whether bringing main in clashes. None when GitHub has not worked it out."""
         for left in reversed(range(CLASH_TRIES)):
             try:
-                mergeable = self.get(f"pulls/{number}").get("mergeable")
+                pull = self.get(f"pulls/{number}")
             except Unreadable:
                 return None
+            if not isinstance(pull, dict):
+                return None
+            mergeable = pull.get("mergeable")
             if mergeable is not None:
                 return mergeable is not True
             if left:
