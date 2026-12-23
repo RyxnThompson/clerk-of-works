@@ -1,19 +1,25 @@
-"""Read one pull request's reviews and comments, then set the loop guard's labels and comment.
+"""Read one pull request's reviews and comments, and main, then set the guard's labels and comment.
 
 It only reads, sets labels and writes one comment. The rule itself is in rules.py.
 """
 
+import http.client
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from tools.loop_guard import rules
+from tools.loop_guard.history import History, Unreadable
 
 API = "https://api.github.com"
 TIMEOUT = 30
 PAGE = 100
+TRIES = 3  # for a read about main that fails
+CLASH_TRIES = 5  # for a merge that GitHub has not worked out yet
+PAUSE = 3  # seconds between tries
 
 
 class GitHub:
@@ -45,6 +51,42 @@ class GitHub:
                 return items
             page += 1
 
+    def get(self, path: str) -> dict:
+        """One read about main, tried again when it fails."""
+        tried = 0
+        while True:
+            try:
+                return self.call("GET", path)
+            # A connection can also end part-way, or the answer not be JSON.
+            except (OSError, http.client.HTTPException, ValueError) as error:
+                if isinstance(error, urllib.error.HTTPError):
+                    error.close()  # it holds the response open
+                tried += 1
+                if tried == TRIES:
+                    raise Unreadable(type(error).__name__) from None
+                time.sleep(PAUSE)
+
+    def clashes(self, number: int) -> bool | None:
+        """Whether bringing main in clashes. None when GitHub has not worked it out."""
+        for left in reversed(range(CLASH_TRIES)):
+            try:
+                pull = self.get(f"pulls/{number}")
+            except Unreadable:
+                return None
+            if not isinstance(pull, dict):
+                return None
+            mergeable = pull.get("mergeable")
+            if mergeable is not None:
+                return mergeable is not True
+            if left:
+                time.sleep(PAUSE)
+        return None
+
+    def open_pulls(self) -> list[int]:
+        """The open pull requests into the default branch."""
+        bases = [(pull["number"], pull["base"]) for pull in self.get_all("pulls")]
+        return [number for number, base in bases if base["ref"] == base["repo"]["default_branch"]]
+
     def find_comment(self, number: int) -> rules.Entry | None:
         try:
             return rules.comment_from_api(self.call("GET", f"issues/comments/{number}"))
@@ -72,12 +114,13 @@ def run(github: GitHub, number: int, config: rules.Config, dry_run: bool) -> str
     checks = github.get_all(f"commits/{data['head']['sha']}/check-runs", "check_runs")
     green = ci_green(checks, config.own_check, config.required_checks)
     pull = rules.pull_from_api(data, reviews, comments, green)
-    decision = rules.decide(pull, config, github.repository, github.find_comment)
+    history = History(github.get, data["base"]["ref"], lambda: github.clashes(number))
+    decision = rules.decide(pull, config, github.repository, github.find_comment, history)
 
     current = {label["name"] for label in data["labels"]}
     writes = [
         *_label_writes(number, current, decision.labels, config),
-        *_comment_writes(number, comments, decision.comment, config),
+        *_comment_writes(number, comments, decision, config),
     ]
     if not dry_run:
         for method, path, payload in writes:
@@ -106,11 +149,14 @@ def _label_writes(number: int, current: set[str], wanted: frozenset[str], config
             yield "DELETE", f"{path}/{urllib.parse.quote(name, safe='')}", None
 
 
-def _comment_writes(number: int, comments: list[dict], text: str, config: rules.Config):
+def _comment_writes(
+    number: int, comments: list[dict], decision: rules.Decision, config: rules.Config
+):
+    text = decision.comment
     for comment in comments:
         author = (comment["user"] or {}).get("login")
         if author == config.comment_author and comment["body"].startswith(rules.MARKER):
-            text = text or rules.render(rules.CLEARED)
+            text = text or decision.cleared
             if comment["body"] != text:
                 yield "PATCH", f"issues/comments/{comment['id']}", {"body": text}
             return

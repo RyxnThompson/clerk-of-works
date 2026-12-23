@@ -10,6 +10,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from tools.loop_guard import rules
+from tools.loop_guard.history import History
 
 from tests.test_loop_guard_rules import (
     AGENT,
@@ -20,6 +21,8 @@ from tests.test_loop_guard_rules import (
     REPO,
     ROOT,
     decide,
+    main_has_not_moved,
+    naming_main,
     report_body,
     review_body,
 )
@@ -64,7 +67,8 @@ class PullRequest338Tests(OwnerTest):
     def test_labels_after_each_review(self):
         path = ROOT / "tests/fixtures/loop_guard/pr-338.json"
         data = json.loads(path.read_text(encoding="utf-8"))
-        whole = rules.pull_from_api(data["pull"], data["reviews"], data["comments"], ci_green=True)
+        reviews = naming_main(data["reviews"])
+        whole = rules.pull_from_api(data["pull"], reviews, data["comments"], ci_green=True)
         briefs = {brief["id"]: rules.comment_from_api(brief) for brief in data["briefs"]}
         round_1, round_2, ready = "loop:round-1", "loop:round-2", "loop:ready"
         expected = [
@@ -82,7 +86,8 @@ class PullRequest338Tests(OwnerTest):
             reviews = whole.reviews[:step]
             pull = replace(whole, reviews=reviews, head=reviews[-1].commit)
             with self.subTest(step=step):
-                decision = rules.decide(pull, CONFIG, REPO, briefs.get)
+                history = History(main_has_not_moved)
+                decision = rules.decide(pull, CONFIG, REPO, briefs.get, history)
                 self.assertEqual((decision.labels, decision.problems), (labels, ()))
 
 
@@ -114,7 +119,8 @@ class OwnerRequestTests(OwnerTest):
         ready = replace(loop(10), author="bot", body=review_body("ready", "0"))
         asked = replace(owner(11), author="maintainer")
         pull = pull_of(ready, asked, author="bot", body="")
-        decision = rules.decide(pull, config, REPO, COMMENTS.get)
+        history = History(main_has_not_moved)
+        decision = rules.decide(pull, config, REPO, COMMENTS.get, history)
         self.assertNotIn("loop:ready", decision.labels)
         self.assertNotIn(rules.UNREADABLE, decision.problems)
 

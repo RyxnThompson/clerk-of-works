@@ -741,37 +741,29 @@ class StandInTests(CardCase):
 class NeverReadyTests(CardCase):
     """N1 to N4: `loop:ready` on code that nobody reviewed."""
 
-    @unittest.expectedFailure
     def test_n1_main_moved_while_the_review_was_under_way(self):
         platform = self.after_a_run(WORK, MAIN_2, [review(WORK, MAIN_1)])
         self.assert_not_ready("N1", platform)
 
-    @unittest.expectedFailure
     def test_n1_main_moved_after_the_review(self):
         platform = self.after_a_run(WORK, MAIN_2, [review(WORK, MAIN_1)], [READY])
         self.assert_not_ready("N1", platform)
 
-    @unittest.expectedFailure
     def test_n1_main_moved_and_it_clashes(self):
         self.assert_withheld("N1", WORK, MAIN_2, MAIN_1, clash=True)
 
-    @unittest.expectedFailure
     def test_n1_main_moved_twice_and_was_brought_in_once(self):
         self.assert_withheld("N1", WITH_2, MAIN_3, MAIN_2, base_sha=MAIN_2)
 
-    @unittest.expectedFailure
     def test_n1_main_was_replaced_by_another_commit(self):
         self.assert_withheld("N1", WORK, REPLACED, MAIN_1)
 
-    @unittest.expectedFailure
     def test_n1_the_platforms_own_check_is_off(self):
         self.assert_withheld("N1", WORK, MAIN_2, MAIN_1, up_to_date_required=False)
 
-    @unittest.expectedFailure
     def test_n1_the_pull_request_shows_a_newer_base_than_its_commit_holds(self):
         self.assert_withheld("N1", WORK, MAIN_2, MAIN_1, base_sha=MAIN_2)
 
-    @unittest.expectedFailure
     def test_n2_main_could_not_be_read(self):
         for failure in FAILURES:
             self.assert_withheld("N2", WORK, MAIN_2, MAIN_1, failure=failure)
@@ -783,7 +775,6 @@ class NeverReadyTests(CardCase):
             self.assert_does_not_say_moved("N5", platform)
 
     # from the review
-    @unittest.expectedFailure
     def test_n2_main_was_read_but_the_comparison_could_not_be(self):
         for failure in FAILURES:
             for labels in ((), (READY,)):
@@ -794,14 +785,12 @@ class NeverReadyTests(CardCase):
                     self.run_guard(platform)
                     self.assert_not_ready("N2", platform)
 
-    @unittest.expectedFailure
     def test_n2_the_merge_is_not_worked_out_yet(self):
         reviews = [review(WORK, MAIN_1)]
         platform = self.after_a_run(WORK, MAIN_2, reviews, [READY], reads_until_worked_out=99)
         self.assert_not_ready("N2", platform)
         self.assert_says_why("N2", platform, UNKNOWN)
 
-    @unittest.expectedFailure
     def test_n2_a_merge_not_worked_out_is_asked_again(self):
         reviews = [review(WORK, MAIN_1)]
         settings = {"clash": True, "reads_until_worked_out": 1}
@@ -810,7 +799,6 @@ class NeverReadyTests(CardCase):
         self.run_guard(platform)
         self.assert_says_why("N2", platform, CLASHES)
 
-    @unittest.expectedFailure
     def test_n3_the_review_names_a_newer_main_than_its_commit_holds(self):
         for labels in ((), (READY,)):
             platform = self.after_a_run(WORK, MAIN_2, [review(WORK, MAIN_2)], labels)
@@ -820,18 +808,15 @@ class NeverReadyTests(CardCase):
 class NamedMainTests(CardCase):
     """N4, by decision 1: the review names its main."""
 
-    @unittest.expectedFailure
     def test_n4_the_review_names_an_older_main(self):
         platform = self.after_a_run(WITH_2, MAIN_2, [review(WITH_2, MAIN_1)], base_sha=MAIN_2)
         self.assert_not_ready("N4", platform)
 
-    @unittest.expectedFailure
     def test_n4_main_was_moved_back(self):
         reviews = [review(WITH_2, MAIN_2)]
         platform = self.after_a_run(WITH_2, MAIN_1, reviews, [READY], base_sha=MAIN_2)
         self.assert_not_ready("N4", platform)
 
-    @unittest.expectedFailure
     def test_n4_the_review_names_no_main_that_can_be_read(self):
         for named in (None, "", "main", "f" * 40):
             for labels in ((), (READY,)):
@@ -995,7 +980,6 @@ class BroughtInTests(CardCase):
 class CountingTests(CardCase):
     """N5, N6 and E4: a moved main is not a stuck loop, and hides none."""
 
-    @unittest.expectedFailure
     def test_n5_a_moved_main_is_said_once_and_is_not_a_stuck_loop(self):
         for clash, words in ((False, NO_CLASH), (True, CLASHES)):
             reviews = [review(WORK, MAIN_1)]
@@ -1006,7 +990,6 @@ class CountingTests(CardCase):
             self.run_guard(platform)
             self.assertEqual(platform.writes[before:], [], "N5: a second run repeats nothing")
 
-    @unittest.expectedFailure
     def test_n5_main_moves_again_and_there_is_still_one_comment(self):
         platform = self.after_a_run(WORK, MAIN_2, [review(WORK, MAIN_1)], [READY])
         platform.main = MAIN_3
@@ -1021,7 +1004,6 @@ class CountingTests(CardCase):
             self.assert_not_stuck("N5", platform)
 
     # from the review of the second version
-    @unittest.expectedFailure
     def test_n5_main_moved_is_said_whatever_was_pushed_since(self):
         platform = self.after_a_run(PUSHED, MAIN_2, [review(WORK, MAIN_1)], [READY])
         self.assert_not_ready("N5", platform)
@@ -1073,7 +1055,6 @@ class CountingTests(CardCase):
             self.run_guard(platform)
             self.assert_stuck("N6", platform)
 
-    @unittest.expectedFailure
     def test_e4_a_fault_found_after_main_was_brought_in_is_an_ordinary_fix_round(self):
         reviews = [review(WORK, MAIN_1), changes(WITH_2, MAIN_2, "1", 11)]
         platform = self.after_a_run(WITH_2, MAIN_2, reviews, base_sha=MAIN_2)
@@ -1086,14 +1067,12 @@ class CountingTests(CardCase):
 
 
 class NowAndAfterTests(CardCase):
-    @unittest.expectedFailure
     def test_n7_the_comment_names_no_product(self):
         platform = self.after_a_run(WORK, MAIN_2, [review(WORK, MAIN_1)], [READY])
         self.assert_says_why("N7", platform, NO_CLASH)
         for product in ("github", "gitlab", "claude", "copilot", "kiro"):
             self.assertNotIn(product, platform.comments[0]["body"].lower(), "N7: a product")
 
-    @unittest.expectedFailure
     def test_e1_pull_request_343(self):
         for labelled in (False, True):
             platform, _ = recorded()
@@ -1103,7 +1082,6 @@ class NowAndAfterTests(CardCase):
             self.assert_not_ready("E1", platform)
             self.assert_says_why("E1", platform, NO_CLASH)
 
-    @unittest.expectedFailure
     def test_e2_main_moves_and_nobody_pushes(self):
         platform = self.after_a_run(WORK, MAIN_1, [review(WORK, MAIN_1)])
         self.assert_ready("E2", platform)
@@ -1121,7 +1099,6 @@ class NowAndAfterTests(CardCase):
             self.assert_ready("E3", platform)
             self.assert_does_not_say_moved("E3", platform)
 
-    @unittest.expectedFailure
     def test_e3_the_whole_way_round(self):
         """By decision 7, without a second review: only main was added, and cleanly."""
         platform = self.after_a_run(WORK, MAIN_2, [review(WORK, MAIN_1)], [READY])
@@ -1135,7 +1112,6 @@ class NowAndAfterTests(CardCase):
         self.assert_does_not_say_moved("E3", platform)
         self.assertEqual(len(platform.comments), 1, "E3: still one comment")
 
-    @unittest.expectedFailure
     def test_e3_the_whole_way_round_with_a_review(self):
         """The same file changed on both sides, so the new commit waits for its own review."""
         both = {"src/app.py": file("both")}
@@ -1153,7 +1129,6 @@ class NowAndAfterTests(CardCase):
         self.assert_does_not_say_moved("E3", platform)
         self.assertEqual(len(platform.comments), 1, "E3: still one comment")
 
-    @unittest.expectedFailure
     def test_e3_only_main_was_added_and_cleanly(self):
         for case, reviewed, held, head, main in (
             ("once", WORK, MAIN_1, WITH_2, MAIN_2),
@@ -1171,7 +1146,6 @@ class NowAndAfterTests(CardCase):
         platform = self.after_a_run(WITH_2, MAIN_2, [review(WORK, MAIN_1)], files=files)
         self.assertEqual(platform.labels, {READY}, "E3: task notes changed on both sides")
 
-    @unittest.expectedFailure
     def test_e3_pull_requests_355_357_and_348(self):
         """Their reviews were written before the field existed, so they name no main, and give no
         label (N4). With the main that each commit holds written in, they do. #348 was stuck: the
@@ -1191,7 +1165,6 @@ class NowAndAfterTests(CardCase):
             self.run_guard(platform)
             self.assertIn(READY, platform.labels, f"E3: pull request {number}")
 
-    @unittest.expectedFailure
     def test_e3_catching_up_again_and_again_uses_no_fix_round(self):
         """By decision 3 every loop does this at each merge, so it is the ordinary way."""
         platform = self.after_a_run(WORK, MAIN_1, [review(WORK, MAIN_1)])
