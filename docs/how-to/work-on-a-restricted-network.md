@@ -32,9 +32,9 @@ Never turn certificate checking off to make a tool work. That hides the inspecti
 semgrep_configs = [".clerk/semgrep/rules.yml"]
 ```
 
-In CI, a scan that did not run or did not finish fails the job, whatever `fail_on` and `ci_fail_on` say. That means Semgrep is missing, cannot start, times out, exits with an error (which is what happens when the rules cannot be fetched) or prints no report. Anywhere else, the commit and push hooks included, the same problem is a warning and changes no exit code. Two results still pass in CI:
+In CI, a scan that did not run or did not finish fails the job, whatever `fail_on` and `ci_fail_on` say. That means Semgrep is missing, cannot start, times out, exits with an error (which is what happens when the rules cannot be fetched) or prints no report. Anywhere else, the push hook's `scan` step included, the same problem is a warning, which fails `clerk scan` only where `fail_on = "warn"`. Two results do not fail CI:
 
-- **A scan that finished but lists errors**, such as a file Semgrep could not read. It warns.
+- **A scan that finished but lists errors**, such as a file Semgrep could not read. It warns, so it fails only where `fail_on = "warn"`.
 - **A change with no added lines to scan**, with or without Semgrep.
 
 This is a change in behaviour. A CI job of your own that runs `clerk scan` without Semgrep now fails until the job installs it (`pip install semgrep`). The pipelines `clerk init --ci` writes already do.

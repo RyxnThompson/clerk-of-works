@@ -90,29 +90,35 @@ class ScanInCITests(unittest.TestCase):
         with _scanner(script), _ci(ci):
             return _clerk(repo.root, "scan", *mode)
 
-    def _assert_fails_only_in_ci(self, *scripts: str | None, config: str = "") -> None:
+    def _assert_fails_only_in_ci(self, says: str, *scripts: str | None, config: str = "") -> None:
+        """Each script ends in the finding that ``says`` so: a block in CI, a warning elsewhere."""
         places = (("true", (1, "[block]")), (None, (0, "[warn]")))
         for mode in MODES:
             repo = self._repo(config, commit=mode == BASE)
             for script, (ci, expected) in itertools.product(scripts, places):
                 with self.subTest(script=script, mode=mode, ci=ci):
                     code, [line] = self._scan(repo, script, mode, ci)
-                    self.assertEqual((code, line.split(" security-scan: ")[0]), expected, line)
+                    level, message = line.split(" security-scan: ")
+                    self.assertEqual((code, level), expected, line)
+                    self.assertEqual(message[: len(says)], says)
 
     def test_a_missing_scanner(self):
-        self._assert_fails_only_in_ci(None)
+        self._assert_fails_only_in_ci("Semgrep is not installed", None)
 
     def test_a_scanner_that_cannot_start(self):
-        self._assert_fails_only_in_ci("#!/no/such/interpreter\n")
+        says = "security analysis failed: Semgrep could not be started: "
+        self._assert_fails_only_in_ci(says, "#!/no/such/interpreter\n")
 
     @unittest.skipIf(os.name == "nt", NO_STAND_IN)
     def test_a_scanner_that_times_out(self):
-        slow = "#!/bin/sh\nexec sleep 30\n"
-        self._assert_fails_only_in_ci(slow, config="[security]\ntimeout = 1\n")
+        slow = "#!/bin/sh\nexec /bin/sleep 30\n"  # by its path: only git's folder is on the PATH
+        says = "security analysis timed out"
+        self._assert_fails_only_in_ci(says, slow, config="[security]\ntimeout = 1\n")
 
     @unittest.skipIf(os.name == "nt", NO_STAND_IN)
     def test_a_scanner_that_exits_with_an_error_or_prints_no_report(self):
         self._assert_fails_only_in_ci(
+            NOT_FINISHED.split("(")[0],
             _prints("", 1),
             _prints("", 2),
             _prints({"results": [], "errors": []}, 7),
