@@ -553,14 +553,19 @@ def _renames(root: Path) -> str:
     return "--no-renames" if wanted.strip() == "false" else "-M"
 
 
+# A branch's own .gitmodules can tell git to leave a submodule out of what it lists.
+_ALL_SUBMODULES = "--ignore-submodules=none"
+
+
 def _comparison(root: Path, mode: str, base: str | None) -> list[str]:
     """The git command that lists what a commit ("staged"), the working folder
     ("worktree", see ``_all_staged``) or a branch ("base") changes."""
     if mode == "base":
-        return ["diff-tree", "-r", "-M", merge_base(root, str(base), "HEAD"), "HEAD"]
+        fork = merge_base(root, str(base), "HEAD")
+        return ["diff-tree", "-r", "-M", _ALL_SUBMODULES, fork, "HEAD"]
     start = head(root) or _empty_tree(root)
     renames = _renames(root) if mode == "worktree" else "-M"
-    return ["diff-index", "--cached", "--ita-invisible-in-index", renames, start]
+    return ["diff-index", "--cached", "--ita-invisible-in-index", _ALL_SUBMODULES, renames, start]
 
 
 def inventory(root: Path, args: list[str]) -> list[Entry]:
@@ -933,7 +938,8 @@ def _all_staged(root: Path) -> Iterator[dict[str, str]]:
             os.utime(copy, ns=(times.st_atime_ns, times.st_mtime_ns))
         with _environment(GIT_INDEX_FILE=copy.as_posix()):
             try:
-                fields = _plumb(root, "diff-files", "--name-status", "-z").split(b"\0")
+                listed = _plumb(root, "diff-files", _ALL_SUBMODULES, "--name-status", "-z")
+                fields = listed.split(b"\0")
                 changed = dict(zip(fields[1::2], fields[::2], strict=False))
                 # By force: git will not look for a file in a folder that is now a link.
                 gone = [name for name, status in changed.items() if status == b"D"]
@@ -962,7 +968,8 @@ def _collect_worktree(root: Path) -> list[FileChange]:
 def collect_commit(root: Path, parent: str, sha: str, trusted: str) -> list[FileChange]:
     """What the commit ``sha`` changes compared with ``parent``."""
     try:
-        return _read(root, ["diff-tree", "-r", _renames(root), parent, sha], trusted)
+        args = ["diff-tree", "-r", _ALL_SUBMODULES, _renames(root), parent, sha]
+        return _read(root, args, trusted)
     except (GitError, subprocess.TimeoutExpired) as exc:
         return [_unread(exc)]
 

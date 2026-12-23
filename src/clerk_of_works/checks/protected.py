@@ -66,7 +66,8 @@ def check(changes: list[FileChange], config: Config) -> list[Finding]:
     for change in changes:
         for path, link, what in _ends(change):
             own = path.lower().startswith(_LOCAL) and change.entry and not change.entry.tracked
-            named = matches_any(path, patterns, ignore_case=True)
+            # A pattern's `**` stops at a line break, which a file name may hold.
+            named = matches_any(path.replace("\n", " "), patterns, ignore_case=True)
             if own or path in found or not (named or (link and path.lower() in folders)):
                 continue
             message = f"{what}, which can change how work is checked or what agents are told"

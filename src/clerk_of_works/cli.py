@@ -424,7 +424,9 @@ def _print_findings(
         if notes:  # in the CI log as well, where the report itself goes to a file
             print(notes, file=sys.stderr)
         return
-    if len(findings) > SUMMARY_THRESHOLD and not args.full:
+    # What the summary would list in full anyway is no reason to group the rest.
+    grouped = sum(not f.always_listed for f in findings)
+    if grouped > SUMMARY_THRESHOLD and not args.full:
         print(render_summary(findings, report.ran))
         print("Add --full to list every finding, or --format json for tools.")
     else:

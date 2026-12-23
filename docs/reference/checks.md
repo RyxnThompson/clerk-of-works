@@ -65,9 +65,9 @@ It has limits:
 - **A commit that changes no files**, such as an empty acceptance commit. There is nothing for the hook to check.
 - **A commit made on a hosting platform's website**: its committer address is in `[provenance] platform_committers`, by default `noreply@github.com`. GitHub gives that address to web edits and applied review suggestions.
 
-An acceptance does not clear `unchecked-commit`: it is only [shown as a claim](../explanation/exceptions.md#a-claim-changes-nothing). Install the hooks and make the commit again.
-
 This is a signal, not a control. Anyone can set a committer address, and a commit an agent makes through GitHub's API carries the same one. Read the note to see which commits had no local checks.
+
+An acceptance does not clear `unchecked-commit`: it is only [shown as a claim](../explanation/exceptions.md#a-claim-changes-nothing). Install the hooks and make the commit again.
 
 ### Test weakening on a branch
 

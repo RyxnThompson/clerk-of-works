@@ -26,7 +26,7 @@ The file is local and never meant to be committed. Where a branch is judged (`cl
 
 The clerk cannot tell who wrote a trailer or the local list. A branch can write a trailer for its own finding, because the id is a hash of text the branch made. So no output says that a person accepted anything.
 
-An accepted finding no longer fails the check. It stays in the output of every `clerk check` (text, JSON, SARIF, JUnit and code quality) and in `clerk task summary`, with the severity `accepted`. Its message says what accepted it and the reason given there: `accepted by commit trailer in <commit> (reason given: "...")` or `accepted by the local list .clerk/local/accepted.json (reason given: "...")`, followed by `and the clerk cannot tell who wrote it`. The reason is text a branch can write, so it is shown in quotes, cut at 120 characters, with control characters, quotes and brackets that could hide text or make a link replaced. The decision stays with the reviewer, who sees every exception where they read the results. A person's route is unchanged: run `clerk accept <id> --reason "why"`, commit, and CI passes with the finding still listed.
+An accepted finding no longer fails the check. It stays in the output of every `clerk check` (text, JSON, SARIF, JUnit and code quality) and in `clerk task summary`, with the severity `accepted`. Its message says what accepted it and the reason given there: `accepted by commit trailer in <commit> (reason given: "...")` or `accepted by the local list .clerk/local/accepted.json (reason given: "...")`, followed by `and the clerk cannot tell who wrote it`. The reason is text a branch can write, so it is shown in quotes, cut at 120 characters, with control characters, quotes and brackets that could hide text or make a link replaced. The decision stays with the reviewer, who sees each exception where they read the results. A person's route is unchanged: run `clerk accept <id> --reason "why"`, commit, and CI passes with the finding still listed.
 
 A squash merge keeps the trailers only if the squashed message keeps the commit bodies, which is GitHub's default.
 
@@ -37,7 +37,7 @@ A squash merge keeps the trailers only if the squashed message keeps the commit 
 - The first two are notices, which fail nothing. A person reviews the change, and the merge is the acceptance.
 - `unchecked-commit` still fails where its level does. Install the hooks and make the commit again.
 
-Clerk only reports here. The control is your platform's code-owner review, if it is turned on. Two things get past the report: a branch that edits the job that runs Clerk can hide it, and a typed `Clerk-Checked` line is believed.
+Clerk only reports here. The control is your platform's code-owner review, if it is turned on. Two things get past the report: a branch that edits the job that runs Clerk can hide it, accepted findings included, and a typed `Clerk-Checked` line is believed.
 
 ## Why red lines cannot be accepted
 

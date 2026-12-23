@@ -3,6 +3,7 @@ own tests, in ``test_card_133.py``, run Clerk as a separate program."""
 
 import json
 import os
+import subprocess
 import unittest
 
 from clerk_of_works import accept, caught, checks, config, findings, git, hooks, rules
@@ -85,6 +86,46 @@ class NamedTests(unittest.TestCase):
                     repo.git("rm", "-q", "--cached", path)
                     self.assertEqual(_named(repo), {path: gone})
 
+    def test_a_submodule_is_named_whatever_gitmodules_says_to_ignore(self):
+        text = '[submodule "x"]\n\tpath = .claude\n\turl = ../x\n\tignore = all\n'
+        named = {".claude": "puts a link or a submodule here"}
+        with TempRepo() as repo:
+            repo.stage(".gitmodules", text)
+            _entry(repo, SUBMODULE, ".claude")
+            self.assertEqual(_named(repo), named)
+            (repo.root / ".claude").mkdir()  # as a clone leaves it, with nothing in it
+            self.assertEqual(_named(repo, "worktree"), named)
+            _commit(repo)
+            self.assertEqual(_named(repo, "base", "HEAD~1"), named)
+            (change,) = (c for c in git.collect_commit(repo.root, "HEAD~1", "HEAD", "HEAD~1")
+                         if c.path == ".claude")  # fmt: skip
+            self.assertTrue(change.entry.is_link)
+
+    def test_a_submodule_moved_on_in_the_working_folder_is_named_too(self):
+        with TempRepo() as repo:
+            inner = repo.write(".claude/settings.json", "{}\n").parent
+            who = ("-c", "user.name=T", "-c", "user.email=t@example.invalid")
+            commit = ("-C", str(inner), *who, "commit", "-q", "--allow-empty", "-m", "x")
+            repo.git("-C", str(inner), "init", "-q")
+            repo.git(*commit)
+            repo.stage(".gitmodules", '[submodule "x"]\n\tpath = .claude\n\tignore = all\n')
+            _entry(repo, SUBMODULE, ".claude")
+            ident = repo.git("-C", str(inner), "rev-parse", "HEAD").strip()
+            repo.git("update-index", "--cacheinfo", f"{SUBMODULE},{ident},.claude")
+            _commit(repo)
+            self.assertEqual(_named(repo, "worktree"), {})
+            repo.git(*commit)
+            self.assertEqual(_named(repo, "worktree"), {".claude": "changes this file"})
+
+    def test_a_line_break_in_a_name_does_not_hide_it(self):
+        with TempRepo() as repo:
+            name = ".github/workflows/a\nb.yml"
+            blob = repo.git("rev-parse", "HEAD:README.md").strip()
+            entry = f"100644 {blob}\t{name}\0"
+            subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=repo.root,
+                           input=entry.encode(), check=True)  # fmt: skip
+            self.assertEqual(_named(repo), {name: "adds this file"})
+
     def test_a_link_moved_away_from_a_folder_is_named(self):
         with TempRepo() as repo:
             _entry(repo, LINK, ".claude")
@@ -163,6 +204,18 @@ class WorktreeTests(unittest.TestCase):
                 repo.git("-C", str(inner), *who, *args)
             named = {".claude": "puts a link or a submodule here"}
             self.assertEqual(_named(repo, "worktree"), named)
+
+
+class LongReportTests(unittest.TestCase):
+    def test_many_notices_do_not_hide_where_the_other_findings_are(self):
+        with TempRepo() as repo:
+            for n in range(26):
+                repo.stage(f".github/workflows/{n}.yml", "name: x\n")
+            repo.stage(".env", "x\n")
+            code, out, _ = _run(repo, "check", "--staged")
+            self.assertEqual(code, 1, out)
+            self.assertIn(".env [block] forbidden-files: ", out)
+            self.assertIn("clerk: 1 blocking, 0 warnings, 26 to review (27 files,", out)
 
 
 class IdTests(unittest.TestCase):

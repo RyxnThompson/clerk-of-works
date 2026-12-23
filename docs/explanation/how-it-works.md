@@ -24,7 +24,7 @@ A change to a tracked file is read the same way at commit, in CI, by `clerk chec
 
 ## What never bends
 
-A few rules never bend, in any layer: secrets, forbidden files (such as `.env`), protected paths (the clerk's own config and your CI files) and hook bypasses such as an agent accepting its own finding. Their exceptions are always visible in the change itself, such as a `clerk:allow-secret` comment. A force push to main is not one of these rules: your hosting platform's branch rule refuses it, if you have turned the rule on.
+A few rules never bend: secrets, forbidden files (such as `.env`), protected paths (the clerk's own config and your CI files) and hook bypasses such as an agent accepting its own finding. Protected paths are refused while an agent works. At commit and in CI a change to one is [named for a person to review](../reference/checks.md#changes-to-what-judges-a-change), whoever made it. Their exceptions are always visible in the change itself, such as a `clerk:allow-secret` comment. A force push to main is not one of these rules: your hosting platform's branch rule refuses it, if you have turned the rule on.
 
 Everything else can be tuned in `.clerk/config.toml`, and a person can accept a wrong finding once, on record, with `clerk accept <id>`. An agent that runs it is refused. [Why exceptions work this way](exceptions.md) explains the reasoning.
 
