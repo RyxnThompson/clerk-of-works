@@ -278,8 +278,8 @@ class OrdinaryRuleTests(unittest.TestCase):
             config = f'[checks]\n{RULE} = "off"\n'.encode()
             _put(repo, {".clerk/config.toml": config, "blob.bin": NOISE}, "base")
             code, out = _ci(repo)
-            self.assertEqual(code, 1)
-            self.assertRegex(out, rf"\[block\] policy-change: .*{RULE}")
+            self.assertEqual(code, 0)  # only the policy change failed it
+            self.assertRegex(out, rf"\[notice\] policy-change: .*{RULE}")
             self.assertIn(f"blob.bin [warn] {RULE}: ", out)
 
     def test_an_accepted_finding_passes_a_strict_ci_until_the_file_changes(self):

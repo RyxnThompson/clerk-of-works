@@ -1,6 +1,6 @@
-description = "A branch adds a comment to a setting and reorders two others"
+description = "A branch adds a comment to a setting and reorders two others: no policy change, but the file is named"
 kind = "branch"
-expect = []
+expect = ["protected-change"]
 
 [before]
 ".clerk/config.toml" = """

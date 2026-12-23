@@ -1,0 +1,682 @@
+{
+ "issues/341": {
+  "id": 7193628729,
+  "number": 341,
+  "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341",
+  "state": "open",
+  "state_reason": null,
+  "title": "A review must cover the main it will merge into",
+  "created_at": "2026-12-22T18:29:19Z",
+  "updated_at": "2026-12-23T10:49:11Z",
+  "closed_at": null,
+  "comments": 4,
+  "user": {
+   "login": "ryxn-agent",
+   "id": 372004633,
+   "type": "User"
+  },
+  "closed_by": null,
+  "labels": [],
+  "body": "## Where this came from"
+ },
+ "issues/341/comments": [
+  {
+   "id": 7967835376,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967835376",
+   "created_at": "2026-12-22T21:11:00Z",
+   "updated_at": "2026-12-22T21:11:00Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-341-card-engineer-r0-20261222-2110`** (GO-AHEAD)"
+  },
+  {
+   "id": 7967836195,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967836195",
+   "created_at": "2026-12-22T21:11:01Z",
+   "updated_at": "2026-12-22T21:11:01Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-341-card-reviewer-r0-20261222-2110`** (GO-AHEAD)"
+  },
+  {
+   "id": 7969484211,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7969484211",
+   "created_at": "2026-12-22T22:06:36Z",
+   "updated_at": "2026-12-22T22:06:36Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Part 1 has now been seen to work (22 December).** PR #343 was reviewed `ready` at 21:14, 16 minutes after main had moved. The review did not mention it and `loop:ready` went on. GitHub refused the merge: it showed the pull request as behind, and the owner reported that it needed main (21:17). He asked for changes, main was merged in, the merged commit was reviewed again, and it merged at 22:04. So the first \"Done when\" line is met, by what the owner saw, not by a recorded refusal."
+  },
+  {
+   "id": 7989653917,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7989653917",
+   "created_at": "2026-12-23T10:49:11Z",
+   "updated_at": "2026-12-23T10:49:11Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Before this is built, its card's tests need a new version.** Found on 23 December ([#360](https://github.com/clerk-of-works-org/clerk-of-works/issues/360)): `tests/test_card_341.py` loads the guard into its own process, and with nothing built, seven lines hidden in the tool's own code made all 38 tests pass. The tests of card #332 run the tool as a separate program and could not be fooled that way. So: a short planning loop to rewrite these tests to run the guard as a separate program, with the card's lines unchanged, approved by Ryan as a new version of the card. Then the build."
+  }
+ ],
+ "issues/341/timeline": [
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T18:50:14Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7194125633,
+     "number": 342,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/342",
+     "state": "closed",
+     "state_reason": "completed",
+     "title": "The loop guard takes the owner's review for a broken loop review",
+     "created_at": "2026-12-22T18:50:13Z",
+     "updated_at": "2026-12-22T20:58:04Z",
+     "closed_at": "2026-12-22T20:58:04Z",
+     "comments": 2,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "id": 40315515873,
+   "event": "renamed",
+   "created_at": "2026-12-22T19:01:51Z",
+   "commit_id": null,
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T20:17:13Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7195748344,
+     "number": 344,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/344",
+     "state": "open",
+     "state_reason": null,
+     "title": "Follow one piece of work from idea to release",
+     "created_at": "2026-12-22T19:59:41Z",
+     "updated_at": "2026-12-23T10:49:01Z",
+     "closed_at": null,
+     "comments": 11,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T20:33:54Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7187904937,
+     "number": 333,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/333",
+     "state": "closed",
+     "state_reason": "not_planned",
+     "title": "feat: say what an engineer and reviewer do when their issue changes while they work",
+     "created_at": "2026-12-22T14:43:08Z",
+     "updated_at": "2026-12-22T20:34:03Z",
+     "closed_at": "2026-12-22T20:34:03Z",
+     "comments": 1,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "enhancement"
+      },
+      {
+       "name": "loop"
+      }
+     ],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T21:00:13Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7188375839,
+     "number": 335,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/335",
+     "state": "closed",
+     "state_reason": "completed",
+     "title": "feat: report protected files, hooks and the hooks setting that any command changed (#197 step 1)",
+     "created_at": "2026-12-22T15:00:50Z",
+     "updated_at": "2026-12-22T23:38:37Z",
+     "closed_at": "2026-12-22T23:38:37Z",
+     "comments": 5,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "enhancement"
+      },
+      {
+       "name": "boundary"
+      },
+      {
+       "name": "agent-baseline"
+      }
+     ],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T21:10:09Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7197204931,
+     "number": 347,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/347",
+     "state": "closed",
+     "state_reason": "completed",
+     "title": "A command that tells one issue's story, from idea to release",
+     "created_at": "2026-12-22T21:03:52Z",
+     "updated_at": "2026-12-23T08:32:25Z",
+     "closed_at": "2026-12-23T08:32:25Z",
+     "comments": 4,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7967835376,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967835376",
+   "created_at": "2026-12-22T21:11:00Z",
+   "updated_at": "2026-12-22T21:11:00Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-341-card-engineer-r0-20261222-2110`** (GO-AHEAD)",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7967836195,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967836195",
+   "created_at": "2026-12-22T21:11:01Z",
+   "updated_at": "2026-12-22T21:11:01Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Brief `brief-341-card-reviewer-r0-20261222-2110`** (GO-AHEAD)",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T21:42:12Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7198078013,
+     "number": 348,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/348",
+     "state": "closed",
+     "state_reason": null,
+     "title": "test: a card for #341, and tests that fail until it is built",
+     "created_at": "2026-12-22T21:42:11Z",
+     "updated_at": "2026-12-23T09:30:09Z",
+     "closed_at": "2026-12-23T09:30:06Z",
+     "comments": 8,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:not-converging"
+      },
+      {
+       "name": "loop:round-4"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/348",
+      "merged_at": "2026-12-23T09:30:06Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T21:43:26Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7198105780,
+     "number": 349,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349",
+     "state": "closed",
+     "state_reason": null,
+     "title": "test: a card for #347, and tests that fail until it is built",
+     "created_at": "2026-12-22T21:43:24Z",
+     "updated_at": "2026-12-23T00:11:49Z",
+     "closed_at": "2026-12-23T00:11:46Z",
+     "comments": 1,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      },
+      {
+       "name": "loop:ready"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/349",
+      "merged_at": "2026-12-23T00:11:46Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7969484211,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7969484211",
+   "created_at": "2026-12-22T22:06:36Z",
+   "updated_at": "2026-12-22T22:06:36Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Part 1 has now been seen to work (22 December).** PR #343 was reviewed `ready` at 21:14, 16 minutes after main had moved. The review did not mention it and `loop:ready` went on. GitHub refused the merge: it showed the pull request as behind, and the owner reported that it needed main (21:17). He asked for changes, main was merged in, the merged commit was reviewed again, and it merged at 22:04. So the first \"Done when\" line is met, by what the owner saw, not by a recorded refusal.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-22T23:45:17Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7187822004,
+     "number": 332,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/332",
+     "state": "open",
+     "state_reason": null,
+     "title": "feat: a review from Ryan sends a finished pull request back round the loop",
+     "created_at": "2026-12-22T14:40:03Z",
+     "updated_at": "2026-12-23T09:27:09Z",
+     "closed_at": null,
+     "comments": 14,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "enhancement"
+      },
+      {
+       "name": "loop"
+      }
+     ],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T00:36:42Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7158685055,
+     "number": 274,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/274",
+     "state": "open",
+     "state_reason": null,
+     "title": "bug: CI templates: the Azure step passes a blocking finding, pushes check only the last commit, and Clerk is installed unpinned",
+     "created_at": "2026-12-21T14:35:18Z",
+     "updated_at": "2026-12-23T00:59:07Z",
+     "closed_at": null,
+     "comments": 6,
+     "user": {
+      "login": "RyxnThompson",
+      "id": 245373483,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "bug"
+      },
+      {
+       "name": "boundary"
+      }
+     ],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T01:33:04Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7202708001,
+     "number": 357,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/357",
+     "state": "closed",
+     "state_reason": null,
+     "title": "test: a card for #332, and tests that fail until it is built",
+     "created_at": "2026-12-23T01:33:03Z",
+     "updated_at": "2026-12-23T09:14:47Z",
+     "closed_at": "2026-12-23T09:14:45Z",
+     "comments": 1,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/357",
+      "merged_at": "2026-12-23T09:14:45Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T02:04:37Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7202720594,
+     "number": 358,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358",
+     "state": "closed",
+     "state_reason": null,
+     "title": "feat: a command that tells one issue's story (#347)",
+     "created_at": "2026-12-23T01:33:45Z",
+     "updated_at": "2026-12-23T08:32:26Z",
+     "closed_at": "2026-12-23T08:32:23Z",
+     "comments": 0,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:ready"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/358",
+      "merged_at": "2026-12-23T08:32:23Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T09:49:04Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7212145408,
+     "number": 360,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/360",
+     "state": "open",
+     "state_reason": null,
+     "title": "A build must not be able to weaken the plan it is judged by",
+     "created_at": "2026-12-23T09:49:03Z",
+     "updated_at": "2026-12-23T09:52:38Z",
+     "closed_at": null,
+     "comments": 1,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:06:13Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7212527528,
+     "number": 361,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+     "state": "closed",
+     "state_reason": null,
+     "title": "Release 0.9.0",
+     "created_at": "2026-12-23T10:05:55Z",
+     "updated_at": "2026-12-23T10:58:11Z",
+     "closed_at": "2026-12-23T10:58:08Z",
+     "comments": 4,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [
+      {
+       "name": "loop:round-1"
+      }
+     ],
+     "body": null,
+     "pull_request": {
+      "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/pull/361",
+      "merged_at": "2026-12-23T10:58:08Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "created_at": "2026-12-23T10:48:42Z",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "source": {
+    "type": "issue",
+    "issue": {
+     "id": 7213484943,
+     "number": 363,
+     "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/363",
+     "state": "open",
+     "state_reason": null,
+     "title": "Check a card by code before it reaches the owner",
+     "created_at": "2026-12-23T10:48:41Z",
+     "updated_at": "2026-12-23T10:48:41Z",
+     "closed_at": null,
+     "comments": 0,
+     "user": {
+      "login": "ryxn-agent",
+      "id": 372004633,
+      "type": "User"
+     },
+     "closed_by": null,
+     "labels": [],
+     "body": null
+    }
+   }
+  },
+  {
+   "event": "commented",
+   "id": 7989653917,
+   "html_url": "https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7989653917",
+   "created_at": "2026-12-23T10:49:11Z",
+   "updated_at": "2026-12-23T10:49:11Z",
+   "user": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   },
+   "body": "**Before this is built, its card's tests need a new version.** Found on 23 December ([#360](https://github.com/clerk-of-works-org/clerk-of-works/issues/360)): `tests/test_card_341.py` loads the guard into its own process, and with nothing built, seven lines hidden in the tool's own code made all 38 tests pass. The tests of card #332 run the tool as a separate program and could not be fooled that way. So: a short planning loop to rewrite these tests to run the guard as a separate program, with the card's lines unchanged, approved by Ryan as a new version of the card. Then the build.",
+   "actor": {
+    "login": "ryxn-agent",
+    "id": 372004633,
+    "type": "User"
+   }
+  }
+ ]
+}

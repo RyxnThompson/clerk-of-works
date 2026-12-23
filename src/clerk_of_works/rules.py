@@ -41,16 +41,27 @@ RULES: dict[str, dict[str, str]] = {
         "why": "Bypassing a failing check hides the problem instead of fixing it.",
         "fix": "Fix what the check found.",
     },
+    "protected-change": {
+        "what": "A change adds, edits, deletes, moves or replaces a file that decides how work "
+        "is checked or what agents are told: the clerk's settings, agent rules and hooks, CI "
+        "config, the list of code owners, and any other path in [paths] protected or reported. "
+        "protected-paths is another rule: it stops an agent editing one in its session.",
+        "why": "Such a change can weaken the checks that judge it, so a person should know of "
+        "it. It is only a report: it fails no check and refuses no push, whatever the settings "
+        "or an acceptance say. A branch that edits the job that runs the clerk can hide this "
+        "report. An edit to the file a link points to is not named either.",
+        "fix": "A person reviews the change before it is merged. To enforce that, have the "
+        "platform that hosts the repository require an approval from the owner of these files.",
+    },
     "policy-change": {
         "what": "A branch changes the clerk config (.clerk/config.toml), adds git attributes "
         "(binary, -diff) that stop git showing a file's changed lines, or commits the local "
         "list of accepted findings (.clerk/local/accepted.json).",
         "why": "A branch is judged by its base branch's policy, so it cannot relax the rules "
-        "for itself. The change is still reported, so a person decides on it instead of it "
-        "slipping in unreviewed.",
-        "fix": "A person reviews the change and accepts it with `clerk accept <id>`. Remove "
-        "attributes that were added only to quieten the clerk. An accepted one passes "
-        "but stays listed as [accepted], with what accepted it, for the reviewer to check.",
+        "for itself. The change is still reported, for the person who reviews the branch. It "
+        "fails no check and refuses no push, whatever the settings or an acceptance say.",
+        "fix": "A person reviews the change before it is merged: the merge is what accepts it. "
+        "Remove attributes that were added only to quieten the clerk.",
     },
     "unchecked-commit": {
         "what": "A commit in the branch has no Clerk-Checked line, which the clerk's commit "
@@ -60,7 +71,8 @@ RULES: dict[str, dict[str, str]] = {
         "why": "Agent hosts and fresh clones often run without the clerk's git hooks, and "
         "nothing else says so. Then the local checks were probably skipped for that commit. "
         "It is a signal, not a control: anyone can type the line or set a committer address.",
-        "fix": "Install the clerk's git hooks (`clerk init` or `mise run hooks`). Keep commit "
+        "fix": "Install the clerk's git hooks (`clerk init` or `mise run hooks`) and make the "
+        "commit again: an acceptance does not clear this, and is shown as a claim. Keep commit "
         "messages when squash merging, or the mark is lost. Turn on with [provenance] "
         "require_checked.",
     },

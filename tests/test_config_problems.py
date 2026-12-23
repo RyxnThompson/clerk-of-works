@@ -469,7 +469,8 @@ class BranchTests(unittest.TestCase):
             repo.stage(CONFIG, BROKEN)
             repo.git("commit", "-qm", "break")
             found, code = self._judged(repo)
-            self.assertEqual(sorted(found), [("not-checked", "block"), ("policy-change", "block")])
+            told = [("policy-change", "notice"), ("protected-change", "notice")]
+            self.assertEqual(sorted(found), [("not-checked", "block"), *told])
             self.assertEqual(code, 1)
 
     def test_a_branch_that_adds_a_broken_config_is_told(self):
@@ -480,15 +481,16 @@ class BranchTests(unittest.TestCase):
             self.assertIn(("not-checked", "block"), self._judged(repo)[0])
 
     def test_a_branch_that_repairs_or_removes_the_config_only_changes_policy(self):
+        told = [("protected-change", "notice"), ("policy-change", "notice")]
         for broken in (BROKEN, "[x", "paths = 3\n"):
             with self.subTest(broken), TempRepo() as repo:
                 self._repo(repo, broken)
                 repo.stage(CONFIG, GOOD)
                 repo.git("commit", "-qm", "repair")
-                self.assertEqual(self._judged(repo), ([("policy-change", "block")], 1))
+                self.assertEqual(self._judged(repo), (told, 0))
                 repo.git("rm", "-q", CONFIG)
                 repo.git("commit", "-qm", "remove")
-                self.assertEqual(self._judged(repo)[0], [("policy-change", "block")])
+                self.assertEqual(self._judged(repo), (told, 0))
 
     def test_a_branch_that_never_touched_it_is_judged_by_the_base_tip(self):
         with TempRepo() as repo:
@@ -520,7 +522,7 @@ class BranchTests(unittest.TestCase):
             self._repo(repo, GOOD)
             _write(repo, b"\xef\xbb\xbf" + GOOD.encode())
             repo.git("commit", "-qam", "mark")
-            self.assertEqual(self._judged(repo), ([], 0))
+            self.assertEqual(self._judged(repo), ([("protected-change", "notice")], 0))
 
     def test_the_pre_push_step_refuses_the_push(self):
         with TempRepo() as repo:

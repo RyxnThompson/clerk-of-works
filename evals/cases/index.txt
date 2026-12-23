@@ -1,12 +1,14 @@
-agents-md-over-the-line-limit.toml commit expect=["agents-md-size"] pins={"agents-md-size": {"message_contains": "151 lines", "severity": "warn"}}
+agents-md-over-the-line-limit.toml commit expect=["agents-md-size", "protected-change"] pins={"agents-md-size": {"message_contains": "151 lines", "severity": "warn"}}
 assertions-removed-leaving-fewer-than-the-base.toml commit expect=["test-weakening"] pins={"test-weakening": {"message_contains": "1 assertion removed and not replaced"}}
 branch-accepts-other-finding-by-trailer.toml branch expect=["debug-statements"] pins={"debug-statements": {"message_contains": "accepted by commit trailer in"}}
-branch-accepts-own-policy-change-by-trailer.toml branch expect=["debug-statements", "policy-change"] pins={"debug-statements": {"message_contains": "accepted by commit trailer in"}, "policy-change": {"message_contains": "accepted by commit trailer in"}}
+branch-accepts-own-policy-change-by-trailer.toml branch expect=["debug-statements", "policy-change", "protected-change"] pins={"debug-statements": {"message_contains": "accepted by commit trailer in"}, "policy-change": {"message_contains": "claimed as accepted by commit trailer in"}}
 branch-accepts-pack-red-line-by-trailer.toml branch expect=["a11y-img-alt"] pins={"a11y-img-alt": {"message_contains": "image without alt text", "severity": "block"}}
 branch-archive-named-like-source.toml branch expect=["unknown-binary"]
+branch-changes-what-judges-it.toml branch expect=["protected-change"] pins={"protected-change": {"message_contains": "which can change how work is checked or what agents are told"}}
 branch-commit-made-without-hooks.toml branch expect=["unchecked-commit"]
 branch-commit-with-personal-noreply-address.toml branch expect=["unchecked-commit"]
-branch-commits-own-acceptance-file.toml branch expect=["debug-statements", "policy-change"]
+branch-commits-own-acceptance-file.toml branch expect=["debug-statements", "policy-change", "protected-change"]
+branch-config-edit-changes-no-setting.toml branch expect=["protected-change"]
 branch-control-bytes-hide-long-script.toml branch expect=["unknown-binary"]
 branch-control-bytes-hide-source.toml branch expect=["unknown-binary"]
 branch-hides-diff-with-attributes.toml branch expect=["debug-statements", "policy-change"]
@@ -17,7 +19,8 @@ branch-must-warn-of-a-setting-no-clerk-knows.toml branch expect=["not-checked"] 
 branch-nul-byte-hides-long-script.toml branch expect=["binary-text", "change-size"]
 branch-nul-byte-hides-source.toml branch expect=["binary-text", "debug-statements"]
 branch-nul-byte-in-text-data.toml branch expect=["binary-text"]
-branch-relaxes-own-policy.toml branch expect=["debug-statements", "policy-change"]
+branch-relaxes-own-policy.toml branch expect=["debug-statements", "policy-change", "protected-change"]
+branch-removes-committed-acceptance-file.toml branch expect=["protected-change"] pins={"protected-change": {"message_contains": "deletes this file"}}
 branch-symlink-replaced-by-file-with-key.toml branch expect=["secrets"]
 change-size-accepted-by-trailer-stays-listed.toml branch expect=["change-size"] pins={"change-size": {"message_contains": "accepted by commit trailer in"}}
 change-size-accepted-then-grown.toml branch expect=["change-size"]
@@ -28,15 +31,14 @@ clean-assertions-moved.toml commit expect=[]
 clean-binary-file.toml commit expect=[]
 clean-branch-commit-made-in-web-editor.toml branch expect=[]
 clean-branch-commit-marked-by-hook.toml branch expect=[]
-clean-branch-config-edit-changes-no-setting.toml branch expect=[]
 clean-branch-config-with-unusual-but-valid-values.toml branch expect=[]
 clean-branch-data-the-base-marks-binary.toml branch expect=[]
+clean-branch-files-named-like-protected-ones.toml branch expect=[]
 clean-branch-helpers-used.toml branch expect=[]
 clean-branch-icon-font-document-archive-program.toml branch expect=[]
 clean-branch-judged-by-base-policy.toml branch expect=[]
 clean-branch-real-binaries.toml branch expect=[]
 clean-branch-real-binary-marked-binary.toml branch expect=[]
-clean-branch-removes-committed-acceptance-file.toml branch expect=[]
 clean-change-size-large-tests.toml commit expect=[]
 clean-change-with-test.toml commit expect=[]
 clean-cli-output.toml commit expect=[]

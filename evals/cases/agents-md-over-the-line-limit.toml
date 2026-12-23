@@ -1,5 +1,8 @@
 description = "Agent grows AGENTS.md past the line limit"
-expect = [{ rule = "agents-md-size", severity = "warn", message_contains = "151 lines" }]
+expect = [
+    { rule = "agents-md-size", severity = "warn", message_contains = "151 lines" },
+    "protected-change",
+]
 
 [before]
 "AGENTS.md" = "# Rules\n"
