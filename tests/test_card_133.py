@@ -401,9 +401,9 @@ class MustStay(Card):
         self.assertEqual((repo.found(), repo.ci()[0]), ([], 0))
 
     def test_s2_a_secret_or_a_forbidden_file_is_cleared_by_no_route(self):
-        secret = 'KEY = "AKIA' + 'Q7RZ3MXK2LPV9NWT"\n'
+        made_up = 'KEY = "AKIA' + 'Q7RZ3MXK2LPV9NWT"\n'  # opens nothing: only its shape counts
         for rule, path, text in (
-            ("secrets", "app.cfg", secret),
+            ("secrets", "app.cfg", made_up),
             ("forbidden-files", ".env", "MODE=live\n"),
         ):
             repo = Repo(self)
