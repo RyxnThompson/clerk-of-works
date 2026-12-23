@@ -8,7 +8,7 @@ People need a narrow way past a wrong finding, or they learn to use `--no-verify
 
 ## One finding, one commit, on record
 
-`clerk accept <id> --reason` covers one finding for one commit, for any rule except the red lines. The acceptance sits in `.clerk/local/accepted.json` (protected from agents) until the `prepare-commit-msg` hook turns it into a `Clerk-Accepted` trailer. `clerk check --base` reads those trailers from the branch's commits, so CI agrees with the commit hook and the exception is visible in review and in history.
+`clerk accept <id> --reason` covers one finding for one commit, for any rule except the red lines and [three that only take a claim](#a-claim-changes-nothing). The acceptance sits in `.clerk/local/accepted.json` (protected from agents) until the `prepare-commit-msg` hook turns it into a `Clerk-Accepted` trailer. `clerk check --base` reads those trailers from the branch's commits, so CI agrees with the commit hook and the exception is visible in review and in history.
 
 An acceptance counts only for the rule it names, so a trailer cannot borrow another finding's id. The id hashes the rule, file and line text, not the line number, so it survives lines moving but not the line changing.
 
@@ -26,9 +26,18 @@ The file is local and never meant to be committed. Where a branch is judged (`cl
 
 The clerk cannot tell who wrote a trailer or the local list. A branch can write a trailer for its own finding, because the id is a hash of text the branch made. So no output says that a person accepted anything.
 
-An accepted finding, of any rule, no longer fails the check. It stays in the output of every `clerk check` (text, JSON, SARIF, JUnit and code quality) and in `clerk task summary`, with the severity `accepted`. Its message says what accepted it and the reason given there: `accepted by commit trailer in <commit> (reason given: "...")` or `accepted by the local list .clerk/local/accepted.json (reason given: "...")`, followed by `and the clerk cannot tell who wrote it`. The reason is text a branch can write, so it is shown in quotes, cut at 120 characters, with control characters, quotes and brackets that could hide text or make a link replaced. The decision stays with the reviewer, who sees every exception where they read the results. A person's route is unchanged: run `clerk accept <id> --reason "why"`, commit, and CI passes with the finding still listed.
+An accepted finding no longer fails the check. It stays in the output of every `clerk check` (text, JSON, SARIF, JUnit and code quality) and in `clerk task summary`, with the severity `accepted`. Its message says what accepted it and the reason given there: `accepted by commit trailer in <commit> (reason given: "...")` or `accepted by the local list .clerk/local/accepted.json (reason given: "...")`, followed by `and the clerk cannot tell who wrote it`. The reason is text a branch can write, so it is shown in quotes, cut at 120 characters, with control characters, quotes and brackets that could hide text or make a link replaced. The decision stays with the reviewer, who sees every exception where they read the results. A person's route is unchanged: run `clerk accept <id> --reason "why"`, commit, and CI passes with the finding still listed.
 
 A squash merge keeps the trailers only if the squashed message keeps the commit bodies, which is GitHub's default.
+
+## A claim changes nothing
+
+`protected-change`, `policy-change` and `unchecked-commit` say what a branch did to its own checks, so the branch's word cannot settle them. `clerk accept` refuses all three. A trailer or a local list that names one is shown before the finding's message, as `claimed as accepted by commit trailer in <commit>` or `claimed as accepted by the local list`, with the reason given. The level and the result stay as they were.
+
+- The first two are notices, which fail nothing. A person reviews the change, and the merge is the acceptance.
+- `unchecked-commit` still fails where its level does. Install the hooks and make the commit again.
+
+Clerk only reports here. The control is your platform's code-owner review, if it is turned on. Two things get past the report: a branch that edits the job that runs Clerk can hide it, and a typed `Clerk-Checked` line is believed.
 
 ## Why red lines cannot be accepted
 

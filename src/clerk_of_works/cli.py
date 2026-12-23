@@ -38,6 +38,7 @@ from clerk_of_works.config import Config, available_packs, find_root, load, merg
 from clerk_of_works.findings import (
     ACCEPTED,
     NOT_CHECKED,
+    NOTICE,
     AllowMarker,
     fails,
     has_blocking,
@@ -369,8 +370,9 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     # An accepted finding stays in the report, in every format, with what accepted it.
     findings, _ = accept.apply(findings, accepted, config, by)
     findings = checks.with_config(findings, kept)
-    if mode == "staged":  # what the commit hook runs; an accepted finding was not caught
-        caught.record(config.root, [f for f in findings if f.severity != ACCEPTED], "commit")
+    if mode == "staged":  # what the commit hook runs; one only listed was not caught
+        stopped = [f for f in findings if f.severity not in (ACCEPTED, NOTICE)]
+        caught.record(config.root, stopped, "commit")
     elif not _in_ci():  # a person or agent checking their own work; accepted ones are skipped
         caught.record_new(config.root, findings, "manual")
     verbose_plan: tuple[list[str], dict[str, str]] | None = None
@@ -771,7 +773,7 @@ def _pre_push(root: Path) -> int:
         print("\n".join(lines))
     if refused and not has_blocking(findings):
         print('clerk: push refused: CI fails on warnings (ci_fail_on = "warn"). Fix them first.')
-    caught.record(root, findings, "push")
+    caught.record(root, [f for f in findings if f.severity != NOTICE], "push")
     return 1 if refused else 0
 
 
@@ -834,6 +836,11 @@ _FLAGGED_VALUE_HELP = (
     "path to [paths] secrets_allow in .clerk/config.toml. Both show up in review."
 )
 
+_CLAIM_HELP = (
+    "clerk: {rule} cannot be accepted: an acceptance would only be a claim, which changes no "
+    "result. `clerk explain {rule}` says what to do."
+)
+
 
 def _accept(args: argparse.Namespace, root: Path) -> int:
     if not args.id:
@@ -857,6 +864,9 @@ def _accept(args: argparse.Namespace, root: Path) -> int:
         changes = git.collect(config.root, mode, base)
         findings, _ = checks.run_all(changes, config, branch=mode == "base")
         match = [f for f in findings if f.fingerprint == args.id]
+        if match and accept.claimable(match[0].rule, config):
+            print(_CLAIM_HELP.format(rule=match[0].rule))
+            return 2
         if match and not accept.acceptable(match[0].rule, config):
             forbidden = match[0].rule == "forbidden-files"
             print(_FORBIDDEN_FILE_HELP if forbidden else _FLAGGED_VALUE_HELP)

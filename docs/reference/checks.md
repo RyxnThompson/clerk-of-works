@@ -4,7 +4,7 @@ description: "Every rule, its default severity and what it catches."
 icon: lucide/list-checks
 ---
 
-Each check takes `"block"`, `"warn"` or `"off"` under `[checks]` in `.clerk/config.toml`. Run `clerk explain <rule>` to see any rule's purpose and fix advice. Thresholds in brackets are settings described in [Configuration](configuration.md).
+Each check takes `"block"`, `"warn"` or `"off"` under `[checks]` in `.clerk/config.toml`. Run `clerk explain <rule>` to see any rule's purpose and fix advice. Thresholds in brackets are settings described in [Configuration](configuration.md). `protected-change` and `policy-change` are the exceptions: they are always [`notice`](#changes-to-what-judges-a-change), a level that fails nothing, and no other rule can be set to it.
 
 ## Red lines
 
@@ -34,9 +34,29 @@ Three more rules have no severity setting: `loop-detected` (tuned under `[loops]
 | `many-parameters`     | warn    | A new or changed function taking more than `[limits] parameters` (5); `self`, `this` and receivers do not count                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `duplication`         | warn    | 6 or more added lines (`[limits] duplicate_lines`) repeating code already in the repository. Tests are not judged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `unused-code`         | warn    | A new definition nothing refers to: module-level Python functions and classes, and private definitions in other languages (unexported Go names, non-exported JavaScript, `private` members, non-`pub` Rust items, `static` C functions, Ruby methods under `private`). Runs on whole branches only (`check --base`, CI), so adding a function in one commit and its caller in the next is fine                                                                                                                                                                                                                                                                                                                         |
-| `policy-change`       | block   | A branch changes a setting in `.clerk/config.toml` (comments, order and line endings do not count), adds git attributes (`binary`, `-diff`) that hide a file's changed lines, or commits `.clerk/local/accepted.json`, which is then ignored. Runs on whole branches only (`check --base`, CI). The branch is still judged by its base's config, so the change does not help it pass; a person reviews it and accepts the finding. An accepted one passes but stays listed as `[accepted]`, with what accepted it                                                                                                                                                                                                      |
+| `policy-change`       | notice  | A branch changes a setting in `.clerk/config.toml` (comments, order and line endings do not count), adds git attributes (`binary`, `-diff`) that hide a file's changed lines, or commits `.clerk/local/accepted.json`, which is then ignored. Runs on whole branches only (`check --base`, CI). The branch is still judged by its base's config, so the change does not help it pass. It fails nothing: a person reviews it, and the merge is what accepts it. An acceptance is only [shown as a claim](../explanation/exceptions.md#a-claim-changes-nothing)                                                                                                                                                          |
+| `protected-change`    | notice  | A change touches a file that decides how work is checked or what agents are told: clerk config, agent rules and hooks, CI, `CODEOWNERS` and your own `[paths] reported`. It names each file and fails nothing. See [Changes to what judges a change](#changes-to-what-judges-a-change)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `unchecked-commit`    | off     | A commit in the branch has no `Clerk-Checked` line, which the commit hook adds to every commit it sees, so it was made without the clerk's git hooks. Runs on `--base` only; merge commits and `[bot]` accounts are skipped. Turn on with `[provenance] require_checked = "warn"` or `"block"`. It is set there, not in `[checks]`. [Empty and web-editor commits](#commits-named-in-a-note) are only named in a note, not reported. CI needs the branch's full history (`fetch-depth: 0` on GitHub Actions). The mark is a signal, not proof: it can be typed. It survives a squash merge only if the commit messages are kept, so the check reads the pull request's commits in CI, not the squashed commit on main. |
 | `untested-change`     | warn    | A change adds `[limits] untested_lines` (20) or more lines of code outside tests and changes no test file. Paths under `[paths] tests_optional` (migrations, scripts, examples, docs, generated code) do not count. Changes only, not audits                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+### Changes to what judges a change
+
+`protected-change` names every file a change touches that decides how work is checked or what agents are told. It lists files, adds no judgement, and counts them as "to review":
+
+```text
+AGENTS.md [notice] protected-change: changes this file, which can change how work is checked or what agents are told | fix: a person reviews this change before it is merged
+clerk: 0 blocking, 0 warnings, 1 to review (1 file, 1 added line)
+```
+
+- **Which files:** those in [`[paths] protected`](configuration.md#path-lists), which agents may not edit, and `[paths] reported`, which anyone may. Adding, editing, deleting, moving (either end), making executable and swapping for a link all count. So does a link or a submodule put at, or taken from, a folder written out in a pattern, such as `.claude`.
+- **When:** at commit and with `--worktree`, by the working copy's lists; with `--base` and in CI, by the base's, so a branch cannot take a file off for itself. Before a push it shows only where the [`ci` step](configuration.md#the-ci-pre-push-step) is on, which is not the default. Not in `--all`. `--worktree` leaves out Clerk's own untracked files in `.clerk/local/`.
+- **What it does not do:** it fails no check and refuses no commit or push, under any setting. Clerk reports. What enforces a person's review is your platform's code-owner review, if you turn it on and it covers these files.
+
+It has limits:
+
+- **A branch can hide the report.** CI runs the job that the branch's own workflow file defines, so a branch that edits that job can stop the report being shown. Read the list of changed files as well.
+- **It says nothing about commits made without the hooks.** That is `unchecked-commit`, and a typed `Clerk-Checked` line is believed.
+- **Links are not followed.** An edit to the file that a link points to is not named, nor is a link anywhere else that leads to, say, another `AGENTS.md`.
 
 ### Commits named in a note
 
@@ -44,6 +64,8 @@ Three more rules have no severity setting: `loop-detected` (tuned under `[loops]
 
 - **A commit that changes no files**, such as an empty acceptance commit. There is nothing for the hook to check.
 - **A commit made on a hosting platform's website**: its committer address is in `[provenance] platform_committers`, by default `noreply@github.com`. GitHub gives that address to web edits and applied review suggestions.
+
+An acceptance does not clear `unchecked-commit`: it is only [shown as a claim](../explanation/exceptions.md#a-claim-changes-nothing). Install the hooks and make the commit again.
 
 This is a signal, not a control. Anyone can set a committer address, and a commit an agent makes through GitHub's API carries the same one. Read the note to see which commits had no local checks.
 

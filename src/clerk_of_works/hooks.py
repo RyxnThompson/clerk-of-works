@@ -704,6 +704,8 @@ def _session_changes(config: Config, state: SessionState) -> list[git.FileChange
 def on_stop(event: Event, config: Config, state: SessionState) -> Result:
     changes = _session_changes(config, state)
     findings, ran = checks.run_all(changes, config)
+    # outcome.watch has already told the agent of these, as protected-paths (#335).
+    findings = [f for f in findings if f.rule != checks.protected.RULE]
     accepted = accept.accepted_for(config, "worktree", None)
     findings, _ = accept.apply(findings, accepted, config)
     caught.record_new(config.root, findings, "stop", state)

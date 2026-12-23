@@ -50,6 +50,9 @@ class FileChange:
     # Set when the file could not be inspected: "<reason>: <detail>" (see ``inventory``).
     # An empty path then means the whole change. No check reads such a file's lines.
     unchecked: str = ""
+    # What git's inventory says of the file: its modes and object ids, before and after.
+    # For a file git does not track the ids are "". None in an audit, which has no change.
+    entry: Entry | None = field(default=None, compare=False, repr=False)
 
     @property
     def size(self) -> int:
@@ -460,7 +463,9 @@ _DIFF_VARIABLES = ("GIT_EXTERNAL_DIFF", "GIT_DIFF_OPTS")
 # What a commit stores, not what refs/replace/ says to show in its place.
 _REAL_OBJECTS = {"GIT_NO_REPLACE_OBJECTS": "1"}
 _RAW_ENTRY = re.compile(r"^:(\d{6}) (\d{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])\d*$")
+_LINK = "120000"
 _GITLINK = "160000"
+_NOTHING = "000000"  # the mode of a side that is not there
 
 
 @dataclass(frozen=True)
@@ -474,6 +479,23 @@ class Entry:
     old_id: str
     new_id: str
     old_path: str = ""
+
+    @property
+    def added(self) -> bool:
+        return self.old_mode == _NOTHING
+
+    @property
+    def tracked(self) -> bool:
+        return bool(self.new_id)
+
+    @property
+    def was_link(self) -> bool:
+        """It was a link or a submodule, which can supply a whole folder."""
+        return self.old_mode in (_LINK, _GITLINK)
+
+    @property
+    def is_link(self) -> bool:
+        return self.new_mode in (_LINK, _GITLINK)
 
 
 class GitTimeout(GitError):
@@ -764,7 +786,8 @@ class _Reading:
 
 def _inspect(group: _Group, entry: Entry, marked: set[str]) -> _Reading:
     """What ``entry`` changes, read from the two objects it names."""
-    change = FileChange(entry.path, deleted=entry.status == "D", old_path=entry.old_path)
+    gone = entry.status == "D"
+    change = FileChange(entry.path, deleted=gone, old_path=entry.old_path, entry=entry)
     if entry.status not in "ACDMRT":
         change.unchecked = f"unknown-git-status: git reports status {entry.status}"
         return _Reading(change)
@@ -1082,8 +1105,12 @@ def _untracked(root: Path) -> list[FileChange]:
     except (GitError, subprocess.TimeoutExpired) as exc:  # what was read is still checked
         return [*changes, _unread(exc)]
     for change in changes:
+        link = (root / change.path).is_symlink()
+        # Git lists a repository inside this one as a folder, and adds it as a submodule.
+        mode = _LINK if link else _GITLINK if change.path.endswith("/") else "100644"
+        change.entry = Entry("A", change.path.rstrip("/"), _NOTHING, mode, "", "")
         # A link is not the file it names: git stores its target's name, which is text.
-        if change.path in kept or (root / change.path).is_symlink():
+        if change.path in kept or link:
             change.unknown = ""
     return changes
 

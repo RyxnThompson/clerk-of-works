@@ -150,19 +150,20 @@ class PolicyChangeTests(unittest.TestCase):
         with TempRepo() as repo:
             _branch(repo, {CONFIG: '[checks]\ndebug-statements = "off"\n'})
             code, out = _run(repo, "check", "--base", "main", "--format", "json")
-            self.assertEqual(code, 1, out)
-            finding = json.loads(out)["findings"][0]
+            self.assertEqual(code, 0, out)
+            first, finding = json.loads(out)["findings"]
+            self.assertEqual((first["rule"], first["path"]), ("protected-change", CONFIG))
             finding.pop("fingerprint")
             self.assertEqual(
                 finding,
                 {
                     "rule": "policy-change",
-                    "severity": "block",
+                    "severity": "notice",
                     "message": "branch changes its own clerk policy"
                     ' (checks.debug-statements: unset to "off"); it is judged by the base\'s',
                     "path": CONFIG,
                     "line": 2,
-                    "fix": "a person reviews it and accepts it with `clerk accept <id>`",
+                    "fix": "a person reviews this change before it is merged",
                 },
             )
 
@@ -199,7 +200,7 @@ class PolicyChangeTests(unittest.TestCase):
                 repo.git("mv", old, new)
                 repo.git("commit", "-q", "-m", "move")
                 _, out = _run(repo, "check", "--base", "main")
-                self.assertIn(f"[block] policy-change: {message}", out)
+                self.assertIn(f"[notice] policy-change: {message}", out)
 
     def test_a_later_config_edit_needs_a_new_acceptance(self):
         with TempRepo() as repo:
@@ -234,7 +235,7 @@ class PolicyChangeTests(unittest.TestCase):
             with self.subTest(line=line), TempRepo() as repo:
                 _branch(repo, {"sub/.gitattributes": line + "\n"})
                 _, out = _run(repo, "check", "--base", "main")
-                self.assertIn("sub/.gitattributes:1 [block] policy-change", out)
+                self.assertIn("sub/.gitattributes:1 [notice] policy-change", out)
                 self.assertIn(line, out)
 
     def test_other_attributes_are_quiet(self):

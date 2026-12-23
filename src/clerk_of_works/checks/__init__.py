@@ -11,6 +11,7 @@ from clerk_of_works.checks import (
     files,
     imports,
     policy,
+    protected,
     provenance,
     quality,
     secrets,
@@ -51,6 +52,7 @@ CHANGE_CHECKS: dict[str, ChangeCheck] = {
     "a11y-positive-tabindex": web.positive_tabindex,
     "tracking-consent": web.tracking_consent,
     "insecure-http": web.insecure_http,
+    protected.RULE: protected.check,  # before policy-change, which says more on the same file
     "policy-change": policy.check,
     "unchecked-commit": provenance.check,
 }
@@ -65,6 +67,7 @@ DIFF_ONLY = frozenset(
         "decision-log",
         "lockfile-drift",
         "unknown-binary",
+        protected.RULE,
     }
 )
 

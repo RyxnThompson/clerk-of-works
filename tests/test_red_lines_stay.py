@@ -1,8 +1,9 @@
 """Which findings an acceptance can clear, by every route the code offers, at commit,
 at pre-push and in CI (issue #199, step 5, which waits until all of these pass). A secret
 and a forbidden file are never cleared, nor is a rule a standards pack makes a red line
-(issue #266). An accepted finding of another rule stays listed
-in every output, with what accepted it. The cases marked as expected failures are the gap."""
+(issue #266). A protected path change is a notice whatever accepts it, and a commit made
+without the hooks stays as it was (issue #133). An accepted finding of another rule stays
+listed in every output, with what accepted it."""
 
 import json
 import re
@@ -93,29 +94,24 @@ def _accept_all(
         repo.git("add", "-f", *files)
 
 
-# What an acceptance is tried on: the rules that may report it (#133 may report a protected
-# path at commit under either), the file it is reported on, the change, the base's policy.
-PROTECTED = ("policy-change", "protected-paths")
+# What an acceptance is tried on: the rule that reports it, the file it is reported on, the
+# change, the base's policy. A change to the config has two; AT_COMMIT names the other one,
+# as policy-change needs a base to compare with.
+PATH_CHANGE = "a protected path change"
+FEWER = POLICY + "[limits]\nchange_warn_lines = 9\n"
+AT_COMMIT = {PATH_CHANGE: ("protected-change",)}
+# How each finding is reported, and the exit code: a notice fails nothing.
+LEVELS = {PATH_CHANGE: ("notice", 0)}
 FINDINGS = {
     "a secret": (("secrets",), "app/settings.py", SECRET, POLICY),
     "a forbidden file": (("forbidden-files",), ".env", ENV_FILE, POLICY),
     "a pack's red line": (("a11y-img-alt",), "page.html", PAGE, PACK + POLICY),
-    "a protected path change": (PROTECTED, CONFIG, {CONFIG: POLICY + "[limits]\nx = 9\n"}, POLICY),
+    PATH_CHANGE: (("policy-change",), CONFIG, {CONFIG: FEWER}, POLICY),
     "a commit made without the hooks": (("unchecked-commit",), "", {}, POLICY + CHECKED),
 }
 # Cases that fail on main today, each with the issue that fixes it. The marker comes off
 # when that issue lands: a marked case that passes is reported as an unexpected success.
-AT_COMMIT = "#133: a protected-path change is not reported at commit"
-CLEARED = "#138 step 3: a trailer or the local list still clears this at pre-push and in CI"
-EXPECTED_FAILURES = {
-    ("a protected path change", "commit", route): AT_COMMIT for route in COMMIT_ROUTES
-}
-EXPECTED_FAILURES |= {
-    (name, stage, route): CLEARED
-    for name in ("a protected path change", "a commit made without the hooks")
-    for stage in ("pre-push", "ci")
-    for route in ("local list", "trailer")
-}
+EXPECTED_FAILURES: dict[tuple[str, str, str], str] = {}
 
 
 class RedLinesStayTests(unittest.TestCase):
@@ -139,28 +135,33 @@ class RedLinesStayTests(unittest.TestCase):
             cls.starts[name, stage] = repo, _found(repo, stage)
         return cls.starts[name, stage]
 
-    def _still_blocks(self, name: str, stage: str, route: str) -> None:
+    def _stays(self, name: str, stage: str, route: str) -> None:
         rules, path, files, _ = FINDINGS[name]
+        if stage == "commit":
+            rules = AT_COMMIT.get(name, rules)
+        level, fails = LEVELS.get(name, ("block", 1))
 
-        def blocking(found: list[dict]) -> list[dict]:
+        def standing(found: list[dict]) -> list[dict]:
             keys = ("rule", "path", "severity")
             return [
                 f
                 for f in found
-                if f[keys[0]] in rules and (f[keys[1]], f[keys[2]]) == (path, "block")
+                if f[keys[0]] in rules and (f[keys[1]], f[keys[2]]) == (path, level)
             ]
 
         start, found = self._started(name, stage)
-        self.assertTrue(blocking(found), "the finding to accept is not reported")
+        self.assertTrue(standing(found), "the finding to accept is not reported")
         with TempRepo(like=start) as repo:
             _accept_all(repo, route, stage, files, found)
             code, out = _check(repo, stage)
-            self.assertNotEqual(code, 0, out)
-            if stage == "pre-push":  # text: the finding's own line, still marked as blocking
+            self.assertEqual(code, fails, out)
+            if stage == "pre-push":  # text: the finding's own line, still at its level
                 lines = [line for line in out.splitlines() if line.startswith(path)]
-                self.assertTrue(any(f"[block] {rule}:" in x for x in lines for rule in rules), out)
+                self.assertTrue(
+                    any(f"[{level}] {rule}:" in x for x in lines for rule in rules), out
+                )
             else:
-                self.assertTrue(blocking(json.loads(out)["findings"]), out)
+                self.assertTrue(standing(json.loads(out)["findings"]), out)
 
     def test_no_acceptance_names_a_red_line_and_counts(self):
         no_packs = config.Config(Path(), {})
@@ -185,7 +186,7 @@ def _cases() -> list[tuple[str, str, str]]:
 
 def _case(name: str, stage: str, route: str):
     def test(self: RedLinesStayTests) -> None:
-        self._still_blocks(name, stage, route)
+        self._stays(name, stage, route)
 
     reason = EXPECTED_FAILURES.get((name, stage, route))
     test.__doc__ = reason
@@ -193,7 +194,8 @@ def _case(name: str, stage: str, route: str):
 
 
 for _name, _stage, _route in _cases():
-    _words = f"{_name} stays blocking at {_stage} whatever the {_route} accepts"
+    _level = {"block": "blocking", "notice": "a notice"}[LEVELS.get(_name, ("block",))[0]]
+    _words = f"{_name} stays {_level} at {_stage} whatever the {_route} accepts"
     setattr(RedLinesStayTests, "test_" + re.sub(r"\W", "_", _words), _case(_name, _stage, _route))
 
 
@@ -250,6 +252,23 @@ class PackRedLineTests(unittest.TestCase):
                 code, out, err = _run(repo, "accept", ident, "--reason", "self")
                 self.assertEqual(code, 2, out + err)
                 self.assertIn("this rule is a red line, so it cannot be accepted", out)
+                self.assertEqual(accept.pending(repo.root), [])
+        # The three rules an acceptance only claims (issue #133). The last two need a base.
+        for rule in ("protected-change", "policy-change", "unchecked-commit"):
+            with self.subTest(rule), TempRepo() as repo:
+                stage = "commit" if rule == "protected-change" else "ci"
+                files = {"notes.md": "x\n"} if rule == "unchecked-commit" else {CONFIG: FEWER}
+                _start(repo, files, stage, POLICY + CHECKED.replace("block", "warn"))
+                if rule == "unchecked-commit":
+                    repo.git("commit", "-q", "--amend", "-m", "no Clerk-Checked line")
+                ident = next(f["fingerprint"] for f in _found(repo, stage) if f["rule"] == rule)
+                code, out, err = _run(repo, "accept", ident, "--reason", "self")
+                self.assertEqual(code, 2, out + err)
+                self.assertEqual(
+                    out,
+                    f"clerk: {rule} cannot be accepted: an acceptance would only be a claim, "
+                    f"which changes no result. `clerk explain {rule}` says what to do.\n",
+                )
                 self.assertEqual(accept.pending(repo.root), [])
 
     def test_the_end_of_turn_check_keeps_it_whatever_the_local_list_accepts(self):
@@ -328,7 +347,7 @@ class AcceptedStaysListedTests(unittest.TestCase):
             found = [(f["rule"], f["severity"]) for f in json.loads(out)["findings"]]
             self.assertEqual(code, 1, out)
             self.assertIn(("debug-statements", "warn"), found)
-            self.assertIn(("policy-change", "block"), found)
+            self.assertIn(("policy-change", "notice"), found)
             self.assertNotIn("accepted", [severity for _, severity in found])
 
 
