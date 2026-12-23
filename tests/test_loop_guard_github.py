@@ -11,7 +11,15 @@ from unittest import mock
 
 from tools.loop_guard import cli, guard, rules
 
-from tests.test_loop_guard_rules import CONFIG, HEAD, REPO, ROOT, report_body, review_body
+from tests.test_loop_guard_rules import (
+    CONFIG,
+    HEAD,
+    REPO,
+    ROOT,
+    main_has_not_moved,
+    report_body,
+    review_body,
+)
 
 BOT = "github-actions[bot]"
 FOLDER = ROOT / "tools/loop_guard"
@@ -57,6 +65,7 @@ class FakeGitHub(guard.GitHub):
             "user": {"login": "ryxn-agent"},
             "created_at": "2026-12-22T08:00:00Z",
             "head": {"sha": HEAD},
+            "base": {"ref": "main", "repo": {"default_branch": "main"}},
             "labels": [{"name": name} for name in labels],
             "body": report_body() if body is None else body,
         }
@@ -73,6 +82,8 @@ class FakeGitHub(guard.GitHub):
         if method != "GET":
             self.writes.append((method, path, payload))
             return None
+        if path.startswith(("git/ref/", "compare/")):
+            return main_has_not_moved(path)
         name, _, query = path.partition("?")
         if name not in self.answers:
             self.missing = http_error(404)  # the guard closes it

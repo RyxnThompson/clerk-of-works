@@ -19,8 +19,14 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from tools.loop import wait
+from tools.loop_guard.history import Unreadable
+
 from tests import test_card_332 as card
+from tests import test_loop_guard_main as main
 from tests.test_card_332 import AGENT, OWNER, STRANGER, WEB, World
+from tests.test_loop_guard_github import REQUIRED
+from tests.test_loop_guard_rules import CONFIG, REPO, review_body
 
 PAST = "2026-12-22T12:00"
 STOP = "LOOP STOPPED: a third review says changes."
@@ -246,6 +252,121 @@ class AfterTests(unittest.TestCase):
                     wanted = card.COULD_NOT_READ if last else card.NOT_YET
                     self.assertEqual(code, wanted, line)
                     self.assertTrue(re.match("could not read:|not yet:", line), line)
+
+
+class CaughtUp(wait.Reader):
+    """GitHub's answers after main was brought into a pull request that was ready: `head` is
+    handed over, and the newest review is of WORK, which it holds."""
+
+    def __init__(self, head=main.MERGED, newest=main.NEW, files=main.FILES, broken=()):
+        super().__init__(REPO, datetime.max.replace(tzinfo=UTC), lambda: datetime.now(UTC))
+        self.head, self.broken, self.asked = head, broken, []
+        self.world = main.World(newest, files)
+        self.checks = REQUIRED
+        self.reviews = [self.review(review_body("ready", "0", main_reviewed=main.OLD))]
+
+    def review(self, body, commit=main.WORK, author=AGENT, state="COMMENTED", hour=10):
+        return {
+            "id": hour,
+            "user": {"login": author},
+            "state": state,
+            "submitted_at": f"2026-12-23T{hour}:00:00Z",
+            "commit_id": commit,
+            "body": body,
+            "html_url": f"{WEB}/pull/500#pullrequestreview-{hour}",
+        }
+
+    def get(self, path):
+        self.asked.append(path)
+        if any(part in path for part in self.broken):
+            raise wait.ReadError("HTTP 500")
+        name = path.partition("?")[0]
+        if name == "pulls/500":
+            return {
+                "number": 500,
+                "state": "open",
+                "merged": False,
+                "user": {"login": AGENT},
+                "created_at": "2026-12-23T08:00:00Z",
+                "body": "",
+                "head": {"sha": self.head},
+                "html_url": f"{WEB}/pull/500",
+            }
+        if name == "commits/main":
+            return {"sha": self.world.main}
+        if name == f"commits/{self.head}/check-runs":
+            return {"check_runs": self.checks}
+        lists = {"pulls/500/reviews": self.reviews, "issues/500/comments": []}
+        lists["issues/341/comments"] = []
+        if name in lists:
+            return lists[name]
+        try:
+            answer = self.world.get(path)
+        except Unreadable:
+            raise wait.ReadError("HTTP 404") from None
+        if name.startswith("compare/"):
+            one, other = name.removeprefix("compare/").split("...")
+            answer["ahead_by"] = len(self.world.holds(other) - self.world.holds(one))
+        return answer
+
+    def says(self, commit=""):
+        since = datetime(2026, 12, 23, tzinfo=UTC)
+        over = wait.HandOver(341, since, 500, commit or self.head)
+        return wait.check_after(self, CONFIG, over).line
+
+
+class CaughtUpTests(unittest.TestCase):
+    """The commit handed over only adds main to a reviewed one, so no review is of it."""
+
+    nothing = f"not yet: nothing new on PR 500 at {main.MERGED}"
+    not_ready = f"found: not ready {WEB}/pull/500#pullrequestreview-10"
+
+    def test_it_is_not_called_not_ready(self):
+        self.assertEqual(CaughtUp().says(), self.nothing)
+
+    def test_when_the_check_fails_it_is(self):
+        both = main.FILES | {main.NEW: main.FILES[main.NEW] | {"ours": "2"}}
+        cases = {"both sides changed a file": CaughtUp(files=both)}
+        cases["the checks"] = CaughtUp()
+        cases["the checks"].checks = REQUIRED[1:]
+        cases["no main is named"] = CaughtUp()
+        cases["no main is named"].reviews[0]["body"] = review_body("ready", "0", main_reviewed="")
+        cases["the loop is stuck"] = stuck = CaughtUp()
+        changes = review_body("changes", "1", main_reviewed=main.OLD)
+        stuck.reviews = [stuck.review(changes, hour=hour) for hour in (8, 9)] + stuck.reviews
+        for reader in cases.values():
+            for one in reader.reviews[:-1]:
+                one["submitted_at"] = f"2026-12-23T0{one['id']}:00:00Z"
+        for case, reader in cases.items():
+            with self.subTest(case):
+                self.assertEqual(reader.says(), self.not_ready)
+
+    def test_when_the_check_cannot_be_read_it_is(self):
+        for part in ("check-runs", "git/trees", "issues/500/comments", f"...{main.WORK}"):
+            with self.subTest(part):
+                self.assertEqual(CaughtUp(broken=[part]).says(), self.not_ready)
+
+    def test_when_main_moves_again_that_is_said(self):
+        line = f"{self.not_ready}; main has moved {main.NEWER}"
+        self.assertEqual(CaughtUp(newest=main.NEWER).says(), line)
+
+    def test_it_is_about_the_commit_handed_over(self):
+        reader = CaughtUp(head=main.FIXED)
+        reader.checks = []
+        line = f"found: another commit {main.FIXED}"
+        self.assertTrue(reader.says(main.MERGED).endswith(f"another commit {main.FIXED}"))
+        self.assertEqual(reader.says(main.WORK), line)
+
+    def test_a_draft_review_is_left_out(self):
+        reader = CaughtUp()
+        draft = reader.review("", state="PENDING", hour=11)
+        reader.reviews.append(draft | {"submitted_at": None})
+        self.assertEqual(reader.says(), self.nothing)
+
+    def test_nothing_more_is_read_when_the_review_is_of_the_commit(self):
+        reader = CaughtUp(head=main.WORK, newest=main.OLD)
+        self.assertEqual(reader.says(), f"not yet: nothing new on PR 500 at {main.WORK}")
+        self.assertFalse([path for path in reader.asked if "trees" in path or "check" in path])
 
 
 if __name__ == "__main__":

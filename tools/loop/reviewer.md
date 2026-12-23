@@ -16,7 +16,7 @@ Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the round y
 
 ## If the loop has already reviewed the pull request
 
-You are a new session with an old brief link. Do steps 1 to 3, then read the pull request's newest block, in its description. `round:` is `<round>`, `answers:` is `<answered>` and `head:` is `<full commit>`. If the newest `loop-review` is of that round and commit, go to step 8. If not, go to step 4 with one round above that review's, and look out for a merge as the end of step 9 says. Before you wait for anything, look through the pull request's reviews for Ryan's newest Request changes, or `<answered>` if that is newer: `<since>` is its time. With the brief's time, a stop from before it would end you at once. Count the 3 hours of step 9 from your own start.
+You are a new session with an old brief link. Do steps 1 to 3, then read the pull request's newest block, in its description. `round:` is `<round>`, `answers:` is `<answered>` and `head:` is `<full commit>`. If the newest `loop-review` is of that round and commit, go to step 8. If not, go to step 4 with the block's round, which the engineer raises as soon as a round starts, and look out for a merge as the end of step 9 says. Before you wait for anything, look through the pull request's reviews for Ryan's newest Request changes, or `<answered>` if that is newer: `<since>` is its time. With the brief's time, a stop from before it would end you at once. Count the 3 hours of step 9 from your own start.
 
 ## Steps
 
@@ -42,6 +42,15 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
    ```sh
    (cd <folder> && python3 -m tools.loop.wait head --issue <n> --since <since> --until <until> --round <round>)
    ```
+
+   **If a review has already said `ready` and this round only brought main in, look at the label before you review.** That is so when the block's `cause:` is `main has moved`, with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, the loop guard gives `loop:ready` back and nobody reviews again. Read both, once a minute for up to 8 minutes, until the first prints `true`:
+
+   ```sh
+   gh api "repos/clerk-of-works-org/clerk-of-works/commits/<full commit>/check-runs?per_page=100" --jq '([.check_runs[] | select(.name != "loop-guard") | .completed_at] | max) as $done | any(.check_runs[]; .name == "loop-guard" and .status == "completed" and .started_at > $done)'
+   gh api repos/clerk-of-works-org/clerk-of-works/pulls/<pr> --jq '.head.sha, .labels[].name'
+   ```
+
+   The first is whether the loop guard has run since the checks finished. If it is `true`, and the second shows that commit and `loop:ready`, post nothing and go to step 9 with that commit. In every other case, review it. **That review is the smallest one:** what main changed since the last review, where the two meet, and every step below. Check that `git merge-tree --write-tree <first parent> <second parent>` prints the merge's own tree (`git rev-parse <merge>^{tree}`), and read every line that differs.
 
 5. Review that commit in a separate folder, so that the pull request's hooks and settings never become yours.
 
@@ -74,12 +83,14 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
    - Reproduce what the pull request says it fixes, then try to break it. Look hard at the cases the brief names.
    - Check that docs and changelog match the code, that no rule, default or protected file changes without the pull request saying so, and that the Evidence section is complete with `guard:` saying "installed from main".
    - From round 1 on, check why the round started, against GitHub's records and not by running `after` again. After the first `ready`, `cause:` must be true: the review or request it links exists, and main's history or the branch's shows the move. If `answers:` gives a number, that review is by `RyxnThompson`, is a Request changes, and is older than the hand-over; every request up to it must be answered. Check his points before anything else. A round with no true cause is a blocking finding.
+   - **A main that has moved is never a finding,** before or during your review: finish it, and judge the commit you were given. The label waits, and the engineer brings main in.
    - From round 1 on, check each earlier finding against the new commit, and review what changed since. Do not raise a new blocking finding about code that was there last time unless it is serious, and say why you missed it.
 6. Post **one** review with GitHub's review API, as a comment (event `COMMENT`), on that exact commit (`commit_id`), with inline comments on the lines.
    - Start with your model, and that you did not see the engineer's reasoning. Keep it short and plain.
    - For each finding give: severity (high, medium, low, nit); blocking or not; confirmed by running or by reading; how to reproduce it; a suggested fix.
    - Blocking means a wrong result, a missed "Done when" item (as narrowed by the decisions in the engineer's brief), a regression, or a claim that is not true. Everything else is a follow-up.
    - Do not hunt for something to block. `ready` in the first round is a good result.
+   - For `main-reviewed:`, write what `git fetch origin main && git merge-base origin/main <full commit>` prints, in full: the newest commit of main that the reviewed commit holds. It may be older than main's newest. Without it the review gives no `loop:ready`.
    - End with this block. Hold exactly one, and show any example inside a longer fence. `ready` means `blocking: 0`. `kinds` says what would have caught each finding: a check, a better brief, or judgement.
 
 ```loop-review
@@ -89,6 +100,7 @@ issue: <n>
 brief: <the Brief: link>
 round: <round>
 head-reviewed: <full commit>
+main-reviewed: <full id of the newest commit of main that it holds>
 model-start: <exact id when you began, or your Co-Authored-By name>
 model: <the same, looked up again now>
 session: <id, or unknown>
@@ -117,7 +129,7 @@ false-blocks: <rule: what it blocked: why false; or none>
 
    - **`not yet`:** run it again. After the 3 hours, post one comment on the pull request: that the reviewer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
    - **`merged` or `closed`:** end.
-   - **`not ready`, and the link is a review by the loop's account, yours or not, that does not say a readable `changes`:** post a new review of that commit and round, as in steps 6 and 7, and go to step 8.
+   - **Only `not ready`, and the link is a review by the loop's account, yours or not, that does not say a readable `changes`:** if you skipped the review at step 4, look at the label again as there, and if it is on, run the command again. If not, post a new review of that commit and round, as in steps 6 and 7, and go to step 8.
    - **Anything else after `found:`** is the engineer's to act on. Go to step 4 with `<round>` one higher. Each time that says `not yet`, run the command above once with a past `<until>`: `merged` or `closed` ends the loop, and `not yet` means the reason is gone, so carry on here with the round you had.
 10. Stop when one of these is true. The engineer follows the same limits.
    - a third review still says `changes`
