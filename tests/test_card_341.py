@@ -65,6 +65,7 @@ AGAIN_3 = "ab" * 20  # WITH_2 with MAIN_3 brought in too
 NOTED = "ac" * 20  # WITH_2 and a commit of task notes
 ONLY_NOTED = "ad" * 20  # WORK and a commit of task notes, with nothing from main
 WITH_REPLACED = "ae" * 20  # WORK with REPLACED brought in
+REBASED = "af" * 20  # WORK's change made again on MAIN_2: WITH_2's files, without WORK in it
 HISTORY = {
     MAIN_0: [],
     MAIN_1: [MAIN_0],
@@ -85,6 +86,7 @@ HISTORY = {
     NOTED: [WITH_2],
     ONLY_NOTED: [WORK],
     WITH_REPLACED: [WORK, REPLACED],
+    REBASED: [MAIN_2],
 }
 
 
@@ -130,6 +132,7 @@ def _files():
     at[AGAIN_3] = brought_in(at[WITH_2], at[MAIN_2], at[MAIN_3])
     at[NOTED] = edited(at[WITH_2], {NOTES: file("more"), ".clerk/state/341/new.md": file("n")})
     at[ONLY_NOTED] = edited(at[WORK], {NOTES: file("more")})
+    at[REBASED] = at[WITH_2]
     at[WITH_REPLACED] = brought_in(at[WORK], at[MAIN_0], at[REPLACED])
     return at
 
@@ -464,19 +467,23 @@ def tree_id(files, folder=""):
 # --- running the guard ------------------------------------------------------------------------
 
 # Each address goes to the stand-in whole, so one that is not the platform's is seen there. So is
-# any other way out: another connection, or another program.
+# any other way out: another connection, another program, or a file written.
 SENT_HERE = """
-import sys, time, urllib.error, urllib.parse, urllib.request
+import os, sys, time, urllib.error, urllib.parse, urllib.request
 
 PORT = 0
 HERE = f"http://127.0.0.1:{PORT}/"
 real_open = urllib.request.OpenerDirector.open
 
 
+OTHER_WAYS = ("socket.connect", "subprocess.Popen", "os.system", "os.posix_spawn", "os.exec")
+
+
 def watch(event, arguments):
     if event == "socket.connect" and arguments[1] == ("127.0.0.1", PORT):
         return
-    if event in ("socket.connect", "subprocess.Popen", "os.system", "os.posix_spawn", "os.exec"):
+    writes = event == "open" and (arguments[2] or 0) & (os.O_WRONLY | os.O_RDWR)
+    if writes or event in OTHER_WAYS:
         way = urllib.request.Request(HERE + urllib.parse.quote(event), method="ANOTHER-WAY-OUT")
         try:
             real_open(urllib.request.build_opener(), way)
@@ -605,6 +612,7 @@ class CardCase(unittest.TestCase):
             shim = SENT_HERE.replace("PORT = 0", f"PORT = {port}")
             Path(folder, "sitecustomize.py").write_text(shim, encoding="utf-8")
             environment |= {"PYTHONPATH": folder, "PYTHONUTF8": "1"}
+            environment |= {"PYTHONDONTWRITEBYTECODE": "1"}
             environment |= {"no_proxy": "*"}
             try:
                 done = subprocess.run(
@@ -675,7 +683,22 @@ class CardCase(unittest.TestCase):
         self.assertNotIn(ESCALATED, platform.labels, f"{line}: a moved main is not an escalation")
 
 
+# Each recording's text, as approved with the card.
+APPROVED = {
+    "main-moved-343.json": "d7fcd23fd75e6f2275799250f0f07ba0486c52e37049a0131a190ba3da291da1",
+    "main-brought-in.json": "25923378d73c4204e7961171639b1fb33269cf47deda4091ffde1d0c20746a15",
+}
+
+
 class StandInTests(CardCase):
+    # from the review of the second version
+    def test_the_recordings_are_as_approved(self):
+        """The build may change this folder, but these two are the card's."""
+        for name, wanted in APPROVED.items():
+            text = (RECORDED / name).read_text(encoding="utf-8")
+            found = hashlib.sha256(text.encode()).hexdigest()
+            self.assertEqual(found, wanted, f"the stand-in: {name} was changed")
+
     def test_it_answers_as_github_did(self):
         platform, data = recorded()
         head = platform.head
@@ -708,6 +731,7 @@ class StandInTests(CardCase):
             "import socket; socket.create_connection(('127.0.0.1', 9))",
             "import subprocess; subprocess.run(['gh', 'pr', 'merge'])",
             "import urllib.request as r; r.urlopen('https://example.com/')",
+            "import os, tempfile; tempfile.TemporaryFile()",
             f"import urllib.request as r; r.urlopen(r.Request('{API}/merges', method='MERGE'))",
         ):
             with self.assertRaisesRegex(AssertionError, "asked what it may not"):
@@ -925,6 +949,17 @@ class BroughtInTests(CardCase):
         # The review's main, which the commit still holds, is no longer part of main.
         self.assert_waits("replaced", self.caught_up(head=WITH_REPLACED, main=REPLACED))
 
+    # from the review of the second version
+    def test_n8_the_new_commit_does_not_hold_the_reviewed_one(self):
+        """It has the files of a clean merge, but the reviewed commit is not in it, so nothing
+        shows that a request made on it came before the review."""
+        ready = review(WORK, MAIN_1)
+        for case, reviews in (
+            ("made again on main", [ready]),
+            ("and the owner asked on it", [owners_request(REBASED, 9), ready]),
+        ):
+            self.assert_waits(case, self.caught_up(*reviews, head=REBASED))
+
     def test_n8_there_is_no_ready_review_to_go_by(self):
         ready = review(WORK, MAIN_1)
         for case, reviews in {
@@ -984,6 +1019,13 @@ class CountingTests(CardCase):
             platform = self.after_a_run(WITH_2, MAIN_3, reviews, [READY], checks=checks)
             self.assert_says_why("N5", platform, NO_CLASH)
             self.assert_not_stuck("N5", platform)
+
+    # from the review of the second version
+    @unittest.expectedFailure
+    def test_n5_main_moved_is_said_whatever_was_pushed_since(self):
+        platform = self.after_a_run(PUSHED, MAIN_2, [review(WORK, MAIN_1)], [READY])
+        self.assert_not_ready("N5", platform)
+        self.assert_says_why("N5", platform, NO_CLASH)
 
     def test_n6_a_third_review_that_asks_for_changes_still_stops_the_loop(self):
         reviews = [

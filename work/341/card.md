@@ -51,7 +51,7 @@
 ## For the engineer
 **Waiting and catching up** are #332's: by its 4 (a) and Ryan's decisions of 23 December, 11:25 (in place of its 1 (c) and 3 (b)), every waiting session looks at least every 8 minutes and leaves after 3 hours; when main moves, the engineer brings it in, runs everything again and pushes. Start once that build is on main: it changes the same standing files.
 
-**You may change:** `tools/loop_guard/` except `config.toml`; `tools/loop/engineer.md` and `reviewer.md`; `tests/test_loop_guard_*.py` and `tests/fixtures/loop_guard/`; in `tests/test_card_341.py` only the `expectedFailure` marks; `.gitignore`, for a new file's line. The older tests may change what they set up, never what they assert (S1). Anything else, this card included: stop and ask Ryan.
+**You may change:** `tools/loop_guard/` except `config.toml`; `tools/loop/engineer.md` and `reviewer.md`; `tests/test_loop_guard_*.py`; in `tests/fixtures/loop_guard/` new files only, never a recording that is there; in `tests/test_loop_wait.py` only the texts it pins from the standing files; in `tests/test_card_341.py` only the `expectedFailure` marks; `.gitignore`, for a new file's line. The older tests may change what they set up, such as adding `main-reviewed:` to an old recording's review as they load it, never what they expect (S1). The reviewer reads each line removed from them, as S1's command misses an expected value on a line of its own. Anything else, this card included: stop and ask Ryan.
 
 **Only Ryan can:** commit under `.github/`, and change `config.toml`. Put the workflow for E2 in `tools/loop_guard/` as a second draft, since the first one's tests are exact. It starts when main moves and runs the guard on every open pull request, one run at a time for each, so that no comment is posted twice. Today's permissions are enough to read files and commits.
 
@@ -62,17 +62,17 @@
 **The check by code (N8).** R is the commit of the newest review, M main's newest commit, B their merge base, H the pull request's newest commit.
 - It applies only if M is not B, so a push without main takes the label off as today, even one of task notes alone.
 - R's review must give the label by every rule of today, except that R need not be H. The checks that count are H's.
-- H holds M. For every path outside `.clerk/state/`: if only main changed it since B, H has M's version; else, if main did not, H has R's. A path that both changed, even alike, fails. So does one in H that no side explains. How many commits made H does not matter.
-- If Ryan's Request changes was made on a commit that already holds R, R's review came too late and does not count.
-- Read the files with `git/trees/<commit>?recursive=1`. A version is its `mode` and `sha`; leave out entries of type `tree`. `truncated: true`, or any read that fails, "not found" too, means no label. Use no git and no other program. The platform's list of changed files in a comparison will not do: it shows no mode and ends at 300 files, so the stand-in leaves it out.
+- H holds M and R, so the same change made again on main needs a review. For every path outside `.clerk/state/`: if only main changed it since B, H has M's version; else, if main did not, H has R's. A path that both changed, even alike, fails. So does one in H that no side explains. How many commits lie between R and H does not matter.
+- If Ryan's Request changes was made on a commit that already holds R, R's review came too late and does not count. If that cannot be read, no label.
+- Read the files with `git/trees/<commit>?recursive=1`. A version is its `mode` and `sha`; leave out entries of type `tree`. `truncated: true`, or any read that fails, "not found" too, means no label. Use no git and no other program, and write no file. The stand-in fails a read it does not know by name: use another. The platform's list of changed files in a comparison will not do: it shows no mode and ends at 300 files, so the stand-in leaves it out.
 
-**When the comment says "main has moved" (N5, S2).** When H lacks M and the newest review is a `ready` that still counts, whatever the checks say and whatever was pushed since. "Not ready" in S2 is every other pull request.
+**When the comment says "main has moved" (N5, S2).** When H lacks M and the newest review is a `ready` that still counts, whatever the checks say, whatever was pushed since, and whether or not its `main-reviewed:` fits. A stuck loop with such a review hears it too. It is a note, not a call for a person, and stands beside any other note. "Not ready" in S2 is every other pull request.
 
-**When main is in but the check fails,** a comment that is already there stops saying "main has moved". It may say that a review is needed, in your words.
+**When main is in and the label is not back,** a comment that is already there stops saying "main has moved", and says in your words what it waits for: the checks, or a review. If there is none, none is posted. The reviewer tries both.
 
 **Reviews from before the build** have no `main-reviewed:`, so they give no label, with no exemption by date. An open pull request then needs one new review: say so in the pull request. When a `ready` review's `main-reviewed:` is missing or does not fit, the comment names the field.
 
-**When the pull request, its reviews, its comments or its checks cannot be read,** the run fails and changes nothing, as today: a label that is there stays until the next run.
+**When the pull request, its reviews, its comments or its checks cannot be read,** the run fails and changes nothing, as today: a label that is there stays until the next run. **When main, or how the commits compare, cannot be read,** the run does not fail: the label goes, and if the newest review is a `ready` that still counts, the comment says that main could not be read. The reviewer tries this.
 
 **The standing files say:** the reviewer writes `main-reviewed:`, and a moved main is no finding. The engineer brings main in before the first review and whenever it moves after that, and hands over only when the checks are green: that edit is the event that lets the guard look again. The reviewer then reads the label first: if it is back, no review; if the guard has run and it is not, decision 6's review.
 
