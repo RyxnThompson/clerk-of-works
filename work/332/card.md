@@ -20,7 +20,7 @@ Now: both sessions had ended, or stayed only because you told them to.
 ## Fixed words, which the tests read
 `python3 -m tools.loop.wait after` with today's `--issue`, `--since`, `--until`, `--pull`, `--commit` (the one handed over), and `--answered`: the number in the link of your newest answered request. Exit codes and first words as today. After `found:`, on one line, all that are true: `asks for changes`, `not ready`, `another commit`, `main has moved`, each with its link or commit; or only `merged` or `closed`.
 ## Outside it, and what it waits for
-This build: the command and both standing files, after #328. Later: the guard noticing an edited verdict (after #341), and a "started" line on each issue.
+This build: the command and both standing files. It waits for nothing. Later: the guard noticing an edited verdict (after #341), and a "started" line on each issue.
 ## Decisions for Ryan
 1. **How does a waiting session hear?** The command suits all three.
    - (a) It asks every 8 minutes: any agent can, but 8 hours of your sleep cost 60 looks.
