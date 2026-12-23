@@ -1,13 +1,17 @@
 """Print what happened to one issue, from GitHub's own records.
 
-It reads GitHub through `gh` and writes nothing. The card, work/347/card.md, says what each line
-means and what must never be printed. Run it with: python3 -m tools.loop.story 335
+It reads GitHub through `gh` and writes nothing. The cards say what each line means and what must
+never be printed: work/347/card.md, and work/362/card.md for who decided each gate. Run it with:
+python3 -m tools.loop.story 335
 """
 
 import argparse
+import base64
 import re
 import sys
+import tomllib
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
@@ -20,6 +24,12 @@ YES, MISSING, NOT_READ, NOT_SHOWN = "yes", "missing", "not read", "not shown"
 NO_BLAME = 'Here "missing" means that there is no record. It does not mean bad work.'
 ODD_SHAPE = "GitHub's answer had an unexpected shape"
 ABSENT = "HTTP 404"
+POLICY_FILE = "tools/loop/gates.toml"
+PLAN, MERGE, RELEASE = GATES = ("plan", "merge", "release")
+PERSON = "person"  # the only decider there is
+UPLOADS = ".github/workflows/release.yml", "pypi"  # the workflow, and the environment it waits on
+LOG = 100  # the most entries the push log gives, whatever is asked
+REQUEST, APPROVAL = "changes_requested", "approved"
 STATES = {
     "APPROVED": ", GitHub state approved",
     "CHANGES_REQUESTED": ", asks for changes",
@@ -52,9 +62,17 @@ def shown(at: datetime) -> str:
     return at.strftime("%Y-%m-%d %H:%M:%S")
 
 
+EARLY = f", before {shown(rules.OWNER_READING_FROM)}, when agents used that account too"
+
+
 def early(at: datetime) -> bool:
     """True when agents used the owner's account too, so its name does not show whose act it is."""
     return at < rules.OWNER_READING_FROM
+
+
+def same_account(user: dict | None, name: str) -> bool:
+    """True for that account. A deleted one is nobody's, and capitals do not matter."""
+    return bool(user) and user["login"].lower() == name.lower()
 
 
 class Records:
@@ -68,8 +86,12 @@ class Records:
     def one(self, what: str, path: str, may_be_absent: bool = False) -> dict | None:
         return self._keep(what, path, self.reader.get, dict, may_be_absent)
 
-    def every(self, what: str, path: str) -> list[dict]:
-        return self._keep(what, path, self.reader.get_all, list)
+    def every(self, what: str, path: str, key: str = "") -> list[dict]:
+        return self._keep(what, path, lambda path: self.reader.get_all(path, key), list)
+
+    def page(self, what: str, path: str) -> list[dict]:
+        """A list that GitHub gives in one piece, and gives again when asked for its next page."""
+        return self._keep(what, path, self.reader.get, list)
 
     def repository(self) -> dict:
         # The reader puts a slash after the name it is given, and GitHub refuses a path ending in
@@ -114,7 +136,9 @@ class Story:
         self.records = records
         self.number = number
         self.card = f"work/{number}/card.md"
+        self.agents = {name.lower() for name in config.agent_authors}
         self.owners = sorted(set(config.trusted_authors) - set(config.agent_authors))
+        self.gates = Gates(self)
         self.issue: dict = {}
         self.web = ""
         self.lines: list[tuple[datetime, str]] = []
@@ -136,13 +160,6 @@ class Story:
             raise self.records.fail(what, "GitHub answered with another record")
         self.issue, self.web = issue, web
 
-    def owner(self) -> str:
-        if len(self.owners) != 1:
-            count = "more than one is" if self.owners else "none is"
-            what = "the one trusted account that agents do not use, in tools/loop_guard/config.toml"
-            raise self.records.fail(what, f"{count} set")
-        return self.owners[0]
-
     def branch(self) -> str:
         return self.records.repository()["default_branch"]
 
@@ -152,11 +169,18 @@ class Story:
     def merged(self, pull: dict) -> bool:
         return pull["merged"] and pull["base"]["ref"] == self.branch()
 
-    def holds_card(self, pull: dict) -> bool:
+    def is_open(self, pull: dict) -> bool:
+        return pull["state"] == "open" and pull["base"]["ref"] == self.branch()
+
+    def files(self, pull: dict) -> list[dict]:
         what, number = f"the files of PR #{pull['number']}", pull["number"]
         files = self.records.every(what, f"pulls/{number}/files")
         if len(files) < pull["changed_files"]:
             raise self.records.fail(what, "GitHub gave only part of the list")
+        return files
+
+    def holds_card(self, pull: dict) -> bool:
+        files = self.files(pull)
         return any(file["filename"] == self.card and file["status"] != "removed" for file in files)
 
     def closing(self, pull: dict) -> str:
@@ -178,6 +202,12 @@ class Story:
                 at = moment(event["created_at"])
                 found[number] = min(at, found.get(number, at))
         return found
+
+    def named_and_open(self) -> list[dict]:
+        """Open pull requests against main that name the issue, oldest first."""
+        pulls = [self.pull(number) for number in self.named()]
+        pulls = [pull for pull in pulls if self.is_open(pull)]
+        return sorted(pulls, key=lambda pull: moment(pull["created_at"]))
 
     def history(self) -> list[dict]:
         path = f"commits?sha={quote(self.branch(), safe='')}&path={self.card}"
@@ -213,64 +243,43 @@ class Story:
     def changes(self) -> list[dict]:
         return [pull for pull, why in self.closers() if not why]
 
+    def plans(self) -> list[dict]:
+        """Every version of the card: those merged, then those still open."""
+        return self.versions() + [pull for pull in self.named_and_open() if self.holds_card(pull)]
+
+    def open_changes(self) -> list[dict]:
+        pulls = [pull for pull in self.named_and_open() if self.closing(pull)]
+        return [pull for pull in pulls if not self.holds_card(pull)]
+
     # --- the answers ---
-
-    def merge(self, pull: dict) -> str:
-        """One merge in words, and what its account's name does not show."""
-        by, at = account(pull["merged_by"]), moment(pull["merged_at"])
-        note = "" if by == self.owner() else ", which is not approval"
-        if not note and early(at):
-            note = f", before {shown(rules.OWNER_READING_FROM)}, when agents used that account too"
-        commit = pull["merge_commit_sha"][:7]
-        return f"{by} merged PR #{pull['number']} at {shown(at)} as {commit}{note}"
-
-    def approved(self, pulls: list[dict]) -> tuple[str, dict | None]:
-        """The state, and the owner's newest merge. Only a merge by the owner's account counts."""
-        mine = [pull for pull in pulls if account(pull["merged_by"]) == self.owner()]
-        if not mine:
-            return MISSING, None
-        return NOT_SHOWN if early(moment(mine[-1]["merged_at"])) else YES, mine[-1]
-
-    def approval(self, pulls: list[dict]) -> str:
-        state, newest = self.approved(pulls)
-        parts = [state]
-        if newest:
-            link = f"{self.web}/pull/{newest['number']}"
-            words = self.closing(newest)
-            parts = [f"{state}, {self.merge(newest)}{words and f', says {words}'}, {link}"]
-        return "; ".join(parts + [self.merge(pull) for pull in pulls if pull is not newest])
-
-    def approval_to_build(self) -> str:
-        return self.approval(self.versions())
 
     def card_on_main(self) -> str:
         if not self.history():
             return MISSING
-        state, pull = self.approved(self.versions())
+        plan = self.gates.plan()
         path = f"contents/{self.card}?ref="
         now = self.records.one(
             "the card on main", path + quote(self.branch(), safe=""), may_be_absent=True
         )
-        if state != YES:
+        if plan.state != YES:
             return "not approved" if now else MISSING
-        what = f"the card as PR #{pull['number']} merged it"
-        then = self.records.one(what, path + pull["merge_commit_sha"])
+        what = f"the card as approved in PR #{plan.pull['number']}"
+        then = self.records.one(what, path + plan.pull["head"]["sha"])
         if now is None:
             return "changed, it is no longer there"
         return "as approved" if now["sha"] == then["sha"] else "changed"
 
-    def approval_to_merge(self) -> str:
-        parts = [self.approval(self.changes())]
-        for pull, why in self.closers():
-            if why:
-                parts.append(f"PR #{pull['number']} says {self.closing(pull)}, {why}")
-        return "; ".join(parts)
+    def late_changes(self) -> str:
+        """The merged pull requests that say they close the issue and do not count, and why."""
+        found = [(f"PR #{pull['number']} says {self.closing(pull)}", why)
+                 for pull, why in self.closers() if why]  # fmt: skip
+        return "".join(f"; {says}, {why}" for says, why in found)
 
-    def release(self) -> str:
-        """The first release that holds the newest change."""
+    def first_release(self) -> tuple[dict, dict] | None:
+        """The first release that holds the newest change, and that change."""
         changes = self.changes()
         if not changes:
-            return MISSING
+            return None
         pull = changes[-1]
         merged_at = moment(pull["merged_at"])
         releases = [
@@ -280,8 +289,8 @@ class Story:
         ]
         for at, one in sorted(releases, key=lambda release: release[0]):
             if at >= merged_at and self.holds(one["tag_name"], pull["merge_commit_sha"]):
-                return self.first_release(one, at, pull["number"])
-        return MISSING
+                return one, pull
+        return None
 
     def holds(self, tag: str, commit: str) -> bool:
         what = f"whether release {plain(tag)} holds {commit[:7]}"
@@ -291,10 +300,18 @@ class Story:
             raise self.records.fail(what, ODD_SHAPE)
         return status in ("ahead", "identical")
 
-    def first_release(self, release: dict, at: datetime, number: int) -> str:
-        by, tag = account(release["author"]), plain(release["tag_name"])
-        note = ""
-        if by == self.owner() and early(at):
+    def release(self) -> str:
+        found = self.first_release()
+        if not found:
+            return MISSING
+        release, number = found[0], found[1]["number"]
+        by, tag, at = (
+            account(release["author"]),
+            plain(release["tag_name"]),
+            release["published_at"],
+        )
+        at, note = moment(at), ""
+        if by in self.owners and early(at):
             until = shown(rules.OWNER_READING_FROM)
             note = f", {NOT_SHOWN} who did: agents used that account too before {until}"
         kind = "pre-release " if release["prerelease"] else ""
@@ -406,20 +423,25 @@ class Story:
     def told(self) -> list[str]:
         """Every line of the story."""
         attempt = self.records.attempt
-        attempt("the accounts", self.owner, "")
         attempt(f"issue #{self.number}", self.find_issue, None)
         read = bool(self.issue)
         title = attempt("the issue's title", lambda: plain(self.issue["title"]), "") if read else ""
         lines = [f"#{self.number} {title or NOT_READ}"]
+        gates = self.gates.told(read)
         for label, find in (
             ("Asked for by", lambda: MISSING),
-            ("Approval to build", self.approval_to_build),
+            ("Approval to build", gates[PLAN]),
             ("Card on main now", self.card_on_main),
-            ("Approval to merge", self.approval_to_merge),
+            ("Approval to merge", gates[MERGE]),
+            ("Approval to release", gates[RELEASE]),
             ("Release", self.release),
             ("Edits to its text", lambda: NOT_READ),
         ):
-            lines.append(f"{label}: {attempt(label, find, NOT_READ) if read else NOT_READ}")
+            if isinstance(find, list):
+                lines += [f"{label}: {find[0]}", *find[1:]]
+            else:
+                lines.append(f"{label}: {attempt(label, find, NOT_READ) if read else NOT_READ}")
+        lines.insert(1, f"Gate policy: {self.gates.policy_line(read)}")
         if read:
             self.tell_all()
         if any(line.partition(": ")[2].startswith(MISSING) for line in lines[1:]):
@@ -427,6 +449,367 @@ class Story:
         failed = self.records.failed.items()
         lines += [f"Could not read: {what} ({why})" for what, why in failed]
         return lines + [line for _, line in sorted(self.lines, key=lambda one: one[0])]
+
+
+# --- who decided each gate ---
+
+
+@dataclass(frozen=True)
+class Policy:
+    """One version of the policy file: who the owner is, and which settings were not accepted."""
+
+    version: str
+    owner: str
+    refused: list[str]  # gates with another value than a person, or none
+    unknown: list[str]  # settings that there are not
+
+    def line(self) -> str:
+        names = ", ".join(plain(name, 40) for name in self.refused + self.unknown)
+        note = f", not accepted, so a person decides: {names}" if names else ""
+        return f"{self.version[:7]}, owner {account({'login': self.owner})}{note}"
+
+    def of(self, gate: str) -> str:
+        note = ", its setting was not accepted" if gate in self.refused else ""
+        return f"{self.version[:7]}, {PERSON}{note}"
+
+
+@dataclass(frozen=True)
+class Gate:
+    """What the records show of one gate. `said` follows the state on the gate's own line."""
+
+    state: str
+    said: str
+    policy: str
+    author: str = MISSING
+    approver: str = ""  # only when the state is yes
+    changed: str = "no"
+    evidence: str = MISSING
+    at: datetime = wait.EVER  # of the approval
+    pull: dict | None = None
+
+    def lines(self, plan: "Gate") -> list[str]:
+        return [
+            f"{self.state}{self.said}",
+            f"  policy: {self.policy}",
+            f"  decided by: {f'{PERSON} {self.approver}' if self.approver else self.state}",
+            f"  written by: {self.author}",
+            f"  plan approved by: {plan.approver or plan.state}",
+            f"  version approved by: {self.approver or self.state}",
+            f"  changed by a person: {self.changed}",
+            f"  rests on: {self.evidence}",
+        ]
+
+
+UNREAD = Gate(NOT_READ, "", f"{NOT_READ}, {PERSON}", NOT_READ, "", NOT_READ, NOT_READ)
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """The owner's approval of a change, or request for changes, with what it was if dismissed."""
+
+    kind: str  # empty when no record says
+    at: datetime
+    review: dict
+
+    @property
+    def dismissed(self) -> bool:
+        return self.review["state"] == "DISMISSED"
+
+
+class Gates:
+    """Who decided the plan, the merge and the release of one story, by the gate policy."""
+
+    def __init__(self, story: Story):
+        self.story = story
+        self.records = story.records
+
+    def told(self, read: bool) -> dict[str, list[str]]:
+        finds = {PLAN: self.plan, MERGE: self.merge, RELEASE: self.release}
+        found = dict.fromkeys(GATES, UNREAD)
+        if read:
+            attempt = self.records.attempt
+            found = {gate: attempt(f"the {gate} gate", finds[gate], UNREAD) for gate in GATES}
+        return {gate: found[gate].lines(found[PLAN]) for gate in GATES}
+
+    def policy_line(self, read: bool) -> str:
+        unread = f"{NOT_READ}, treated as {PERSON}"
+        find = self.policy
+        return (
+            self.records.attempt("the gate policy", lambda: find().line(), unread)
+            if read
+            else unread
+        )
+
+    # --- the policy ---
+
+    def policy(self) -> Policy:
+        """Main's, now."""
+        if policy := next(self._policies(self.story.branch(), POLICY_FILE), None):
+            return policy
+        raise self.records.fail("the gate policy", f"main has no {POLICY_FILE}")
+
+    def _policies(self, ref: str, path: str, but: int = 0):
+        """Each version that a line of commits held, newest first, or None where it was removed.
+        `but` is a pull request whose own commits are left out: a rebase puts several on main."""
+        place = f"commits?sha={quote(ref, safe='')}&path={quote(path)}"
+        for commit in self.records.every(f"the history of {plain(path)}", place):
+            sha = commit["sha"]
+            if but and but in self._pulls_of(sha):
+                continue
+            what = f"the gate policy at {sha[:7]}"
+            file = self.records.one(what, f"contents/{quote(path)}?ref={sha}", may_be_absent=True)
+            yield self._parsed(what, sha, file) if file else None
+
+    def _pulls_of(self, sha: str) -> list[int]:
+        what = f"the pull requests of commit {sha[:7]}"
+        return [pull["number"] for pull in self.records.every(what, f"commits/{sha}/pulls")]
+
+    def _parsed(self, what: str, version: str, file: dict) -> Policy:
+        try:
+            if file["encoding"] != "base64":
+                raise ValueError("no text")
+            settings = tomllib.loads(base64.b64decode(file["content"]).decode())
+        except ValueError:
+            raise self.records.fail(what, "it is not a TOML file") from None
+        owner = settings.pop("owner", None)
+        usable = isinstance(owner, str) and owner.strip() and owner.lower() not in self.story.agents
+        if not usable:
+            raise self.records.fail(what, "it names no owner, or one that agents use")
+        gates = settings.pop("gates", None)
+        gates = gates if isinstance(gates, dict) else {}
+        refused = [gate for gate in GATES if gates.get(gate) != PERSON]
+        unknown = [name for name in gates if name not in GATES] + list(settings)
+        return Policy(version, owner, refused, unknown)
+
+    def policy_for(self, pull: dict) -> Policy:
+        """Main's policy, or for a merged change to the policy itself, the one before it."""
+        now = self.policy()
+        if not self.story.merged(pull):
+            return now
+        names = [
+            (file["filename"], file.get("previous_filename")) for file in self.story.files(pull)
+        ]
+        names = [pair for pair in names if POLICY_FILE in pair]
+        if not names:
+            return now
+        merge = pull["merge_commit_sha"]
+        parent = self.records.one(f"commit {merge[:7]}", f"commits/{merge}")["parents"][0]["sha"]
+        # Its older name comes second: a file moved there may never have been a policy.
+        for path in dict.fromkeys([POLICY_FILE, *(old for _, old in names if old)]):
+            held = self._policies(parent, path, but=pull["number"])
+            if before := next(filter(None, held), None):
+                return before
+        if brought := next(self._policies(merge, POLICY_FILE), None):
+            return brought
+        raise self.records.fail("the gate policy", f"PR #{pull['number']} left none")
+
+    # --- a change, by its reviews ---
+
+    def verdicts(self, pull: dict, owner: str) -> list[Verdict]:
+        """The owner's, oldest first. One that is not strictly before the merge decided nothing."""
+        number, found = pull["number"], []
+        end = moment(pull["merged_at"]) if pull["merged"] else None
+        for review in self.records.every(f"the reviews of PR #{number}", f"pulls/{number}/reviews"):
+            if review["state"] not in STATES or not same_account(review["user"], owner):
+                continue
+            at = moment(review["submitted_at"])
+            if not end or at < end:
+                kind = review["state"].lower()
+                kind = kind if kind != "dismissed" else self._was(number, review)
+                found.append(Verdict(kind, at, review))
+        return sorted(found, key=lambda verdict: verdict.at)
+
+    def _was(self, number: int, review: dict) -> str:
+        """What a dismissed review was. The review no longer says, so the timeline is asked."""
+        events = self.records.every(f"the timeline of PR #{number}", f"issues/{number}/timeline")
+        for event in events:
+            was = event.get("dismissed_review") or {}
+            if was.get("review_id") == review["id"] and was["state"] in (REQUEST, APPROVAL):
+                return was["state"]
+        self.records.fail(f"what a dismissed review of PR #{number} was", "no record says")
+        return ""
+
+    @staticmethod
+    def changed(verdicts: list[Verdict]) -> str:
+        if any(not verdict.kind for verdict in verdicts):
+            return NOT_READ
+        requests = [verdict for verdict in verdicts if verdict.kind == REQUEST]
+        if not requests:
+            return "no"
+        if early(requests[-1].at):
+            return f"{NOT_SHOWN}, agents used that account too then"
+        by = account(requests[-1].review["user"])
+        return f"{YES}, {by} asked for changes at {shown(requests[-1].at)}"
+
+    def seen(self, pull: dict, approval: Verdict) -> tuple[str, str]:
+        """Whether the approval is of the final commit, and the commit it is of, if known. The
+        review's own commit is not enough: the platform moves it. Its push log says what the
+        branch held at the time."""
+        final, named = pull["head"]["sha"], approval.review["commit_id"]
+        if named and named != final:
+            return MISSING, named
+        if "repo" in pull["head"]:
+            repo = pull["head"]["repo"]  # none: it was another repository, since deleted
+            if not repo or not self.story.web.lower().endswith(f"/{repo['full_name'].lower()}"):
+                return NOT_SHOWN, ""
+        ref = quote(f"refs/heads/{pull['head']['ref']}", safe="")
+        what = f"the push log of PR #{pull['number']}"
+        log = self.records.page(what, f"activity?ref={ref}&per_page={LOG}")
+        left = [(moment(one["timestamp"]), one["after"]) for one in log if one["after"].strip("0")]
+        before = [entry for entry in left if entry[0] < approval.at]
+        if before:
+            held = max(before, key=lambda entry: entry[0])[1]  # of equals, the first is newest
+            return (YES if named and held == final else MISSING), held
+        if any(after == final for _, after in left):
+            return MISSING, ""
+        if len(log) < LOG:
+            return NOT_SHOWN, ""
+        if not approval.dismissed:
+            self.records.fail(what, "it does not go back to the approval")
+        return NOT_READ, ""
+
+    def change(self, name: str, pull: dict) -> Gate:
+        """One gate for one pull request: the owner's newest verdict decides."""
+        policy, number = self.policy_for(pull), pull["number"]
+        verdicts = self.verdicts(pull, policy.owner)
+        gate = Gate(MISSING, f", PR #{number}{self._merge(pull)}", policy.of(name), pull=pull)
+        gate = replace(gate, author=account(pull["user"]), changed=self.changed(verdicts))
+        newest = verdicts[-1] if verdicts else None
+        if newest is None or newest.kind == REQUEST:
+            return gate
+        state, version = self.seen(pull, newest) if newest.kind else (NOT_READ, "")
+        if newest.kind and newest.dismissed:
+            state = MISSING
+        if state == NOT_READ:
+            return replace(gate, state=state, said=f", PR #{number}", evidence=state)
+        by, at, final = account(newest.review["user"]), shown(newest.at), pull["head"]["sha"]
+        if state == MISSING:
+            said = f"{gate.said}; {by} approved {version[:7] or 'an earlier version'} at {at}"
+            said += ", since dismissed" if newest.dismissed else ""
+            said += "" if version == final else f"; {final[:7]} was not approved"
+            return replace(gate, said=said)
+        said = f", {by} approved PR #{number} at {at}, commit {final[:7]}"
+        said += "" if self.story.merged(pull) else ", not merged yet"
+        if state == NOT_SHOWN:
+            said += ", no push record shows which version that was"
+        elif early(newest.at):
+            state, said = NOT_SHOWN, said + EARLY
+        link = plain(newest.review["html_url"], 300)
+        return replace(gate, state=state, said=said, approver=by if state == YES else "",
+                       evidence=link, at=newest.at)  # fmt: skip
+
+    def _merge(self, pull: dict) -> str:
+        if not self.story.merged(pull):
+            return ", not merged yet"
+        by, at = pull["merged_by"], moment(pull["merged_at"])
+        own = pull["user"] and same_account(by, pull["user"]["login"])
+        note = ", merged by its author" if own else ""
+        commit = pull["merge_commit_sha"][:7]
+        return f", {account(by)} merged it at {shown(at)} as {commit}, which is not approval{note}"
+
+    # --- the three gates ---
+
+    def plan(self) -> Gate:
+        """The newest approved version of the card, else the newest merged, else the newest open."""
+        gates = [self.change(PLAN, pull) for pull in self.story.plans()]
+        approved = sorted((one for one in gates if one.state == YES), key=lambda one: one.at)
+        unread = [one for one in gates if one.state == NOT_READ]
+        merged = [one for one in gates if self.story.merged(one.pull)]
+        return self._first(PLAN, approved or unread or merged or gates, gates)
+
+    def merge(self) -> Gate:
+        """Every merged change needs its own approval. Open ones count when none is merged."""
+        pulls = self.story.changes() or self.story.open_changes()
+        gates = [self.change(MERGE, pull) for pull in pulls]
+        for state in (NOT_READ, MISSING, NOT_SHOWN, YES):
+            if named := [one for one in gates if one.state == state]:
+                break
+        else:
+            named = []
+        gate = self._first(MERGE, named, gates)
+        return replace(gate, said=gate.said + self.story.late_changes())
+
+    def _first(self, name: str, named: list[Gate], gates: list[Gate]) -> Gate:
+        """The newest of those named, and the state of each other one."""
+        if not named:
+            return Gate(MISSING, "", self.policy().of(name))
+        gate = named[-1]
+        words = self.story.closing(gate.pull)
+        said = f"{gate.said}, says {words}" if words else gate.said
+        for one in gates:
+            said += "" if one is gate else f"; PR #{one.pull['number']}: {one.state}"
+        return replace(gate, said=said)
+
+    def release(self) -> Gate:
+        """The owner approves the upload, in the run for the release's own tag and commit."""
+        policy, found = self.policy(), self.story.first_release()
+        gate = Gate(MISSING, "", policy.of(RELEASE))
+        if not found:
+            return gate
+        release, name = found[0], plain(found[0]["tag_name"])
+        by, at = account(release["author"]), shown(moment(release["published_at"]))
+        said = f", {name}, {by} published it at {at}, which is not approval"
+        commit = self._commit_of(release["tag_name"])
+        yes, no = self._uploads(release["tag_name"], commit, policy.owner)
+        gate = replace(gate, author=by, said=said, changed=self._refused(no))
+        if not yes:
+            return gate
+        times = [(at, run, user) for run, user in yes for at in self._asked_at(run, commit)]
+        if not times:
+            self.records.fail(f"when the upload of {name} was approved", "no record says")
+            return replace(gate, state=NOT_READ, said=f", {name}", evidence=NOT_READ)
+        at, run, user = min(times, key=lambda one: one[0])
+        state = NOT_SHOWN if early(at) else YES
+        said = f", {account(user)} approved {name} at {shown(at)}, commit {commit[:7]}"
+        return replace(gate, state=state, said=said + (EARLY if early(at) else ""), at=at,
+                       approver=account(user) if state == YES else "",
+                       evidence=plain(run["html_url"], 300))  # fmt: skip
+
+    def _commit_of(self, tag: str) -> str:
+        path = f"commits/{quote(f'refs/tags/{tag}')}"
+        return self.records.one(f"the commit of release {plain(tag)}", path)["sha"]
+
+    def _uploads(self, tag: str, commit: str, owner: str) -> tuple[list, list]:
+        """The runs in which the owner approved the upload, and those in which they refused it,
+        each with their account."""
+        workflow, environment = UPLOADS
+        runs = self.records.every(
+            f"the runs of {commit[:7]}", f"actions/runs?head_sha={commit}", key="workflow_runs"
+        )
+        found: dict[str, list] = {"approved": [], "rejected": []}
+        for run in runs:
+            if (run["path"], run["head_branch"], run["head_sha"]) != (workflow, tag, commit):
+                continue
+            number = int(run["id"])
+            what = f"the approvals of run {number}"
+            for one in self.records.every(what, f"actions/runs/{number}/approvals"):
+                here = any(place["name"] == environment for place in one["environments"])
+                if here and one["state"] in found and same_account(one["user"], owner):
+                    found[one["state"]].append((run, one["user"]))
+        return found["approved"], found["rejected"]
+
+    @staticmethod
+    def _refused(refused: list) -> str:
+        if not refused:
+            return "no"
+        late = [user for run, user in refused if not early(moment(run["updated_at"]))]
+        if not late:
+            return f"{NOT_SHOWN}, agents used that account too then"
+        return f"{YES}, {account(late[-1])} refused it"
+
+    def _asked_at(self, run: dict, commit: str) -> list[datetime]:
+        """When the upload was let through. The approval itself has no time, so its deployment's
+        records are asked: it is queued once it is approved."""
+        path = f"deployments?sha={commit}&environment={UPLOADS[1]}"
+        found = []
+        for one in self.records.every(f"the deployments of {commit[:7]}", path):
+            number = int(one["id"])
+            what = f"the statuses of deployment {number}"
+            for status in self.records.every(what, f"deployments/{number}/statuses"):
+                here = re.search(rf"/actions/runs/{int(run['id'])}(?:/|$)", status["log_url"] or "")
+                if status["state"] == "queued" and here:
+                    found.append(moment(status["created_at"]))
+        return found
 
 
 def _number(text: str) -> int:

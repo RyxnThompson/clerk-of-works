@@ -1,10 +1,10 @@
-"""Tests for what the card of #347 leaves to the build (tools/loop/story.py).
+"""Tests for what the cards of #347 and #362 leave to the build (tools/loop/story.py).
 
 They use the recorded stories and the forgeries of tests/test_card_347.py, but run the command in
 this process, so that a world may hold more than one pull request of an issue."""
 
+import base64
 import copy
-import dataclasses
 import io
 import json
 import re
@@ -31,6 +31,7 @@ from tests.test_card_347 import (
     LATER,
     MERGE,
     OWNER,
+    POLICY_FILE,
     RELEASE,
     REPO,
     WEB,
@@ -39,12 +40,26 @@ from tests.test_card_347 import (
 from tests.test_loop_guard_rules import CONFIG, review_body
 
 SECOND = "2026-12-22T21:00:00Z"
-FIRST_CARD = (
-    f"yes, {OWNER} merged PR #338 at 2026-12-22 19:52:09 as {CARD_MERGE[:7]}, {WEB}/pull/338"
-)
+FIRST_CARD = f"yes, {OWNER} approved PR #338 at 2026-12-22 19:51:44, commit {FINAL[:7]}"
 EARLY = "before 2026-12-21 22:19:00, when agents used that account too"
-SETTING = "the one trusted account that agents do not use, in tools/loop_guard/config.toml"
-NOTHING_READ = [f"{label}: not read" for label in (ASKED, BUILD, CARD, MERGE, RELEASE, EDITS)]
+CHANGE = "2654f15"  # the final commit of PR #345, the change of #342
+POLICY, UPLOAD = "Gate policy", "Approval to release"
+LABELS = (POLICY, ASKED, BUILD, CARD, MERGE, UPLOAD, RELEASE, EDITS)
+GATES = (BUILD, MERGE, UPLOAD)
+FIELDS = (
+    "policy",
+    "decided by",
+    "written by",
+    "plan approved by",
+    "version approved by",
+    "changed by a person",
+    "rests on",
+)
+NO_RECORD = ["  policy: not read, person", *[f"  {name}: not read" for name in FIELDS[1:]]]
+NOTHING_READ = ["Gate policy: not read, treated as person", f"{ASKED}: not read"]
+NOTHING_READ += [f"{BUILD}: not read", *NO_RECORD, f"{CARD}: not read"]
+NOTHING_READ += [f"{MERGE}: not read", *NO_RECORD, f"{UPLOAD}: not read", *NO_RECORD]
+NOTHING_READ += [f"{RELEASE}: not read", f"{EDITS}: not read"]
 
 
 class GitHub(card.GitHub):
@@ -54,11 +69,25 @@ class GitHub(card.GitHub):
         answers = self.world["answers"].items()
         return [found for path, found in answers if re.fullmatch(r"pulls/\d+", path)]
 
+    def _content(self, path, ref):
+        """A pull request's final commit holds what its merge put on main, or what `at` says."""
+        if ref in self.world.get("at", {}):
+            return self.world["at"][ref]
+        merges = {one["head"]["sha"]: one["merge_commit_sha"] for one in self._pulls()}
+        return super()._content(path, merges.get(ref) or ref)
+
 
 class Told:
     def __init__(self, code, out):
         self.code, self.lines = code, out.splitlines()
-        self.answers = dict(line.split(": ", 1) for line in self.lines[1:7])
+        self.answers, self.records, record = {}, {}, {}
+        for line in self.lines[1:]:
+            label, _, value = line.partition(": ")
+            if label in LABELS:
+                self.answers[label] = value
+                record = self.records[label] = {}
+            elif line.startswith("  "):
+                record[label.strip()] = value
         self.failed = [line for line in self.lines if line.startswith("Could not read: ")]
         self.events = [line for line in self.lines if re.match(r"\d{4}-\d\d-\d\d ", line)]
 
@@ -82,7 +111,7 @@ def tell(world, issue=None, config=CONFIG, failing=(), status=502):
             said = f"gh: secret text (HTTP {error.status})".encode()
             return subprocess.CompletedProcess(command, 1, b"", said)
         if isinstance(found, list):
-            page, size = int(query["page"]), int(query["per_page"])
+            page, size = int(query.get("page", 1)), int(query["per_page"])
             found = found[(page - 1) * size : page * size]
         return subprocess.CompletedProcess(command, 0, json.dumps(found).encode(), b"")
 
@@ -100,41 +129,140 @@ def run_with(run, issue, config=CONFIG):
     return Told(code, output.getvalue())
 
 
-def second_card(login, at=SECOND, text="# Card for #335, second version\n"):
-    """Another pull request, #360, puts a new version of #335's card on main."""
-    world = World(335)
+def policy(world, text, since=-1, path=POLICY_FILE):
+    """A version of the policy file, newer than those the world has. None removes the file.
+    `since` is the place of its commit on main: 0 is the newest, -1 the oldest."""
+    file = None
+    if text is not None:
+        file = {"encoding": "base64", "content": base64.b64encode(text.encode()).decode()}
+    versions = world.data["contents"].setdefault(path, [])
+    if since == -1:
+        versions.clear()
+    versions.insert(0, {"since": world.data["commits"][since]["sha"], "answer": file})
+    return world
+
+
+def owned_by(owner):
+    gates = "".join(f'{gate} = "person"\n' for gate in ("plan", "merge", "release"))
+    return f'owner = "{owner}"\n[gates]\n{gates}'
+
+
+def second(world, first, login, at=SECOND):
+    """Pull request #360, merged as the newest commit on main: a copy of the world's own, with a
+    final commit of its own. The owner approved it a minute before."""
     answers = world.answers
-    for path in [path for path in answers if re.match(r"(pulls|issues)/338\b", path)]:
-        answers[path.replace("338", "360")] = copy.deepcopy(answers[path])
+    for path in [path for path in answers if re.match(rf"(pulls|issues)/{world.number}\b", path)]:
+        text = json.dumps(answers[path]).replace(first, "b" * 40)
+        answers[path.replace(str(world.number), "360")] = json.loads(text)
     answers["pulls/360"].update(
         number=360, html_url=f"{WEB}/pull/360", merged_at=at, merge_commit_sha=LATER
     )
     answers["pulls/360"]["merged_by"] = {"login": login}
-    world.commit().card(text)
+    answers["pulls/360"]["head"]["ref"] = "second"
+    for review in answers["pulls/360/reviews"]:
+        if review["state"] == "APPROVED":
+            review["submitted_at"] = "2026-12-22T20:59:00Z"
+    return world.commit()
+
+
+def second_card(login, text="# Card for #335, second version\n"):
+    """Pull request #360 puts a new version of #335's card on main."""
+    return second(World(335), FINAL, login).card(text)
+
+
+def named(number, at="2026-12-22T19:55:00Z"):
+    """The issue's timeline says that the pull request names it."""
+    source = {
+        "number": number,
+        "html_url": f"{WEB}/pull/{number}",
+        "pull_request": {"merged_at": None},
+    }
+    event = {"event": "cross-referenced", "actor": {"login": AGENT}, "created_at": at}
+    return event | {"source": {"issue": source}}
+
+
+def uploaded(world, state="approved", tag="v0.9.0", queued=("2026-12-23T10:05:00Z",)):
+    """Release v0.9.0 of the change, and the owner's answer to its upload in run 71."""
+    world.released("v0.9.0", CHANGE_MERGE, "2026-12-23T10:00:00Z", by=AGENT)
+    run = {"id": 71, "path": ".github/workflows/release.yml", "head_branch": tag}
+    run |= {"head_sha": CHANGE_MERGE, "html_url": f"{WEB}/actions/runs/71"}
+    run |= {"updated_at": "2026-12-23T10:06:00Z"}
+    world.answers["actions/runs"] = {"total_count": 1, "workflow_runs": [run]}
+    said = {"user": {"login": OWNER}, "state": state, "environments": [{"name": "pypi"}]}
+    world.answers["actions/runs/71/approvals"] = [said]
+    world.answers["deployments"] = [{"id": 5}]
+    old = "https://github.com/someone/former/actions/runs/71"  # the repository's older name
+    statuses = [{"state": "queued", "created_at": at, "log_url": f"{old}/job/1"} for at in queued]
+    others = [
+        {"state": "queued", "created_at": "2026-12-20T09:00:00Z", "log_url": f"{old}8/job/1"},
+        {"state": "queued", "created_at": "2026-12-20T09:00:00Z", "log_url": ""},
+        {"state": "waiting", "created_at": "2026-12-20T09:00:00Z", "log_url": f"{old}/job/1"},
+    ]
+    world.answers["deployments/5/statuses"] = statuses + others
+    return world
+
+
+def without_approval(world, number):
+    reviews = world.answers[f"pulls/{number}/reviews"]
+    reviews[:] = [one for one in reviews if one["state"] != "APPROVED"]
     return world
 
 
 class SecondVersionTests(unittest.TestCase):
-    """Decision 2 (a): the newest version that the owner merged is the approved one."""
+    """The newest version that the owner approved is the approved one, whoever merged it."""
 
-    def test_the_owner_merges_a_second_version(self):
-        told = tell(second_card(OWNER))
+    def test_the_owner_approves_a_second_version(self):
+        for login in (OWNER, AGENT):
+            told = tell(second_card(login))
+            self.assertEqual(
+                told.answers[BUILD],
+                f"yes, {OWNER} approved PR #360 at 2026-12-22 20:59:00, commit bbbbbbb; "
+                "PR #338: yes",
+            )
+            self.assertEqual(told.answers[CARD], "as approved")
+            self.assertEqual((told.code, told.failed), (0, []))
+
+    def test_a_second_version_merged_without_approval(self):
+        for login in (OWNER, AGENT):
+            told = tell(without_approval(second_card(login), 360))
+            self.assertEqual(told.answers[BUILD], f"{FIRST_CARD}; PR #360: missing")
+            self.assertEqual(told.answers[CARD], "changed")
+
+    def test_neither_version_approved(self):
+        world = without_approval(without_approval(second_card(AGENT), 360), 338)
         self.assertEqual(
-            told.answers[BUILD],
-            f"yes, {OWNER} merged PR #360 at 2026-12-22 21:00:00 as ddddddd, {WEB}/pull/360; "
-            f"{OWNER} merged PR #338 at 2026-12-22 19:52:09 as 54fd487",
+            tell(world).answers[BUILD],
+            f"missing, PR #360, {AGENT} merged it at 2026-12-22 21:00:00 as ddddddd, "
+            "which is not approval, merged by its author; PR #338: missing",
         )
-        self.assertEqual(told.answers[CARD], "as approved")
-        self.assertEqual((told.code, told.failed), (0, []))
 
-    def test_another_account_merges_a_second_version(self):
-        told = tell(second_card(AGENT))
+    def test_a_version_that_could_not_be_read_comes_before_one_not_approved(self):
+        world = without_approval(second_card(AGENT), 360)
+        for review in world.reviews:
+            if review["state"] == "APPROVED":
+                review["state"] = "DISMISSED"  # and no event says what it was
+        told = tell(world)
+        self.assertEqual(told.answers[BUILD], "not read, PR #338; PR #360: missing")
+        self.assertEqual(told.records[BUILD]["changed by a person"], "not read")
+        self.assertEqual(told.code, wait.COULD_NOT_READ)
+
+    def test_an_open_version_that_is_approved_counts_and_is_not_on_main(self):
+        world = second_card(AGENT)
+        world.data["commits"].pop(0)
+        world.data["contents"][CARD_FILE].pop(0)
+        gone = {"state": "open", "merged_at": None, "merge_commit_sha": None}
+        world.answers["pulls/360"].update(gone, merged=False, merged_by=None)
+        world.timeline.append(named(360))
+        world.data["at"] = {"b" * 40: {"sha": "1" * 40}}
+        told = tell(world)
         self.assertEqual(
             told.answers[BUILD],
-            f"{FIRST_CARD}; {AGENT} merged PR #360 at 2026-12-22 21:00:00 as ddddddd, "
-            "which is not approval",
+            f"yes, {OWNER} approved PR #360 at 2026-12-22 20:59:00, commit bbbbbbb, "
+            "not merged yet; PR #338: yes",
         )
         self.assertEqual(told.answers[CARD], "changed")
+        world.answers["pulls/360"]["base"] = {"ref": "release"}  # not for main
+        self.assertEqual(tell(world).answers[BUILD], FIRST_CARD)
 
     def test_a_card_that_left_main_is_changed(self):
         self.assertEqual(tell(World(335).commit().card(None)).answers[CARD],
@@ -142,33 +270,305 @@ class SecondVersionTests(unittest.TestCase):
 
 
 class OwnerTests(unittest.TestCase):
-    """N1: the owner is a setting, and there must be exactly one."""
+    """N1 and N4: the owner is the one the gate policy names, and there must be exactly one."""
 
     def test_no_owner_or_two_gives_no_yes(self):
         released = World(342).released("v0.9.0", CHANGE_MERGE, "2026-12-23T10:00:00Z")
-        settings = ([AGENT], "none is"), ([OWNER, "other", AGENT], "more than one is")
-        for accounts, count in settings:
-            config = dataclasses.replace(CONFIG, trusted_authors=accounts)
-            for world, unread in ((World(335), (BUILD, CARD)), (released, (MERGE, RELEASE))):
-                with self.subTest(count=count, issue=world.issue):
-                    told = tell(world, config=config)
+        no_owner = "it names no owner, or one that agents use"
+        for text, why in (
+            (owned_by(AGENT), no_owner),
+            (owned_by(AGENT.upper()), no_owner),
+            (owned_by("  "), no_owner),
+            (f'owner = ["{OWNER}", "other"]', no_owner),
+            ("[gates]", no_owner),
+            ("owner: other", "it is not a TOML file"),
+            (None, ""),
+        ):
+            for world in (World(335), copy.deepcopy(released)):
+                with self.subTest(text=text, issue=world.issue):
+                    made = world.data["commits"][-1]["sha"][:7]
+                    told = tell(policy(world, text))
                     self.assertEqual(told.code, wait.COULD_NOT_READ)
-                    self.assertEqual(told.failed, [f"Could not read: {SETTING} ({count} set)"])
-                    for label in (ASKED, BUILD, CARD, MERGE, RELEASE):
-                        state = "not read" if label in unread else "missing"
-                        self.assertEqual(told.answers[label], state, label)
+                    said = f"Could not read: the gate policy at {made} ({why})"
+                    none = f"Could not read: the gate policy (main has no {POLICY_FILE})"
+                    self.assertEqual(told.failed, [said if text else none])
+                    self.assertEqual(told.answers[POLICY], "not read, treated as person")
+                    self.assertEqual(
+                        told.answers[RELEASE][:3], "mis" if world.issue == 335 else "yes"
+                    )
+                    self.assertEqual(
+                        told.answers[CARD], "not read" if world.issue == 335 else "missing"
+                    )
+                    for label in GATES:
+                        self.assertEqual(told.answers[label], "not read")
+                        self.assertEqual(
+                            [f"  {name}: {said}" for name, said in told.records[label].items()],
+                            NO_RECORD,
+                        )
+
+    def test_a_policy_in_a_shape_that_github_gives_for_a_large_file(self):
+        world = World(335)
+        world.data["contents"][POLICY_FILE][0]["answer"] |= {"encoding": "none", "content": ""}
+        self.assertEqual(tell(world).answers[BUILD], "not read")
 
     def test_the_setting_decides_and_no_name_is_in_the_code(self):
-        config = dataclasses.replace(CONFIG, trusted_authors=["other", AGENT])
-        told = tell(World(335), config=config)
-        self.assertTrue(told.answers[BUILD].startswith(f"missing; {OWNER} merged PR #338"))
+        told = tell(policy(World(335), owned_by("other")))
+        self.assertTrue(told.answers[BUILD].startswith(f"missing, PR #338, {OWNER} merged it"))
         self.assertEqual(told.answers[CARD], "not approved")
-        self.assertTrue(
-            tell(World(335).merged_by("other"), config=config)
-            .answers[BUILD]
-            .startswith("yes, other merged PR #338")
-        )
+        world = policy(World(335), owned_by("other"))
+        for review in world.reviews:
+            if review["state"] == "APPROVED":
+                review["user"]["login"] = "Other"  # capitals do not matter to the platform
+        self.assertTrue(tell(world).answers[BUILD].startswith("yes, Other approved PR #338"))
         self.assertNotIn(OWNER, Path(story.__file__).read_text(encoding="utf-8"))
+
+    def test_a_deleted_account_is_nobody(self):
+        """GitHub shows every deleted account as ghost, and so does the story."""
+        world = policy(World(335), owned_by("ghost"))
+        for review in world.reviews:
+            review["user"] = None
+        self.assertTrue(tell(world).answers[BUILD].startswith("missing, "))
+
+    def test_settings_that_are_not_accepted_are_named(self):
+        text = f'plan = "rules"\nowner = "{OWNER}"\n[gates]\nmerge = "rules"\nplan = "person"\n'
+        told = tell(policy(World(342), f'{text}deploy = "person"\n'))
+        self.assertEqual(
+            told.answers[POLICY].partition(", ")[2],
+            f"owner {OWNER}, not accepted, so a person decides: merge, release, deploy, plan",
+        )
+        used = [told.records[label]["policy"].partition(", ")[2] for label in GATES]
+        refused = "person, its setting was not accepted"
+        self.assertEqual(used, ["person", refused, refused])
+        self.assertEqual((told.answers[MERGE][:4], told.code), ("yes,", 0))
+        told = tell(policy(World(342), f'owner = "{OWNER}"\ngates = "person"'))
+        self.assertIn(": plan, merge, release", told.answers[POLICY])
+
+
+class PolicyChangeTests(unittest.TestCase):
+    """N8: a change to the policy file never chooses who may approve it."""
+
+    def changing(self, before, after, **file):
+        """PR #345 also changes the policy file. Someone it names approved it, the owner did not."""
+        world = without_approval(World(342), 345)
+        if before is None:
+            del world.data["contents"][POLICY_FILE]
+        world.pull["changed_files"] += 1
+        entry = {"filename": POLICY_FILE, "status": "modified"} | file
+        world.answers["pulls/345/files"].append(entry)
+        world.reviews.append(
+            {
+                "id": 7,
+                "state": "APPROVED",
+                "user": {"login": "someone"},
+                "submitted_at": "2026-12-22T20:57:54Z",
+                "commit_id": world.pull["head"]["sha"],
+                "html_url": f"{WEB}/pull/345#pullrequestreview-7",
+                "body": "",
+            }
+        )
+        return policy(world, after, since=0)
+
+    def test_it_is_judged_by_the_version_before_it(self):
+        told = tell(self.changing("", owned_by("someone")))
+        oldest = World(342).data["commits"][-1]["sha"][:7]
+        self.assertEqual(told.answers[POLICY], f"{CHANGE_MERGE[:7]}, owner someone")
+        self.assertEqual(told.answers[MERGE][:7], "missing")
+        self.assertEqual(told.records[MERGE]["policy"], f"{oldest}, person")
+        self.assertEqual(told.records[BUILD]["policy"], f"{CHANGE_MERGE[:7]}, person")
+
+    def test_the_first_policy_judges_its_own_change(self):
+        told = tell(self.changing(None, owned_by("someone"), status="added"))
+        self.assertEqual(told.answers[MERGE][:12], "yes, someone")
+
+    def test_a_rebase_that_puts_two_commits_on_main(self):
+        """The parent of the last one already holds the change's own policy."""
+        world = self.changing("", owned_by("someone"))
+        earlier = world.data["commits"][1]["sha"]
+        world.data["contents"][POLICY_FILE][0]["since"] = earlier
+        world.answers[f"commits/{earlier}/pulls"] = [world.pull]
+        self.assertEqual(tell(world).answers[MERGE][:7], "missing")
+
+    def test_a_file_moved_there_after_a_policy_was_removed(self):
+        """What the moved file said was never the policy. The one before the removal was."""
+        world = self.changing("", None, status="renamed", previous_filename="old.toml")
+        world.data["contents"][POLICY_FILE].pop(0)
+        policy(world, None, since=5)
+        policy(world, owned_by("someone"), since=0)
+        policy(world, owned_by("someone"), path="old.toml")
+        self.assertEqual(tell(world).answers[MERGE][:7], "missing")
+
+    def test_a_change_that_moves_the_policy_away(self):
+        """Main then has none, so nothing is approved, that change included."""
+        world = self.changing("", None, filename="new.toml", status="renamed",
+                              previous_filename=POLICY_FILE)  # fmt: skip
+        told = tell(world)
+        self.assertEqual([told.answers[label] for label in GATES], ["not read"] * 3)
+        self.assertEqual(
+            told.failed, [f"Could not read: the gate policy (main has no {POLICY_FILE})"]
+        )
+        self.assertEqual(told.code, wait.COULD_NOT_READ)
+
+    def test_a_version_before_it_that_cannot_be_used(self):
+        world = self.changing("", owned_by("someone"))
+        world.data["contents"][POLICY_FILE][1]["answer"]["content"] = "?"
+        told = tell(world)
+        self.assertEqual((told.answers[MERGE], told.code), ("not read", wait.COULD_NOT_READ))
+        self.assertEqual(told.records[MERGE]["policy"], "not read, person")
+        self.assertEqual(told.answers[POLICY], f"{CHANGE_MERGE[:7]}, owner someone")
+
+
+class ExactVersionTests(unittest.TestCase):
+    """N2 and N7: which version the owner approved, by the push log of the branch."""
+
+    MERGED = f"missing, PR #345, {OWNER} merged it at 2026-12-22 20:58:02 as 7105ba9, "
+    MERGED += "which is not approval"
+    APPROVED = f"yes, {OWNER} approved PR #345 at 2026-12-22 20:57:54, commit {CHANGE}"
+
+    def told(self, log=None, review=None, repo="absent"):
+        world = World(342)
+        approval = next(one for one in world.reviews if one["state"] == "APPROVED")
+        approval.update(review or {})
+        if repo != "absent":
+            world.pull["head"]["repo"] = repo
+        if log is not None:
+            world.answers["activity"] = [
+                {"after": after, "timestamp": f"2026-12-22T{at}Z"} for after, at in log
+            ]
+        return tell(world)
+
+    def final(self):
+        return World(342).pull["head"]["sha"]
+
+    def test_the_line_and_the_record(self):
+        told = self.told()
+        self.assertEqual(told.answers[MERGE], f"{self.APPROVED}, says Closes #342")
+        record = told.records[MERGE]
+        self.assertEqual(tuple(record), FIELDS)
+        self.assertEqual(
+            [record[name] for name in FIELDS[1:6]],
+            [f"person {OWNER}", AGENT, "missing", OWNER, "no"],
+        )
+        self.assertRegex(record["rests on"], rf"^{WEB}/pull/345#pullrequestreview-\d+$")
+
+    def test_what_the_branch_held(self):
+        final, other, gone = self.final(), "a" * 40, "0" * 40
+        exact, void = f"{self.APPROVED}, says Closes #342", f"; {CHANGE} was not approved"
+        early = f"; {OWNER} approved an earlier version at 2026-12-22 20:57:54{void}"
+        aaaaaaa = f"; {OWNER} approved aaaaaaa at 2026-12-22 20:57:54{void}"
+        says = ", says Closes #342"
+        for name, log, said in (
+            ("the final commit", [(final, "20:00:00")], exact),
+            ("then the branch was deleted", [(gone, "20:30:00"), (final, "20:00:00")], exact),
+            ("oldest first", [(other, "19:00:00"), (final, "20:00:00")], exact),
+            ("another", [(final, "20:57:55"), (other, "20:00:00")], self.MERGED + aaaaaaa + says),
+            ("in the same second", [(final, "20:57:54")], self.MERGED + early + says),
+            ("a full log with the final commit after it", [(final, "20:57:58")] * 100,
+             self.MERGED + early + says),
+        ):  # fmt: skip
+            with self.subTest(name):
+                told = self.told(log)
+                self.assertEqual((told.answers[MERGE], told.code), (said, 0))
+
+    def test_no_push_is_recorded_before_the_approval(self):
+        other = "a" * 40
+        why = ", no push record shows which version that was, says Closes #342"
+        shown = f"not shown{self.APPROVED[3:]}{why}"
+        for log in ([], [(other, "20:57:58")] * 99):
+            told = self.told(log)
+            self.assertEqual((told.answers[MERGE], told.code), (shown, 0))
+            self.assertEqual(told.records[MERGE]["version approved by"], "not shown")
+            self.assertIn("#pullrequestreview-", told.records[MERGE]["rests on"])
+        told = self.told([(other, "20:57:58")] * 100)
+        self.assertEqual(told.answers[MERGE], "not read, PR #345, says Closes #342")
+        self.assertEqual(
+            told.failed,
+            ["Could not read: the push log of PR #345 (it does not go back to the approval)"],
+        )
+        self.assertEqual(told.records[MERGE]["written by"], AGENT)
+
+    def test_a_branch_of_another_repository(self):
+        """This repository may have a branch of that name too, and its log says nothing here."""
+        log = [(self.final(), "20:00:00")]
+        for repo, state in (
+            ({"full_name": "someone/clerk-of-works"}, "not shown"),
+            (None, "not shown"),  # deleted since
+            ({"full_name": REPO.title()}, "yes"),
+        ):
+            with self.subTest(repo=repo):
+                told = self.told(log, repo=repo)
+                self.assertEqual(told.answers[MERGE].partition(",")[0], state)
+
+    def test_what_the_review_names(self):
+        final = [(self.final(), "20:00:00")]
+        told = self.told(final, {"commit_id": "c" * 40})
+        self.assertIn(f"{OWNER} approved ccccccc at ", told.answers[MERGE])
+        self.assertEqual(self.told(final, {"commit_id": None}).answers[MERGE][:7], "missing")
+
+    def test_reviews_of_the_same_second_are_in_the_platforms_order(self):
+        world = World(342)
+        approval = next(one for one in world.reviews if one["state"] == "APPROVED")
+        request = approval | {"state": "CHANGES_REQUESTED", "id": 8}
+        world.reviews.insert(0, request)
+        told = tell(world)
+        self.assertEqual(told.answers[MERGE][:4], "yes,")
+        asked = f"yes, {OWNER} asked for changes at 2026-12-22 20:57:54"
+        self.assertEqual(told.records[MERGE]["changed by a person"], asked)
+        world.reviews.append(world.reviews.pop(0))
+        self.assertEqual(tell(world).answers[MERGE], f"{self.MERGED}, says Closes #342")
+
+    def test_a_dismissed_approval(self):
+        world = World(342)
+        approval = next(one for one in world.reviews if one["state"] == "APPROVED")
+        approval["state"] = "DISMISSED"
+        event = {"event": "review_dismissed", "created_at": "2026-12-22T20:57:57Z"}
+        event["dismissed_review"] = {"review_id": approval["id"], "state": "approved"}
+        world.answers["issues/345/timeline"].append(event)
+        when = "at 2026-12-22 20:57:54, since dismissed"
+        told = tell(world)
+        self.assertEqual(
+            told.answers[MERGE],
+            f"{self.MERGED}; {OWNER} approved {CHANGE} {when}, says Closes #342",
+        )
+        self.assertEqual((told.records[MERGE]["changed by a person"], told.code), ("no", 0))
+        # Void either way, so a push log that does not reach back changes nothing.
+        log = [{"after": "a" * 40, "timestamp": "2026-12-22T20:57:58Z"}] * 100
+        world.answers["activity"] = log
+        told = tell(world)
+        self.assertIn(f"approved an earlier version {when}; {CHANGE} was not", told.answers[MERGE])
+        self.assertEqual((told.failed, told.code), ([], 0))
+
+
+class SeveralChangesTests(unittest.TestCase):
+    """N1: every merged change needs its own approval."""
+
+    def two(self):
+        world = second(World(342), World(342).pull["head"]["sha"], AGENT)
+        world.timeline.append(named(360))
+        return world
+
+    def test_both_approved(self):
+        told = tell(self.two())
+        self.assertEqual(
+            told.answers[MERGE],
+            f"yes, {OWNER} approved PR #360 at 2026-12-22 20:59:00, commit bbbbbbb, "
+            "says Closes #342; PR #345: yes",
+        )
+
+    def test_one_that_is_not(self):
+        for number, other in ((345, 360), (360, 345)):
+            said = tell(without_approval(self.two(), number)).answers[MERGE]
+            self.assertTrue(said.startswith(f"missing, PR #{number}, "), said)
+            self.assertTrue(said.endswith(f"; PR #{other}: yes"), said)
+
+    def test_an_open_one_does_not_count_beside_a_merged_one(self):
+        world = without_approval(self.two(), 360)
+        world.answers["pulls/360"].update(state="open", merged=False, merged_at=None)
+        self.assertEqual(
+            tell(world).answers[MERGE], f"{ExactVersionTests.APPROVED}, says Closes #342"
+        )
+        world.pull["merged"] = False  # closed, never merged
+        said = tell(world).answers[MERGE]
+        self.assertEqual(said, "missing, PR #360, not merged yet, says Closes #342")
 
 
 class NotApprovalTests(unittest.TestCase):
@@ -187,7 +587,7 @@ class NotApprovalTests(unittest.TestCase):
         world = World(335)
         world.pull["body"] = "Closes #335"
         world.answers["pulls/338/files"][-1]["filename"] = "a.md"  # no card: it would be the change
-        world.data["contents"] = {}
+        del world.data["contents"][CARD_FILE]
         self.assertTrue(tell(world).answers[MERGE].startswith("yes, "))
         for one in world._mentions():
             one["html_url"] = "https://github.com/someone/else/pull/338"
@@ -267,34 +667,44 @@ class CouldNotReadTests(unittest.TestCase):
         self.assert_nothing_read(tell(world), 335, "GitHub answered with another record")
 
     def test_one_failed_read_changes_only_the_answers_that_depend_on_it(self):
+        later, by_policy = (MERGE, UPLOAD, RELEASE), (POLICY, BUILD, CARD, MERGE, UPLOAD)
         built = World(335), {
             "issues/335/comments": (),
-            "issues/335/timeline": (MERGE, RELEASE),
-            "": (BUILD, CARD),  # the repository's own record, which names the default branch
-            "commits": (BUILD, CARD),
+            "issues/335/timeline": (BUILD, CARD, *later),
+            "": by_policy,  # the repository's own record, which names the default branch
+            "commits": by_policy,
+            f"contents/{POLICY_FILE}": by_policy,
             f"commits/{CARD_MERGE}/pulls": (BUILD, CARD),
-            "pulls/338": (BUILD, CARD, MERGE, RELEASE),
+            "pulls/338": (BUILD, CARD, *later),
             "pulls/338/files": (BUILD, CARD),
-            "pulls/338/reviews": (),
+            "pulls/338/reviews": (BUILD, CARD),
+            "activity": (BUILD, CARD),
             "pulls/338/comments": (),
             "issues/338/comments": (),
             f"contents/{CARD_FILE}": (CARD,),
         }  # fmt: skip
-        world = World(342).released("v0.9.0", CHANGE_MERGE, "2026-12-23T10:00:00Z")
-        released = (
-            world,
-            {
-                "releases": (RELEASE,),
-                f"compare/{CHANGE_MERGE}...refs/tags/v0.9.0": (RELEASE,),
-                "pulls/345/files": (MERGE, RELEASE),
-            },
-        )
+        released = uploaded(World(342)), {
+            "releases": (UPLOAD, RELEASE),
+            f"compare/{CHANGE_MERGE}...refs/tags/v0.9.0": (UPLOAD, RELEASE),
+            "pulls/345/files": later,
+            "pulls/345/reviews": (MERGE,),
+            "activity": (MERGE,),
+            "commits/refs/tags/v0.9.0": (UPLOAD,),
+            "actions/runs": (UPLOAD,),
+            "actions/runs/71/approvals": (UPLOAD,),
+            "deployments": (UPLOAD,),
+            "deployments/5/statuses": (UPLOAD,),
+        }  # fmt: skip
         for world, reads in (built, released):
             good = tell(world).answers
             for read, unread in reads.items():
                 with self.subTest(read):
                     told = tell(world, failing=(read,))
-                    self.assertEqual(told.answers, good | dict.fromkeys(unread, "not read"))
+                    now = {label: said.partition(",")[0] for label, said in told.answers.items()}
+                    kept = {label: now[label] for label in LABELS if label not in unread}
+                    self.assertEqual(set(now), set(LABELS))
+                    self.assertEqual({now[label] for label in unread} - {"not read"}, set())
+                    self.assertEqual(kept, {label: good[label].partition(",")[0] for label in kept})
                     self.assertEqual((told.code, bool(told.failed)), (wait.COULD_NOT_READ, True))
                     self.assertNotIn("secret text", "\n".join(told.lines))
 
@@ -314,7 +724,7 @@ class CouldNotReadTests(unittest.TestCase):
 
     def test_a_record_of_an_unexpected_shape(self):
         world = World(335)
-        del world.pull["merged_by"]
+        del world.pull["head"]["sha"]
         told = tell(world)
         self.assertEqual((told.answers[BUILD], told.answers[CARD]), ("not read", "not read"))
         self.assertEqual(told.code, wait.COULD_NOT_READ)
@@ -383,19 +793,17 @@ class EventTests(unittest.TestCase):
         before = "2026-12-21T22:00:00Z"
         world = World(342).merged_at(before)
         told = tell(world.released("v0.9.0", CHANGE_MERGE, "2026-12-21T22:10:00Z"))
-        merged = f"{OWNER} merged PR #345 at 2026-12-21 22:00:00 as 7105ba9, {EARLY}"
-        self.assertEqual(
-            told.answers[MERGE], f"not shown, {merged}, says Closes #342, {WEB}/pull/345"
-        )
+        approved = f"{OWNER} approved PR #345 at 2026-12-21 21:59:00, commit {CHANGE}, {EARLY}"
+        self.assertEqual(told.answers[MERGE], f"not shown, {approved}, says Closes #342")
         for words in ("merged PR #345", "published v0.9.0"):
             self.assertEqual(len(told.said(words, "agents used this account too then")), 1)
         self.assertEqual(told.said(AGENT, "agents used this account"), [])
 
-    def test_accounts_are_named_and_never_people_or_roles(self):
+    def test_accounts_are_named_and_no_role_but_owner_and_person(self):
         released = World(342).released("v0.9.0", CHANGE_MERGE, "2026-12-23T10:00:00Z")
         for world in (World(335), released, World(335).merged_by(AGENT), second_card(AGENT)):
             text = "\n".join(tell(world).lines[1:])
-            self.assertNotRegex(text, r"(?i)\b(ryan|owner|engineer|reviewer|planner|you|person)\b")
+            self.assertNotRegex(text, r"(?i)\b(ryan|engineer|reviewer|planner|you)\b")
 
     def test_a_deleted_account(self):
         world = World(335)
@@ -421,6 +829,55 @@ class ReleaseTests(unittest.TestCase):
             f"{WEB}/releases/tag/v0.9.0",
         )
         self.assertEqual(len(told.said(f"10:00:00 {AGENT} published pre-release v0.9.0")), 1)
+
+
+class UploadTests(unittest.TestCase):
+    """The owner's approval of the upload decides a release."""
+
+    PUBLISHED = f"missing, v0.9.0, {AGENT} published it at 2026-12-23 10:00:00, "
+    PUBLISHED += "which is not approval"
+
+    def test_the_line_and_the_record(self):
+        told = tell(uploaded(World(342)))
+        self.assertEqual(
+            told.answers[UPLOAD],
+            f"yes, {OWNER} approved v0.9.0 at 2026-12-23 10:05:00, commit {CHANGE_MERGE[:7]}",
+        )
+        said = [f"person {OWNER}", AGENT, "missing", OWNER, "no", f"{WEB}/actions/runs/71"]
+        self.assertEqual(list(told.records[UPLOAD].values())[1:], said)
+        self.assertEqual((told.code, told.failed), (0, []))
+
+    def test_what_is_not_an_approval_of_it(self):
+        told = tell(uploaded(World(342), state="rejected"))
+        self.assertEqual(told.answers[UPLOAD], self.PUBLISHED)
+        refused = f"yes, {OWNER} refused it"
+        self.assertEqual(told.records[UPLOAD]["changed by a person"], refused)
+        told = tell(uploaded(World(342), tag="v0.8.9"))  # the same commit, for another tag
+        self.assertEqual(told.answers[UPLOAD], self.PUBLISHED)
+        self.assertEqual(told.records[UPLOAD]["written by"], AGENT)
+
+    def test_a_refusal_from_before_agents_had_their_own_account(self):
+        world = uploaded(World(342), state="rejected")
+        run = world.answers["actions/runs"]["workflow_runs"][0]
+        run["updated_at"] = "2026-12-21T22:18:00Z"
+        said = tell(world).records[UPLOAD]["changed by a person"]
+        self.assertEqual(said, "not shown, agents used that account too then")
+
+    def test_no_time_is_recorded(self):
+        told = tell(uploaded(World(342), queued=()))
+        self.assertEqual(told.answers[UPLOAD], "not read, v0.9.0")
+        why = "when the upload of v0.9.0 was approved (no record says)"
+        self.assertEqual(told.failed, [f"Could not read: {why}"])
+        self.assertEqual(told.code, wait.COULD_NOT_READ)
+
+    def test_run_again_the_first_time_is_shown(self):
+        times = "2026-12-23T11:00:00Z", "2026-12-23T10:05:00Z"
+        told = tell(uploaded(World(342), queued=times))
+        self.assertIn(" at 2026-12-23 10:05:00", told.answers[UPLOAD])
+        times = "2026-12-23T11:00:00Z", "2026-12-21T22:18:00Z"
+        told = tell(uploaded(World(342), queued=times))
+        self.assertRegex(told.answers[UPLOAD], rf"^not shown, .*{EARLY}$")
+        self.assertEqual(told.records[UPLOAD]["decided by"], "not shown")
 
 
 class ArgumentTests(unittest.TestCase):
