@@ -1,6 +1,9 @@
 """The `after` wait mode, where the card's own tests (test_card_332.py) would let a wrong build
 pass. The command runs as its own process, against that file's recorded pull requests and its
-stand-in for `gh`. Here GitHub's answers may also change between two reads."""
+stand-in for `gh`. Here GitHub's answers may also change between two reads.
+
+`mise run coverage` measures only its own process. So while it runs, the command is measured in
+its process too, and the lines it ran are added to that measurement."""
 
 import copy
 import json
@@ -10,6 +13,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -21,6 +25,23 @@ from tests.test_card_332 import AGENT, OWNER, STRANGER, WEB, World
 PAST = "2026-12-22T12:00"
 STOP = "LOOP STOPPED: a third review says changes."
 READY_349 = "23:21:30"  # PR #349 with a `ready` on its head, and nothing to act on
+ADDING = threading.Lock()
+
+
+def measuring():
+    """The coverage measurement this process is under, or None."""
+    coverage = sys.modules.get("coverage")
+    return coverage and coverage.Coverage.current()
+
+
+def add_lines(file: Path) -> None:
+    """Add the lines that the command ran to the measurement of this process."""
+    from coverage import CoverageData
+
+    ran = CoverageData(str(file))
+    ran.read()
+    with ADDING:
+        measuring().get_data().update(ran)
 
 
 def look(world, *more, commit="", until=PAST, then=None, reads=0):
@@ -43,7 +64,9 @@ def look(world, *more, commit="", until=PAST, then=None, reads=0):
         env |= {"PYTHONDONTWRITEBYTECODE": "1", "GH_TOKEN": "", "GITHUB_TOKEN": ""}
         words = ["--issue", world.data["issue"], "--pull", world.pull["number"]]
         words += ["--commit", commit or world.head, "--since", "2026-12-22T12:00"]
-        command = [sys.executable, "-m", "tools.loop.wait", "after", *map(str, words)]
+        measured = ["coverage", "run", f"--data-file={place / 'lines'}", "-m"]
+        run = [sys.executable, "-m", *(measured if measuring() else [])]
+        command = [*run, "tools.loop.wait", "after", *map(str, words)]
         done = subprocess.run(
             [*command, "--until", until, *map(str, more)],
             cwd=card.ROOT,
@@ -52,6 +75,8 @@ def look(world, *more, commit="", until=PAST, then=None, reads=0):
             text=True,
             timeout=60,
         )
+        if measuring():
+            add_lines(place / "lines")
         made = [json.loads(line)["read"] for line in log.read_text().splitlines()]
     return done.returncode, (done.stdout.splitlines() or [done.stderr])[-1], made
 
