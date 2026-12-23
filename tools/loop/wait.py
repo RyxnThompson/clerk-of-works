@@ -11,7 +11,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from tools.loop_guard import rules
 
@@ -24,9 +24,11 @@ IN_A_ROW = 3  # failed reads of one kind in the last turns, before "not yet" can
 GRACE = timedelta(seconds=25)  # reads may run this far past the deadline
 CALL = 20  # seconds one read may take
 PAGE = 100
+EVER = datetime.min.replace(tzinfo=UTC)  # before anything on GitHub
 STOP = "LOOP STOPPED"
 NO_GH = "gh is not installed"  # trying again cannot help
 WHOLE = re.compile(r"0|[1-9][0-9]{0,8}")
+FULL = re.compile(r"[0-9a-f]{40}")
 PASSED = ("success", "neutral", "skipped")
 
 
@@ -87,12 +89,20 @@ class Reader:
             page += 1
 
 
-def find_stop(reader: Reader, config: rules.Config, issue: int, since: datetime) -> str:
-    """The link to a stop on the issue that is newer than the brief, or an empty string."""
+def find_stop(
+    reader: Reader,
+    config: rules.Config,
+    issue: int,
+    since: datetime,
+    asked_at: datetime = EVER,
+) -> str:
+    """The link to a stop on the issue that is newer than the brief and not older than the owner's
+    newest request, or an empty string."""
     for comment in reader.get_all(f"issues/{issue}/comments"):
         entry = rules.comment_from_api(comment)
         trusted = entry.author in config.trusted_authors
-        if trusted and entry.at > since and entry.body.startswith(STOP):
+        current = entry.at > since and entry.at >= asked_at
+        if trusted and current and entry.body.startswith(STOP):
             return entry.url
     return ""
 
@@ -170,6 +180,134 @@ def _report_readable(block: rules.Fields) -> bool:
     head = block.get("head", "")
     known = head == "pending" or rules.same_commit(head, head)
     return known and bool(WHOLE.fullmatch(block.get("round", "")))
+
+
+# region After `ready`
+
+
+@dataclass(frozen=True)
+class HandOver:
+    """What the engineer handed over last. `answered` is the number of the owner's request that
+    it answered, or 0."""
+
+    issue: int
+    since: datetime
+    pull: int
+    commit: str
+    answered: int = 0
+
+
+def check_after(reader: Reader, config: rules.Config, over: HandOver) -> Result:
+    """Everything that has happened since `ready`, on one line. Any failed read raises, unless
+    the pull request is merged or closed: that is the whole answer, whatever else is true."""
+    # Main comes before the pull request: read after it, main could already hold a merge of this
+    # pull request, which would then be reported as main having moved.
+    newest: str | ReadError
+    try:
+        newest = _read(lambda: _commit_id(reader.get("commits/main")))
+    except ReadError as error:
+        newest = error
+    pull = reader.get(f"pulls/{over.pull}")
+    if pull["merged"]:
+        return Result(FOUND, "found: merged")
+    if pull["state"] != "open":
+        return Result(FOUND, "found: closed")
+    if isinstance(newest, ReadError):
+        raise newest
+    return _while_open(reader, config, over, pull, newest)
+
+
+def _while_open(
+    reader: Reader, config: rules.Config, over: HandOver, pull: dict, newest: str
+) -> Result:
+    head = _commit_id(pull["head"])
+    behind = reader.get(f"compare/{head}...{newest}?per_page=1")["ahead_by"] > 0
+    reviews = reader.get_all(f"pulls/{over.pull}/reviews")
+    requests, still_open = _owner_requests(reviews, config, over.answered)
+    # A stop from before the owner's newest request is over: they have seen it.
+    asked_at = max((entry.at for entry in requests), default=EVER)
+    if link := find_stop(reader, config, over.issue, over.since, asked_at):
+        return Result(STOPPED, f"stopped: {link}")
+    found = []
+    if still_open:
+        found.append(f"asks for changes {' '.join(entry.url for entry in still_open)}")
+    if link := _not_ready(reviews, config, over.commit, pull["html_url"]):
+        found.append(f"not ready {link}")
+    if head != over.commit:
+        found.append(f"another commit {head}")
+    if behind:
+        found.append(f"main has moved {newest}")
+    if found:
+        return Result(FOUND, f"found: {'; '.join(found)}")
+    return Result(NOT_YET, f"not yet: nothing new on PR {over.pull} at {over.commit}")
+
+
+def _commit_id(item: dict) -> str:
+    if not FULL.fullmatch(item["sha"]):
+        raise ValueError("not a full commit id")
+    return item["sha"]
+
+
+def _owner_requests(
+    reviews: list[dict], config: rules.Config, answered: int
+) -> tuple[list[rules.Entry], list[rules.Entry]]:
+    """Every request for changes by an owner, and those still open, both oldest first.
+
+    An owner is a trusted account that no agent uses. A request is closed by their own later
+    approval, or when it or a newer one is the request that was answered.
+    """
+    owners = set(config.trusted_authors) - set(config.agent_authors)
+    requests, still_open = [], []
+    # A draft has no time yet, so it goes before the sort. Times are whole seconds; ids rise.
+    posted = [review for review in reviews if review["state"] != "PENDING"]
+    for review in sorted(posted, key=lambda one: (one["submitted_at"], one["id"])):
+        entry = rules.review_from_api(review)
+        if entry.author not in owners:
+            continue
+        asked = entry.state == "CHANGES_REQUESTED"
+        # GitHub no longer says what a dismissed review was, but only a request is ever answered.
+        is_answered = review["id"] == answered and (asked or entry.state == "DISMISSED")
+        if asked or is_answered:
+            requests.append(entry)
+            still_open.append(entry)
+            if is_answered:
+                still_open.clear()
+        elif entry.state == "APPROVED":
+            still_open.clear()
+    return requests, still_open
+
+
+def _not_ready(reviews: list[dict], config: rules.Config, commit: str, pull_url: str) -> str:
+    """The link to the loop's newest review unless it says ready for this commit. The pull
+    request's own link when there is no review at all."""
+    entries = [rules.review_from_api(one) for one in reviews if one["state"] != "PENDING"]
+    entries = [entry for entry in entries if not rules.is_brief(entry)]
+    counted = rules.counted_reviews(entries, config.agent_authors)
+    if not counted:
+        return pull_url
+    return "" if counted[-1].says_ready_for(commit) else counted[-1].url
+
+
+def wait_after(
+    until: datetime,
+    look: Callable[[], Result],
+    clock: Callable[[], datetime],
+    sleep: Callable[[float], None],
+) -> Result:
+    """Look until something is found or the deadline passes. The last look is the answer, so if
+    it failed, no earlier look can make it "not yet"."""
+    while True:
+        try:
+            result = _read(look)
+        except ReadError as error:
+            result = Result(COULD_NOT_READ, f"could not read: {error}")
+        left = (until - clock()).total_seconds()
+        if result.code in (FOUND, STOPPED) or left <= 0 or NO_GH in result.line:
+            return result
+        sleep(min(EVERY, left))
+
+
+# endregion
 
 
 def wait(

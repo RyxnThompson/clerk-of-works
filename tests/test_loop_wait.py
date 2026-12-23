@@ -567,6 +567,7 @@ class CommandTests(unittest.TestCase):
             "<path>": "checkout",
             "<pr-folder>": "checkout",
             "<link>": f"{WEB}/issues/264#issuecomment-1",
+            "<answered>": "6465404912",
         }
         shown = {}
         for name in ("engineer.md", "reviewer.md"):
@@ -588,6 +589,7 @@ class CommandTests(unittest.TestCase):
                 modes.add((name, options.mode))
         engineer, reviewer = "engineer.md", "reviewer.md"
         wanted = {(engineer, "ci"), (engineer, "review"), (engineer, "head")}
+        wanted |= {(engineer, "after"), (reviewer, "after")}
         self.assertEqual(modes, wanted | {(reviewer, "head"), (reviewer, "review")})
 
     def test_standing_files_show_exactly_these_evidence_calls(self):

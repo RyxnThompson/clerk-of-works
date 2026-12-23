@@ -395,7 +395,6 @@ class CardTests(unittest.TestCase):
 
     # --- must never happen -------------------------------------------------------------------
 
-    @unittest.expectedFailure
     def test_n1_only_his_own_request_counts(self):
         world = World(349, "23:21:30")
         self.quiet(self.look(world), "nobody asked")
@@ -420,7 +419,6 @@ class CardTests(unittest.TestCase):
         link = world.review(OWNER, "CHANGES_REQUESTED")["html_url"]
         self.says(self.look(world), ASKS, link)
 
-    @unittest.expectedFailure
     def test_n1_no_comment_is_an_answer(self):
         world = World(349, "23:21:30")
         for text in (
@@ -436,7 +434,6 @@ class CardTests(unittest.TestCase):
         link = world.review(OWNER, "CHANGES_REQUESTED")["html_url"]
         self.says(self.look(world), ASKS, link, never=(MOVED, MERGED))
 
-    @unittest.expectedFailure
     def test_n1_a_strangers_review_never_passes_for_the_loops(self):
         world = World(349, "23:21:30")
         ready = world.newest_loop_review()["body"]
@@ -447,11 +444,9 @@ class CardTests(unittest.TestCase):
         world.review(STRANGER, "COMMENTED", ready)
         self.says(self.look(world), NOT_READY)
 
-    @unittest.expectedFailure
     def test_n2_a_look_that_failed_is_never_nothing_yet(self):
         self.every_failed_read(World(349, "23:21:30"))
 
-    @unittest.expectedFailure
     def test_n2_a_second_page_that_failed_is_never_nothing_yet(self):
         world = World(349, "23:21:30").fill()
         seen = self.look(world)
@@ -459,7 +454,6 @@ class CardTests(unittest.TestCase):
         self.need(len(second) >= 2, "it did not read the second pages", seen)
         self.every_failed_read(world)
 
-    @unittest.expectedFailure
     def test_n3_a_request_from_before_the_newest_ready_still_counts(self):
         link = f"{WEB}/pull/343#pullrequestreview-{ONLY_343}"
         world = World(343, "22:01:00")  # ready at 22:00:06, asked at 21:23:13
@@ -468,7 +462,6 @@ class CardTests(unittest.TestCase):
         ready = world.newest_loop_review()["id"]
         self.says(self.look(world, answered=ready), ASKS, link)
 
-    @unittest.expectedFailure
     def test_n3_an_answer_closes_that_request_and_older_ones_only(self):
         world = World(338, "19:01:30")
         self.says(self.look(world, answered=FIRST_338), ASKS, str(SECOND_338))
@@ -476,7 +469,6 @@ class CardTests(unittest.TestCase):
         world = World(338, "19:07:10")
         self.says(self.look(world, answered=SECOND_338), ASKS, str(THIRD_338))
 
-    @unittest.expectedFailure
     def test_n3_only_his_own_approval_takes_a_request_back(self):
         self.quiet(self.look(World(343, "22:04:35")), "he approved after asking")
         for who in (AGENT, STRANGER):
@@ -487,7 +479,6 @@ class CardTests(unittest.TestCase):
         world.review(OWNER, "CHANGES_REQUESTED")
         self.says(self.look(world), ASKS)
 
-    @unittest.expectedFailure
     def test_n3_what_is_on_the_second_page_counts(self):
         world = World(349, "23:21:30").fill()
         changed = copy.deepcopy(world)
@@ -497,7 +488,6 @@ class CardTests(unittest.TestCase):
         world.review(AGENT, "COMMENTED", body)
         self.says(self.look(world), NOT_READY)
 
-    @unittest.expectedFailure
     def test_n4_a_merge_or_a_close_wins_over_everything(self):
         for merged, word, other in ((True, MERGED, CLOSED), (False, CLOSED, MERGED)):
             with self.subTest(word):
@@ -511,7 +501,6 @@ class CardTests(unittest.TestCase):
                 never = [one for one in WORDS if one != word]
                 self.says(self.look(world, commit="b" * 40), word, never=never)
 
-    @unittest.expectedFailure
     def test_n4_one_that_was_reopened_is_open(self):
         world = World(349, "23:21:30").close(merged=False)
         self.says(self.look(world), CLOSED)
@@ -520,7 +509,6 @@ class CardTests(unittest.TestCase):
         world.move_main("a")
         self.says(self.look(world), MOVED, never=(CLOSED,))
 
-    @unittest.expectedFailure
     def test_n5_a_newer_review_that_does_not_say_ready(self):
         ready = World(349, "23:21:30").newest_loop_review()["body"]
         for body in (
@@ -532,7 +520,6 @@ class CardTests(unittest.TestCase):
             link = world.review(AGENT, "COMMENTED", body)["html_url"]
             self.says(self.look(world), NOT_READY, link)
 
-    @unittest.expectedFailure
     def test_n5_main_moves_twice(self):
         world = World(349, "23:21:30")
         first = world.move_main("a")
@@ -545,18 +532,15 @@ class CardTests(unittest.TestCase):
 
     # --- now, and after ----------------------------------------------------------------------
 
-    @unittest.expectedFailure
     def test_e1_he_asks_for_changes_after_ready(self):
         seen = self.look(World(338, "17:46:30"))
         self.says(seen, ASKS, f"{WEB}/pull/338#pullrequestreview-{FIRST_338}")
 
-    @unittest.expectedFailure
     def test_e2_main_moves_and_then_he_asks_as_well(self):
         main = "7105ba9c591e3cebddb75bc5d36811e8159e1b8d"
         self.says(self.look(World(343, "21:14:30")), MOVED, main, never=(ASKS,))
         self.says(self.look(World(343, "21:23:20")), MOVED, main, ASKS, str(ONLY_343))
 
-    @unittest.expectedFailure
     def test_e3_a_verdict_is_changed_by_an_edit(self):
         before, after = World(352, "22:54:50"), World(352, "22:55:30")
         review = before.newest_loop_review()  # recorded after its edit, so put back here
@@ -564,14 +548,12 @@ class CardTests(unittest.TestCase):
         self.says(self.look(before), MOVED, never=(NOT_READY,))
         self.says(self.look(after), MOVED, NOT_READY, review["html_url"])
 
-    @unittest.expectedFailure
     def test_e4_he_presses_update_branch(self):
         handed_over = World(349, "23:38:40").head
         self.says(self.look(World(349, "23:38:40")), MOVED, never=(ANOTHER,))
         world = World(349, "23:39:30")
         self.says(self.look(world, commit=handed_over), ANOTHER, world.head, never=(MOVED,))
 
-    @unittest.expectedFailure
     def test_e5_a_stop_from_before_his_request_is_over(self):
         world = World(338, "19:40:50")  # stopped at 18:21, asked again at 18:27 and 19:06
         self.quiet(self.look(world, answered=THIRD_338), "the stop is older than his request")
@@ -581,7 +563,6 @@ class CardTests(unittest.TestCase):
 
     # --- must stay as it is ------------------------------------------------------------------
 
-    @unittest.expectedFailure
     def test_s1_it_stays_quiet_and_repeats_nobodys_words(self):
         for world, answered in (
             (World(349, "23:21:30"), 0),
