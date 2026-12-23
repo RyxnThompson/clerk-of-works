@@ -8,7 +8,7 @@ Runtime guards run in the agent hooks, while the agent works, not at commit time
 
 ## Early feedback, not the security boundary
 
-The boundary is the commit hook and CI, which read what actually changed, so red lines hold there whatever happened while the agent worked. The runtime guards stop most mistakes and prompt-injected actions before they happen and tell the agent why, which saves a wasted commit.
+The boundary is the commit hook and CI, which read what actually changed, so secrets and forbidden files are refused there whatever happened while the agent worked. A change to a protected file is not refused there: it is [named for a person to review](../reference/checks.md#changes-to-what-judges-a-change). The runtime guards stop most mistakes and prompt-injected actions before they happen and tell the agent why, which saves a wasted commit.
 
 A shell has endless spellings, and the guards read commands, not running programs, so they are best effort. A gap is fixed when it is common or cheap to close, not chased spelling by spelling.
 
@@ -82,7 +82,7 @@ If `clerk` refuses you, your terminal was started by an agent's tool. Open a new
 
 A program's own file writes, such as a script, a patch read from a file or a build step, do not appear in the command line. Naming a protected file is enough to block, so `python -c "open('AGENTS.md', 'w')"` is caught, but a path built at run time is not refused. Shell variables the hook cannot see, `cd -` and unusual quoting are treated as unknown and allowed.
 
-A protected file changed this way is reported after the call. Other changes still show up in `git diff`, so the commit hook and CI check them like any other change.
+A protected file changed this way is reported after the call, and named again as `protected-change` at commit and in CI. The end-of-turn check leaves that second name out. Other changes still show up in `git diff`, so the commit hook and CI check them like any other change.
 
 ## Changes to protected files and git hooks
 

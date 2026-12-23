@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from clerk_of_works import git
-from clerk_of_works.findings import Finding
+from clerk_of_works.findings import NOTICE, Finding
 from clerk_of_works.rules import RULES
 
 CONFIG_PATH = Path(".clerk") / "config.toml"
@@ -25,6 +25,9 @@ _NON_PRODUCTION = ["scripts/**", "bin/**", "examples/**", "example/**", "docs/**
 
 # Rules that cannot be switched off or downgraded by project config.
 RED_LINES = frozenset({"secrets", "forbidden-files", "protected-paths", "hook-bypass"})
+
+# Rules that only ever report, for a person to review: no setting makes them fail or go quiet.
+ALWAYS_NOTICE = ("protected-change", "policy-change")
 
 DEFAULTS: dict[str, Any] = {
     "limits": {
@@ -106,6 +109,9 @@ DEFAULTS: dict[str, Any] = {
             ".clerk/local/accepted.json",
             ".clerk/local/caught*",
         ],
+        # More files whose change is reported for a person to review (protected-change).
+        # Agents may edit these: only `protected` stops them.
+        "reported": [],
         # Test files in every common language and build layout.
         "tests": [
             "tests/**",
@@ -291,7 +297,7 @@ DEFAULTS: dict[str, Any] = {
         "lockfile-drift": "warn",
         "dependency-missing": "block",
         "dependency-new": "warn",
-        "policy-change": "block",
+        **dict.fromkeys(ALWAYS_NOTICE, NOTICE),
         # Off unless a standards pack (or you) turns them on.
         "a11y-img-alt": "off",
         "a11y-html-lang": "off",
@@ -318,6 +324,7 @@ EXTENDING_LISTS = {
     ("paths", "forbidden_allow"),
     ("paths", "secrets_allow"),
     ("paths", "protected"),
+    ("paths", "reported"),
     ("paths", "tests"),
     ("paths", "high_risk"),
     ("paths", "debug_allow"),
@@ -343,6 +350,7 @@ _CHOICES: dict[tuple[str, str], tuple[tuple[str, ...], str]] = {
     ("checks", "ci_fail_on"): (("block", "warn"), "block"),
     ("limits", "change_count"): (("source", "all"), "all"),
     ("provenance", "require_checked"): (("off", "warn", "block"), "warn"),
+    **{("checks", rule): ((NOTICE, *SEVERITIES), NOTICE) for rule in ALWAYS_NOTICE},
 }
 # Shares, percentages and lengths of time. Every other number is a count: a whole number.
 _FRACTIONS = {
@@ -559,6 +567,8 @@ class Config:
 
     def severity(self, rule: str) -> str:
         """Severity for a rule. Red lines, including a pack's, always block."""
+        if rule in ALWAYS_NOTICE:
+            return NOTICE
         if self.red_line(rule):
             return "block"
         value = self.section("checks").get(rule, "warn")
@@ -750,6 +760,10 @@ def load(root: Path | str = ".", ref: str | None = None) -> Config:
         if data["checks"].get(rule, "block") != "block":
             warnings.append(f"{rule} is a red line and cannot be changed; it stays 'block'")
             data["checks"][rule] = "block"
+    for rule in ALWAYS_NOTICE:
+        if (value := data["checks"][rule]) != NOTICE:
+            warnings.append(f"{rule} is always reported, so {value!r} has no effect")
+            data["checks"][rule] = NOTICE
     problems = reading.problems
     if not reading.used:
         problems = [replace(p, completeness="none") for p in problems]

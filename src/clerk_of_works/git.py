@@ -50,6 +50,9 @@ class FileChange:
     # Set when the file could not be inspected: "<reason>: <detail>" (see ``inventory``).
     # An empty path then means the whole change. No check reads such a file's lines.
     unchecked: str = ""
+    # What git's inventory says of the file: its modes and object ids, before and after.
+    # For a file git does not track the ids are "". None in an audit, which has no change.
+    entry: Entry | None = field(default=None, compare=False, repr=False)
 
     @property
     def size(self) -> int:
@@ -460,7 +463,9 @@ _DIFF_VARIABLES = ("GIT_EXTERNAL_DIFF", "GIT_DIFF_OPTS")
 # What a commit stores, not what refs/replace/ says to show in its place.
 _REAL_OBJECTS = {"GIT_NO_REPLACE_OBJECTS": "1"}
 _RAW_ENTRY = re.compile(r"^:(\d{6}) (\d{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])\d*$")
+_LINK = "120000"
 _GITLINK = "160000"
+_NOTHING = "000000"  # the mode of a side that is not there
 
 
 @dataclass(frozen=True)
@@ -474,6 +479,23 @@ class Entry:
     old_id: str
     new_id: str
     old_path: str = ""
+
+    @property
+    def added(self) -> bool:
+        return self.old_mode == _NOTHING
+
+    @property
+    def tracked(self) -> bool:
+        return bool(self.new_id)
+
+    @property
+    def was_link(self) -> bool:
+        """It was a link or a submodule, which can supply a whole folder."""
+        return self.old_mode in (_LINK, _GITLINK)
+
+    @property
+    def is_link(self) -> bool:
+        return self.new_mode in (_LINK, _GITLINK)
 
 
 class GitTimeout(GitError):
@@ -531,14 +553,19 @@ def _renames(root: Path) -> str:
     return "--no-renames" if wanted.strip() == "false" else "-M"
 
 
+# A branch's own .gitmodules can tell git to leave a submodule out of what it lists.
+_ALL_SUBMODULES = "--ignore-submodules=none"
+
+
 def _comparison(root: Path, mode: str, base: str | None) -> list[str]:
     """The git command that lists what a commit ("staged"), the working folder
     ("worktree", see ``_all_staged``) or a branch ("base") changes."""
     if mode == "base":
-        return ["diff-tree", "-r", "-M", merge_base(root, str(base), "HEAD"), "HEAD"]
+        fork = merge_base(root, str(base), "HEAD")
+        return ["diff-tree", "-r", "-M", _ALL_SUBMODULES, fork, "HEAD"]
     start = head(root) or _empty_tree(root)
     renames = _renames(root) if mode == "worktree" else "-M"
-    return ["diff-index", "--cached", "--ita-invisible-in-index", renames, start]
+    return ["diff-index", "--cached", "--ita-invisible-in-index", _ALL_SUBMODULES, renames, start]
 
 
 def inventory(root: Path, args: list[str]) -> list[Entry]:
@@ -764,7 +791,8 @@ class _Reading:
 
 def _inspect(group: _Group, entry: Entry, marked: set[str]) -> _Reading:
     """What ``entry`` changes, read from the two objects it names."""
-    change = FileChange(entry.path, deleted=entry.status == "D", old_path=entry.old_path)
+    gone = entry.status == "D"
+    change = FileChange(entry.path, deleted=gone, old_path=entry.old_path, entry=entry)
     if entry.status not in "ACDMRT":
         change.unchecked = f"unknown-git-status: git reports status {entry.status}"
         return _Reading(change)
@@ -910,7 +938,8 @@ def _all_staged(root: Path) -> Iterator[dict[str, str]]:
             os.utime(copy, ns=(times.st_atime_ns, times.st_mtime_ns))
         with _environment(GIT_INDEX_FILE=copy.as_posix()):
             try:
-                fields = _plumb(root, "diff-files", "--name-status", "-z").split(b"\0")
+                listed = _plumb(root, "diff-files", _ALL_SUBMODULES, "--name-status", "-z")
+                fields = listed.split(b"\0")
                 changed = dict(zip(fields[1::2], fields[::2], strict=False))
                 # By force: git will not look for a file in a folder that is now a link.
                 gone = [name for name, status in changed.items() if status == b"D"]
@@ -939,7 +968,8 @@ def _collect_worktree(root: Path) -> list[FileChange]:
 def collect_commit(root: Path, parent: str, sha: str, trusted: str) -> list[FileChange]:
     """What the commit ``sha`` changes compared with ``parent``."""
     try:
-        return _read(root, ["diff-tree", "-r", _renames(root), parent, sha], trusted)
+        args = ["diff-tree", "-r", _ALL_SUBMODULES, _renames(root), parent, sha]
+        return _read(root, args, trusted)
     except (GitError, subprocess.TimeoutExpired) as exc:
         return [_unread(exc)]
 
@@ -1082,8 +1112,12 @@ def _untracked(root: Path) -> list[FileChange]:
     except (GitError, subprocess.TimeoutExpired) as exc:  # what was read is still checked
         return [*changes, _unread(exc)]
     for change in changes:
+        link = (root / change.path).is_symlink()
+        # Git lists a repository inside this one as a folder, and adds it as a submodule.
+        mode = _LINK if link else _GITLINK if change.path.endswith("/") else "100644"
+        change.entry = Entry("A", change.path.rstrip("/"), _NOTHING, mode, "", "")
         # A link is not the file it names: git stores its target's name, which is text.
-        if change.path in kept or (root / change.path).is_symlink():
+        if change.path in kept or link:
             change.unknown = ""
     return changes
 
