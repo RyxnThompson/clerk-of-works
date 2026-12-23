@@ -861,6 +861,16 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(len(told.said(f"10:00:00 {AGENT} published pre-release v0.9.0")), 1)
 
+    def test_only_an_early_release_by_the_owner_may_be_an_agents(self):
+        for by, at, noted in (
+            (OWNER, "2026-12-23T10:00:00Z", False),
+            (AGENT, "2026-12-21T22:10:00Z", False),
+            (OWNER, "2026-12-21T22:10:00Z", True),
+        ):
+            world = World(342).merged_at("2026-12-21T22:00:00Z")
+            said = tell(world.released("v0.9.0", CHANGE_MERGE, at, by=by)).answers[RELEASE]
+            self.assertEqual("agents used that account too" in said, noted, said)
+
 
 class UploadTests(unittest.TestCase):
     """The owner's approval of the upload decides a release."""
