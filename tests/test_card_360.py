@@ -46,7 +46,8 @@ while read -r _ _ _ _ at has _; do
   mount -o "remount,bind,ro${has#r[ow]}" "$(printf '%b' "$at")" 2>/dev/null || :
 done < /proc/self/mountinfo
 mount -o remount,bind,rw "$1"
-exec setpriv --no-new-privs --bounding-set=-all --inh-caps=-all -- /bin/sh -c "$2" sh "$1"
+exec setpriv ${3:+--reuid=$3 --regid=$4 --clear-groups} --no-new-privs --bounding-set=-all \
+  --inh-caps=-all -- /bin/sh -c "$2" sh "$1" "$5"
 """
 INSIDE = """
 echo in > "$1/inside" || exit 11
@@ -57,6 +58,27 @@ set -- /proc/[0-9]*
 [ $# -le 3 ] || exit 15
 echo isolated
 """
+HANGS = "sleep 600; echo not stopped"
+
+
+def isolate(way: tuple[str, ...], place: Path, script: str, token: str = "") -> list[str]:
+    """The command that runs `script` isolated, as the user who asks, and never as root by sudo."""
+    user = (str(os.getuid()), str(os.getgid())) if way[0] == "sudo" else ("", "")
+    return [*way, "/bin/sh", "-c", SET_UP, "sh", str(place), script, *user, token]
+
+
+def try_stopping(way: tuple[str, ...], place: Path) -> str:
+    """What went wrong when the user who started an isolated program tried to end it."""
+    token = f"stop-{uuid.uuid4().hex}"
+    with subprocess.Popen(
+        isolate(way, place, HANGS, token), stdin=-3, stdout=-3, stderr=-3
+    ) as program:
+        for _ in range(40):
+            time.sleep(0.25)
+            stop_programs(token)
+            if program.poll() is not None:
+                return ""
+        return f"{' '.join(way[:3])}: an isolated program could not be stopped"
 
 
 @functools.cache
@@ -69,7 +91,7 @@ def try_isolation() -> tuple[bool, str]:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             place = Path(folder, "place")
             place.mkdir()
-            command = [*way, "/bin/sh", "-c", SET_UP, "sh", str(place), INSIDE]
+            command = isolate(way, place, INSIDE)
             try:
                 done = subprocess.run(
                     command, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60
@@ -78,7 +100,8 @@ def try_isolation() -> tuple[bool, str]:
                 said.append(f"{' '.join(way[:3])}: {error}")
                 continue
             if done.stdout == "isolated\n" and not Path(folder, "outside").exists():
-                return True, " ".join(way)
+                problem = try_stopping(way, place)
+                return not problem, problem or " ".join(way)
             said.append(f"{' '.join(way[:3])}: exit {done.returncode}, {done.stderr.strip()}")
     return False, "; ".join(said)
 

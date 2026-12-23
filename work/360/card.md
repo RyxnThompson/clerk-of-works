@@ -31,9 +31,9 @@
 3. **Approved cards whose tests load the build:** #335 and #341.
    - (a) Leave them. #335 is merged; #341 has its second.
    - (b) New versions: two more to approve. Advice: a.
-4. **May it use administrator rights?** Some Linux machines, probably GitHub's, isolate only through `sudo`.
-   - (a) Yes, where `sudo` asks for no password, and the answer says so. The approved tests run as administrator; the build's programs get no such rights.
-   - (b) Never: `could not judge` there. Advice: a.
+4. **May it use administrator rights?** GitHub's machines allow isolation only through `sudo` (seen on #377).
+   - (a) Yes, where `sudo` asks for no password, only to set isolation up. The answer says so. Neither tests nor build run as administrator.
+   - (b) Never: no answer there. Advice: a.
 
 ## For the engineer
 **Files the build may change:** in `src/clerk_of_works/`, `cli.py` and a new `judge.py` (or `judge_*.py`); `tools/loop/judge.py`, `engineer.md` and `reviewer.md`; `tests/test_judge.py` and `tests/test_loop_judge.py`; the marks in `tests/test_card_360.py`; `docs/reference/commands.md`, `docs/reference/code-map.md`, one new page in `docs/how-to/` with its lines in `index.md` there and in `zensical.toml`; `changelog.d/360.added.md`. Anything else: stop and ask. No existing test changes its answer. `tests/__init__.py` stays: it loads the package for every test file, and the judge gives it the approved copy.
@@ -51,8 +51,9 @@
 - **The process that decides:** the whole top folder from the approved commit, laid over the build's other files; any package from the approved commit. Nothing of the build is on its path, and **nothing installed is either:** `.venv` links the package to the working folder, so without `-S` the build gets in.
 - **Count:** every `test*` function in the file, in a class or not, by reading it, must have run and passed. A test that fails gives `refused:`, even if another was skipped.
 - **The build's programs:** everything the tests start through `subprocess`. Their `PYTHONPATH` is the build's `src`, unless the test sets its own. They get no token of yours. What a test does not capture is thrown away.
-### Isolation, tried here as root and as an ordinary user, not through `sudo`
-- `test_isolation_can_be_set_up_here` is not marked. It says in CI's log which way works on GitHub's machines.
+### Isolation
+- **Tried:** the whole command as root and as an ordinary user. Through `sudo` only the isolation, by `test_isolation_can_be_set_up_here`, which is not marked: it fails on GitHub's machines if isolation, or ending an isolated program, stops working.
+- **Through `sudo`,** the process that decides stays the ordinary user, and `setpriv` hands each program back to that user: a root program without capabilities cannot write to that user's folders. That user cannot end the `sudo` process, only the program under it, and then both end.
 - `setsid`; `unshare` for mounts, processes, network and IPC; `setpriv` with no new privileges and no capabilities. Plain first, then with a user namespace, then `sudo -n`.
 - **Every mount read-only, one by one.** `mount -o remount,bind,ro=recursive /` left 17 of 24 writable here, `/proc/sys` and the control groups among them, and a root program can use those to leave.
 - Hide `/run`, `/tmp`, `/var/tmp` and all of `/dev` but `null`, `zero`, `full`, `random` and `urandom`: a socket such as Docker's works on a read-only mount.
