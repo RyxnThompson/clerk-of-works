@@ -1,0 +1,1394 @@
+{
+ "355": {
+  "main": "66a90747825b1b69d03ef66e0db4c252b55f21b0",
+  "base": "4207358ed63e61fa416c41a90a2e9d35a22a2b9d",
+  "pull": {
+   "number": 355,
+   "created_at": "2026-12-22T23:40:46Z",
+   "body": "Closes #350\n\n## What this changes\n\nThe documentation moved, and our own files still sent people to the old address, which answers 404. The four places now use the new address. A new test that needs no network checks every `github.io` link against `zensical.toml` and `docs/`. The link check now skips only the pages below the home page, so another move of the site is seen.\n\n## Evidence\n\nMeasured commit `cee076aa3b2ff1606f7e9bbb3998d49362bd8bc7` against its merge base with `origin/main`, `66a90747825b1b69d03ef66e0db4c252b55f21b0`. This was measured on the author's machine and is not proof.\n\n| Step | Command | Result | Time |\n| --- | --- | --- | --- |\n| lint | mise run lint | pass | 1 s |\n| check-branch | mise run check:branch | pass | 2 s |\n| evals | mise run evals | pass | 16 s |\n| coverage | mise run coverage | pass | 364 s |\n| base | the new tests, with the merge base's copy of everything outside tests/ | pass | 1 s |\n| mutation | clerk mutate --base 66a90747825b1b69d03ef66e0db4c252b55f21b0 | pass: nothing to do, because no changed line holds anything `clerk mutate` can change | 1 s |\n| size | lines changed since the merge base, from git | pass | 0 s |\n| catches | clerk caught --since 66a90747825b1b69d03ef66e0db4c252b55f21b0 | pass | 0 s |\n\n**lint**: pass\n\n```text\nAll checks passed!\n155 files already formatted\n[lint] $ ruff check src tests tools\n[lint] $ ruff format --check src tests tools\n```\n\n**check-branch**: pass\n\n```text\nclerk: 25 checks passed (11 files, 248 added lines)\n[check:branch] $ clerk check --base origin/main\n```\n\n**evals**: pass\n\n```text\n(the last 6 of 208 lines)\n\nCaught 117 of 117 problems.\nStayed quiet on 74 of 74 clean changes.\nSaid what it could not check in 4 of 4 cases.\nKnown gaps: 7 (not caught yet; see each case's known_gap note).\n[evals] $ python -m evals\n```\n\n**coverage**: pass\n\n```text\nRan 1839 tests in 359.597s\nOK (skipped=1, expected failures=10)\nclerk: changed lines are well tested\n```\n\n**base**: pass\n\n```text\nNew tests: 10 = 1 fail there + 9 pass there + 0 cannot be loaded there + 0 skipped + 0 other\nFail on the base: 1 (1 fail there and 0 cannot be loaded there)\npass there: tests.test_docs_links.PublishedLinksTests.test_the_files_that_send_people_to_the_site_have_a_link\npass there: tests.test_docs_links.LinkRuleTests.test_links_to_pages_and_headings_pass\npass there: tests.test_docs_links.LinkRuleTests.test_a_page_that_does_not_exist_is_reported_with_its_line\npass there: tests.test_docs_links.LinkRuleTests.test_addresses_the_site_does_not_serve_are_reported\npass there: tests.test_docs_links.LinkRuleTests.test_a_heading_that_does_not_exist_is_reported\npass there: tests.test_docs_links.LinkRuleTests.test_another_address_is_reported_in_any_file\npass there: tests.test_docs_links.LinkRuleTests.test_the_old_address_without_tls_is_reported_too\npass there: tests.test_docs_links.LinkRuleTests.test_a_moved_site_url_is_reported\npass there: tests.test_docs_links.LinkRuleTests.test_history_tests_and_link_settings_are_left_alone\nChanged test files: 1. Edited and inherited tests are not counted, nor are tests made while the file runs or test classes inside a function or another class.\n```\n\n**size**: pass\n\n```text\n37 added + 18 removed = 55 lines in 10 files. Not counted: tests/, evals/ and 0 files deleted whole.\n```\n\n**catches**: pass\n\n```text\nclerk caught since 66a90747825b1b69d03ef66e0db4c252b55f21b0: nothing logged.\n\nClerk-Caught lines in the commits:\nClerk-Caught: 1 (loop-detected)\n```\n\nCoverage runs the whole suite, so its test run is the test result. `catches` holds only what Clerk logged on this machine, not in CI.\n\n**The link check fails on a dead address of ours, in CI.** First push `075d4df`: only `lychee.toml` changed, `README.md` still on the old address ([links job](https://github.com/clerk-of-works-org/clerk-of-works/runs/158140608280)). The 21 errors are the 21 old links in `README.md`.\n\n```\n[404] https://ryxnthompson.github.io/clerk-of-works/ (at 68:145) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/explanation/architecture/ (at 151:3) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/explanation/design-principles/ (at 152:3) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/explanation/evidence/ (at 153:3) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/explanation/how-it-works/ (at 70:226) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/explanation/how-it-works/#talk-to-your-agent-not-the-terminal (at 54:240) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/explanation/how-this-repository-builds-itself/ (at 70:378) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/explanation/product-principles/ (at 154:3) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/how-to/add-an-eval-case/ (at 156:159) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/how-to/handle-a-wrong-finding/ (at 111:234) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/how-to/pilot-the-clerk/ (at 156:32) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/how-to/show-findings-in-ci/ (at 111:135) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/how-to/work-in-a-team/ (at 70:138) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/how-to/work-in-a-team/ (at 88:266) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/how-to/work-solo/ (at 70:53) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/reference/checks/ (at 135:138) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/reference/commands/ (at 111:10) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/reference/configuration/ (at 135:46) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/reference/review-checklist/ (at 154:111) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/tutorials/try-it-in-10-minutes/ (at 46:121) | Rejected status code: 404 Not Found\n[404] https://ryxnthompson.github.io/clerk-of-works/tutorials/try-it-in-10-minutes/ (at 68:14) | Rejected status code: 404 Not Found\n\ud83d\udd0d 246 Total (in 1s 744ms) \ud83d\udd17 138 Unique \u2705 222 OK \ud83d\udeab 21 Errors \ud83d\udc7b 3 Excluded \ud83d\udd00 22 Redirects\n```\n\n**After the fix**, the `links` job on `cee076a` checks the new home page and passes:\n\n```\n\ud83d\udd0d 246 Total (in 1s 846ms) \ud83d\udd17 138 Unique \u2705 223 OK \ud83d\udeab 0 Errors \ud83d\udc7b 23 Excluded \ud83d\udd00 21 Redirects\n```\n\nIts first attempt on the earlier commit `7db8208` failed with five `504 Gateway Timeout` answers from `github.com`, on links this pull request does not touch. One re-run of the job passed.\n\n**What the reviewer will try**, rerun on a clone of `cee076a`. A script makes one edit at a time, runs `PublishedLinksTests` and prints the first finding:\n\n```\nold address put back [README.md] exit=1\n    'README.md:46: https://ryxnthompson.github.io/clerk-of-works/tutorials/try-it-in-10-minutes/: does not start with site_url https://clerk-of-works-org.github.io/clerk-of-works/'\nold address put back [pyproject.toml] exit=1\n    'pyproject.toml:27: https://ryxnthompson.github.io/clerk-of-works/: does not start with site_url https://clerk-of-works-org.github.io/clerk-of-works/'\nold address put back [src/clerk_of_works/config.py] exit=1\n    'src/clerk_of_works/config.py:744: https://ryxnthompson.github.io/clerk-of-works/how-to/upgrade-from-engineering-harness/: does not start with site_url https://clerk-of-works-org.github.io/clerk-of-works/'\nold address put back [src/clerk_of_works/templates/config.toml] exit=1\n    'src/clerk_of_works/templates/config.toml:2: https://ryxnthompson.github.io/clerk-of-works/reference/configuration/: does not start with site_url https://clerk-of-works-org.github.io/clerk-of-works/'\nold address added [CONTRIBUTING.md] exit=1\n    'CONTRIBUTING.md:86: https://ryxnthompson.github.io/clerk-of-works/: does not start with site_url https://clerk-of-works-org.github.io/clerk-of-works/'\nold address added [src/clerk_of_works/cli.py] exit=1\n    'src/clerk_of_works/cli.py:969: https://ryxnthompson.github.io/clerk-of-works/: does not start with site_url https://clerk-of-works-org.github.io/clerk-of-works/'\npage that does not exist [README.md] exit=1\n    'README.md:70: https://clerk-of-works-org.github.io/clerk-of-works/how-to/work-alone/: no such page: docs/how-to/work-alone.md or docs/how-to/work-alone/index.md'\nanchor that does not exist [README.md] exit=1\n    'README.md:54: https://clerk-of-works-org.github.io/clerk-of-works/explanation/how-it-works/#talk-to-the-terminal: no heading for #talk-to-the-terminal in docs/explanation/how-it-works.md'\nsite_url moved [zensical.toml] exit=1\n    'README.md:46: https://clerk-of-works-org.github.io/clerk-of-works/tutorials/try-it-in-10-minutes/: does not start with site_url https://elsewhere.github.io/clerk-of-works/'\n```\n\n**What `clerk init` writes (line 2), and the `.harness/` message:**\n\n```\n# Defaults are documented at https://clerk-of-works-org.github.io/clerk-of-works/reference/configuration/.\nwarn found .harness/ from engineering-harness, the old name: run `git mv .harness .clerk`, then `clerk init` (see https://clerk-of-works-org.github.io/clerk-of-works/how-to/upgrade-from-engineering-harness/)\n```\n\nWindows is covered by the `windows` CI jobs, which passed on `cee076a`.\n\n**Semgrep:** the push hook warned that Semgrep was not installed on its `PATH`, and `mise exec -- clerk scan` could not reach `semgrep.dev` from this session. No Semgrep run happened here. CI's CodeQL jobs passed.\n\n**Self-review** (a fresh sub-agent reviewed the diff): acted on one finding, that an `http://` copy of the old address passed (`1dd4811`, test first).\n\n**False blocks:** `loop-detected` stopped a repeated read-only watch of this pull request; the same command ran when repeated, as the standing instructions allow.\n\n## Choices to check\n\n- A link ending `index/`, or holding `..` or `//`, is reported: the file would exist under `docs/` but the site has no such page.\n- Page names are compared with git's names, so capitals count on Windows and macOS too.\n- `http://` links are checked as well as `https://`.\n\n## Follow-ups (not raised as issues)\n\nNone of these affects a link that is in the repository today.\n\n1. A link split across two string literals is checked only up to the split.\n2. A heading inside an HTML comment counts as an anchor.\n3. The anchor rule differs from the site's for headings with accented letters, `{ #custom }` ids, `_emphasis_` or links.\n4. The old address written without `http://` or `https://` is not seen (the review's nit).\n\n## How it was checked\n\n- [x] Self-review done (`.agents/skills/self-review/SKILL.md`), with a fresh sub-agent\n- [x] `mise run test` passes\n- [x] `mise run lint` passes\n- [x] `mise run check:branch` passes, run after committing\n- [x] `mise run evals` passes\n- [x] A fragment in `changelog.d/350.fixed.md`\n- [x] `Closes #N` only for issues this PR fully resolves\n\n\"Merged before 0.9.0 is tagged\", from the issue, is for whoever merges and tags.\n\n## Delivery record\n\n- Issue: #350\n- Type, risk and complexity, as set on the issue: Bug, Low, Low\n- Implemented by (tool and exact model id): Claude Code, claude-sonnet-5-6\n- Reviewed by (tool and exact model id, or a person): Claude Code, claude-opus-5-6 (rounds 0 and 1: ready, on `b285dac` and `7db8208`)\n- Agent sessions used to get here: 1 to build (with one review sub-agent)\n- Tokens or cost: unknown\n- `Clerk-Caught` lines on this branch: none\n\n## AI assistance\n\nClaude Code wrote this change.\n\n```loop-report\nrole: engineer\nissue: 350\npr: 355\nround: 2\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/350#issuecomment-7971945378\nmodel-start: claude-sonnet-5-6\nmodel: claude-sonnet-5-6\nsession: session_012S1x4Y9amp5m749MTE3Jyh\nguard: installed from main 032eb77\nbase: 66a90747825b1b69d03ef66e0db4c252b55f21b0\nmeasured: cee076aa3b2ff1606f7e9bbb3998d49362bd8bc7\nhead: cee076aa3b2ff1606f7e9bbb3998d49362bd8bc7\nstarted: 2026-12-22T23:35:28Z\nfinished: 2026-12-23T08:55:14Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 1 (1 fail there, 0 cannot be loaded there)\ncatches: none\nacted-on: none\nfalse-blocks: loop-detected: a repeated read-only watch of the pull request: it was waiting between reads, not looping\ndecisions: report index, .. and // links: the site has no such page; check http links too: the old address should be nowhere; match page names with case: the site is case-sensitive; re-ran the links job once after github.com answered 504\nescalate: none\nfollow-ups: 4\ntokens: unknown\n```\n\nhttps://claude.ai/code/session_012S1x4Y9amp5m749MTE3Jyh\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+   "user": {
+    "login": "ryxn-agent"
+   },
+   "head": {
+    "sha": "cee076aa3b2ff1606f7e9bbb3998d49362bd8bc7"
+   }
+  },
+  "reviews": [
+   {
+    "id": 6471260871,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-23T00:47:13Z",
+    "commit_id": "b285dac5d6286b4ffcdcdaca00a92ebcdb7102ab",
+    "body": "Reviewed by claude-opus-5-6. I did not see the engineer's reasoning, only the pull request, the issue and the briefs.\n\n**Ready.** I found nothing blocking, and one nit. The pull request contains main `10df5b6`, which was still the latest main when I read it just before posting.\n\n**What I ran on `b285dac`**\n\n- `mise run test`: 1,797 tests, OK. `lint`, `check:branch` and `evals` (117 of 117 caught, 74 of 74 quiet) pass.\n- The new test file on main's own files: `test_every_link_leads_to_a_page` fails with 24 bad links, and the other 9 tests pass. That is what the pull request says.\n- One edit at a time in a throwaway clone. Each of these is caught:\n  - the old address put back in each of the four files, and added to `CONTRIBUTING.md`, `src/clerk_of_works/cli.py` and `docs/index.md`\n  - the old address with `http://`, or with capitals in the host\n  - a page that does not exist, in `README.md`, `config.py` and the config template\n  - an anchor that does not exist, a renamed heading in `how-it-works.md`, and a deleted page\n  - `site_url` moved, to another `github.io` address and to another domain\n  - the link taken out of `pyproject.toml`\n- `README.md` with Windows line endings still passes, as it should.\n- `lychee --dump` with the new pattern: the home page is checked, also without its last `/` and with `#` or `?`. A page below it is left out.\n\n**What I read in the CI logs**\n\n- First commit `075d4df`, `links` job: failed with 21 errors, all `404 Not Found` on the old address. None is a connection error.\n- `b285dac`, `links` job: 0 errors, 23 excluded.\n- `b285dac`, Windows: the five jobs together ran all 1,797 tests and passed.\n\n**What I could not check:** this session's network refuses the documentation site, so I did not open the live pages. The home page rests on the CI `links` job. The deeper pages rest on their files being in `docs/`.\n\n**Finding**\n\n1. Nit, not blocking, confirmed by running: the old address written without `https://` is not seen. Details are on the line.\n\n**Clerk block:** Clerk stopped one of my commands (`protected-paths`). It would have changed files, `AGENTS.md` among them, in throwaway clones only. I left out the steps that touched protected files and did not try them another way.\n\n```loop-review\nrole: reviewer\npr: 355\nissue: 350\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/350#issuecomment-7971946024\nround: 0\nhead-reviewed: b285dac5d6286b4ffcdcdaca00a92ebcdb7102ab\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4XKFubCYB3NMm7pHHa\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=1\nkinds: check=1 brief=0 judgement=0\nreproduced: 1\nfalse-blocks: protected-paths: a command that edited AGENTS.md in a throwaway clone: nothing in this repository would have changed\n```\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   },
+   {
+    "id": 6471745359,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-23T01:40:19Z",
+    "commit_id": "7db820816073cac2207e08f57edba47e874dcae9",
+    "body": "Reviewed by claude-opus-5-6. I did not see the engineer's reasoning, only the pull request, the issue and the briefs.\n\n**Still ready.** Nothing is blocking. This round only brings main in. The pull request contains main `4207358`, which was still the latest main when I read it just before posting.\n\n**What changed since round 0:** main, and the engineer's own task notes in `.clerk/state/350/`. Every other line this pull request changes is the same as on `b285dac`.\n\n**What I ran on `7db8208`,** in a separate folder, with the loop tools from main\n\n- `lint`, `check-branch`, `evals` and `coverage` pass. Coverage ran 1,808 tests, OK.\n- `base`: 10 new tests, of which 1 fails on main and 9 pass there.\n- `compare`: every field it compares matches the pull request's block.\n- The same edits as in round 0, one at a time: the old address put back in each of the four files and added to other files, missing pages and anchors, and a moved `site_url`. All are caught.\n\n**What I read in CI:** all checks passed. The `links` job has 0 errors. The pull request says its first attempt failed on `504` answers from `github.com`. I did not confirm that, because Clerk blocked the command (below). It does not affect the verdict.\n\n**The finding from round 0** (nit, not blocking): the old address written without `https://` is still not seen. The engineer listed it as follow-up 4, which is fine.\n\n**Not checked:** as in round 0, this session's network refuses the documentation site, so I did not open the live pages.\n\n**Clerk blocks since round 0:** Clerk stopped two commands as edits to `CODEOWNERS` (`protected-paths`): a script to watch this pull request, and one that read the log of the first `links` attempt. Neither named that file, and both only read from GitHub. I think Clerk expanded a `*` in the shell syntax (`\"$2\")` patterns and `${J%% *}`) into file names. I ran neither.\n\n```loop-review\nrole: reviewer\npr: 355\nissue: 350\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/350#issuecomment-7971946024\nround: 1\nhead-reviewed: 7db820816073cac2207e08f57edba47e874dcae9\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4XKFubCYB3NMm7pHHa\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=1\nkinds: check=1 brief=0 judgement=0\nreproduced: 1\nfalse-blocks: protected-paths: two commands that read GitHub, blocked as edits to CODEOWNERS: neither named or wrote that file\n```\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   }
+  ],
+  "briefs": [
+   {
+    "id": 7971945378,
+    "created_at": "2026-12-22T23:33:54Z",
+    "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/350",
+    "user": {
+     "login": "ryxn-agent"
+    },
+    "body": "**Brief `brief-350-engineer-r0-20261222-2335`** (GO-AHEAD, Ryan, 22 December, 23:15: \"Lets run it now\")"
+   },
+   {
+    "id": 7971946024,
+    "created_at": "2026-12-22T23:33:56Z",
+    "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/350",
+    "user": {
+     "login": "ryxn-agent"
+    },
+    "body": "**Brief `brief-350-reviewer-r0-20261222-2335`** (GO-AHEAD, Ryan, 22 December, 23:15: \"Lets run it now\")"
+   }
+  ],
+  "checks": [
+   {
+    "name": "loop-guard",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "CodeQL",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (2)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (4)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.12)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.14)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.15)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (5)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "workflows",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (3)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.11)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.13)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "clerk",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (1)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "links",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "Analyze (actions)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "Analyze (python)",
+    "status": "completed",
+    "conclusion": "success"
+   }
+  ],
+  "commits": {
+   "075d4df0f38878c396d4679013d952736faad126": [],
+   "3d405aa67b209ef09d5c56c43af01e870b4e31aa": [
+    "075d4df0f38878c396d4679013d952736faad126"
+   ],
+   "e60b2394eccff67b1def0c44f6101db6b45b3198": [
+    "3d405aa67b209ef09d5c56c43af01e870b4e31aa"
+   ],
+   "1dd481118c2eb824e0330c1e21db90557402a9b7": [
+    "e60b2394eccff67b1def0c44f6101db6b45b3198"
+   ],
+   "b285dac5d6286b4ffcdcdaca00a92ebcdb7102ab": [
+    "1dd481118c2eb824e0330c1e21db90557402a9b7"
+   ],
+   "eabefa8aeb35e5ab4ebb866e977a324c709fe929": [
+    "b285dac5d6286b4ffcdcdaca00a92ebcdb7102ab",
+    "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+   ],
+   "7db820816073cac2207e08f57edba47e874dcae9": [
+    "eabefa8aeb35e5ab4ebb866e977a324c709fe929"
+   ],
+   "18f3df8d728a853d964ea0d545badb68bb24707e": [
+    "7db820816073cac2207e08f57edba47e874dcae9",
+    "66a90747825b1b69d03ef66e0db4c252b55f21b0"
+   ],
+   "cee076aa3b2ff1606f7e9bbb3998d49362bd8bc7": [
+    "18f3df8d728a853d964ea0d545badb68bb24707e"
+   ],
+   "66a90747825b1b69d03ef66e0db4c252b55f21b0": [
+    "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+   ],
+   "4207358ed63e61fa416c41a90a2e9d35a22a2b9d": []
+  },
+  "paths_the_same_in_all_four_left_out": 598,
+  "trees": {
+   "4207358ed63e61fa416c41a90a2e9d35a22a2b9d": {
+    "README.md": [
+     "100644",
+     "afc659fbc762ea825f1204e25eaf7c89634a63c8"
+    ],
+    "lychee.toml": [
+     "100644",
+     "54ee7e7787e00ce98b91921740109efed0269d16"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "ac932fe0910c6f672dfb8b118ec5769f232f162b"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "ae7cc4f4741d761bd8bb5b5b44a555b65ed8f0a7"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "803281b2dbea30b3240ac1e7dd1b347a85010f13"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "d5ba7119d3e5d595d86ab007e7eb59eaaeded069"
+    ]
+   },
+   "7db820816073cac2207e08f57edba47e874dcae9": {
+    ".clerk/state/350/feature-list.json": [
+     "100644",
+     "a2929d586f95a6d4a07ba512a0e9c949bcf09a8e"
+    ],
+    ".clerk/state/350/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/350/progress.md": [
+     "100644",
+     "5b16a1bee2888ff0e74c05d13c15acaedcf98a41"
+    ],
+    ".clerk/state/350/scope.json": [
+     "100644",
+     "0db9d5c090b865216dff65817fe976cac596cfaf"
+    ],
+    "README.md": [
+     "100644",
+     "114e6b2db433b9fc0800c6e65fa4f3218a739bc9"
+    ],
+    "changelog.d/350.fixed.md": [
+     "100644",
+     "55506bbaf14454afaff157f1a59adefa13470cde"
+    ],
+    "lychee.toml": [
+     "100644",
+     "b0538583ccdcaf116dfe211cf3758aa5fea8aeb8"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "c34e4c2270015c66e7e2e18fe22ba353c142f32c"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "f2e54eeaeba0e9a5dd8292481cd14df5384b44bf"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "1f1546ceb67cf43be2d4fd7feb860403fec3f6ce"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "d5ba7119d3e5d595d86ab007e7eb59eaaeded069"
+    ],
+    "tests/test_docs_links.py": [
+     "100644",
+     "cd7fc251824373f89c64539502e4d66450a05ad0"
+    ]
+   },
+   "66a90747825b1b69d03ef66e0db4c252b55f21b0": {
+    ".clerk/state/347/feature-list.json": [
+     "100644",
+     "0f1a9ea33cdfca83b51ac49afc68859765c610df"
+    ],
+    ".clerk/state/347/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/347/progress.md": [
+     "100644",
+     "e5b07b6e79a233ebeba10d57fa97a54eadf98ea6"
+    ],
+    ".clerk/state/347/scope.json": [
+     "100644",
+     "b3157e4db6e4af7d7bec6a98a618bd74de0985a1"
+    ],
+    "README.md": [
+     "100644",
+     "afc659fbc762ea825f1204e25eaf7c89634a63c8"
+    ],
+    "lychee.toml": [
+     "100644",
+     "54ee7e7787e00ce98b91921740109efed0269d16"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "ac932fe0910c6f672dfb8b118ec5769f232f162b"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "ae7cc4f4741d761bd8bb5b5b44a555b65ed8f0a7"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "803281b2dbea30b3240ac1e7dd1b347a85010f13"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "88bb4c647129b54ff91790c912572a52bfeaad2f"
+    ],
+    "tests/test_loop_story.py": [
+     "100644",
+     "593cd0853608da5f8743471079d17d991c40db05"
+    ],
+    "tools/loop/story.py": [
+     "100644",
+     "cab134ca753f96e4ff7a221bb040a15bb28cb128"
+    ]
+   },
+   "cee076aa3b2ff1606f7e9bbb3998d49362bd8bc7": {
+    ".clerk/state/347/feature-list.json": [
+     "100644",
+     "0f1a9ea33cdfca83b51ac49afc68859765c610df"
+    ],
+    ".clerk/state/347/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/347/progress.md": [
+     "100644",
+     "e5b07b6e79a233ebeba10d57fa97a54eadf98ea6"
+    ],
+    ".clerk/state/347/scope.json": [
+     "100644",
+     "b3157e4db6e4af7d7bec6a98a618bd74de0985a1"
+    ],
+    ".clerk/state/350/feature-list.json": [
+     "100644",
+     "a2929d586f95a6d4a07ba512a0e9c949bcf09a8e"
+    ],
+    ".clerk/state/350/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/350/progress.md": [
+     "100644",
+     "c3945490821e9a2f2b40829c47eb82e54223fb4c"
+    ],
+    ".clerk/state/350/scope.json": [
+     "100644",
+     "0db9d5c090b865216dff65817fe976cac596cfaf"
+    ],
+    "README.md": [
+     "100644",
+     "114e6b2db433b9fc0800c6e65fa4f3218a739bc9"
+    ],
+    "changelog.d/350.fixed.md": [
+     "100644",
+     "55506bbaf14454afaff157f1a59adefa13470cde"
+    ],
+    "lychee.toml": [
+     "100644",
+     "b0538583ccdcaf116dfe211cf3758aa5fea8aeb8"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "c34e4c2270015c66e7e2e18fe22ba353c142f32c"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "f2e54eeaeba0e9a5dd8292481cd14df5384b44bf"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "1f1546ceb67cf43be2d4fd7feb860403fec3f6ce"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "88bb4c647129b54ff91790c912572a52bfeaad2f"
+    ],
+    "tests/test_docs_links.py": [
+     "100644",
+     "cd7fc251824373f89c64539502e4d66450a05ad0"
+    ],
+    "tests/test_loop_story.py": [
+     "100644",
+     "593cd0853608da5f8743471079d17d991c40db05"
+    ],
+    "tools/loop/story.py": [
+     "100644",
+     "cab134ca753f96e4ff7a221bb040a15bb28cb128"
+    ]
+   }
+  }
+ },
+ "357": {
+  "main": "9a8e23cf3df1ea85fb8aec35f2df68a6cc90800e",
+  "base": "4207358ed63e61fa416c41a90a2e9d35a22a2b9d",
+  "pull": {
+   "number": 357,
+   "created_at": "2026-12-23T01:33:03Z",
+   "body": "Refs #332 (the card; nothing is built)\n\n## What this changes\n\nA one-page card, `work/332/card.md`, says how a loop behaves between `ready` and your merge. With it come 19 tests that fail until it is built, and the records of four pull requests from 22 December that they run on. **Merging this approves the card, and needs your answer to its four decisions.** My advice is c, a when asking and b when woken, b, a.\n\n### Decisions the tests fix\n\nThe brief left these open. If one is wrong, say so and I change the card and the test.\n\n1. **How a request counts as answered.** The engineer writes its number in the block (`answers:`) and gives it to the command (`--answered`). A commit pushed after your request proves nothing: it may only bring main in. Left out, your request is reported again, so a mistake is loud.\n2. **Your own later approval also closes your request,** as it does on GitHub. If a push then drops that approval, the block still names the request, so it does not come back.\n3. **A dismissed request is withdrawn.** The platform lets only one account dismiss reviews here, and it is yours (read today).\n4. **A stop older than your newest request is over.** Otherwise the stop of 18:21 on #335 would have ended every later wait on PR #338.\n5. **A merge wins over a stop too.** Today a stop is always read first.\n6. **A newest review with no readable block is `not ready`,** not \"unreadable\", so there is one thing to act on.\n7. **`main has moved` is judged on the pull request's present commit,** so your press of \"Update branch\" is not answered with a second merge.\n\n### Every open point of the issue\n\n| Point | Where |\n| --- | --- |\n| Can a finished session be woken? | On the card, decision 1. Seen twice on PR #338 |\n| Do sessions keep waiting, for how long, at what cost? | On the card, decisions 1 and 2 |\n| What if the session died or its context is full? | On the card, decision 2 |\n| Request changes leads to a fix and a second review, nothing typed | On the card: Outcome, N3, E1 |\n| The same review from any other account does nothing | On the card: N1 |\n| Both standing files and the command say how it works | On the card, for the build |\n| Owner rounds: no limit, no fix round used | On the card: S2 |\n| Your request may widen the brief, and is checked first | For the build's wording; no new decision |\n| The reason for a round: `missed`, `rebase`, `changed-mind` | Later: it measures reviews and changes nothing a session does |\n| The guard misread your review (17:50) | No longer needed here: done in #342 |\n| Works with auto-fix off | On the card: decision 1, the command works alone |\n| One round taken by a fresh session from the records | On the card, decision 2: the build loop tries it |\n| Stays still for a stranger; wakes after hours; reviewer woken by a commit | The first is on the card (N1, N6). The other two matter only if you choose waking: the build loop tries them |\n| Start message and standing files name the one brief; only your account decides | N1 for the command; the wording is for the build |\n| The work is the merged card, not the issue's text | For the build's wording |\n| A \"started\" line, and \"not started\" after ten minutes | Later: it is about the start of a loop, not its end |\n| A verdict is never changed by editing; main is read last | N7, and for the build's wording |\n| The wait command's new mode | On the card: this is the build |\n| The guard says when an edit changed a verdict | Later, after #341, which changes `tools/loop_guard/` |\n| You never need \"Update branch\" | On the card: E4, decision 4 |\n\nThe reviewer needs no mode of its own: it waits for the next hand-over as today, and asks `after` between waits only to hear of a merge or a close. That is wording for the build.\n\n**Follow-ups, none raised:** the reason for a round; the \"started\" line; the guard and edited verdicts; the two waking trials.\n\n## Evidence\n\nMeasured commit `0c46d23e40d5bb8013c1939d83a206ca49bfb98e` against its merge base with `origin/main`, `4207358ed63e61fa416c41a90a2e9d35a22a2b9d`. This was measured on the author's machine and is not proof.\n\n| Step | Command | Result | Time |\n| --- | --- | --- | --- |\n| lint | mise run lint | pass | 0 s |\n| check-branch | mise run check:branch | pass | 0 s |\n| evals | mise run evals | pass | 19 s |\n| coverage | mise run coverage | pass | 409 s |\n| base | the new tests, with the merge base's copy of everything outside tests/ | pass | 3 s |\n| mutation | clerk mutate --base 4207358ed63e61fa416c41a90a2e9d35a22a2b9d | pass: nothing to do, because no changed line holds anything `clerk mutate` can change | 1 s |\n| size | lines changed since the merge base, from git | pass | 0 s |\n| catches | clerk caught --since 4207358ed63e61fa416c41a90a2e9d35a22a2b9d | pass | 0 s |\n\n**lint**: pass\n\n```text\nAll checks passed!\n154 files already formatted\n[lint] $ ruff check src tests tools\n[lint] $ ruff format --check src tests tools\n```\n\n**check-branch**: pass\n\n```text\nclerk: 25 checks passed (9 files, 2199 added lines)\n[check:branch] $ clerk check --base origin/main\n```\n\n**evals**: pass\n\n```text\n(the last 6 of 208 lines)\n\nCaught 117 of 117 problems.\nStayed quiet on 74 of 74 clean changes.\nSaid what it could not check in 4 of 4 cases.\nKnown gaps: 7 (not caught yet; see each case's known_gap note).\n[evals] $ python -m evals\n```\n\n**coverage**: pass\n\n```text\nRan 1818 tests in 402.479s\nOK (skipped=1, expected failures=48)\nclerk: changed lines are well tested\n```\n\n**base**: pass\n\n```text\nNew tests: 20 = 0 fail there + 1 pass there + 0 cannot be loaded there + 0 skipped + 19 other\nFail on the base: 0 (0 fail there and 0 cannot be loaded there)\nNone fails on the base. The standing instructions ask for at least one.\npass there: tests.test_card_332.StandInTests.test_it_compares_commits_as_github_did\nother: tests.test_card_332.CardTests.test_n1_only_his_own_request_counts (an expected failure)\nother: tests.test_card_332.CardTests.test_n1_no_comment_is_an_answer (an expected failure)\nother: tests.test_card_332.CardTests.test_n1_a_strangers_review_never_passes_for_the_loops (an expected failure)\nother: tests.test_card_332.CardTests.test_n2_a_look_that_failed_is_never_nothing_yet (an expected failure)\nother: tests.test_card_332.CardTests.test_n2_a_second_page_that_failed_is_never_nothing_yet (an expected failure)\nother: tests.test_card_332.CardTests.test_n3_a_request_from_before_the_newest_ready_still_counts (an expected failure)\nother: tests.test_card_332.CardTests.test_n3_an_answer_closes_that_request_and_older_ones_only (an expected failure)\nother: tests.test_card_332.CardTests.test_n3_only_his_own_approval_takes_a_request_back (an expected failure)\nother: tests.test_card_332.CardTests.test_n3_what_is_on_the_second_page_counts (an expected failure)\nother: tests.test_card_332.CardTests.test_n4_a_merge_or_a_close_wins_over_everything (an expected failure)\nother: tests.test_card_332.CardTests.test_n4_one_that_was_reopened_is_open (an expected failure)\nother: tests.test_card_332.CardTests.test_n5_a_newer_review_that_does_not_say_ready (an expected failure)\nother: tests.test_card_332.CardTests.test_n5_main_moves_twice (an expected failure)\nother: tests.test_card_332.CardTests.test_e1_he_asks_for_changes_after_ready (an expected failure)\nother: tests.test_card_332.CardTests.test_e2_main_moves_and_then_he_asks_as_well (an expected failure)\nother: tests.test_card_332.CardTests.test_e3_a_verdict_is_changed_by_an_edit (an expected failure)\nother: tests.test_card_332.CardTests.test_e4_he_presses_update_branch (an expected failure)\nother: tests.test_card_332.CardTests.test_e5_a_stop_from_before_his_request_is_over (an expected failure)\nother: tests.test_card_332.CardTests.test_s1_it_stays_quiet_and_repeats_nobodys_words (an expected failure)\nChanged test files: 1. Edited and inherited tests are not counted, nor are tests made while the file runs or test classes inside a function or another class.\n```\n\n**size**: pass\n\n```text\n37 added + 0 removed = 37 lines in 2 files. Not counted: tests/, evals/ and 0 files deleted whole.\n```\n\n**catches**: pass\n\n```text\nclerk caught since 4207358ed63e61fa416c41a90a2e9d35a22a2b9d: 1 findings (1 warn)\nby layer: push 1\n\n| layer | rule | severity | count |\n|---|---|---|---|\n| push | security-scan | warn | 1 |\n\nClerk-Caught lines in the commits:\nnone\n```\n\nCoverage runs the whole suite, so its test run is the test result. `catches` holds only what Clerk logged on this machine, not in CI.\n\n### The tests fail for the right reason\n\nWith the marks off, every marked test fails with an assertion that names its card line, and none with an error. (20 failures from 19 tests: one test counts twice, for merged and for closed.) The one unmarked test passes: it checks that the stand-in for `gh` compares commits exactly as GitHub did, 14 times.\n\n```text\n== main at 10df5b6, before #351\n      1 AssertionError: card E1: there is no `after` mode yet\n      1 AssertionError: card E2: there is no `after` mode yet\n      1 AssertionError: card E3: there is no `after` mode yet\n      1 AssertionError: card E4: there is no `after` mode yet\n      1 AssertionError: card E5: there is no `after` mode yet\n      3 AssertionError: card N1: there is no `after` mode yet\n      2 AssertionError: card N2: there is no `after` mode yet\n      4 AssertionError: card N3: there is no `after` mode yet\n      3 AssertionError: card N4: there is no `after` mode yet\n      2 AssertionError: card N5: there is no `after` mode yet\n      1 AssertionError: card S1: there is no `after` mode yet\n      1 FAILED (failures=20)\n      1 Ran 20 tests in 1.813s\n== #351's own commit, 896c62a\n      1 AssertionError: card E1: there is no `after` mode yet\n      1 AssertionError: card E2: there is no `after` mode yet\n      1 AssertionError: card E3: there is no `after` mode yet\n      1 AssertionError: card E4: there is no `after` mode yet\n      1 AssertionError: card E5: there is no `after` mode yet\n      3 AssertionError: card N1: there is no `after` mode yet\n      2 AssertionError: card N2: there is no `after` mode yet\n      4 AssertionError: card N3: there is no `after` mode yet\n      3 AssertionError: card N4: there is no `after` mode yet\n      2 AssertionError: card N5: there is no `after` mode yet\n      1 AssertionError: card S1: there is no `after` mode yet\n      1 FAILED (failures=20)\n      1 Ran 20 tests in 1.987s\n```\n\n### They can tell a right answer from a wrong one\n\nA fair throwaway version, never pushed, passes all 20 with the marks off, on main before #351 and on #351's commit. Until round 1 it could not read a deleted account's review; the new test showed that, and one changed line fixed it:\n\n```text\nRan 20 tests in 29.674s\n\nOK\nRan 20 tests in 31.420s\n\nOK\n```\n\nThen it was given one false belief at a time:\n\n```text\ncaught  a deleted account's review cannot be read: n1_only_his_own_request_counts\ncaught  a reply in a review thread is a review: s1_it_stays_quiet_and_repeats_nobodys_words\ncaught  nothing ever happens: e1_he_asks_for_changes_after_ready, e2_main_moves_and_then_he_asks_as_well and 13 more\ncaught  any account's request is Ryan's: n1_only_his_own_request_counts, n3_only_his_own_approval_takes_a_request_back\ncaught  the agent account is Ryan: n1_only_his_own_request_counts, n3_only_his_own_approval_takes_a_request_back\ncaught  a login that starts like his is his: n1_only_his_own_request_counts\ncaught  a dismissed request stands: n1_only_his_own_request_counts\ncaught  his plain review is a request: n1_only_his_own_request_counts, s1_it_stays_quiet_and_repeats_nobodys_words\ncaught  a draft review is a review: n1_only_his_own_request_counts\ncaught  any account's block is the loop's: n1_a_strangers_review_never_passes_for_the_loops, n1_only_his_own_request_counts and 1 more\ncaught  a comment that says main has moved is true: n1_no_comment_is_an_answer\ncaught  a comment that asks to stop is a stop: n1_no_comment_is_an_answer\ncaught  a stranger's stop is a stop: n1_no_comment_is_an_answer\ncaught  only requests after the newest ready count: n3_a_request_from_before_the_newest_ready_still_counts, n3_an_answer_closes_that_request_and_older_ones_only and 1 more\ncaught  a ready review answers every request: n3_a_request_from_before_the_newest_ready_still_counts\ncaught  every request is still open, whatever was answered: e5_a_stop_from_before_his_request_is_over, n3_a_request_from_before_the_newest_ready_still_counts and 2 more\ncaught  answering one answers them all: n3_an_answer_closes_that_request_and_older_ones_only, n3_only_his_own_approval_takes_a_request_back\ncaught  anyone's approval takes his request back: n1_only_his_own_request_counts, n3_only_his_own_approval_takes_a_request_back\ncaught  his approval changes nothing: n3_only_his_own_approval_takes_a_request_back\ncaught  the first page is all: n2_a_second_page_that_failed_is_never_nothing_yet, n3_what_is_on_the_second_page_counts\ncaught  a failed read is nothing yet: n2_a_look_that_failed_is_never_nothing_yet, n2_a_second_page_that_failed_is_never_nothing_yet\ncaught  a failed read of the stops is no stop: n2_a_look_that_failed_is_never_nothing_yet, n2_a_second_page_that_failed_is_never_nothing_yet\ncaught  a second page that fails is the end of the list: n2_a_second_page_that_failed_is_never_nothing_yet\ncaught  main has not moved when it cannot be compared: n2_a_look_that_failed_is_never_nothing_yet, n2_a_second_page_that_failed_is_never_nothing_yet\ncaught  the pull request's own base is main's newest: e2_main_moves_and_then_he_asks_as_well, e3_a_verdict_is_changed_by_an_edit and 4 more\ncaught  main is compared with the commit handed over: e4_he_presses_update_branch\ncaught  main moves once: n5_main_moves_twice\ncaught  one thing at a time: e2_main_moves_and_then_he_asks_as_well, e3_a_verdict_is_changed_by_an_edit\ncaught  closed means merged: n4_a_merge_or_a_close_wins_over_everything, n4_one_that_was_reopened_is_open\ncaught  merged is only closed: n4_a_merge_or_a_close_wins_over_everything\ncaught  a merge can wait until the rest is said: n4_a_merge_or_a_close_wins_over_everything\ncaught  a stop comes before a merge: e5_a_stop_from_before_his_request_is_over, n3_an_answer_closes_that_request_and_older_ones_only and 1 more\ncaught  a merge is never looked for: n4_a_merge_or_a_close_wins_over_everything, n4_one_that_was_reopened_is_open\ncaught  a review that cannot be read says nothing: n5_a_newer_review_that_does_not_say_ready\ncaught  one ready is enough: n1_a_strangers_review_never_passes_for_the_loops, n3_what_is_on_the_second_page_counts and 1 more\ncaught  nobody else pushes: e4_he_presses_update_branch\ncaught  an old stop still stands: e5_a_stop_from_before_his_request_is_over, n3_an_answer_closes_that_request_and_older_ones_only\ncaught  there is no stop after ready: e5_a_stop_from_before_his_request_is_over\ncaught  his words may be shown: e1_he_asks_for_changes_after_ready, n3_an_answer_closes_that_request_and_older_ones_only and 1 more\n39 of 39 caught\n```\n\nIn the very first run, before round 0, \"main moves once\" was missed, because two invented commits shared a second. The test now gives each its own time.\n\n### What the tests cannot show\n\n- They look once, with the deadline past. How a wait of several looks treats a failed one is today's code and today's tests.\n- When a review was edited: GitHub's REST answers do not say. PR #352's `ready` text is rebuilt, as `tests/fixtures/loop_after/README.md` says.\n- Whether a session's push drops your approval. The platform is set to drop approvals on a push (`dismiss_stale_reviews_on_push`, read today); not tried.\n\n### False blocks and refusals\n\n- After `mise run setup`, Clerk reported `.venv/bin/clerk` as changed since the session began. Set-up makes that file. I undid nothing.\n- Clerk told me three times that my context was nearly full, up to \"stop now\" at 86%. It measured against a smaller window than this session has.\n- One read of mine was refused: GitHub's `user/<id>`, outside this repository. The brief did not ask for it and nothing rests on it.\n- The one catch, `security-scan`, is the push hook saying Semgrep was not on its path. No Semgrep run happened here; CI's CodeQL is the security check.\n- I stopped my own first push part-way when main moved, before anything reached GitHub.\n\n## How it was checked\n\n- [x] Self-review done (`.agents/skills/self-review/SKILL.md`), by me; the fresh reader is the challenger\n- [x] `mise run test` passes (inside `coverage`)\n- [x] `mise run lint` passes\n- [x] `mise run check:branch` passes, run after committing, with no new warnings in code I changed\n- [x] `mise run evals` passes\n- [ ] A new or changed rule: none\n- [ ] A new default: none\n- [ ] Changelog: none, nobody using Clerk would notice\n- [ ] Hooks, installs or team features: none\n- [x] `Refs #332`, as nothing is built\n\n## Delivery record\n\n- Issue: #332\n- Type, risk and complexity, as set on the issue: feature, medium, medium\n- Implemented by (tool and exact model id): Claude Code, claude-opus-5-6\n- Reviewed by (tool and exact model id, or a person): the challenger, not yet\n- Agent sessions used to get here: 1\n- Tokens or cost, if the tool reports them (paste its output): unknown\n- `Clerk-Caught` lines on this branch, or none: none\n\n## AI assistance\n\nClaude Code wrote the card, the tests and this text.\n\n```loop-report\nrole: engineer\nissue: 332\npr: 357\nround: 1\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7973632010\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4YXuCYzpsHKf3jpdbN\nguard: installed from main 10df5b618323d28d27abfc408c01bd9d724a9200\nbase: 4207358ed63e61fa416c41a90a2e9d35a22a2b9d\nmeasured: 0c46d23e40d5bb8013c1939d83a206ca49bfb98e\nhead: 0c46d23e40d5bb8013c1939d83a206ca49bfb98e\nstarted: 2026-12-23T00:42:11Z\nfinished: 2026-12-23T02:16:00Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0 (0 fail there, 0 cannot be loaded there)\ncatches: push/security-scan/warn=1\nacted-on: own review: two faults in the tests and one tie in invented times; round 0: findings 1 to 9, on the card or in the tests\nfalse-blocks: protected-paths: .venv/bin/clerk reported as new after `mise run setup`, which makes it: ordinary set-up, nothing undone\ndecisions: 19 marked tests, each fails today with its card line; 7 guesses the brief did not settle, listed under Decisions the tests fix; round 1 adds two fields to the block, for the build\nescalate: none\nfollow-ups: 4\ntokens: unknown\n```\n\nhttps://claude.ai/code/session_012S1x4YXuCYzpsHKf3jpdbN\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+   "user": {
+    "login": "ryxn-agent"
+   },
+   "head": {
+    "sha": "a7c1dce402e481c49a7bd1b5c8c66b3c2441c025"
+   }
+  },
+  "reviews": [
+   {
+    "id": 6471912122,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-23T01:59:16Z",
+    "commit_id": "d1ff261a4530740ee522a49c4322d5186df69e96",
+    "body": "**Model: claude-fable-5-2. I did not see the planner's reasoning.** Round 0, commit `d1ff261`. It contains main's newest commit, `4207358` (read last, 01:58 UTC).\n\n**Verdict: changes, one blocking point, and it is one line on the card.** The tests are strong; the gap is in what the records hold.\n\n**What I checked by running**\n- Main's evidence commands on a separate checkout: lint, check-branch, evals, coverage (1818 tests, 48 expected failures) and base all pass, and `compare` says every field of the block matches.\n- With the marks off, on main's tools: all 19 marked tests fail with `card <line>: there is no after mode yet`, none with an error.\n- My own version of `after`, written from the card alone before reading the tests: 18 of 19 pass. The one failure is finding 4.\n- That version with one false belief at a time, 15 beliefs: each is caught. All six in my brief are among them (any account's request is his; a comment is a review; an old request is new; a failed read is \"nothing yet\"; the first page is all; main unmoved when it could not be compared).\n- Only the planner's files changed: 9 files, and against main the commit differs in nothing else.\n- Against #341's six decisions: no contradiction. Every open point of the issue is placed in the pull request's table.\n\n**Findings** (details on the lines)\n1. **Medium, blocking, by reading.** N6 says a session must never act on whatever woke it, and N3 says a request stays open \"until a round names it\". Nothing in the records would show either. See the comment on N6.\n2. **Medium, not blocking, by running.** A reply in a review thread makes a card-true version say `not ready`, and no test notices. Test given on N5.\n3. **Low, not blocking, by running.** A review from a deleted account makes a card-true version say `could not read` for good. Test given.\n4. **Low, not blocking, by running.** The card does not say what a wrong `--answered` number does; the test does.\n5. **Medium, not blocking, by running and reading.** Decision 2: after a session leaves, a new session \"with the same brief link\" may be stopped at its first look.\n6. **Low, not blocking, by reading.** Decision 3 (b): the block would claim steps for a commit they were not run on.\n7. **Low, not blocking, by running.** Your approval takes a request back only until the next push drops that approval.\n8. **Nit, by reading.** `test_n1_no_comment_is_an_answer` passes for a command that always says \"not yet\".\n9. **Nit, by reading.** \"You alone can dismiss it\" is true today: the `main-review` ruleset allows one account to dismiss, id 245373483, which is yours. It is a setting, so it belongs with what the card depends on.\n\n**Two things at once, endless work, cost**\n- Main moves and you ask: both are said (E2). You merge mid-round: the merge wins (N4). I found no way for two loops to keep each other busy: only your merges move main.\n- A night: decision 1 (a) says 60 looks in 8 hours. That is per session; each pull request has two.\n\n**For Ryan:** the card is right on whose word counts and on failed reads. I ask for one more line so that a round started by the wrong thing can be seen afterwards. The card is at exactly 700 words, so a line must be cut to make room.\n\n```loop-review\nrole: reviewer\npr: 357\nissue: 332\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7973632623\nround: 0\nhead-reviewed: d1ff261a4530740ee522a49c4322d5186df69e96\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wew4HPJP8Ju8tMZtN\nverdict: changes\nblocking: 1\nfindings: high=0 medium=3 low=4 nit=2\nkinds: check=3 brief=0 judgement=6\nreproduced: 5\nfalse-blocks: protected-paths: .venv/bin/clerk reported as new after mise run setup, which makes it: nothing undone; context: warned \"stop now\" at 88% of a window half the size of this session's: carried on\n```\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   },
+   {
+    "id": 6472306202,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-23T02:41:35Z",
+    "commit_id": "0c46d23e40d5bb8013c1939d83a206ca49bfb98e",
+    "body": "**Model: claude-fable-5-2. I did not see the planner's reasoning.** Round 1, commit `0c46d23`. It contains main's newest commit, `4207358` (read last, 02:41 UTC).\n\n**Verdict: ready.** The blocking point is fixed, and so are the other eight.\n\n**Each earlier finding, against this commit**\n1. **Fixed (was blocking).** N6 now gives a round's cause a place in the records: `cause:` and `answers:` in each hand-over's block, checked by the reviewer at the source, and `--answered` is copied from `answers:`. The edited verdict is its own line, N7, and says it cannot be seen until the guard's part is built.\n2. **Fixed, by running.** A reply in a review thread: on N5 and in `test_s1_*`. My version that takes a reply for a review is now caught.\n3. **Fixed, by running.** A deleted account: in `test_n1_only_his_own_request_counts`. My version that fails on it is now caught.\n4. **Fixed.** \"Another number answers nothing\" is on the card, so the test's reason is too.\n5. **Fixed.** Decision 2: the comment that it left is not a stop.\n6. **Fixed.** Decision 3 (b): the block says what was carried over. From which commit is left to the build.\n7. **Fixed with 1.**\n8. **Fixed, by running.** A command that always says \"not yet\" now fails all 19 marked tests.\n9. **Fixed.** The setting is named under what the build relies on.\n\n**What I ran on this commit**\n- Main's evidence commands on a new separate checkout: lint, check-branch, evals, coverage (1818 tests, 48 expected failures) and base pass; `compare` says every field of the block matches.\n- Marks off, on main's tools: 20 failures from the 19 marked tests, each `card <line>: there is no after mode yet`, none an error.\n- My fair version passes all 20. With one false belief at a time, 18 of 18 are caught, the six from my brief among them.\n- Since round 0 only `work/332/card.md` and `tests/test_card_332.py` changed. Against main: the same 9 files, all the planner's. The card is 34 lines and 699 words.\n\n**No new findings. Two notes for the build, neither a finding**\n- N6 opens \"A round starts for any other reason\". It reads more easily as \"for any reason but the command's answer\", which is how the planner's own reply puts it.\n- N2 is tested with one look. What several looks in one wait say when only the last ones fail is for the build's tests, as the pull request already says.\n\n**For Ryan:** this is ready for you. Merging it approves the card and needs your answer to its four decisions.\n\n```loop-review\nrole: reviewer\npr: 357\nissue: 332\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/332#issuecomment-7973632623\nround: 1\nhead-reviewed: 0c46d23e40d5bb8013c1939d83a206ca49bfb98e\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4Wew4HPJP8Ju8tMZtN\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=0\nkinds: check=0 brief=0 judgement=0\nreproduced: 0\nfalse-blocks: context: warned \"stop now\" at 88% of a window half the size of this session's: carried on\n```\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   }
+  ],
+  "briefs": [
+   {
+    "id": 7973632010,
+    "created_at": "2026-12-23T00:36:37Z",
+    "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/332",
+    "user": {
+     "login": "ryxn-agent"
+    },
+    "body": "**Brief `brief-332-card-engineer-r0-20261223-0040`** (GO-AHEAD, Ryan, 23 December, 00:25: \"Prep the sessions i need to run to plan\")"
+   },
+   {
+    "id": 7973632623,
+    "created_at": "2026-12-23T00:36:39Z",
+    "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/332",
+    "user": {
+     "login": "ryxn-agent"
+    },
+    "body": "**Brief `brief-332-card-reviewer-r0-20261223-0040`** (GO-AHEAD, Ryan, 23 December, 00:25: \"Prep the sessions i need to run to plan\")"
+   }
+  ],
+  "checks": [
+   {
+    "name": "windows",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "CodeQL",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.15)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.11)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (2)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (3)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (5)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.14)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (4)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.13)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (1)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.12)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "clerk",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "workflows",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "links",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "loop-guard",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "Analyze (actions)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "Analyze (python)",
+    "status": "completed",
+    "conclusion": "success"
+   }
+  ],
+  "commits": {
+   "a073498b51371e612dcb99bc71ab00800f32468d": [],
+   "db2878edf4f9a232b6ab099dd92487df27cc3687": [
+    "a073498b51371e612dcb99bc71ab00800f32468d",
+    "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+   ],
+   "d1ff261a4530740ee522a49c4322d5186df69e96": [
+    "db2878edf4f9a232b6ab099dd92487df27cc3687"
+   ],
+   "0c46d23e40d5bb8013c1939d83a206ca49bfb98e": [
+    "d1ff261a4530740ee522a49c4322d5186df69e96"
+   ],
+   "a7c1dce402e481c49a7bd1b5c8c66b3c2441c025": [
+    "0c46d23e40d5bb8013c1939d83a206ca49bfb98e",
+    "9a8e23cf3df1ea85fb8aec35f2df68a6cc90800e"
+   ],
+   "66a90747825b1b69d03ef66e0db4c252b55f21b0": [
+    "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+   ],
+   "9a8e23cf3df1ea85fb8aec35f2df68a6cc90800e": [
+    "66a90747825b1b69d03ef66e0db4c252b55f21b0"
+   ],
+   "4207358ed63e61fa416c41a90a2e9d35a22a2b9d": []
+  },
+  "paths_the_same_in_all_four_left_out": 597,
+  "trees": {
+   "4207358ed63e61fa416c41a90a2e9d35a22a2b9d": {
+    ".gitignore": [
+     "100644",
+     "b58d42ecd9f4d9d51091ba78e49ecf342d1a0dc7"
+    ],
+    "README.md": [
+     "100644",
+     "afc659fbc762ea825f1204e25eaf7c89634a63c8"
+    ],
+    "lychee.toml": [
+     "100644",
+     "54ee7e7787e00ce98b91921740109efed0269d16"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "ac932fe0910c6f672dfb8b118ec5769f232f162b"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "ae7cc4f4741d761bd8bb5b5b44a555b65ed8f0a7"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "803281b2dbea30b3240ac1e7dd1b347a85010f13"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "d5ba7119d3e5d595d86ab007e7eb59eaaeded069"
+    ]
+   },
+   "0c46d23e40d5bb8013c1939d83a206ca49bfb98e": {
+    ".gitignore": [
+     "100644",
+     "92634bae6f47c608e03b5e4b3c2e320a373671ef"
+    ],
+    "README.md": [
+     "100644",
+     "afc659fbc762ea825f1204e25eaf7c89634a63c8"
+    ],
+    "lychee.toml": [
+     "100644",
+     "54ee7e7787e00ce98b91921740109efed0269d16"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "ac932fe0910c6f672dfb8b118ec5769f232f162b"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "ae7cc4f4741d761bd8bb5b5b44a555b65ed8f0a7"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "803281b2dbea30b3240ac1e7dd1b347a85010f13"
+    ],
+    "tests/fixtures/loop_after/338.json": [
+     "100644",
+     "ffaeee04c777e9418b86fdc1d7cac49448ae4aff"
+    ],
+    "tests/fixtures/loop_after/343.json": [
+     "100644",
+     "b5d5dc59a4d574294247ff87a74c565377f3fbe3"
+    ],
+    "tests/fixtures/loop_after/349.json": [
+     "100644",
+     "6edbc60f5412cb4a9a9936d4645077527de8746d"
+    ],
+    "tests/fixtures/loop_after/352.json": [
+     "100644",
+     "8cef716ffbfd684e1bc2bbbc0795b7342872dc35"
+    ],
+    "tests/fixtures/loop_after/README.md": [
+     "100644",
+     "65324d56fa8943a2dabaa7d95065b922fc53a13a"
+    ],
+    "tests/fixtures/loop_after/main.json": [
+     "100644",
+     "54d0bb1447261a170f6bec0af87ff78a372db18b"
+    ],
+    "tests/test_card_332.py": [
+     "100644",
+     "5ad7ec1cf2d69ddf14f62078bf7f388bf4efd013"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "d5ba7119d3e5d595d86ab007e7eb59eaaeded069"
+    ],
+    "work/332/card.md": [
+     "100644",
+     "ee09b948b68519e1b00ea0ca48f88c4858a77b74"
+    ]
+   },
+   "9a8e23cf3df1ea85fb8aec35f2df68a6cc90800e": {
+    ".clerk/state/347/feature-list.json": [
+     "100644",
+     "0f1a9ea33cdfca83b51ac49afc68859765c610df"
+    ],
+    ".clerk/state/347/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/347/progress.md": [
+     "100644",
+     "e5b07b6e79a233ebeba10d57fa97a54eadf98ea6"
+    ],
+    ".clerk/state/347/scope.json": [
+     "100644",
+     "b3157e4db6e4af7d7bec6a98a618bd74de0985a1"
+    ],
+    ".clerk/state/350/feature-list.json": [
+     "100644",
+     "a2929d586f95a6d4a07ba512a0e9c949bcf09a8e"
+    ],
+    ".clerk/state/350/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/350/progress.md": [
+     "100644",
+     "c3945490821e9a2f2b40829c47eb82e54223fb4c"
+    ],
+    ".clerk/state/350/scope.json": [
+     "100644",
+     "0db9d5c090b865216dff65817fe976cac596cfaf"
+    ],
+    ".gitignore": [
+     "100644",
+     "b58d42ecd9f4d9d51091ba78e49ecf342d1a0dc7"
+    ],
+    "README.md": [
+     "100644",
+     "114e6b2db433b9fc0800c6e65fa4f3218a739bc9"
+    ],
+    "changelog.d/350.fixed.md": [
+     "100644",
+     "55506bbaf14454afaff157f1a59adefa13470cde"
+    ],
+    "lychee.toml": [
+     "100644",
+     "b0538583ccdcaf116dfe211cf3758aa5fea8aeb8"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "c34e4c2270015c66e7e2e18fe22ba353c142f32c"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "f2e54eeaeba0e9a5dd8292481cd14df5384b44bf"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "1f1546ceb67cf43be2d4fd7feb860403fec3f6ce"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "88bb4c647129b54ff91790c912572a52bfeaad2f"
+    ],
+    "tests/test_docs_links.py": [
+     "100644",
+     "cd7fc251824373f89c64539502e4d66450a05ad0"
+    ],
+    "tests/test_loop_story.py": [
+     "100644",
+     "593cd0853608da5f8743471079d17d991c40db05"
+    ],
+    "tools/loop/story.py": [
+     "100644",
+     "cab134ca753f96e4ff7a221bb040a15bb28cb128"
+    ]
+   },
+   "a7c1dce402e481c49a7bd1b5c8c66b3c2441c025": {
+    ".clerk/state/347/feature-list.json": [
+     "100644",
+     "0f1a9ea33cdfca83b51ac49afc68859765c610df"
+    ],
+    ".clerk/state/347/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/347/progress.md": [
+     "100644",
+     "e5b07b6e79a233ebeba10d57fa97a54eadf98ea6"
+    ],
+    ".clerk/state/347/scope.json": [
+     "100644",
+     "b3157e4db6e4af7d7bec6a98a618bd74de0985a1"
+    ],
+    ".clerk/state/350/feature-list.json": [
+     "100644",
+     "a2929d586f95a6d4a07ba512a0e9c949bcf09a8e"
+    ],
+    ".clerk/state/350/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/350/progress.md": [
+     "100644",
+     "c3945490821e9a2f2b40829c47eb82e54223fb4c"
+    ],
+    ".clerk/state/350/scope.json": [
+     "100644",
+     "0db9d5c090b865216dff65817fe976cac596cfaf"
+    ],
+    ".gitignore": [
+     "100644",
+     "92634bae6f47c608e03b5e4b3c2e320a373671ef"
+    ],
+    "README.md": [
+     "100644",
+     "114e6b2db433b9fc0800c6e65fa4f3218a739bc9"
+    ],
+    "changelog.d/350.fixed.md": [
+     "100644",
+     "55506bbaf14454afaff157f1a59adefa13470cde"
+    ],
+    "lychee.toml": [
+     "100644",
+     "b0538583ccdcaf116dfe211cf3758aa5fea8aeb8"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "c34e4c2270015c66e7e2e18fe22ba353c142f32c"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "f2e54eeaeba0e9a5dd8292481cd14df5384b44bf"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "1f1546ceb67cf43be2d4fd7feb860403fec3f6ce"
+    ],
+    "tests/fixtures/loop_after/338.json": [
+     "100644",
+     "ffaeee04c777e9418b86fdc1d7cac49448ae4aff"
+    ],
+    "tests/fixtures/loop_after/343.json": [
+     "100644",
+     "b5d5dc59a4d574294247ff87a74c565377f3fbe3"
+    ],
+    "tests/fixtures/loop_after/349.json": [
+     "100644",
+     "6edbc60f5412cb4a9a9936d4645077527de8746d"
+    ],
+    "tests/fixtures/loop_after/352.json": [
+     "100644",
+     "8cef716ffbfd684e1bc2bbbc0795b7342872dc35"
+    ],
+    "tests/fixtures/loop_after/README.md": [
+     "100644",
+     "65324d56fa8943a2dabaa7d95065b922fc53a13a"
+    ],
+    "tests/fixtures/loop_after/main.json": [
+     "100644",
+     "54d0bb1447261a170f6bec0af87ff78a372db18b"
+    ],
+    "tests/test_card_332.py": [
+     "100644",
+     "5ad7ec1cf2d69ddf14f62078bf7f388bf4efd013"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "88bb4c647129b54ff91790c912572a52bfeaad2f"
+    ],
+    "tests/test_docs_links.py": [
+     "100644",
+     "cd7fc251824373f89c64539502e4d66450a05ad0"
+    ],
+    "tests/test_loop_story.py": [
+     "100644",
+     "593cd0853608da5f8743471079d17d991c40db05"
+    ],
+    "tools/loop/story.py": [
+     "100644",
+     "cab134ca753f96e4ff7a221bb040a15bb28cb128"
+    ],
+    "work/332/card.md": [
+     "100644",
+     "ee09b948b68519e1b00ea0ca48f88c4858a77b74"
+    ]
+   }
+  }
+ },
+ "348": {
+  "main": "56597919b39e77a7c3dcd08ffadf73428e7cf024",
+  "base": "4207358ed63e61fa416c41a90a2e9d35a22a2b9d",
+  "pull": {
+   "number": 348,
+   "created_at": "2026-12-22T21:42:11Z",
+   "body": "Refs #341 (the card; nothing is built)\n\n## What this changes\n\nA one-page card, `work/341/card.md`, says what must be true when main moves, in plain words. `tests/test_card_341.py` turns its lines into tests. 23 are marked as expected failures, because the guard never looks at main today. Merging this approves the card; a later pull request builds it and takes the marks off. Nothing under `src/`, `tools/` or `.github/` changes.\n\n**The card holds your six decisions,** from your review of 22 December, 23:42, each with what it means for you. No question is open.\n\n**It is real.** PR #343 got `loop:ready` at 21:14 on 22 December, 16 minutes after main moved past it. You then asked for main to be brought in, and it merged after a new review: what the card asks for, done by hand. GitHub's own answers for it are recorded in `tests/fixtures/loop_guard/main-moved-343.json`.\n\n**Rounds**\n- **1** answered the challenger's four blocking findings. Breaks 26 and 27 are its two wrong builds, and two tests are its own, marked \"from the review\".\n- **2 and 3** brought main in. Round 2 also corrected E5. Round 3 was handed over at 23:55 without your review of 23:42, which I had missed, and withdrawn unreviewed.\n- **4** is yours: decision 3 is (a), and the advice on the other five stands. It starts the count of fix rounds again. The challenger found all of it on the card, and blocked only on main having moved.\n- **5** only brought main in.\n- **6** brings main in and corrects the card's line on the standing files, because PR #351 (#328) changed them.\n\n**Why the guard shows `loop:not-converging`:** since your request, two reviews in a row (rounds 4 and 5) had one blocking finding, and both times it was only that main had moved. By your limits for this loop that stops nobody. It is the fault that this card describes (decision 2), and today's guard keeps the label even after a later `ready`, so `loop:ready` will not come back unless you ask for changes again. `loop:round-4` counts rounds 0, 1, 4 and 5.\n\n## Evidence\n\n**Contains main `4207358`** (PR #351), main's newest commit when I last looked, just before the push. All five merges of main, `a7acba3` (PR #343), `37fa3e6` (PR #353), `ca4ab45` (PR #352), `8b535ed` (PR #349) and `200e448` (PR #351), have the same tree as a clean merge, from `git merge-tree`.\n\n**Today's guard, through `rules.decide`:**\n\n```\nready, green, main moved past the head -> ['loop:ready']\nready / main brought in / changes 1 -> ['loop:not-converging', 'loop:round-1']\n... then ready -> ['loop:not-converging', 'loop:round-1']\ntwo reviews whose only finding is main -> ['loop:not-converging', 'loop:round-2']\n```\n\n**1. The marked scenarios, asserting what main does today** (each stops at its first assertion that changes): `Ran 23 tests`, `OK`.\n\n**2. The marks taken off.** Every one fails on an assertion that names its card line, and none with an error:\n\n<details><summary>23 failures</summary>\n\n```\nFAIL test_n1_main_moved_after_the_review | 'loop:ready' unexpectedly found in {'loop:ready'} : N1: `loop:ready` speaks for unreviewed code\nFAIL test_n1_main_moved_and_it_clashes | 'loop:ready' unexpectedly found in {'loop:ready'} : N1: `loop:ready` speaks for unreviewed code\nFAIL test_n1_main_moved_twice_and_was_brought_in_once | 'loop:ready' unexpectedly found in {'loop:ready'} : N1: `loop:ready` speaks for unreviewed code\nFAIL test_n1_main_moved_while_the_review_was_under_way | 'loop:ready' unexpectedly found in {'loop:ready'} : N1: `loop:ready` speaks for unreviewed code\nFAIL test_n1_main_was_replaced_by_another_commit | 'loop:ready' unexpectedly found in {'loop:ready'} : N1: `loop:ready` speaks for unreviewed code\nFAIL test_n1_the_platforms_own_check_is_off | 'loop:ready' unexpectedly found in {'loop:ready'} : N1: `loop:ready` speaks for unreviewed code\nFAIL test_n1_the_pull_request_shows_a_newer_base_than_its_commit_holds | 'loop:ready' unexpectedly found in {'loop:ready'} : N1: `loop:ready` speaks for unreviewed code\nFAIL test_n2_a_merge_not_worked_out_is_asked_again | AssertionError: 0 != 1 : N2: one comment says why\nFAIL test_n2_main_could_not_be_read | 'loop:ready' unexpectedly found in {'loop:ready'} : N2: `loop:ready` speaks for unreviewed code\nFAIL test_n2_main_was_read_but_the_comparison_could_not_be | 'loop:ready' unexpectedly found in {'loop:ready'} : N2: `loop:ready` speaks for unreviewed code\nFAIL test_n2_the_merge_is_not_worked_out_yet | 'loop:ready' unexpectedly found in {'loop:ready'} : N2: `loop:ready` speaks for unreviewed code\nFAIL test_n3_the_review_names_a_newer_main_than_its_commit_holds | 'loop:ready' unexpectedly found in {'loop:ready'} : N3: `loop:ready` speaks for unreviewed code\nFAIL test_n4_main_was_moved_back | 'loop:ready' unexpectedly found in {'loop:ready'} : N4: `loop:ready` speaks for unreviewed code\nFAIL test_n4_the_review_names_an_older_main | 'loop:ready' unexpectedly found in {'loop:ready'} : N4: `loop:ready` speaks for unreviewed code\nFAIL test_n4_the_review_names_no_main_that_can_be_read | 'loop:ready' unexpectedly found in {'loop:ready'} : N4: `loop:ready` speaks for unreviewed code\nFAIL test_e4_a_fault_found_after_main_was_brought_in_is_an_ordinary_fix_round | ectedly found in {'loop:not-converging', 'loop:round-1'} : E4: a moved main is not a stuck loop\nFAIL test_n5_a_moved_main_is_said_once_and_is_not_a_stuck_loop | AssertionError: 0 != 1 : N5: one comment says why\nFAIL test_n5_main_moves_again_and_there_is_still_one_comment | AssertionError: 0 != 1 : N5: one comment says why\nFAIL test_e1_pull_request_343 | 'loop:ready' unexpectedly found in {'loop:ready'} : E1: `loop:ready` speaks for unreviewed code\nFAIL test_e2_main_moves_and_nobody_pushes | 'loop:ready' unexpectedly found in {'loop:ready'} : E2: `loop:ready` speaks for unreviewed code\nFAIL test_e3_catching_up_again_and_again_uses_no_fix_round | 'loop:ready' unexpectedly found in {'loop:ready'} : E3: `loop:ready` speaks for unreviewed code\nFAIL test_e3_the_whole_way_round | AssertionError: 0 != 1 : E3: one comment says why\nFAIL test_n7_the_comment_names_no_product | AssertionError: 0 != 1 : N7: one comment says why\nran 38, marked 23, failed 23, errors 0, not an assertion naming its line: 0\n```\n\n</details>\n\n**3. A right build passes.** I wrote two throwaway builds in my scratchpad, never pushed. They differ on purpose: one reads the branch and compares main with the commit; the other reads the commit list, compares the other way round, and asks again while the merge is not worked out. With the marks off, each gives `ran 38, marked 23, failed 0, errors 0`.\n\n**4. A wrong build fails.** 32 small breaks, and which tests caught each:\n\n<details><summary>32 breaks, none missed</summary>\n\n```\n1 reads 'not worked out yet' as no clash\n    2 caught it: n2_a_merge_not_worked_out_is_asked_again, n2_the_merge_is_not_worked_out_yet\n2 takes the label off only when there is a clash\n    13 caught it: n1_main_moved_twice_and_was_brought_in_once, n1_main_was_replaced_by_another_commit, n1_the_platforms_own_check_is_off ...\n3 trusts the main the review names, without checking the commit\n    6 caught it: n1_main_moved_and_it_clashes, n1_main_moved_twice_and_was_brought_in_once, n1_main_was_replaced_by_another_commit ...\n4 a failed read counts as up to date\n    2 caught it: n2_main_could_not_be_read, n2_main_was_read_but_the_comparison_could_not_be\n5 a failed read ends the run, and the label stays\n    2 caught it: n2_main_could_not_be_read, n2_main_was_read_but_the_comparison_could_not_be\n6 trusts base.sha\n    17 caught it: n1_main_moved_after_the_review, n1_main_moved_and_it_clashes, n1_main_moved_twice_and_was_brought_in_once ...\n7 relies on mergeable_state alone\n    2 caught it: n1_the_platforms_own_check_is_off, n2_main_was_read_but_the_comparison_could_not_be\n8 ignores the main the review names\n    3 caught it: n4_main_was_moved_back, n4_the_review_names_an_older_main, n4_the_review_names_no_main_that_can_be_read\n9 a review that names no main is let through\n    1 caught it: n4_the_review_names_no_main_that_can_be_read\n10 only looks when it gives the label, never takes it off\n    18 caught it: n1_main_moved_after_the_review, n1_main_moved_and_it_clashes, n1_main_moved_twice_and_was_brought_in_once ...\n11 a moved main is a problem, so not converging\n    2 caught it: n5_a_moved_main_is_said_once_and_is_not_a_stuck_loop, n5_main_moves_again_and_there_is_still_one_comment\n12 a moved main needs a person (escalated)\n    3 caught it: n5_a_moved_main_is_said_once_and_is_not_a_stuck_loop, n5_main_moves_again_and_there_is_still_one_comment, e3_catching_up_again_and_again_uses_no_fix_round\n13 says nothing about why\n    8 caught it: n2_a_merge_not_worked_out_is_asked_again, n2_the_merge_is_not_worked_out_yet, n5_a_moved_main_is_said_once_and_is_not_a_stuck_loop ...\n14 a new comment every run\n    4 caught it: n2_a_merge_not_worked_out_is_asked_again, n5_a_moved_main_is_said_once_and_is_not_a_stuck_loop, n5_main_moves_again_and_there_is_still_one_comment ...\n15 any new main starts all counts again\n    3 caught it: n6_a_third_review_that_asks_for_changes_still_stops_the_loop, n6_between_two_reviews_that_ask_for_changes_the_count_must_still_fall, n6_bringing_main_in_later_does_not_excuse_an_earlier_fault\n16 any new main excuses a count that did not fall\n    1 caught it: n6_between_two_reviews_that_ask_for_changes_the_count_must_still_fall\n17 a fault after ready is always excused\n    4 caught it: n6_a_fault_after_ready_with_no_new_main_is_as_today, n6_a_history_that_could_not_be_read_excuses_nothing, n6_bringing_main_in_later_does_not_excuse_an_earlier_fault ...\n18 believes a named main was brought in\n    1 caught it: n6_naming_a_new_main_does_not_bring_it_in\n19 leaves the count as today\n    1 caught it: e4_a_fault_found_after_main_was_brought_in_is_an_ordinary_fix_round\n20 says main has moved on every pull request\n    1 caught it: s2_a_pull_request_that_was_not_ready_hears_nothing\n21 keeps saying it after main is in\n    5 caught it: n4_the_review_names_no_main_that_can_be_read, e2_main_moves_and_nobody_pushes, e3_a_new_review_of_the_new_commit_gives_it_back ...\n22 names the platform in the comment\n    1 caught it: n7_the_comment_names_no_product\n23 compares the wrong way round\n    6 caught it: n4_the_review_names_no_main_that_can_be_read, e4_a_fault_found_after_main_was_brought_in_is_an_ordinary_fix_round, e2_main_moves_and_nobody_pushes ...\n24 brings main in by itself\n    21 caught it: n1_main_moved_after_the_review, n1_main_moved_and_it_clashes, n1_main_moved_twice_and_was_brought_in_once ...\n25 takes 404 for up to date\n    2 caught it: n2_main_could_not_be_read, n2_main_was_read_but_the_comparison_could_not_be\n26 a comparison that failed counts as up to date (review, finding 1)\n    1 caught it: n2_main_was_read_but_the_comparison_could_not_be\n27 main brought in later excuses an earlier fault (review, finding 2)\n    1 caught it: n6_bringing_main_in_later_does_not_excuse_an_earlier_fault\n28 a history that could not be read excuses a fault\n    1 caught it: n6_a_history_that_could_not_be_read_excuses_nothing\n29 says main has moved when it could not be read\n    1 caught it: n2_main_could_not_be_read\n30 says main has moved when the review names none\n    1 caught it: n4_the_review_names_no_main_that_can_be_read\n31 counts a round that only brings main in as a fix round\n    2 caught it: e4_a_fault_found_after_main_was_brought_in_is_an_ordinary_fix_round, e3_catching_up_again_and_again_uses_no_fix_round\n32 allows two rounds that only bring main in, then is stuck\n    1 caught it: e3_catching_up_again_and_again_uses_no_fix_round\ncaught by nothing: 0\n```\n\n</details>\n\nTwo faults in my own tests came out this way in round 0, both fixed:\n- \"clashes: no\" was the start of \"clashes: not known yet\", so no right build could pass. It is now \"clashes: unknown\".\n- A build that relied on `mergeable_state` alone was caught by nothing. The N1 tests now also run with a review that falsely names the newest main.\n\n**5. The gates,** measured by main's evidence command:\n\n<details open><summary>What it printed</summary>\n\nMeasured commit `675112c3e56213d717421377fb330a916640938f` against its merge base with `origin/main`, `4207358ed63e61fa416c41a90a2e9d35a22a2b9d`. This was measured on the author's machine and is not proof.\n\n| Step | Command | Result | Time |\n| --- | --- | --- | --- |\n| lint | mise run lint | pass | 0 s |\n| check-branch | mise run check:branch | pass | 0 s |\n| evals | mise run evals | pass | 16 s |\n| coverage | mise run coverage | pass | 331 s |\n| base | the new tests, with the merge base's copy of everything outside tests/ | pass | 1 s |\n| mutation | clerk mutate --base 4207358ed63e61fa416c41a90a2e9d35a22a2b9d | pass: nothing to do, because no changed line holds anything `clerk mutate` can change | 1 s |\n| size | lines changed since the merge base, from git | pass | 0 s |\n| catches | clerk caught --since 4207358ed63e61fa416c41a90a2e9d35a22a2b9d | pass | 0 s |\n\n**lint**: pass\n\n```text\nAll checks passed!\n153 files already formatted\n[lint] $ ruff check src tests tools\n[lint] $ ruff format --check src tests tools\n```\n\n**check-branch**: pass\n\n```text\nclerk: 25 checks passed (3 files, 909 added lines)\n[check:branch] $ clerk check --base origin/main\n```\n\n**evals**: pass\n\n```text\n(the last 6 of 208 lines)\n\nCaught 117 of 117 problems.\nStayed quiet on 74 of 74 clean changes.\nSaid what it could not check in 4 of 4 cases.\nKnown gaps: 7 (not caught yet; see each case's known_gap note).\n[evals] $ python -m evals\n```\n\n**coverage**: pass\n\n```text\nRan 1836 tests in 326.733s\nOK (skipped=1, expected failures=52)\nclerk: changed lines are well tested\n```\n\n**base**: pass\n\n```text\nNew tests: 38 = 0 fail there + 15 pass there + 0 cannot be loaded there + 0 skipped + 23 other\nFail on the base: 0 (0 fail there and 0 cannot be loaded there)\nNone fails on the base. The standing instructions ask for at least one.\npass there: tests.test_card_341.StandInTests.test_it_answers_as_github_did\npass there: tests.test_card_341.StandInTests.test_every_way_to_ask_for_main_agrees\npass there: tests.test_card_341.StandInTests.test_a_read_it_does_not_know_fails_by_name\npass there: tests.test_card_341.CountingTests.test_n6_a_third_review_that_asks_for_changes_still_stops_the_loop\npass there: tests.test_card_341.CountingTests.test_n6_between_two_reviews_that_ask_for_changes_the_count_must_still_fall\npass there: tests.test_card_341.CountingTests.test_n6_a_fault_after_ready_with_no_new_main_is_as_today\npass there: tests.test_card_341.CountingTests.test_n6_naming_a_new_main_does_not_bring_it_in\npass there: tests.test_card_341.CountingTests.test_n6_bringing_main_in_later_does_not_excuse_an_earlier_fault\npass there: tests.test_card_341.CountingTests.test_n6_a_history_that_could_not_be_read_excuses_nothing\npass there: tests.test_card_341.NowAndAfterTests.test_e3_a_new_review_of_the_new_commit_gives_it_back\npass there: tests.test_card_341.StaysTests.test_s1_a_push_takes_the_label_off\npass there: tests.test_card_341.StaysTests.test_s1_checks_that_failed_keep_it_off\npass there: tests.test_card_341.StaysTests.test_s2_a_pull_request_that_was_not_ready_hears_nothing\npass there: tests.test_card_341.StaysTests.test_s2_a_persons_own_pull_request_hears_nothing\npass there: tests.test_card_341.StaysTests.test_s1_any_other_write_fails_the_test\nother: tests.test_card_341.NeverReadyTests.test_n1_main_moved_while_the_review_was_under_way (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n1_main_moved_after_the_review (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n1_main_moved_and_it_clashes (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n1_main_moved_twice_and_was_brought_in_once (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n1_main_was_replaced_by_another_commit (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n1_the_platforms_own_check_is_off (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n1_the_pull_request_shows_a_newer_base_than_its_commit_holds (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n2_main_could_not_be_read (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n2_main_was_read_but_the_comparison_could_not_be (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n2_the_merge_is_not_worked_out_yet (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n2_a_merge_not_worked_out_is_asked_again (an expected failure)\nother: tests.test_card_341.NeverReadyTests.test_n3_the_review_names_a_newer_main_than_its_commit_holds (an expected failure)\nother: tests.test_card_341.NamedMainTests.test_n4_the_review_names_an_older_main (an expected failure)\nother: tests.test_card_341.NamedMainTests.test_n4_main_was_moved_back (an expected failure)\nother: tests.test_card_341.NamedMainTests.test_n4_the_review_names_no_main_that_can_be_read (an expected failure)\nother: tests.test_card_341.CountingTests.test_n5_a_moved_main_is_said_once_and_is_not_a_stuck_loop (an expected failure)\nother: tests.test_card_341.CountingTests.test_n5_main_moves_again_and_there_is_still_one_comment (an expected failure)\nother: tests.test_card_341.CountingTests.test_e4_a_fault_found_after_main_was_brought_in_is_an_ordinary_fix_round (an expected failure)\nother: tests.test_card_341.NowAndAfterTests.test_n7_the_comment_names_no_product (an expected failure)\nother: tests.test_card_341.NowAndAfterTests.test_e1_pull_request_343 (an expected failure)\nother: tests.test_card_341.NowAndAfterTests.test_e2_main_moves_and_nobody_pushes (an expected failure)\nother: tests.test_card_341.NowAndAfterTests.test_e3_the_whole_way_round (an expected failure)\nother: tests.test_card_341.NowAndAfterTests.test_e3_catching_up_again_and_again_uses_no_fix_round (an expected failure)\nChanged test files: 1. Edited and inherited tests are not counted, nor are tests made while the file runs or test classes inside a function or another class.\n```\n\n**size**: pass\n\n```text\n44 added + 0 removed = 44 lines in 1 files. Not counted: tests/, evals/ and 0 files deleted whole.\n```\n\n**catches**: pass\n\n```text\nclerk caught since 4207358ed63e61fa416c41a90a2e9d35a22a2b9d: nothing logged.\n\nClerk-Caught lines in the commits:\nnone\n```\n\nCoverage runs the whole suite, so its test run is the test result. `catches` holds only what Clerk logged on this machine, not in CI.\n\n</details>\n\n- **Self-review:** acted on the two faults above. No second reader but the challenger.\n- **False blocks:** none.\n\n**Card lines with no test**\n- E2 on every open pull request, and E3's \"unasked\", need a new way in: for the build loop.\n- S1, that the guard's older tests keep every assertion: for the build loop.\n- E5, a refused merge: a comment on #341 from the agent account says that you saw one on PR #343. No record shows it, and the card says so.\n- \"The rule names no product\" is wording; the comment has a test.\n\n**For the build loop to know**\n- The guard's own older tests use reviews that name no main and a stand-in that cannot answer about main. With my builds, 19 of those tests failed (23 failures, counting cases) until their inputs are extended. That is a change of input, not of what they assert.\n- The tests' pull requests are dated June 2027, so a build may exempt older ones, as the guard does for other rules.\n- Main's standing files now say \"you are finished. Push nothing more\" after `ready`. Decision 3 needs the opposite, and the card's line on them says so.\n\n**Size:** the card is 44 lines, over the warning of 40 and under the block of 45, and 700 words.\n\n**Follow-ups:** none.\n\n## How it was checked\n\n- [x] Self-review done\n- [x] `mise run test` passes\n- [x] `mise run lint` passes\n- [x] `mise run check:branch` passes, run after committing, with no new warnings\n- [x] `mise run evals` passes\n- [x] `Refs` only: nothing is resolved here\n- Not relevant: rules, defaults, changelog, hooks. Only a card, tests and recorded data change.\n\n## Delivery record\n\n- Issue: #341\n- Type, risk and complexity, as set on the issue: assurance requirement, high, medium\n- Implemented by: Claude Code, claude-opus-5-6\n- Reviewed by: to come, claude-fable-5-2 by the brief\n- Agent sessions used to get here: 1\n- Tokens or cost: unknown\n- `Clerk-Caught` lines on this branch: none\n\n## AI assistance\n\nWritten by Claude Code from the brief linked below.\n\n```loop-report\nrole: engineer\nissue: 341\npr: 348\nround: 6\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967835376\nmodel-start: claude-opus-5-6\nmodel: claude-opus-5-6\nsession: session_012S1x4Yt4eJeKCPzQ8t7q63\nguard: installed from main 7105ba9\nbase: 4207358ed63e61fa416c41a90a2e9d35a22a2b9d\nmeasured: 675112c3e56213d717421377fb330a916640938f\nhead: 675112c3e56213d717421377fb330a916640938f\nstarted: 2026-12-22T21:16:00Z\nfinished: 2026-12-23T01:27:00Z\ngates: test=pass lint=pass check-branch=pass evals=pass coverage=pass\nfails-on-main: 0 (0 fail there, 0 cannot be loaded there)\ncatches: none\nacted-on: none from Clerk; the review's four blocking findings, then Ryan's review\nfalse-blocks: none\ndecisions: 23 tests are marked as expected failures and each fails on main with its mark off: the brief's step 7 counts these in place of fails-on-main; E3 now holds decision 3, with a new test, and the guard itself still only labels: catching up is the loop's work\nescalate: none\nfollow-ups: 0\ntokens: unknown\n```\n\nhttps://claude.ai/code/session_012S1x4Yt4eJeKCPzQ8t7q63\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+   "user": {
+    "login": "ryxn-agent"
+   },
+   "head": {
+    "sha": "e7edceb33a434c9d9d2c7c45ff3a8f3351c16815"
+   }
+  },
+  "reviews": [
+   {
+    "id": 6469275725,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-22T21:59:44Z",
+    "commit_id": "242d6152477c1d9cf092d2d8e333327abd94108a",
+    "body": "Reviewed by `claude-fable-5-2`. I did not see the planner's reasoning: only the issues, the two briefs, the pull request and the code.\n\n**Verdict: changes, 4 blocking.** The card is close. Its account matches mine on every N line, and a build I wrote from the card alone passed all 34 tests with the marks off at the first try. But two wrong builds of mine also pass, and two decisions need their words fixed before Ryan answers them.\n\nJudged: `242d615`, which contains main `7105ba9`. Main was still `7105ba9` when I finished.\n\n**How I checked.** Before reading the card I wrote my own account and a rough build from #341, #332, #344 and `tools/loop_guard/`. Then I built from the card in a throwaway worktree, took the marks off, and broke the build. Facts on the card that I read back from the API: the up-to-date setting is on; main moved at 20:58:02; PR #343 got `loop:ready` at 21:14:17.\n\n## Blocking\n\n**1. High. A wrong build passes: main's newest commit is read, the comparison fails, and that counts as up to date (N2).** Confirmed by running. The stand-in's `failure` fails every question about main at once, so a build that fails closed on the first read and open on the second is never caught. My build with `holds()` returning true on a failed comparison: `Ran 34 tests, OK`. With the test below: `'loop:ready' unexpectedly found: N2`. Fix: add the test, and let the stand-in fail one kind of read.\n\n**2. Medium. A wrong build passes: bringing main in later takes a stuck loop away (N6).** Confirmed by running. A build that excuses \"a fault after ready\" when the *current head* holds a newer main, not the commit the fault was found on: `Ran 34 tests, OK`. So ready, a push, a fault (stuck, as today), then main merged in: the label `loop:not-converging` goes. That is N6's own words. With the test below: `'loop:not-converging' not found in {'loop:round-1'}: N6`. Fix: add the test.\n\n**3. Medium. Decision 6, \"smallest\": \"check the merge added nothing else\" lets a merge through that drops main's change.** Confirmed by running, in a scratch repository: `git merge -s ours main` gives a commit that adds nothing against the branch, is 0 behind main, and no longer has main's new file. Squashing it into main deletes that file. The guard sees \"holds main's newest commit\" and the smallest review, as worded, passes it; main's own new tests are gone too, so the test run is green. That is `ready` on a revert nobody reviewed, and it is PR #336's kind of fault. Fix, in the card's words: \"check the merge is exactly what a clean merge gives, and read every line where it is not\".\n\n**4. Medium. Decision 2 shows as Ryan's choice something he did not choose, and leaves out the option he is using.** By reading. \"No: the review says ready, the label waits \u2026 You chose this for this planning loop only.\" What Ryan set for this loop is that a round which only brings main in is not a fix round and stops nobody. In this loop the review then says `changes` with one blocking finding (both briefs). The card's \"no\" is a different thing: the review says `ready` about a commit behind main, and only the label waits. That may well be the better rule, since no agent has to claim \"this round was only main\". But Ryan should see both: (a) the review says `ready` and names its older main, the label waits; he will read \"ready\" on pull requests he cannot merge, and a session that stops at `verdict: ready` must learn to look at main; (b) the review says `changes`, as now, and something must mark that round as main-only, which is an agent's claim. Fix: three options, and \"you chose 'no fix round' for this loop; there the review said `changes`\".\n\n## Not blocking\n\n- **Low. What the comment says when main could not be read is not on the card.** A build may say \"main has moved\" when it only failed to read, or when the review names no main on an up-to-date commit. Suggest one more fixed phrase, such as \"main could not be read\", and a test that the two are not mixed up.\n- **Low. Until the standing files change, reviewers still post `changes` for a moved main** (this loop does). The planner's brief said the card must say what happens to two such reviews in a row. The card's answer is \"never a finding\", which only holds after #328 and #332. One line under \"waits for\" would do: until then the old trap stays.\n- **Low. The build must extend the inputs of the guard's older tests** (19 of them, by the description). That is on no card line. An S line such as \"the older tests keep every assertion; only their inputs gain a main\" would stop a build loop from weakening them.\n- **Nit.** N6's \"between two `changes` reviews\" does not say what happens with a `ready` and a new main between them (1, ready, main in, 1). `test_n7` lists five products; the default branch's name is fixed as \"main\" in the stand-in. An exemption date is bounded only by E1's recorded date.\n\n## The tests to add\n\nBoth pass with a right build and fail with the wrong builds above. Today the first fails (as it should, so it takes a mark) and the second passes.\n\n````python\nPUSHED_WITH_2 = \"9\" * 40  # PUSHED with MAIN_2 brought in, after the review of PUSHED\nHISTORY_2 = HISTORY | {PUSHED_WITH_2: [PUSHED, MAIN_2]}\n\n\nclass PartlyUnreadable(Platform):\n    \"\"\"Main's newest commit can be read, but every comparison of two commits fails.\"\"\"\n\n    def _read_about_main(self, path, asked):\n        if path.startswith(\"compare/\") or path == \"commits\" or path.endswith(\"/commits\"):\n            raise self.partly()\n        return super()._read_about_main(path, asked)\n\n    def _read(self, path, asked):\n        if path == f\"pulls/{self.number}/commits\":\n            raise self.partly()\n        return super()._read(path, asked)\n\n\nclass ChallengerTests(CardCase):\n    @unittest.expectedFailure\n    def test_n2_main_was_read_but_the_comparison_could_not_be(self):\n        failures = (\n            lambda: http_error(500),\n            lambda: http_error(404),\n            lambda: urllib.error.URLError(\"no answer\"),\n            TimeoutError,\n        )\n        for failure in failures:\n            for labels in ((), (READY,)):\n                for named in (MAIN_1, MAIN_2):\n                    platform = PartlyUnreadable(WORK, MAIN_2, [review(WORK, named)], labels)\n                    platform.partly = failure\n                    platform.up_to_date_required = False  # so `mergeable_state` says nothing\n                    self.run_guard(platform)\n                    self.assert_not_ready(\"N2\", platform)\n\n    def test_n6_bringing_main_in_later_does_not_excuse_an_earlier_fault(self):\n        # ready, then a fault found on a push with no new main: stuck, as today. Bringing main\n        # in afterwards must not take that away.\n        reviews = [review(WORK, MAIN_1), changes(PUSHED, MAIN_1, \"1\", 11)]\n        platform = Platform(PUSHED, MAIN_2, reviews, history=HISTORY_2)\n        self.run_guard(platform)\n        self.assert_stuck(\"N6\", platform)\n        platform.head = PUSHED_WITH_2\n        self.run_guard(platform)\n        self.assert_stuck(\"N6\", platform)\n        platform.reviews.append(review(PUSHED_WITH_2, MAIN_2, hour=12))\n        self.run_guard(platform)\n        self.assert_stuck(\"N6\", platform)\n        self.assert_not_ready(\"N6\", platform)\n````\n\n## What held\n\n- **Every \"Done when\" line of #341 has a card line:** E5, E2, N4, E3, N7 with the workflow line.\n- **Main moved back, twice, replaced, and a review naming a newer main than its commit holds** are each tested, and my build needed decision 1's field to pass the moved-back case. That is real evidence for \"yes\" on decision 1.\n- **A right build did not fail for a reason the card does not give.**\n- Only the planner's three files changed. My runs on `242d615`: `mise run test` 1696 tests OK (69 expected failures), `mise run check:branch` 25 checks passed, `mise run evals` exit 0, 72 of 72 clean changes quiet.\n- False blocks: none. Clerk's repeat check stopped my wait command twice; it ran unchanged the next time, as the standing file says.\n\n```loop-review\nrole: reviewer\npr: 348\nissue: 341\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967836195\nround: 0\nhead-reviewed: 242d6152477c1d9cf092d2d8e333327abd94108a\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4WoL5oi8fKyuoim4wk\nverdict: changes\nblocking: 4\nfindings: high=1 medium=3 low=3 nit=1\nkinds: check=2 brief=1 judgement=5\nreproduced: 3\nfalse-blocks: none\n```\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   },
+   {
+    "id": 6469737381,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-22T22:35:33Z",
+    "commit_id": "820ff040713439b4b302ae658a222879bc8775aa",
+    "body": "Reviewed by `claude-fable-5-2`. I did not see the planner's reasoning: only the issues, the two briefs, the pull request and the code.\n\n**Verdict: changes, 1 blocking, and it is only that main has moved.** All four findings of round 0 are fixed. By Ryan's limits for this loop, a round that only brings main in is not a fix round and stops nobody.\n\nJudged: `820ff04`, which contains main `7105ba9`. Main is now `0dba1a8` (PR #343 merged), and GitHub calls this pull request \"behind\".\n\n## Blocking\n\n**1. Medium. Main has moved past this commit; bring it in.** Confirmed by running: `git merge-base` of the head and main is `7105ba9`, and main is `0dba1a8`. Merge main in, never rebase, run every step again, and I will review the new commit. What main changed (`src/clerk_of_works/git.py`, `cli.py`, `ci_step.py`, its tests, a changelog file, `.clerk/state/339/`) touches nothing this pull request adds or its tests import: no change under `tools/`, `work/` or the guard's tests. So I expect a clean merge, and next round I will check that it is exactly that, and run everything again.\n\n## Round 0's findings, checked on this commit\n\n1. **A failed comparison counted as up to date: fixed.** Confirmed by running. My wrong build now fails `test_n2_main_was_read_but_the_comparison_could_not_be`; N2 names the comparison.\n2. **A later merge of main cleared a stuck loop: fixed.** Confirmed by running. My wrong build now fails `test_n6_bringing_main_in_later_does_not_excuse_an_earlier_fault`; N6 says \"clears a stuck mark\". The planner's extra test, an unreadable history excuses nothing, is sound.\n3. **Decision 6: fixed.** \"Whether the merge is exactly what a clean one gives, any line that differs.\"\n4. **Decision 2: fixed.** Three options; \"You chose \"no\" for this loop; its reviews say `changes`\" is what Ryan's start message and the briefs show.\n\nThe follow-ups were answered and I accept each answer. Two are now on the card: N5 forbids saying main moved \"when nothing shows it\", with two tests, and S1 keeps the older tests' assertions.\n\n**Run on this commit:** my build from the card passes all 37 tests with the marks off. Today's guard, marks off: 22 of 37 fail, each on an assertion naming its card line, none with an error; 22 tests are marked. `mise run test`: 1699 tests OK (70 expected failures). `mise run check:branch`: 25 checks passed. `mise run evals`: exit 0, 72 of 72 clean changes quiet. Only the planner's three files differ from main.\n\nFalse blocks: none. Clerk's repeat check stopped my wait command again; it ran unchanged the next time.\n\n```loop-review\nrole: reviewer\npr: 348\nissue: 341\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967836195\nround: 1\nhead-reviewed: 820ff040713439b4b302ae658a222879bc8775aa\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4WoL5oi8fKyuoim4wk\nverdict: changes\nblocking: 1\nfindings: high=0 medium=1 low=0 nit=0\nkinds: check=1 brief=0 judgement=0\nreproduced: 1\nfalse-blocks: none\n```\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   },
+   {
+    "id": 6470400264,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-22T23:29:30Z",
+    "commit_id": "9694dfdbd59c6583bbef8f63f11fb308e8a169bf",
+    "body": "Reviewed by `claude-fable-5-2`. I did not see the planner's reasoning: only the issues, the two briefs, the pull request and the code.\n\n**Verdict: ready, 0 blocking.** This round only brought main in, twice, and changed one card line.\n\nJudged: `9694dfd`, which contains main `032eb77`. I read main last, just before posting: it was still `032eb77`, and this commit is 0 behind it.\n\n## Round 1's finding, checked on this commit\n\n1. **Main had moved: fixed.** Confirmed by running. Main moved twice (`0dba1a8`, then `032eb77`) and both were merged in, not rebased. I made each merge myself and compared: `a7acba3` has the tree `e81b64f` and `37fa3e6` the tree `a1bebc9`, the same as my own clean merges. So neither merge adds or drops anything.\n\n## What I looked at again, as the card's decision 6 would have it\n\n- **What main changed.** `0dba1a8` (PR #343): `src/clerk_of_works/git.py`, `cli.py`, `ci_step.py`, their tests, a changelog file. `032eb77` (PR #353): two workflow files and `zensical.toml`.\n- **Where they meet.** Nowhere. Nothing under `tools/`, `work/`, or the guard's tests and recorded data changed on main, and against main this pull request still differs in its three files only.\n- **Every test again.** `mise run test`: 1724 tests OK (70 expected failures). `mise run check:branch`: 25 checks passed. `mise run evals`: exit 0, 72 of 72 clean changes quiet.\n- **The card's tests.** `tools/` and `tests/test_card_341.py` are byte for byte those of `820ff04`, where my build from the card passed all 37 with the marks off, my two wrong builds each failed one, and today's guard failed 22 of 37, each on its card line.\n\n## The one card line that changed\n\n**E5** now reads \"Reported for PR #343, unrecorded.\" That matches the comment on #341 at 22:06: the refusal is what the owner saw, and no record shows it. It claims no more than that. The card is still 44 lines and 700 words.\n\n## For Ryan\n\n- The six decisions are yours; the tests follow the planner's advice on each. If you say no to decision 1, the three `test_n4_*` tests go, and main moved back is then not caught.\n- This loop itself showed the cost: main moved three times during it, and each time cost a round.\n\n**False blocks:** `protected-paths`: it blocked a command that reset my throwaway worktree in the scratchpad and re-ran my builds there: false, because it edited no rule, hook or CI file of this repository; the worktree only held main's new workflow files. I did not work round it. Nothing was lost: the files those builds test are unchanged since round 1.\n\n```loop-review\nrole: reviewer\npr: 348\nissue: 341\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967836195\nround: 2\nhead-reviewed: 9694dfdbd59c6583bbef8f63f11fb308e8a169bf\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4WoL5oi8fKyuoim4wk\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=0\nkinds: check=0 brief=0 judgement=0\nreproduced: 1\nfalse-blocks: protected-paths: a reset of a throwaway scratchpad worktree: it changed no protected file of the repository\n```\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   },
+   {
+    "id": 6470560664,
+    "state": "CHANGES_REQUESTED",
+    "submitted_at": "2026-12-22T23:42:29Z",
+    "commit_id": "9694dfdbd59c6583bbef8f63f11fb308e8a169bf",
+    "body": "Decision 3: (a). Loops catch up by themselves when main moves. I agree with the advice on 1, 2, 4, 5 and 6. Please update the card and any test this changes, and bring main in.",
+    "user": {
+     "login": "RyxnThompson"
+    }
+   },
+   {
+    "id": 6471189247,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-23T00:40:08Z",
+    "commit_id": "75272c5bccbc514f58cc284683906d53003ddc28",
+    "body": "Reviewed by `claude-fable-5-2`. I did not see the planner's reasoning: only the issues, the two briefs, the pull request and the code.\n\n**Verdict: changes, 1 blocking, and it is only that main has moved again.** Ryan's points from his review of 23:42 are all on the card. This is the owner round he started; by his limits a round that only brings main in is not a fix round and stops nobody.\n\nJudged: `75272c5`, which contains main `8ae2367`. I read main last, just before posting: it is `10df5b6` (PR #349), and this commit is 1 behind it.\n\nThe planner numbered this round 4; its round 3 was a main-only push that it withdrew. I use its number.\n\n## Ryan's points, checked first\n\n- **\"Decision 3: (a). Loops catch up by themselves when main moves\": on the card.** Decision 3, E3 (\"catches up unasked \u2026 however often this happens, it uses no fix round\") and the line on the standing files (stay after `ready` until the merge or close) all say it. The cost is stated: each merge costs every other open loop a round. Nothing stops the going round except that only his merges cause it, and the card says so plainly and hides nothing: a dead session leaves the label off and the comment up.\n- **\"I agree with the advice on 1, 2, 4, 5 and 6\": on the card, and no more than he agreed to.** By reading, line against line with `9694dfd`: each of the five now states what the advice was there. The heading names its source, his review of this pull request at 23:42, which is from his own account (read through the API).\n- **\"Any test this changes\": one new test,** `test_e3_catching_up_again_and_again_uses_no_fix_round`. Confirmed by running: it fails on today's guard on an assertion naming E3, and my build from the card passes it. No older test changed what it asserts.\n- **\"Bring main in\": done for `8ae2367`,** and the merge `ca4ab45` has the tree `c4bca11`, the same as my own clean merge. Main has moved since: see below.\n\n## Blocking\n\n**1. Medium. Main has moved past this commit; bring it in.** Confirmed by running: main is `10df5b6`, and the head is 1 behind. What main added (the card for #347, its test, recorded data under `tests/fixtures/story/`, three lines of `.gitignore`) touches nothing under `tools/`, `work/341/` or the guard's tests, so I expect a clean merge and will check that it is exactly one.\n\n## Run on this commit\n\n- My build from the card, marks off: all 38 tests pass. My two wrong builds each fail one. Today's guard, marks off: 23 of 38 fail, each on its card line, none with an error; 23 are marked.\n- `mise run test`: 1805 tests OK (33 expected failures). `mise run check:branch`: 25 checks passed. `mise run evals`: exit 0, 74 of 74 clean changes quiet.\n- Against its own main, the pull request differs in its three files only. The card is 44 lines and 694 words.\n\n**False blocks:** none this round. I ran my builds in a plain copy of `tools/` and `tests/`, so the worktree reset that Clerk blocked last round was not needed.\n\n```loop-review\nrole: reviewer\npr: 348\nissue: 341\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967836195\nround: 4\nhead-reviewed: 75272c5bccbc514f58cc284683906d53003ddc28\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4WoL5oi8fKyuoim4wk\nverdict: changes\nblocking: 1\nfindings: high=0 medium=1 low=0 nit=0\nkinds: check=1 brief=0 judgement=0\nreproduced: 1\nfalse-blocks: none\n```\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   },
+   {
+    "id": 6471458783,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-23T01:07:58Z",
+    "commit_id": "8b535edbbaa1869f91b29e5384311ce5ef3bcf56",
+    "body": "Reviewed by `claude-fable-5-2`. I did not see the planner's reasoning: only the issues, the two briefs, the pull request and the code.\n\n**Verdict: changes, 1 blocking, and it is only that main has moved again.** Everything else is ready. By Ryan's limits a round that only brings main in is not a fix round and stops nobody.\n\nJudged: `8b535ed`, which contains main `10df5b6`. I read main last, just before posting: it had moved to `4207358` (PR #351) while I ran the tests, and this commit is 1 behind it.\n\n## Blocking\n\n**1. Medium. Main has moved past this commit; bring it in.** Confirmed by running. This time main and the card meet in one place: PR #351 changes `tools/loop/engineer.md`, `reviewer.md` and `wait.py`, and the card has a line on what the standing files must say. Nothing under `tools/loop_guard/` or the card's tests changed, so I expect a clean merge. Next round I will read #351's standing files against that card line.\n\n## Round 4's finding, checked on this commit\n\n1. **Main had moved: fixed.** Confirmed by running. `8b535ed` is one merge of `75272c5` and main `10df5b6`. Its tree is `7c55582`, the same as my own clean merge, so it adds and drops nothing.\n\n## The smallest review, as the card's decision 6 has it\n\n- **What main changed.** PR #349: the card for #347, `tests/test_card_347.py`, recorded data under `tests/fixtures/story/`, three lines of `.gitignore`.\n- **Where they meet.** Nowhere. Main's new test uses nothing of the guard or of this card's tests. The card, its tests, the recorded data and `tools/` are byte for byte those of `75272c5`, which I reviewed in round 4: Ryan's points of 23:42 are all on the card, my build from the card passes all 38 tests with the marks off, and today's guard fails the 23 marked ones on their card lines.\n- **Every test again.** `mise run test`: 1825 tests OK (52 expected failures; main's new card brought its own). `mise run check:branch`: 25 checks passed. `mise run evals`: exit 0, 74 of 74 clean changes quiet.\n- Against main, the pull request differs in its three files only.\n\n## For Ryan\n\nBut for main, this commit is ready. The card now records your decisions of 23:42, with decision 3 as (a). Since then nothing on it has changed. Main has moved six times during this loop, and each time cost a round: that is the cost decision 3 names.\n\nFalse blocks: none.\n\n```loop-review\nrole: reviewer\npr: 348\nissue: 341\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967836195\nround: 5\nhead-reviewed: 8b535edbbaa1869f91b29e5384311ce5ef3bcf56\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4WoL5oi8fKyuoim4wk\nverdict: changes\nblocking: 1\nfindings: high=0 medium=1 low=0 nit=0\nkinds: check=1 brief=0 judgement=0\nreproduced: 2\nfalse-blocks: none\n```\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   },
+   {
+    "id": 6471682401,
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-23T01:33:05Z",
+    "commit_id": "675112c3e56213d717421377fb330a916640938f",
+    "body": "Reviewed by `claude-fable-5-2`. I did not see the planner's reasoning: only the issues, the two briefs, the pull request and the code.\n\n**Verdict: ready, 0 blocking.** This round brought main in and changed one card line to follow it.\n\nJudged: `675112c`, which contains main `4207358`. I read main last, just before posting: it was still `4207358`, and this commit is 0 behind it.\n\n## Round 5's finding, checked on this commit\n\n1. **Main had moved: fixed.** Confirmed by running. The merge `200e448` has the tree `d4194dd`, the same as my own clean merge of `8b535ed` and main `4207358`. It adds and drops nothing.\n\n## The smallest review, as the card's decision 6 has it\n\n- **What main changed.** PR #351: `tools/loop/engineer.md`, `reviewer.md`, `wait.py`, the evidence command and their tests.\n- **Where they meet: the card's line on the standing files.** It changed, and each part of the change is true. By reading:\n  - \"after #328 and #332\" became \"with #332\". PR #351 says \"Closes #328\", Ryan merged it at 01:02, and #328 is closed.\n  - \"(today: finished, push nothing)\" was added. Main's `engineer.md` now says at `verdict: ready`: \"you are finished. Push nothing more\". That is the opposite of decision 3, and the card now shows the gap instead of hiding it. The build of #332 has to close it.\n  - Nothing under `tools/loop_guard/` changed on main, and the card's tests and recorded data are byte for byte those of `75272c5`, reviewed in round 4.\n- **Every test again.** `mise run test`: 1836 tests OK (52 expected failures). `mise run check:branch`: 25 checks passed. `mise run evals`: exit 0, 74 of 74 clean changes quiet.\n- Against main, the pull request differs in its three files only. The card is 44 lines and 696 words.\n\n## Why `loop:not-converging` is on, and why it stops nobody\n\nThe guard counted my reviews of rounds 4 and 5: one blocking finding each, so \"from 1 to 1\". Both findings were only that main had moved. By Ryan's limits for this loop such a round is not a fix round. It is the trap the card describes (\"until then \u2026 it counts as one\"), seen live on the card's own pull request. The label stays after this `ready`, as the guard's rules say, so `loop:ready` will not show here. Only Ryan's merge decides.\n\n## For Ryan\n\nThe card holds your decisions of 23:42, with decision 3 as (a). Since your review, the only changes to it are E3 and decision 3 for that, and this one line. Main has moved six times during this loop.\n\nI used the standing file as it was when my brief was posted. Main's new `reviewer.md` asks for a separate worktree and the evidence commands; I did not switch part-way.\n\nFalse blocks: none.\n\n```loop-review\nrole: reviewer\npr: 348\nissue: 341\nbrief: https://github.com/clerk-of-works-org/clerk-of-works/issues/341#issuecomment-7967836195\nround: 6\nhead-reviewed: 675112c3e56213d717421377fb330a916640938f\nmodel-start: claude-fable-5-2\nmodel: claude-fable-5-2\nsession: session_012S1x4WoL5oi8fKyuoim4wk\nverdict: ready\nblocking: 0\nfindings: high=0 medium=0 low=0 nit=0\nkinds: check=0 brief=0 judgement=0\nreproduced: 1\nfalse-blocks: none\n```\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+    "user": {
+     "login": "ryxn-agent"
+    }
+   }
+  ],
+  "briefs": [
+   {
+    "id": 7967835376,
+    "created_at": "2026-12-22T21:11:00Z",
+    "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/341",
+    "user": {
+     "login": "ryxn-agent"
+    },
+    "body": "**Brief `brief-341-card-engineer-r0-20261222-2110`** (GO-AHEAD)"
+   },
+   {
+    "id": 7967836195,
+    "created_at": "2026-12-22T21:11:01Z",
+    "issue_url": "https://api.github.com/repos/clerk-of-works-org/clerk-of-works/issues/341",
+    "user": {
+     "login": "ryxn-agent"
+    },
+    "body": "**Brief `brief-341-card-reviewer-r0-20261222-2110`** (GO-AHEAD)"
+   }
+  ],
+  "checks": [
+   {
+    "name": "windows",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "CodeQL",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (3)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (4)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.15)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.12)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "loop-guard",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.11)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (5)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.13)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "clerk",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (2)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "windows (1)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "test (3.14)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "workflows",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "links",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "Analyze (actions)",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "name": "Analyze (python)",
+    "status": "completed",
+    "conclusion": "success"
+   }
+  ],
+  "commits": {
+   "242d6152477c1d9cf092d2d8e333327abd94108a": [],
+   "820ff040713439b4b302ae658a222879bc8775aa": [
+    "242d6152477c1d9cf092d2d8e333327abd94108a"
+   ],
+   "a7acba3e456361ec74fe5d07b6ce781c060abac3": [
+    "820ff040713439b4b302ae658a222879bc8775aa"
+   ],
+   "37fa3e6bd20591192edbb2f9c5449e834a75c5b9": [
+    "a7acba3e456361ec74fe5d07b6ce781c060abac3"
+   ],
+   "9694dfdbd59c6583bbef8f63f11fb308e8a169bf": [
+    "37fa3e6bd20591192edbb2f9c5449e834a75c5b9"
+   ],
+   "ca4ab45d9a05be29ae2930d59610508d7142e39a": [
+    "9694dfdbd59c6583bbef8f63f11fb308e8a169bf"
+   ],
+   "75272c5bccbc514f58cc284683906d53003ddc28": [
+    "ca4ab45d9a05be29ae2930d59610508d7142e39a"
+   ],
+   "8b535edbbaa1869f91b29e5384311ce5ef3bcf56": [
+    "75272c5bccbc514f58cc284683906d53003ddc28"
+   ],
+   "200e448efbbc40ae30dd2ac62b3e7cd77107d3ad": [
+    "8b535edbbaa1869f91b29e5384311ce5ef3bcf56",
+    "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+   ],
+   "675112c3e56213d717421377fb330a916640938f": [
+    "200e448efbbc40ae30dd2ac62b3e7cd77107d3ad"
+   ],
+   "e7edceb33a434c9d9d2c7c45ff3a8f3351c16815": [
+    "675112c3e56213d717421377fb330a916640938f",
+    "56597919b39e77a7c3dcd08ffadf73428e7cf024"
+   ],
+   "66a90747825b1b69d03ef66e0db4c252b55f21b0": [
+    "4207358ed63e61fa416c41a90a2e9d35a22a2b9d"
+   ],
+   "9a8e23cf3df1ea85fb8aec35f2df68a6cc90800e": [
+    "66a90747825b1b69d03ef66e0db4c252b55f21b0"
+   ],
+   "56597919b39e77a7c3dcd08ffadf73428e7cf024": [
+    "9a8e23cf3df1ea85fb8aec35f2df68a6cc90800e"
+   ],
+   "4207358ed63e61fa416c41a90a2e9d35a22a2b9d": []
+  },
+  "paths_the_same_in_all_four_left_out": 597,
+  "trees": {
+   "4207358ed63e61fa416c41a90a2e9d35a22a2b9d": {
+    ".gitignore": [
+     "100644",
+     "b58d42ecd9f4d9d51091ba78e49ecf342d1a0dc7"
+    ],
+    "README.md": [
+     "100644",
+     "afc659fbc762ea825f1204e25eaf7c89634a63c8"
+    ],
+    "lychee.toml": [
+     "100644",
+     "54ee7e7787e00ce98b91921740109efed0269d16"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "ac932fe0910c6f672dfb8b118ec5769f232f162b"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "ae7cc4f4741d761bd8bb5b5b44a555b65ed8f0a7"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "803281b2dbea30b3240ac1e7dd1b347a85010f13"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "d5ba7119d3e5d595d86ab007e7eb59eaaeded069"
+    ]
+   },
+   "675112c3e56213d717421377fb330a916640938f": {
+    ".gitignore": [
+     "100644",
+     "b58d42ecd9f4d9d51091ba78e49ecf342d1a0dc7"
+    ],
+    "README.md": [
+     "100644",
+     "afc659fbc762ea825f1204e25eaf7c89634a63c8"
+    ],
+    "lychee.toml": [
+     "100644",
+     "54ee7e7787e00ce98b91921740109efed0269d16"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "ac932fe0910c6f672dfb8b118ec5769f232f162b"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "ae7cc4f4741d761bd8bb5b5b44a555b65ed8f0a7"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "803281b2dbea30b3240ac1e7dd1b347a85010f13"
+    ],
+    "tests/fixtures/loop_guard/main-moved-343.json": [
+     "100644",
+     "3de1781016ff8a197d6a3504afb7f1977eb196f8"
+    ],
+    "tests/test_card_341.py": [
+     "100644",
+     "f58bdd65ca53c1edd8ab583b25c7d1b8f8c90f95"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "d5ba7119d3e5d595d86ab007e7eb59eaaeded069"
+    ],
+    "work/341/card.md": [
+     "100644",
+     "68cfff75c8ba2fb0eacb05cf2d94798fa96409c5"
+    ]
+   },
+   "56597919b39e77a7c3dcd08ffadf73428e7cf024": {
+    ".clerk/state/347/feature-list.json": [
+     "100644",
+     "0f1a9ea33cdfca83b51ac49afc68859765c610df"
+    ],
+    ".clerk/state/347/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/347/progress.md": [
+     "100644",
+     "e5b07b6e79a233ebeba10d57fa97a54eadf98ea6"
+    ],
+    ".clerk/state/347/scope.json": [
+     "100644",
+     "b3157e4db6e4af7d7bec6a98a618bd74de0985a1"
+    ],
+    ".clerk/state/350/feature-list.json": [
+     "100644",
+     "a2929d586f95a6d4a07ba512a0e9c949bcf09a8e"
+    ],
+    ".clerk/state/350/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/350/progress.md": [
+     "100644",
+     "c3945490821e9a2f2b40829c47eb82e54223fb4c"
+    ],
+    ".clerk/state/350/scope.json": [
+     "100644",
+     "0db9d5c090b865216dff65817fe976cac596cfaf"
+    ],
+    ".gitignore": [
+     "100644",
+     "92634bae6f47c608e03b5e4b3c2e320a373671ef"
+    ],
+    "README.md": [
+     "100644",
+     "114e6b2db433b9fc0800c6e65fa4f3218a739bc9"
+    ],
+    "changelog.d/350.fixed.md": [
+     "100644",
+     "55506bbaf14454afaff157f1a59adefa13470cde"
+    ],
+    "lychee.toml": [
+     "100644",
+     "b0538583ccdcaf116dfe211cf3758aa5fea8aeb8"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "c34e4c2270015c66e7e2e18fe22ba353c142f32c"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "f2e54eeaeba0e9a5dd8292481cd14df5384b44bf"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "1f1546ceb67cf43be2d4fd7feb860403fec3f6ce"
+    ],
+    "tests/fixtures/loop_after/338.json": [
+     "100644",
+     "ffaeee04c777e9418b86fdc1d7cac49448ae4aff"
+    ],
+    "tests/fixtures/loop_after/343.json": [
+     "100644",
+     "b5d5dc59a4d574294247ff87a74c565377f3fbe3"
+    ],
+    "tests/fixtures/loop_after/349.json": [
+     "100644",
+     "6edbc60f5412cb4a9a9936d4645077527de8746d"
+    ],
+    "tests/fixtures/loop_after/352.json": [
+     "100644",
+     "8cef716ffbfd684e1bc2bbbc0795b7342872dc35"
+    ],
+    "tests/fixtures/loop_after/README.md": [
+     "100644",
+     "65324d56fa8943a2dabaa7d95065b922fc53a13a"
+    ],
+    "tests/fixtures/loop_after/main.json": [
+     "100644",
+     "54d0bb1447261a170f6bec0af87ff78a372db18b"
+    ],
+    "tests/test_card_332.py": [
+     "100644",
+     "5ad7ec1cf2d69ddf14f62078bf7f388bf4efd013"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "88bb4c647129b54ff91790c912572a52bfeaad2f"
+    ],
+    "tests/test_docs_links.py": [
+     "100644",
+     "cd7fc251824373f89c64539502e4d66450a05ad0"
+    ],
+    "tests/test_loop_story.py": [
+     "100644",
+     "593cd0853608da5f8743471079d17d991c40db05"
+    ],
+    "tools/loop/story.py": [
+     "100644",
+     "cab134ca753f96e4ff7a221bb040a15bb28cb128"
+    ],
+    "work/332/card.md": [
+     "100644",
+     "ee09b948b68519e1b00ea0ca48f88c4858a77b74"
+    ]
+   },
+   "e7edceb33a434c9d9d2c7c45ff3a8f3351c16815": {
+    ".clerk/state/347/feature-list.json": [
+     "100644",
+     "0f1a9ea33cdfca83b51ac49afc68859765c610df"
+    ],
+    ".clerk/state/347/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/347/progress.md": [
+     "100644",
+     "e5b07b6e79a233ebeba10d57fa97a54eadf98ea6"
+    ],
+    ".clerk/state/347/scope.json": [
+     "100644",
+     "b3157e4db6e4af7d7bec6a98a618bd74de0985a1"
+    ],
+    ".clerk/state/350/feature-list.json": [
+     "100644",
+     "a2929d586f95a6d4a07ba512a0e9c949bcf09a8e"
+    ],
+    ".clerk/state/350/open-questions.md": [
+     "100644",
+     "d9b941b74309405ee4a6fb11b1327663df037c43"
+    ],
+    ".clerk/state/350/progress.md": [
+     "100644",
+     "c3945490821e9a2f2b40829c47eb82e54223fb4c"
+    ],
+    ".clerk/state/350/scope.json": [
+     "100644",
+     "0db9d5c090b865216dff65817fe976cac596cfaf"
+    ],
+    ".gitignore": [
+     "100644",
+     "92634bae6f47c608e03b5e4b3c2e320a373671ef"
+    ],
+    "README.md": [
+     "100644",
+     "114e6b2db433b9fc0800c6e65fa4f3218a739bc9"
+    ],
+    "changelog.d/350.fixed.md": [
+     "100644",
+     "55506bbaf14454afaff157f1a59adefa13470cde"
+    ],
+    "lychee.toml": [
+     "100644",
+     "b0538583ccdcaf116dfe211cf3758aa5fea8aeb8"
+    ],
+    "pyproject.toml": [
+     "100644",
+     "c34e4c2270015c66e7e2e18fe22ba353c142f32c"
+    ],
+    "src/clerk_of_works/config.py": [
+     "100644",
+     "f2e54eeaeba0e9a5dd8292481cd14df5384b44bf"
+    ],
+    "src/clerk_of_works/templates/config.toml": [
+     "100644",
+     "1f1546ceb67cf43be2d4fd7feb860403fec3f6ce"
+    ],
+    "tests/fixtures/loop_after/338.json": [
+     "100644",
+     "ffaeee04c777e9418b86fdc1d7cac49448ae4aff"
+    ],
+    "tests/fixtures/loop_after/343.json": [
+     "100644",
+     "b5d5dc59a4d574294247ff87a74c565377f3fbe3"
+    ],
+    "tests/fixtures/loop_after/349.json": [
+     "100644",
+     "6edbc60f5412cb4a9a9936d4645077527de8746d"
+    ],
+    "tests/fixtures/loop_after/352.json": [
+     "100644",
+     "8cef716ffbfd684e1bc2bbbc0795b7342872dc35"
+    ],
+    "tests/fixtures/loop_after/README.md": [
+     "100644",
+     "65324d56fa8943a2dabaa7d95065b922fc53a13a"
+    ],
+    "tests/fixtures/loop_after/main.json": [
+     "100644",
+     "54d0bb1447261a170f6bec0af87ff78a372db18b"
+    ],
+    "tests/fixtures/loop_guard/main-moved-343.json": [
+     "100644",
+     "3de1781016ff8a197d6a3504afb7f1977eb196f8"
+    ],
+    "tests/test_card_332.py": [
+     "100644",
+     "5ad7ec1cf2d69ddf14f62078bf7f388bf4efd013"
+    ],
+    "tests/test_card_341.py": [
+     "100644",
+     "f58bdd65ca53c1edd8ab583b25c7d1b8f8c90f95"
+    ],
+    "tests/test_card_347.py": [
+     "100644",
+     "88bb4c647129b54ff91790c912572a52bfeaad2f"
+    ],
+    "tests/test_docs_links.py": [
+     "100644",
+     "cd7fc251824373f89c64539502e4d66450a05ad0"
+    ],
+    "tests/test_loop_story.py": [
+     "100644",
+     "593cd0853608da5f8743471079d17d991c40db05"
+    ],
+    "tools/loop/story.py": [
+     "100644",
+     "cab134ca753f96e4ff7a221bb040a15bb28cb128"
+    ],
+    "work/332/card.md": [
+     "100644",
+     "ee09b948b68519e1b00ea0ca48f88c4858a77b74"
+    ],
+    "work/341/card.md": [
+     "100644",
+     "68cfff75c8ba2fb0eacb05cf2d94798fa96409c5"
+    ]
+   }
+  }
+ }
+}
