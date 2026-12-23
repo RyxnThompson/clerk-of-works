@@ -3,7 +3,6 @@ own tests, in ``test_card_133.py``, run Clerk as a separate program."""
 
 import json
 import os
-import subprocess
 import unittest
 
 from clerk_of_works import accept, caught, checks, config, findings, git, hooks, rules
@@ -118,13 +117,18 @@ class NamedTests(unittest.TestCase):
             self.assertEqual(_named(repo, "worktree"), {".claude": "changes this file"})
 
     def test_a_line_break_in_a_name_does_not_hide_it(self):
+        # Given to the rule itself: git on Windows takes no such name into its index.
+        name = ".github/workflows/a\nb.yml"
         with TempRepo() as repo:
-            name = ".github/workflows/a\nb.yml"
-            blob = repo.git("rev-parse", "HEAD:README.md").strip()
-            entry = f"100644 {blob}\t{name}\0"
-            subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=repo.root,
-                           input=entry.encode(), check=True)  # fmt: skip
-            self.assertEqual(_named(repo), {name: "adds this file"})
+            found = protected.check([git.FileChange(name)], load(repo.root))
+            self.assertEqual(
+                [(f.path, f.message) for f in found], [(name, f"changes this file{WHY}")]
+            )
+
+    def test_a_folder_git_said_nothing_of_is_not_taken_for_a_link(self):
+        with TempRepo() as repo:
+            changes = [git.FileChange(".claude"), git.FileChange(".claude", deleted=True)]
+            self.assertEqual(protected.check(changes, load(repo.root)), [])
 
     def test_a_link_moved_away_from_a_folder_is_named(self):
         with TempRepo() as repo:
