@@ -7,9 +7,11 @@ patterns, and no part of it reaches a label or comment except whole numbers.
 import re
 import tomllib
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import pairwise
+
+from tools.loop_guard.history import History, Unreadable
 
 MARKER = "<!-- loop-guard -->"
 # Before this time agents posted through the owner's account, so a review from then cannot be
@@ -62,6 +64,23 @@ MODEL_CHANGED = (
     "`{kind}` differ."
 )
 MALFORMED = "**Block format:** `{key}` in the newest `{kind}` is missing or malformed. Use {want}."
+MAIN_MOVED = (
+    "**Main rule:** main has moved, and the newest commit here does not hold main's newest commit, "
+    "so `loop:ready` is off. Bringing main in clashes: {clashes}. The label returns once main is "
+    "in and every required check passed, if that added only main and cleanly. If not, it also "
+    "needs a new review."
+)
+MAIN_UNREADABLE = (
+    "**Main rule:** main, or how the commits compare with it, could not be read, so `loop:ready` "
+    "is off. The next run reads it again."
+)
+MAIN_NOT_NAMED = (
+    "**Main rule:** the newest review says ready, but its `main-reviewed:` is missing or is not "
+    "the full id of the newest commit of main that the reviewed commit holds. It needs a new "
+    "review that names it."
+)
+WAITS_FOR_CHECKS = "`loop:ready` waits for the checks: every required one must pass."
+WAITS_FOR_REVIEW = "`loop:ready` waits for a review of the newest commit that says ready."
 NEEDS_PERSON = "This pull request needs a person to decide what happens next."
 NOTES_ONLY = "Notes only. Nothing is blocked."
 CLEARED = "No problem found now. Earlier notes here are cleared."
@@ -152,19 +171,27 @@ class Pull:
 
 @dataclass(frozen=True)
 class Decision:
-    """`problems` need a person. `notes` are for information."""
+    """`problems` need a person. `notes` are for information. `waits_for` is what keeps the ready
+    label off, if a person is not needed for that. It is never a reason to post a comment."""
 
     labels: frozenset[str]
     problems: tuple[str, ...]
     notes: tuple[str, ...]
+    waits_for: str = field(default="", compare=False)
 
     @property
     def comment(self) -> str:
         """The one comment to show, or an empty string for none."""
-        lines = [f"- {line}" for line in (*self.problems, *self.notes)]
-        if not lines:
+        if not self.problems and not self.notes:
             return ""
+        waits = [self.waits_for] if self.waits_for else []
+        lines = [f"- {line}" for line in (*self.problems, *self.notes, *waits)]
         return render("\n".join([NEEDS_PERSON if self.problems else NOTES_ONLY, "", *lines]))
+
+    @property
+    def cleared(self) -> str:
+        """What a comment that is already there says once there is nothing else to show."""
+        return render(f"{CLEARED} {self.waits_for}".rstrip())
 
 
 @dataclass(frozen=True)
@@ -199,6 +226,11 @@ class Review:
         then changes by blocking count, then unreadable, so the safest counts as the newest."""
         readable = self.readable
         return not readable, self.asks_for_changes, self.blocking if readable else 0
+
+    @property
+    def stands(self) -> bool:
+        """True when the review passes the commit it was posted on."""
+        return self.says_ready_for(self.commit)
 
     def says_ready_for(self, head: str) -> bool:
         """True when the review passes this commit, by GitHub's record and by its own block.
@@ -253,7 +285,11 @@ def _login(item: dict) -> str:
 
 
 def decide(
-    pull: Pull, config: Config, repository: str, find_comment: Callable[[int], Entry | None]
+    pull: Pull,
+    config: Config,
+    repository: str,
+    find_comment: Callable[[int], Entry | None],
+    history: History,
 ) -> Decision:
     """What the guard should show. `find_comment` returns a comment of this repository by id."""
     entries, requests = _set_owner_reviews_apart((*pull.reviews, *pull.comments), config)
@@ -262,8 +298,8 @@ def decide(
     by_agent = pull.author in config.agent_authors
     if not by_agent and report is None and all(review.block is None for review in reviews):
         return Decision(frozenset(), (), ())  # a person's own pull request, outside the loop
-    labels, problems = _convergence(pull, reviews, requests, config)
-    notes: list[str] = []
+    found = _convergence(pull, reviews, requests, config, history)
+    labels, problems, notes = set(found.labels), list(found.problems), list(found.notes)
     blocks = {}
     if reviews and reviews[-1].block is not None:
         blocks["loop-review"] = reviews[-1].block
@@ -283,7 +319,15 @@ def decide(
         notes += _malformed(kind, block)
     if pull.created_at >= config.exempt_before["model"]:
         notes += _model_notes(blocks)
-    return Decision(frozenset(labels), tuple(problems), tuple(notes))
+    return Decision(frozenset(labels), tuple(problems), tuple(notes), found.waits_for)
+
+
+def is_ready(pull: Pull, config: Config, history: History) -> bool:
+    """Whether the reviews and checks give this commit the ready label now, whatever it shows."""
+    entries, requests = _set_owner_reviews_apart((*pull.reviews, *pull.comments), config)
+    reviews = counted_reviews(entries, config.trusted_authors)
+    found = _convergence(pull, reviews, requests, config, history)
+    return config.labels["ready"] in found.labels
 
 
 def _set_owner_reviews_apart(
@@ -308,10 +352,8 @@ def _set_owner_reviews_apart(
 
 
 def _convergence(
-    pull: Pull, reviews: list[Review], requests: list[Entry], config: Config
-) -> tuple[set[str], list[str]]:
-    if not reviews:
-        return set(), []
+    pull: Pull, reviews: list[Review], requests: list[Entry], config: Config, history: History
+) -> Decision:
     labels, problems = set(), []
     rounds = sum(review.asks_for_changes for review in reviews)
     if rounds:
@@ -320,32 +362,67 @@ def _convergence(
     asked_at = max((request.at for request in requests), default=None)
     since = [review for review in reviews if asked_at is None or review.at > asked_at]
     if not since:
-        return labels, []
+        return Decision(frozenset(labels), (), (), WAITS_FOR_REVIEW)
     newest = since[-1]
     changes = sum(review.asks_for_changes for review in since)
     # These two stay, even if a later review says ready: a person should see them.
     if changes > config.max_fix_rounds:
         problems.append(TOO_MANY_ROUNDS.format(changes=changes, limit=config.max_fix_rounds))
-    problems += _latest_rise(since)
-    # A review of a commit the owner asked changes on may have been under way when they asked.
-    asked_on = any(same_commit(newest.commit, request.commit) for request in requests)
+    problems += _latest_rise(since, history)
     if not newest.readable:
         problems.append(UNREADABLE)
     elif newest.asks_for_changes and len(since) > 1 and not since[-2].readable:
         problems.append(PREVIOUS_UNREADABLE)
-    elif not problems and pull.ci_green and not asked_on and newest.says_ready_for(pull.head):
-        labels.add(config.labels["ready"])
+    notes, waits_for = _what_keeps_it_off(pull, newest, requests, history)
     if problems:
         labels.add(config.labels["not_converging"])
-    return labels, problems
+        waits_for = ""  # a person, as the comment's first line says
+    elif not notes and not waits_for:
+        labels.add(config.labels["ready"])
+    return Decision(frozenset(labels), tuple(problems), tuple(notes), waits_for)
 
 
-def _latest_rise(reviews: list[Review]) -> list[str]:
-    """The last time a round's blocking count did not strictly fall, if it ever happened."""
+def _what_keeps_it_off(
+    pull: Pull, newest: Review, requests: list[Entry], history: History
+) -> tuple[list[str], str]:
+    """Why the newest review does not make this commit ready: notes, and what it waits for.
+    Both are empty when it does. There is a note only if the review still counts."""
+    # A review of a commit the owner asked changes on may have been under way when they asked.
+    asked_on = any(same_commit(newest.commit, request.commit) for request in requests)
+    if not newest.stands or asked_on:
+        return [], WAITS_FOR_REVIEW
+    reviewed, head, notes = newest.commit, pull.head, []
+    try:
+        # So may one of a commit that was already part of the one they asked changes on.
+        if reviewed != head and any(history.holds(one.commit, reviewed) for one in requests):
+            return [], WAITS_FOR_REVIEW
+        moved = not history.holds(head, history.newest())
+        if moved:
+            words = {True: "yes", False: "no", None: "unknown"}
+            notes.append(MAIN_MOVED.format(clashes=words[history.clashes()]))
+        if newest.block.get("main-reviewed") != history.main_held_by(reviewed):
+            notes.append(MAIN_NOT_NAMED)
+        if notes:
+            return notes, "" if moved else WAITS_FOR_REVIEW
+        if reviewed != head and not history.only_main_was_added(reviewed, head):
+            return [], WAITS_FOR_REVIEW
+    except Unreadable:
+        return notes or [MAIN_UNREADABLE], ""
+    return [], "" if pull.ci_green else WAITS_FOR_CHECKS
+
+
+def _latest_rise(reviews: list[Review], history: History) -> list[str]:
+    """The last time a round's blocking count did not strictly fall, if it ever happened.
+
+    A fault found after `ready` is not that, if main was brought in between the two reviews.
+    """
     failed = [
         NOT_FALLING.format(before=before.blocking, after=after.blocking)
         for before, after in pairwise(reviews)
-        if before.readable and after.asks_for_changes and after.blocking >= before.blocking
+        if before.readable
+        and after.asks_for_changes
+        and after.blocking >= before.blocking
+        and not (before.stands and history.main_came_in_between(before.commit, after.commit))
     ]
     return failed[-1:]
 

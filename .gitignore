@@ -133,6 +133,7 @@
 !/tools/loop_guard/README.md
 !/tools/loop_guard/config.toml
 !/tools/loop_guard/loop-guard.yml
+!/tools/loop_guard/loop-guard-main.yml
 
 # endregion
 
