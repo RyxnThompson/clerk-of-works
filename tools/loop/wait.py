@@ -181,7 +181,8 @@ def wait(
 ) -> Result:
     """Read both until there is an answer or the deadline passes. A stop comes first.
 
-    "Not yet" is never said of a read that failed in each of the last turns.
+    "Not yet" is never said of a read that failed in each of the last turns. An answer that was
+    found before the stops could be read is shown, but not as found.
     """
     never = {"stops", "answer"}  # not read even once, so no answer can be given yet
     failed: dict[str, list[str]] = {"stops": [], "answer": []}  # since the last good read
@@ -211,6 +212,8 @@ def wait(
     lost = [(name, errors[-1]) for name, errors in failed.items() if len(errors) >= enough]
     if lost:
         why = "; ".join(f"the {name} ({reason})" for name, reason in lost)
+        if latest.code == FOUND:
+            why += f"; seen but not confirmed: {latest.line.removeprefix('found: ')}"
         return Result(COULD_NOT_READ, f"could not read: {why}")
     return latest
 
