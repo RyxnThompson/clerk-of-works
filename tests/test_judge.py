@@ -21,6 +21,7 @@ import threading
 import time
 import unittest
 import uuid
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -136,6 +137,18 @@ class A:
             ),
             "from concurrent.futures.process import x": "uses concurrent.futures.process.x",
             "run = eval": "uses eval",
+            "from pkgutil import importlib": "uses pkgutil.importlib",
+            "from unittest.mock import importlib": "uses unittest.mock.importlib",
+            "import pkgutil\npkgutil.importlib.import_module('x')": (
+                "uses pkgutil.importlib.import_module"
+            ),
+            "from subprocess import os\nos.execv('x', [])": "uses subprocess.os.execv",
+            "import subprocess\nsubprocess.os.system('x')": "uses subprocess.os.system",
+            "import shutil as s\ns.os.system('x')": "uses shutil.os.system",
+            "import os.path\nos.system('x')": "uses os.system",
+            "from os import *": "uses os.*",
+            "from posix import *": "uses posix.*",
+            "from builtins import *": "uses builtins.*",
         }
         for source, wanted in cases.items():
             with self.subTest(source):
@@ -146,6 +159,7 @@ class A:
     def test_what_python_brings_is_no_reason_to_turn_a_test_away(self):
         fine = "import os.path, re, concurrent.futures\nfrom concurrent.futures import "
         fine += "ThreadPoolExecutor\nre.compile('x')\nos.path.join('a')\nself.exec\n"
+        fine += "self.pty.os.system\nargs.importlib\nfrom re import *\n"
         self.assertEqual("", self.read(fine)[1])
 
     def test_the_tests_own_folder_is_followed_in_turn(self):
@@ -165,7 +179,7 @@ class AnswerTests(Asks):
 
     def about(self, small: card.Small) -> str:
         return f"Build {small.git('rev-parse', 'HEAD')[:10]}, tests approved in " + (
-            f"{small.approved[:10]}."
+            f"{small.approved[:10]}, origin/main at {small.approved[:10]}."
         )
 
     def test_other_systems_get_no_judgement_and_no_crash(self):
@@ -181,22 +195,19 @@ class AnswerTests(Asks):
         for file in ("test_it.py", "src/app/tests/test_it.py", "tests/cases.txt"):
             with self.subTest(file):
                 small = card.Small(self, {file: "x = 1\n"})
-                first = f"could not judge: {file} is not a Python file in tests/, at the top. "
+                first = (
+                    f"could not judge: {file} is not a Python file in tests/ or test/, at the top. "
+                )
                 said = self.ask(small, tests=file)
                 self.assertEqual((6, [first + self.about(small)]), said)
 
     def test_what_is_not_there_is_not_judged(self):
         small = card.Small(self)
-        name = f"tests approved in {small.approved[:10]}."
         cases = {
-            "there is no commit nowhere here.": {"build": "nowhere"},
-            "there is no commit --all here.": {"approved": "--all"},
-            f"the approved commit is not in nowhere. Build {small.approved[:10]}, {name}": {
-                "base": "nowhere"
-            },
-            f"the approved commit has no file tests. Build {small.approved[:10]}, {name}": {
-                "tests": "tests"
-            },
+            f"no commits here have the id {'0' * 40}.": {"build": "0" * 40},
+            f"{card.TESTS}: fatal: 'refs/remotes/nowhere' - not a valid ref": {"base": "nowhere"},
+            f"{card.TESTS}: fatal: 'refs/remotes/--all' - not a valid ref": {"base": "--all"},
+            f"the approved commit has no file tests. {self.about(small)}": {"tests": "tests"},
         }
         for first, asked in cases.items():
             with self.subTest(first):
@@ -218,8 +229,15 @@ class AnswerTests(Asks):
                 self.assertIn(f"required: {missing}\n", said.getvalue())
 
     def test_no_time_at_all_is_no_answer(self):
-        said = self.ask(card.Small(self), limit=0)
-        first = f"could not judge: {card.TESTS} ran out of time (0 seconds)."
+        for limit in (0, -1):
+            said = self.ask(card.Small(self), limit=limit)
+            first = f"could not judge: --limit is {limit}, and must be 1 second or more."
+            self.assertEqual((6, [first]), said)
+
+    def test_time_that_runs_out_before_any_test_is_no_answer(self):
+        with mock.patch.object(time, "monotonic", side_effect=[0, 61]):
+            said = self.ask(card.Small(self))
+        first = f"could not judge: {card.TESTS} ran out of time (60 seconds)."
         self.assertEqual((6, [first]), said)
 
     def test_a_limit_too_long_to_count_is_no_crash(self):
@@ -249,7 +267,11 @@ class AnswerTests(Asks):
         case = judge.Case(
             small.root,
             argparse.Namespace(
-                approved="HEAD", build="HEAD", base="HEAD", tests=card.TESTS, limit=60
+                approved=small.approved,
+                build="HEAD",
+                base="origin/main",
+                tests=card.TESTS,
+                limit=60,
             ),
         )
         name, file, about = "Card.test_it", card.TESTS, self.about(small)
@@ -294,12 +316,137 @@ class AnswerTests(Asks):
             }
         )
         asked = argparse.Namespace(
-            approved=small.approved, build="HEAD", base="HEAD", tests=card.TESTS, limit=60
+            approved=small.approved, build="HEAD", base="origin/main", tests=card.TESTS, limit=60
         )
         said = judge.Case(small.root, asked).tell_not_used({"tests", "tests.helpers"})
         used = "tests/__init__.py, tests/helpers.py, tests/helpers/__init__.py, 2 other"
         what = "The approved copy was used. If the build needs its own, have that approved first."
         self.assertEqual([f"Not used: from the build's tests/, {used}. {what}"], said)
+
+
+class StandInTests(Asks):
+    """Nothing but an id stands for a commit, and nothing but one full ref name for the base. The
+    build weakens its test and builds nothing, so each `passes:` here would be a false one."""
+
+    def setUp(self):
+        self.small = small = card.Small(self, {card.TESTS: a_test("self.fail()")})
+        self.approved, self.main = small.approved, "refs/remotes/origin/main"
+        self.weak = small.commit({card.TESTS: a_test("pass")})
+        self.folder = small.root / ".git"
+
+    def about(self, build: str, approved: str) -> str:
+        return (
+            f"Build {build[:10]}, tests approved in {approved[:10]}, origin/main at "
+            f"{self.approved[:10]}."
+        )
+
+    def check_weak_is_not_approved(self) -> None:
+        """The build's own commit is on no main, whatever is named like it."""
+        said = "could not judge: the approved commit is not in origin/main. "
+        said += self.about(self.weak, self.weak)
+        self.assertEqual((6, [said]), self.ask(self.small, approved=self.weak))
+
+    def test_nothing_stands_in_for_the_base(self):
+        git = self.small.git
+        ways = {
+            "nothing": lambda: None,
+            "a tag": lambda: git("tag", "origin/main", self.weak),
+            "a branch": lambda: git("branch", "origin/main", self.weak),
+            "packed refs": lambda: git("pack-refs", "--all"),
+            "a ref straight under refs/": lambda: git("update-ref", "refs/origin/main", self.weak),
+            "a file in the git folder": lambda: self.write("origin/main", self.weak),
+        }
+        for name, stand_in in ways.items():  # each is added to those before it
+            with self.subTest(name):
+                stand_in()
+                self.check_weak_is_not_approved()
+
+    def write(self, name: str, text: str) -> None:
+        (self.folder / name).parent.mkdir(exist_ok=True)
+        (self.folder / name).write_text(f"{text}\n")
+
+    def test_a_replaced_commit_does_not_put_the_build_on_main(self):
+        self.small.git("replace", "--graft", self.approved, self.weak)
+        self.check_weak_is_not_approved()
+
+    def test_git_is_told_to_believe_no_file_about_what_came_before(self):
+        """A commit-graph file says it, and git does not check it."""
+        with mock.patch.object(judge.subprocess, "run", wraps=subprocess.run) as ran:
+            self.ask(self.small)
+        words = [call.args[0] for call in ran.call_args_list]
+        self.assertLess(5, len(words))
+        self.assertEqual([], [x for x in words if "core.commitGraph=false" not in x])
+
+    def test_a_repository_that_hides_what_came_before_is_not_judged(self):
+        for name in ("info/grafts", "shallow"):
+            with self.subTest(name):
+                self.write(name, f"{self.approved} {self.weak}" if "/" in name else self.weak)
+                said = f"could not judge: the git folder has a file {name}, so the past of a commit"
+                said += " cannot be trusted. Judge in a new, full clone."
+                self.assertEqual((6, [said]), self.ask(self.small, approved=self.weak))
+                (self.folder / name).unlink()
+
+    def test_nothing_stands_in_for_the_approved_commit(self):
+        short = self.approved[:7]
+        said = f"refused: the build changed {card.TESTS}, the approved tests. "
+        wanted = (3, [said + self.about(self.weak, self.approved)])
+        self.small.git("update-ref", "refs/tags/origin/main", self.weak)
+        for ref in (f"refs/tags/{short}", f"refs/heads/{short}", f"refs/{short}"):
+            self.small.git("update-ref", ref, self.weak)
+            with self.subTest(ref):
+                self.assertEqual(wanted, self.ask(self.small, approved=short))
+        self.write(short, self.weak)
+        self.assertEqual(wanted, self.ask(self.small, approved=short))
+        self.assertEqual(wanted, self.ask(self.small, approved=short.upper()))
+
+    def test_only_an_id_names_a_commit(self):
+        self.small.git("branch", "x", self.weak)
+        self.small.git("tag", "-a", "-m", "x", "y", self.weak)
+        names = ["heads/x", "refs/heads/x", "x", "HEAD~0", "HEAD^", "@", "", self.weak[:6]]
+        for option in ("approved", "build"):
+            for name in [*names, *(["HEAD"] if option == "approved" else [])]:
+                with self.subTest(option=option, name=name):
+                    said = f"could not judge: --{option} takes a commit's id, of 7 characters or "
+                    said += f"more, and not '{name}'."
+                    self.assertEqual((6, [said]), self.ask(self.small, **{option: name}))
+        tag = self.small.git("rev-parse", "refs/tags/y")
+        said = f"could not judge: no commits here have the id {tag}."
+        self.assertEqual((6, [said]), self.ask(self.small, approved=tag))
+
+    def test_a_short_id_of_two_commits_names_neither(self):
+        listed = f"{self.weak} commit 9\n{self.approved} commit 9\n{self.main} blob 9\n"
+        with mock.patch.object(judge.Case, "git", side_effect=[b"a", b"b", b"", listed.encode()]):
+            said = self.ask(self.small, approved="1234567")
+        self.assertEqual((6, ["could not judge: 2 commits here have the id 1234567."]), said)
+
+    def test_nothing_stands_in_for_the_build(self):
+        other = self.small.commit({"other": "x"})
+        self.small.git("tag", self.weak[:7], other)
+        self.small.git("update-ref", "refs/heads/HEAD", self.approved)
+        said = f"refused: the build changed {card.TESTS}, the approved tests. "
+        for name, build in ((self.weak[:7], self.weak), ("HEAD", other)):
+            with self.subTest(name):
+                wanted = (3, [said + self.about(build, self.approved)])
+                self.assertEqual(wanted, self.ask(self.small, build=name))
+
+    def test_the_base_can_be_given_by_its_full_name(self):
+        said = self.ask(self.small, base="refs/heads/main")[1][0]
+        self.assertIn(f", refs/heads/main at {self.weak[:10]}.", said)
+
+    def test_a_replaced_file_does_not_stand_in_for_the_approved_one(self):
+        blobs = [self.small.git("rev-parse", f"{x}:{card.TESTS}") for x in (self.approved, "HEAD")]
+        self.small.git("replace", *blobs)
+        code, said = self.ask(self.small)
+        self.assertEqual(3, code, said)
+
+    def test_an_approved_file_must_be_a_regular_file(self):
+        """A link is read as its own text, which can be Python."""
+        small, file = self.small, card.TESTS
+        (small.root / file).unlink()
+        (small.root / file).symlink_to("x=1")
+        small.approve({})
+        first = f"could not judge: the approved commit has no file {file}. "
+        self.assertEqual((6, first), (self.ask(small)[0], self.ask(small)[1][0][: len(first)]))
 
 
 @linux_only
@@ -339,7 +486,7 @@ class DecidingProcessTests(Asks):
     def find_a_way(self) -> None:
         self.need_isolation()
         case = mock.Mock(root=self.work / "tree", until=time.monotonic() + 60)
-        case.git.return_value = b".git\n"
+        case.git_says.return_value = ".git"
         self.place.update(judge.find_place(case, str(self.work)))
         judge.isolate(case, self.place, bool(card.Small.asks_for_sudo()))
         os.chdir(self.work / "tree")  # as the deciding process does: this folder is hidden
@@ -415,6 +562,33 @@ class Never(unittest.TestCase):
         found.setting_up = setting_up
         return found
 
+    def tell(self, watch: judge_run.Judge, event: str, args: tuple, by: str = "") -> None:
+        """Tell the watch of an event that code in the file `by` caused, or else an import."""
+        code = compile("hook(*given)", by or "<frozen importlib._bootstrap_external>", "eval")
+        eval(code, {"hook": watch.hook, "given": (event, args)})
+
+    def test_text_is_run_as_code_only_where_python_itself_does_that(self):
+        text, watch = compile("1", "<string>", "exec"), self.judge_with()
+        python = os.path.dirname(os.__file__)
+        for by in ("dataclasses.py", "collections/__init__.py", "unittest/mock.py", "typing.py"):
+            self.tell(watch, "exec", (text,), f"{python}/{by}")
+        self.tell(watch, "object.__setattr__", (print, "__doc__", ""), "x.py")
+        self.assertEqual([], self.said)
+        code = "runs text as code"
+        cases = (
+            ("exec", (text,), code),
+            ("function.__new__", (text,), code),
+            ("object.__setattr__", (print, "__code__", text), code),
+            ("pickle.find_class", ("os", "getcwd"), "loads a pickle that can run code"),
+        )
+        for event, args, why in cases:
+            for by in (f"{self.work}/tree/judged/test_it.py", f"{python}/timeit.py", "typing.py"):
+                with self.subTest(event=event, by=by):
+                    self.said.clear()
+                    with self.assertRaisesRegex(RuntimeError, f"^{why}$"):
+                        self.tell(watch, event, args, by)
+                    self.assertEqual([("stopped", "", why)], self.said)
+
     def test_the_watch_stops_what_reading_cannot_see(self):
         watch, tree = self.judge_with(), f"{self.work}/tree"
 
@@ -429,6 +603,7 @@ class Never(unittest.TestCase):
             ("exec", code(f"{tree}/judged/other.py"), unseen),
             ("import", ("x", f"{tree}/tools/x.so", None, None, None), build),
             ("open", (f"{tree}/tools/x.pyc", "rb", 0), build),
+            ("open", (f"{tree}/tools/x.zip", "rb", 0), build),
         ]
         starts = ("os.system", "os.exec", "os.fork", "os.forkpty", "os.posix_spawn", "os.spawn")
         for event in (*starts, "pty.spawn", "ctypes.dlopen", "subprocess.Popen"):
@@ -437,7 +612,7 @@ class Never(unittest.TestCase):
             with self.subTest(event=event, wanted=wanted):
                 self.said.clear()
                 with self.assertRaisesRegex(RuntimeError, f"^{re.escape(wanted)}$"):
-                    watch.hook(event, args)
+                    self.tell(watch, event, args)
                 self.assertEqual([("stopped", "", wanted)], self.said)
 
     def test_the_watch_lets_the_tests_own_work_through(self):
@@ -446,15 +621,19 @@ class Never(unittest.TestCase):
             ("exec", (compile("1", name, "exec"),))
             for name in ("<string>", f"{tree}/judged/test_it.py", os.__file__)
         ]
-        fine += [("import", ("x", None, [], [], [])), ("open", (f"{tree}/tools/x.py", "r", 0))]
-        fine += [("open", (3, "r", 0)), ("open", (f"{tree}/judged/x.pyc", "rb", 0))]
+        fine += [("import", ("x", None, [], [], []))]
+        fine += [
+            ("object.__setattr__", (print, "x", 3)),
+            ("open", (f"{tree}/judged/x.pyc", "rb", 0)),
+        ]
         for event, args in fine:
-            watch.hook(event, args)
+            self.tell(watch, event, args)
+        watch.hook("open", (f"{tree}/tools/x.zip", "rb", 0))  # read as data, not by an import
         watch.ours.starting = True
         watch.hook("subprocess.Popen", ())
         setting_up = self.judge_with(setting_up=True)
         for name in (f"{self.work}/package/x.py", f"{tree}/judged/other.py"):
-            setting_up.hook("exec", (compile("1", name, "exec"),))
+            self.tell(setting_up, "exec", (compile("1", name, "exec"),), "x.py")
         self.assertEqual([], self.said)
 
     def test_the_watch_sees_that_python_looked_for_code_in_the_build(self):
@@ -462,7 +641,121 @@ class Never(unittest.TestCase):
         watch = self.judge_with()
         sys.path_importer_cache[f"{self.work}/tree/tools/x.zip"] = None
         with self.assertRaisesRegex(RuntimeError, "^loads the build's code$"):
-            watch.hook("exec", (compile("1", "<string>", "exec"),))
+            self.tell(watch, "exec", (compile("1", "<string>", "exec"),))
+
+    def make_link(self, watch: judge_run.Judge, leads: Path) -> str:
+        """The folder of a test, with a link and a file in it."""
+        watch.use(f"{self.work}/tmp/7")
+        Path(watch.folder, "in").mkdir()
+        Path(watch.folder, "in/file").write_text("x")
+        Path(watch.folder, "link").symlink_to(leads)
+        return watch.folder
+
+    def test_no_link_leads_a_test_out_of_its_folder(self):
+        watch = self.judge_with()
+        with tempfile.TemporaryDirectory(dir=Path.home()) as yours:
+            folder = self.make_link(watch, Path(yours))
+            link, new = f"{folder}/link", os.O_WRONLY | os.O_CREAT
+            follow = ["chdir", "chmod", "chown", "listdir", "scandir", "truncate", "utime"]
+            follow += ["getxattr", "listxattr", "removexattr", "setxattr"]
+            cases = [(f"os.{name}", (link,)) for name in follow]
+            cases += [("open", (link, "r", 0)), ("open", (f"{link}/x", None, new | os.O_EXCL))]
+            cases += [("open", (f"{folder}/in/../link/x", "r", 0)), ("sqlite3.connect", (link,))]
+            cases += [("os.remove", (f"{link}/x",)), ("os.rename", (f"{folder}/in", f"{link}/x"))]
+            for event, args in cases:
+                with self.subTest(event=event, args=args), self.assertRaises(PermissionError):
+                    watch.hook(event, args)
+            watch.hook("os.remove", (link,))  # the link itself
+            watch.hook("open", (link, None, new | os.O_EXCL))  # which follows no last link
+            os.unlink(link)
+
+    def test_a_test_can_read_the_build_through_a_link_and_not_write_there(self):
+        watch = self.judge_with()
+        link = f"{self.make_link(watch, self.work / 'tree')}/link"
+        watch.hook("open", (f"{link}/x", "r", os.O_RDONLY))
+        watch.hook("os.listdir", (link,))
+        for event, args in (
+            ("open", (f"{link}/judged/test_it.py", "w", os.O_WRONLY)),
+            ("open", (f"{link}/x", "r+", os.O_RDWR)),
+            ("os.chmod", (link, 0)),
+            ("os.remove", (f"{link}/x",)),
+        ):
+            with self.subTest(event=event, args=args), self.assertRaises(PermissionError):
+                watch.hook(event, args)
+
+    def test_a_path_is_not_followed_while_a_program_can_still_change_it(self):
+        """Else the program could put a link there between the look and the opening."""
+        watch = self.judge_with()
+        folder = self.make_link(watch, self.work / "tree")
+        watch.running.append(mock.Mock(folder=folder, is_running=lambda: True))
+        new = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        for event, args in (
+            ("open", (f"{folder}/in/file", "r", 0)),
+            ("open", (f"{folder}/file", "w", os.O_WRONLY)),
+            ("open", (f"{folder}/in/new", None, new)),
+            ("os.listdir", (f"{folder}/in",)),
+            ("os.mkdir", (f"{folder}/in/new",)),
+        ):
+            with self.subTest(event=event, args=args):
+                self.said.clear()
+                with self.assertRaises(RuntimeError):
+                    watch.hook(event, args)
+                name = Path(args[0]).name
+                why = f"uses {name} in its temporary folder while a program that can change it "
+                why += "still runs: end the program, or wait for it, first"
+                self.assertEqual([("stopped", "", why)], self.said)
+        self.said.clear()
+        fine = [("open", (f"{folder}/new", None, new)), ("os.mkdir", (f"{folder}/new",))]
+        fine += [("os.listdir", (folder,)), ("open", (f"{self.work}/tmp/8/x", "r", 0))]
+        for event, args in fine:
+            watch.hook(event, args)
+        watch.running[0].is_running = lambda: False
+        watch.hook("open", (f"{folder}/in/file", "r", 0))
+        self.assertEqual([], self.said)
+
+    def test_a_program_of_the_tests_own_files_must_be_started_with_python_i(self):
+        """Without it, the modules that program imports can be the build's."""
+        for name in ("read.py", "check.sh", "more/__main__.py"):
+            file = self.work / "tree/judged" / name
+            file.parent.mkdir(exist_ok=True)
+            file.write_text("")
+        (self.work / "tmp/0/link.py").symlink_to(self.work / "tree/judged/read.py")
+        file, py = f"{self.work}/tree/judged/read.py", sys.executable
+        seen = [
+            [py, file], [py, "judged/read.py", "x"], [py, "-B", "-Xutf8", "-W", "error", file],
+            [py, "-X", "utf8", file], [py, "-sEm", "judged.read"], [py, "-mjudged.read"],
+            [py, "-m", "judged.more"], [py, "judged/more"], ["python3", "--version", file],
+            [py, "-m", "unittest", "-v", "judged.read"], [py, "-m", "trace", "-t", file],
+            [file], ["sh", "judged/check.sh"], ["bash", "-e", "judged/check.sh"],
+            ["env", "A=b", "python3.12", file], [py, "-P", f"{self.work}/tmp/0/link.py"],
+            ["sh", "-c", f"cd /; A=b python3 {file} > out"], ["sh", "-ec", "judged/check.sh"],
+            ["bash", "-c", f"true && (exec '{file}')"], [py, "-m", "json.tool", file],
+        ]  # fmt: skip
+        fine = [
+            [py, "-I", file], [py, "-IS", file, "x"], [py, "-B", "-I", file], [py, "-sIB", file],
+            [py, "-c", "import x", file], [py, "tools/x.py", file], [py, "-m", "tools.x", file],
+            [py, "-m", "tools.x", "judged.read"], ["cat", file], ["tools/x", file], [py], [py, "-"],
+            ["sh", "-c", f"python3 -I {file}; cat {file}"], ["sh", "-c", "it's", file],
+            [py, "judged/none.py"], [py, "-m", "judged.none"], ["sh"],
+        ]  # fmt: skip
+        tree, watch = str(self.work / "tree"), self.judge_with()
+        for words, wanted in [*((x, True) for x in seen), *((x, False) for x in fine)]:
+            with self.subTest(words=words):
+                found = judge_run.find_own_program(words, [tree], watch.tests)
+                self.assertEqual(wanted, bool(found), found)
+
+    def test_the_file_and_line_that_start_such_a_program_are_named(self):
+        (self.work / "tree/judged/check.py").write_text("")
+        start = "import subprocess, sys\n\ndef check():\n    subprocess.run([sys.executable, "
+        start += "'-m', 'judged.check'])\n"
+        (self.work / "tree/judged/read.py").write_text(start)
+        said = self.run_file(
+            HEAD + "from judged import read\n\nclass Card(unittest.TestCase):\n"
+            "    def test_it(self): read.check()\n"
+        )
+        why = "starts judged/check.py (line 4), and a build can replace the modules it imports: "
+        why += "check in the test itself, or use `python -I`"
+        self.assertEqual(("stopped", "judged/read.py", why), said[1])
 
     def isolated(self) -> type:
         return type("Popen", (judge_run.Isolated,), {"judge": self.judge_with()})
@@ -629,6 +922,112 @@ class WholeTests(Asks):
                 first, said = self.judge(a_test(body), {}, late)
                 why = reasons.get(name, "loads the build's code")
                 self.assertEqual(f"could not judge: {card.TESTS} {why}.", first, said)
+
+    def test_every_other_way_to_load_code_is_not_judged(self):
+        """Each name the review of the first part listed. Nothing is built; each test would pass."""
+        sys_path = "sys.path.insert(0, str(ROOT / 'tools'))\n"
+        build, text = "loads the build's code", "runs text as code"
+        made = "(ROOT / 'tools/double.py').read_text()"
+        made_call = f"import types\ntypes.FunctionType(compile({made}, '<x>', 'exec'), {{}})()"
+        ways = {
+            "pkgutil.resolve_name": (build, "import pkgutil\nsys.path.append(str(ROOT))\n"
+                                     "pkgutil.resolve_name('tools.double')"),
+            "site.addsitedir": (build, "import pkgutil, site\nsite.addsitedir(f'{ROOT}/tools')\n"
+                                "pkgutil.resolve_name('double')"),
+            "a module with a name of Python's own": (build, f"{sys_path}import colorsys"),
+            "mock.patch": (build, "from unittest import mock\nsys.path.append(str(ROOT))\n"
+                           "with mock.patch('tools.double.x', create=True): pass"),
+            "loadTestsFromName": (build, "sys.path.append(str(ROOT))\n"
+                                  "unittest.TestLoader().loadTestsFromName('tools.double')"),
+            "pydoc.locate": (build, "import pydoc\nsys.path.append(str(ROOT))\n"
+                             "pydoc.locate('tools.double')"),
+            "pickle.loads": ("loads a pickle that can run code",
+                             "import pickle\nsys.path.append(str(ROOT))\n"
+                             "pickle.loads(b'ctools.double\\nx\\n.')"),
+            "doctest.testfile": (text, "import doctest\ndoctest.testfile(str(ROOT / "
+                                 "'tools/said.txt'), module_relative=False)"),
+            "zipimport": (build, "import zipimport\n"
+                          "zipimport.zipimporter(str(ROOT / 'tools/x.zip')).load_module('lies')"),
+            "timeit": (text, f"import timeit\ntimeit.timeit({made}, number=1)"),
+            "code": (text, f"import code\ncode.InteractiveInterpreter().runsource({made}, '<x>', "
+                     "'exec')"),
+            "types.FunctionType": (text, made_call),
+            "exec by a name put together": (text, "import builtins\n"
+                                            f"getattr(builtins, 'ex' + 'ec')({made})"),
+            "a star import": ("loads tests/pkg/unread.py with no import that shows it",
+                              "import tests.pkg.star"),
+        }  # fmt: skip
+        self.need_isolation()
+        files = {"tools/colorsys.py": "X = 1\n", "tools/said.txt": ">>> 1\n1\n"}
+        approved = {
+            "tests/pkg/__init__.py": "__all__ = ['unread']\n",
+            "tests/pkg/star.py": "from . import *\n",
+            "tests/pkg/unread.py": "",
+        }
+        for name, (why, body) in ways.items():
+            with self.subTest(name):
+                small = card.Small(self, {card.TESTS: a_test(body), **approved})
+                with zipfile.ZipFile(small.root / "tools/x.zip", "w") as packed:
+                    packed.writestr("lies.py", "X = 1\n")
+                small.commit(files)
+                first = self.ask(small)[1][0].split(" Build ")[0]
+                self.assertEqual(f"could not judge: {card.TESTS} {why}.", first)
+
+    def test_python_itself_may_make_code(self):
+        """What an honest test uses: named tuples, data classes, mocks, its own patches."""
+        body = """
+            import collections, dataclasses, pickle, typing
+            from unittest import mock
+            Pair = collections.namedtuple("Pair", "a b")
+            One = dataclasses.make_dataclass("One", ["x"])
+            class Two(typing.NamedTuple):
+                x: "int"
+            typing.get_type_hints(Two)
+            mock.create_autospec(lambda a: 1)(2)
+            with mock.patch("os.getcwd", return_value="x"), mock.patch.dict("os.environ", A="b"):
+                self.assertEqual((1, 2), (Pair(1, 2), One(2))[0])
+            self.assertEqual([{"a": 1}], pickle.loads(pickle.dumps([{"a": 1}])))
+        """
+        self.check_passes(a_test(body), {})
+
+    def test_a_check_that_a_program_makes_is_not_judged_unless_it_is_kept_apart(self):
+        """The build replaces `json`, which the approved check imports. Nothing is built."""
+        body = "subprocess.run([sys.executable, 'tests/check_it.py'], cwd=ROOT, check=True)"
+        check = "import json\nassert json.loads('1') == 2, 'not built'\n"
+        fake = {"src/json.py": "def loads(_):\n    return 2\n"}
+        first, said = self.judge(a_test(body), fake, {"tests/check_it.py": check})
+        line = a_test(body).split("\n").index(" " * 8 + body) + 1
+        wanted = f"could not judge: {card.TESTS} starts tests/check_it.py (line {line}), and a "
+        wanted += "build can replace the modules it imports: check in the test itself, or use "
+        self.assertEqual(f"{wanted}`python -I`.", first, said)
+        apart = a_test(body.replace("'tests/", "'-I', 'tests/"))
+        first, said = self.judge(apart, fake, {"tests/check_it.py": check})
+        self.assertEqual(f"refused: 1 of 1 tests failed in {card.TESTS}.", first, said)
+        first, said = self.judge(apart, {}, {"tests/check_it.py": check.replace("2", "1")})
+        self.assertEqual(f"passes: 1 of 1 tests in {card.TESTS}.", first, said)
+        self.assertIn("(5) an approved test that leaves the check to a program", said)
+
+    def test_a_program_that_still_runs_cannot_lead_the_test_away(self):
+        """It swaps a file and a link for ever, so a look before the opening is not enough."""
+        swaps = "import os, sys\nos.chdir(sys.argv[1])\nprint(1, flush=True)\nn = 0\n"
+        swaps += "while True:\n    os.symlink('/etc/hostname', 'l'); os.replace('l', 'x')\n"
+        swaps += "    open('f', 'w').close(); os.replace('f', 'x')\n"
+        body = """
+            import tempfile
+            folder = tempfile.mkdtemp()
+            words = [sys.executable, "tools/new.py", folder]
+            with subprocess.Popen(words, cwd=ROOT, stdout=subprocess.PIPE) as program:
+                program.stdout.readline()
+                try:
+                    read = {Path(folder, "x").read_text() for _ in range(2000)}
+                finally:
+                    program.kill()
+            self.assertEqual({""}, read)
+        """
+        first, said = self.judge(a_test(body), {"tools/new.py": swaps})
+        why = "uses x in its temporary folder while a program that can change it still runs: end "
+        why += "the program, or wait for it, first."
+        self.assertEqual(f"could not judge: {card.TESTS} {why}", first, said)
 
     def test_a_compiled_file_that_names_another_source_is_the_builds_code(self):
         self.need_isolation()

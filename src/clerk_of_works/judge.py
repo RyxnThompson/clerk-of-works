@@ -7,6 +7,7 @@ import collections
 import io
 import json
 import os
+import re
 import select
 import shutil
 import signal
@@ -22,6 +23,7 @@ from clerk_of_works.findings import shown
 PASSES, REFUSED, COULD_NOT_JUDGE = "passes:", "refused:", "could not judge:"
 EXITS = {PASSES: 0, REFUSED: 3, COULD_NOT_JUDGE: 6}
 LINK, MODULE = "120000", "160000"  # how git marks a link, and another repository
+HIDES = ("info/grafts", "shallow")  # files that change what came before a commit, as git sees it
 TOPS = ("tests", "test")  # folders that hold tests alone, so that one can be swapped whole
 WAYS = (["unshare"], ["unshare", "--user", "--map-root-user"], ["sudo", "-n", "unshare"])
 END_WITH_CLERK = ("/usr/bin/setpriv", "--pdeathsig", "KILL", "--")  # even if Clerk is killed
@@ -34,7 +36,8 @@ NOT_SHOWN = (
     "data and answers only that; (2) one that forges what its test's temporary folder holds; "
     "(3) a test that already passed before the build, which shows nothing; (4) an approved test "
     "that runs the build's text in a disguised way; (5) an approved test that leaves the check to "
-    "a program it starts, whose modules a build can replace. Try cases of your own."
+    "a program, started where this command cannot see it, whose modules a build can replace; (6) a "
+    "build that can write to your git folder and move the base. Try cases of your own."
 )
 WITH_SUDO = (
     "Isolated with sudo: administrator rights set the isolation up. No test and no program of the "
@@ -57,36 +60,60 @@ class Case:
         self.root, self.tests, self.limit = root, args.tests, args.limit
         self.until = time.monotonic() + args.limit
         self.top = args.tests.split("/")[0]
-        self.approved, self.build = self.find(args.approved), self.find(args.build)
-        self.about = f"Build {self.build[:10]}, tests approved in {self.approved[:10]}."
-        words = ("merge-base", "--is-ancestor", "--end-of-options", self.approved, args.base)
-        if git.run_with_code(root, *words)[0] != 0:
-            raise self.unjudged(f"the approved commit is not in {args.base}")
+        for name in HIDES:
+            if os.path.lexists(root / self.git_says("rev-parse", "--git-path", name)):
+                why = f"the git folder has a file {name}, so the past of a commit cannot be trusted"
+                raise Answer(COULD_NOT_JUDGE, f"{why}. Judge in a new, full clone.")
+        self.approved = self.find("--approved", args.approved)
+        head = args.build == "HEAD"
+        build = self.git_says("rev-parse", "--verify", "HEAD") if head else args.build
+        self.build = self.find("--build", build)
+        base = self.find_base(args.base)
+        self.about = f"Build {self.build[:10]}, tests approved in {self.approved[:10]}, "
+        self.about += f"{args.base} at {base[:10]}."
+        try:
+            self.git("merge-base", "--is-ancestor", self.approved, base)
+        except git.GitError:
+            raise self.unjudged(f"the approved commit is not in {args.base}") from None
         self.old, self.new = self.list(self.approved), self.list(self.build)
         if self.old.get(self.tests, "")[:3] != "100":
             raise self.unjudged(f"the approved commit has no file {self.tests}")
         self.source = self.read(self.old[self.tests])
 
-    def find(self, name: str) -> str:
-        words = ("rev-parse", "--verify", "-q", "--end-of-options", f"{name}^{{commit}}")
-        code, said = git.run_with_code(self.root, *words)
-        if code != 0:
-            raise Answer(COULD_NOT_JUDGE, f"there is no commit {name} here.")
-        return said.strip()
+    def find(self, option: str, name: str) -> str:
+        """The commit with this id. Git would take a tag, a branch or a file of that name too."""
+        if not re.fullmatch("[0-9a-fA-F]{7,64}", name):
+            why = f"{option} takes a commit's id, of 7 characters or more, and not '{name}'."
+            raise Answer(COULD_NOT_JUDGE, why)
+        ids = self.git("rev-parse", f"--disambiguate={name.lower()}")
+        kinds = self.git("cat-file", "--batch-check", data=ids).decode().splitlines()
+        found = [kind.split()[0] for kind in kinds if kind.split()[1] == "commit"]
+        if len(found) != 1:
+            raise Answer(COULD_NOT_JUDGE, f"{len(found) or 'no'} commits here have the id {name}.")
+        return found[0]
+
+    def find_base(self, name: str) -> str:
+        """The commit of one ref, by its full name: `origin/main` is a remote's branch, no other."""
+        full = name if name.startswith("refs/") else f"refs/remotes/{name}"
+        return self.find("--base", self.git_says("show-ref", "--verify", "--hash", full))
 
     def unjudged(self, why: str, *more: str) -> Answer:
         return Answer(COULD_NOT_JUDGE, f"{why}. {self.about}", *more)
 
-    def git(self, *words: str, data: bytes = b"", **env: str) -> bytes:
+    def git(self, *words: str, data: bytes = b"") -> bytes:
+        """The one way git is called here: with nothing that shows a commit as it is not."""
         done = subprocess.run(
-            git.command(*words),
+            git.command("-c", "core.commitGraph=false", *words),
             cwd=self.root,
-            env={**os.environ, "GIT_NO_REPLACE_OBJECTS": "1", **env},
+            env={**git.without_hook_variables(os.environ), "GIT_NO_REPLACE_OBJECTS": "1"},
             input=data, capture_output=True, timeout=max(0, self.until - time.monotonic()),
         )  # fmt: skip
         if done.returncode:
             raise git.GitError(done.stderr.decode("utf-8", "replace").strip())
         return done.stdout
+
+    def git_says(self, *words: str) -> str:
+        return os.fsdecode(self.git(*words)).rstrip("\n")
 
     def list(self, commit: str) -> dict[str, str]:
         """The mode and id of every file in a commit, by its name."""
@@ -164,7 +191,7 @@ def find_python() -> set[str]:
 
 def find_place(case: Case, work: str) -> dict:
     """What a program of the build sees: nothing in your own folders but the Python that runs it."""
-    common = case.git("rev-parse", "--git-common-dir").decode().rstrip("\n")
+    common = case.git_says("rev-parse", "--git-common-dir")
     hide = ["/run", "/tmp", "/var/tmp", "/home", "/root", Path.home(), case.root, work]
     hide = {os.path.realpath(path) for path in [*hide, tempfile.gettempdir(), case.root / common]}
     hide = {path for path in hide if path != "/" and os.path.isdir(path)}
@@ -257,7 +284,8 @@ def decide(case: Case, heard: dict[str, dict[str, str]], more: list[str]) -> Ans
     lost = [x for x in tests if x not in heard["passed"] or tests.count(x) > 1]
     why = ""
     if heard["stopped"]:
-        why, more = f"{case.tests} {heard['stopped']['']}", [NOT_THE_BUILD, *more]
+        file, why = next(iter(heard["stopped"].items()))
+        why, more = f"{file or case.tests} {why}", [NOT_THE_BUILD, *more]
     elif heard["late"]:
         why = f"{now} was still running when the time ran out ({case.limit} seconds)"
     elif not heard["done"]:
@@ -277,10 +305,14 @@ def decide(case: Case, heard: dict[str, dict[str, str]], more: list[str]) -> Ans
 
 
 def judge(root: Path, args) -> Answer:
+    if args.limit < 1:
+        raise Answer(COULD_NOT_JUDGE, f"--limit is {args.limit}, and must be 1 second or more.")
     case = Case(root, args)
     case.compare()
     if case.top not in TOPS or not case.tests.endswith(".py"):
-        raise case.unjudged(f"{case.tests} is not a Python file in {TOPS[0]}/, at the top")
+        raise case.unjudged(
+            f"{case.tests} is not a Python file in {'/ or '.join(TOPS)}/, at the top"
+        )
     files, problem = judge_read.read_tests(
         case.tests, set(case.old), lambda f: case.read(case.old[f])
     )

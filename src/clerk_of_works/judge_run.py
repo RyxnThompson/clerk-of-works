@@ -11,6 +11,7 @@ import inspect
 import itertools
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -40,8 +41,22 @@ done < /proc/self/mountinfo
 # What Python reports when a program is started other than by `subprocess`.
 STARTS = {f"os.{name}" for name in ("system", "exec", "fork", "forkpty", "posix_spawn", "spawn")}
 STARTS |= {"pty.spawn", "ctypes.dlopen", "subprocess.Popen"}
+# Python's own files that make code from text as they work, and those that load a file of code.
+CODE = ("open", "exec", "function.__new__", "object.__setattr__")
+LOADS = [f"<frozen {name}>" for name in ("importlib._bootstrap_external", "zipimport")]
+MAKES_CODE = ("dataclasses", "collections/__init__", "types", "typing", "unittest/mock")
+MAKES_CODE = [f"{os.path.dirname(os.__file__)}/{x}.py" for x in (*MAKES_CODE, "annotationlib")]
+MAKES_CODE += [*LOADS, "<frozen importlib._bootstrap>"]
 # What Python reports when it follows a path to its very end, a last link included.
-FOLLOWS = ("open", "os.chmod", "os.listdir", "os.scandir", "os.truncate", "sqlite3.connect")
+READS = ("os.chdir", "os.getxattr", "os.listdir", "os.listxattr", "os.scandir")
+FOLLOWS = ("open", "os.chmod", "os.chown", "os.removexattr", "os.setxattr", "os.truncate")
+FOLLOWS += ("os.utime", "sqlite3.connect", *READS)
+WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
+SHELL, IS_PYTHON = re.compile(r"(ba|da|k|z)?sh"), re.compile(r"python[\d.]*")
+# Python's words, joined by NUL: options but for -I and -c, then a module or a script, and the rest.
+PYTHON_RUNS = r"(?:--[^\0]+\0|-[^-\0ImcWX]*(?:[WX]\0?[^\0]*)?\0)*"
+PYTHON_RUNS += r"(?:-[^-\0ImcWX]*m\0?([^\0]*)|([^-\0][^\0]*))(.*)"
+PYTHON_RUNS = re.compile(PYTHON_RUNS, re.DOTALL)
 CANNOT = ("preexec_fn", "pass_fds", "user", "group", "extra_groups", "umask")
 PASSED_ON = ("bufsize", "universal_newlines", "encoding", "errors", "text", "pipesize")
 
@@ -68,6 +83,30 @@ exec setpriv {user} --no-new-privs --bounding-set=-all --inh-caps=-all -- env -i
     env = [f"{name}={value}" for name, value in what["env"].items()]
     inside = [*PYTHON, f"{place['work']}/own/judge_inside.py", what["said"], *what["words"]]
     return [*place["way"], *NEW, "/bin/sh", "-c", "\n".join(steps), "sh", *env, *inside]
+
+
+def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
+    """The file or folder in `tests` that this command runs as a program without `python -I`, or "".
+    A path starts at one of `folders`. What a shell works out for itself is not seen."""
+    runs = words[:1]
+    for at, word in enumerate(words):
+        left, name = words[at + 1 :], os.path.basename(word)
+        if SHELL.fullmatch(name):
+            pairs = itertools.pairwise(left)
+            text = [x for option, x in pairs if re.fullmatch(r"-\w*c", option)]
+            for command in re.split(r"[;&|()<>\n]", text[0]) if text else ():
+                said = [x for x in re.split(r"[\s'\"]+", command) if x != "exec" and "=" not in x]
+                if found := find_own_program([x for x in said if x], folders, tests):
+                    return found
+            runs = [*runs, *[x for x in left if x[:1] not in ("-", "+")][: not text]]
+        elif IS_PYTHON.fullmatch(name) and (ran := PYTHON_RUNS.match("\0".join(left))):
+            module, script, more = ran.groups(default="")
+            # One of Python's own modules, such as `unittest`, is given what to run.
+            more = more.split("\0") if module.split(".")[0] in sys.stdlib_module_names else []
+            paths = [name.replace(".", "/") for name in (module, *more)]
+            runs = [*runs, script, *more, *paths, *(f"{path}.py" for path in paths)]
+    paths = (os.path.realpath(os.path.join(top, x)) for x in filter(None, runs) for top in folders)
+    return next((p for p in paths if Path(p).is_relative_to(tests) and os.path.exists(p)), "")
 
 
 def find_children(pid: int) -> list[int]:
@@ -114,9 +153,8 @@ def open_line(said: str) -> int:
 def hear(line: int) -> list[str]:
     """The whole lines that were said on `line`, which is then closed."""
     with open(line, "rb") as said:
-        return (said.read() or b"").decode(errors="replace").split("\n")[:-1] or [
-            "setting up failed"
-        ]
+        heard = (said.read() or b"").decode(errors="replace").split("\n")[:-1]
+    return heard or ["setting up failed"]
 
 
 class Judge:
@@ -132,35 +170,55 @@ class Judge:
         self.running: list[Isolated] = []
         self.use(f"{self.place['work']}/tmp/0")  # for what is started outside any test
 
-    def stop(self, reason: str) -> None:
-        self.say("stopped", why=reason)  # so that it counts even if the test hides the error
+    def stop(self, reason: str, file: str = "") -> None:
+        self.say("stopped", file, reason)  # so that it counts even if the test hides the error
         raise RuntimeError(reason)
 
     def hook(self, event: str, args: tuple) -> None:
+        # The file whose code caused it. Not asked of every event, because asking is one too.
+        by = event in CODE and sys._getframe(1).f_code.co_filename
         if event in STARTS and not getattr(self.ours, "starting", False):
             self.stop(f"starts a program with {event}, which cannot be isolated")
-        elif event == "exec":
-            self.look_at(args[0].co_filename)
-            if any(map(self.is_build, sys.path_importer_cache)):
-                self.stop("loads the build's code")
+        elif event == "pickle.find_class":
+            self.stop("loads a pickle that can run code")
         elif event == "import" and args[1]:
             self.look_at(args[1])
         # A compiled file can claim any source, so it is known by its own name.
-        elif event == "open" and str(args[0]).endswith(".pyc") and self.is_build(args[0]):
+        elif event == "open" and by in LOADS and self.is_build(args[0]):
             self.stop("loads the build's code")
+        elif event in ("exec", "function.__new__"):
+            self.look_at_code(args[0], by)
+        elif event == "object.__setattr__" and args[1] == "__code__":
+            self.look_at_code(args[2], by)
         if event in FOLLOWS or event.startswith("os."):
-            self.look_for_link(event, args[:2])
+            self.look_for_link(event, args)
 
-    def look_for_link(self, event: str, paths: tuple) -> None:
-        """Fail a test that would follow a link, which the build may have left in its temporary
-        folder, to a file of yours."""
-        for path in paths:
-            if isinstance(path, (str, bytes, os.PathLike)):
-                at = Path(os.path.abspath(os.fsdecode(path)))
-                leads = os.path.realpath(at if event in FOLLOWS else at.parent)
-                work = self.place["work"]
-                if at.is_relative_to(f"{work}/tmp") and not Path(leads).is_relative_to(work):
-                    raise PermissionError(f"{at.name} leads out of the test's temporary folder")
+    def look_at_code(self, code, by: str) -> None:
+        """Stop unless `code`, which the file `by` runs or makes, may run in this process."""
+        self.look_at(code.co_filename)
+        if any(map(self.is_build, sys.path_importer_cache)):
+            self.stop("loads the build's code")
+        if by not in MAKES_CODE and not self.setting_up:
+            self.stop("runs text as code")
+
+    def look_for_link(self, event: str, args: tuple) -> None:
+        """Let the test follow no link that a program may have left in its temporary folder to a
+        file of yours, and no path there that a program can still change."""
+        flags = args[2] if event == "open" else 0
+        last = event in FOLLOWS and not flags & (os.O_EXCL | os.O_NOFOLLOW)
+        reads = event in READS or (event == "open" and not flags & WRITES)
+        work, paths = self.place["work"], (str, bytes, os.PathLike)
+        for at in [Path(os.getcwd(), os.fsdecode(x)) for x in args[:2] if isinstance(x, paths)]:
+            if not at.is_relative_to(f"{work}/tmp"):
+                continue
+            follows = at if last else at.parent
+            above = [str(folder) for folder in follows.parents]
+            if any(p.folder in above and p.is_running() for p in list(self.running)):
+                why = f"uses {at.name} in its temporary folder while a program that can change it "
+                self.stop(f"{why}still runs: end the program, or wait for it, first")
+            leads = Path(os.path.realpath(follows))
+            if not leads.is_relative_to(work if reads else f"{work}/tmp"):
+                raise PermissionError(f"{at.name} leads out of the test's temporary folder")
 
     def is_build(self, path: str) -> bool:
         at = Path(os.path.realpath(path))
@@ -191,7 +249,7 @@ class Isolated(REAL):
     """`subprocess.Popen`, for a program that must not reach this process."""
 
     judge: Judge
-    line = -1
+    line, pid = -1, None
 
     def __init__(self, *args, **options):
         asked = PARAMETERS.bind(*args, **options).arguments
@@ -201,18 +259,23 @@ class Isolated(REAL):
                 self.judge.stop(f"starts a program with {name}, which cannot be isolated")
         self.folder, self.signalled = self.judge.folder, False
         self.said = f"{self.judge.place['work']}/said/{next(self.judge.numbers)}"
-        command = isolated(self.judge.place, self.describe(asked))
+        what = self.describe(asked)
+        self.look_for_own_program(what)
+        command = isolated(self.judge.place, what)
         self.line = open_line(self.said)
         given = {name: asked[name] for name in PASSED_ON if name in asked}
         for name in ("stdin", "stdout", "stderr"):
             given[name] = subprocess.DEVNULL if asked.get(name) is None else asked[name]
+        self.judge.running.append(self)  # before it starts, for what other threads do meanwhile
         self.judge.ours.starting = True
         try:
             super().__init__(command, cwd="/", env=SYSTEM, start_new_session=True, **given)
+        except BaseException:
+            self.judge.running.remove(self)
+            raise
         finally:
             self.judge.ours.starting = False
         self.args = asked["args"]
-        self.judge.running.append(self)
 
     def describe(self, asked: dict) -> dict:
         """What to run, as text. Fails as `subprocess` does if it or its folder is not there."""
@@ -230,6 +293,26 @@ class Isolated(REAL):
         os.umask(umask := os.umask(0o022))
         what = {"words": words, "env": env, "folder": folder, "umask": umask}
         return what | {"said": self.said, "writable": self.folder}
+
+    def look_for_own_program(self, what: dict) -> None:
+        """Stop where a program of the tests' own files would check with modules of the build."""
+        tree, tests = self.judge.tree, self.judge.tests
+        paths = [
+            "",
+            *what["env"].get("PYTHONPATH", "").split(":"),
+            tree,
+        ]  # a shell can change to it
+        folders = [os.path.join(what["folder"], path) for path in paths]
+        if own := find_own_program(what["words"], folders, tests):
+            frame = sys._getframe()
+            while frame.f_back and not frame.f_code.co_filename.startswith(f"{tests}/"):
+                frame = frame.f_back
+            why = f"starts {os.path.relpath(own, tree)} (line {frame.f_lineno}), and a build can "
+            why += "replace the modules it imports: check in the test itself, or use `python -I`"
+            self.judge.stop(why, os.path.relpath(frame.f_code.co_filename, tree))
+
+    def is_running(self) -> bool:
+        return self.pid is None or self.poll() is None
 
     @property
     def returncode(self) -> int | None:
