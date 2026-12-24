@@ -4,7 +4,7 @@
 Start: when merged
 Merge: Ryan
 
-This card's own build starts by your two pastes, as before.
+Your two pastes start this card's own build.
 ## Must never happen
 - **N1.** A build starts from anything but the exact card version you approved and then merged. A `ready` never helps. The loop's newest review asking for changes stops it. `test_n1_*`
 - **N2.** Two builds start from one card. `test_n2_*`
@@ -18,7 +18,7 @@ This card's own build starts by your two pastes, as before.
 ## What you would have seen
 - **E1.** #377, which you merged by accident: `no start: the loop asked for changes`. `test_n1_pr_377_*`
 - **E2.** Had its review said `ready`: two comments on the issue, one per role. The same for #380 and #383.
-- **E3.** You merge a newer card while the old build runs. The old one stops before its next push or hand-over. If its pull request is open, you are told: close it, then start the new one by hand.
+- **E3.** You merge a newer card while the old build runs. The old one stops before its next push or hand-over, perhaps hours later. If its pull request is open, you are told: close it, then start the new one by hand.
 ## When GitHub assigns you
 - **At once, a question that is yours,** on the pull request, or the issue if there is none: with the options, the agent's advice, and what happens without an answer. **Comment `Answer: a`** (or `b`, `c`, `d`) as first line. Don't edit it: post another. You are taken off. If not, no agent has read it yet, or another note waits there. Meanwhile the agent does what it can, and never chooses for you. Answers cannot change the card.
 - **Within the hour, on the issue,** when nothing started, a start has no pull request after 4 hours, a loop stopped, or a build is ready. A workflow looks every half hour. [GitHub can be late or skip a turn](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
