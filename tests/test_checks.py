@@ -1,8 +1,10 @@
+import random
+import string
 import unittest
 from unittest import mock
 
 from clerk_of_works import checks, config, git
-from clerk_of_works.checks import quality, secrets
+from clerk_of_works.checks import files, quality, secrets
 from clerk_of_works.git import FileChange
 from tests.helpers import (
     FAKE_ANTHROPIC_KEY,
@@ -101,7 +103,7 @@ class SecretTests(unittest.TestCase):
             "database-login-v12", "database-login-123", "team/logins-20250101",
             "k8s-x1y-db-login-key",
             "getSecretFromVault", "getSecretFromVault()", "&databaseLogin", "ab/cd#database_login",
-            "Contrase\u00f1aNueva", "certs/server9k2x.pem", "`make-login9x8y7z",
+            "Contrase\u00f1aNueva", "certs/server9k2x.pem",
             "^[a-zA-Z0-9]{8,20}$",
             "file:logins9x8y7z", "@Login.Vault(a9x8y7z6)", "$LOGIN_9X8Y7Z6",
         )  # fmt: skip
@@ -111,8 +113,41 @@ class SecretTests(unittest.TestCase):
             "database#login", "login9x8y7z6.pem", "login(9x8y7z6", "$login9x8y7z6",
             "Contrase\u00f1a12345",
         )  # fmt: skip
-        self.assertEqual([v for v in quiet if self._caught("run.sh", v)], [])
+        self.assertEqual([v for v in quiet if self._caught("a.yml", v)], [])
         self.assertEqual([v for v in caught if not self._caught("a.properties", v)], [])
+
+    def test_random_letters_of_mixed_case_are_mostly_caught(self):
+        """A run of capitals is one piece, and the capital before small letters starts the next."""
+        pick = random.Random(134)
+        values = ["".join(pick.choices(string.ascii_letters, k=24)) for _ in range(300)]
+        missed = sum(not self._caught("a.yml", value) for value in values)
+        self.assertLess(missed, 120)  # some average three letters a piece, as names do
+        self.assertFalse(self._caught("a.yml", "parseHTTPServerLogin"))
+
+    def test_every_way_to_say_where_an_unquoted_secret_is_kept(self):
+        end = "x9Wp4" + "Kq7Lm2T"  # no word, so only what stands before or after it is quiet
+        places = ("run", "etc", "home", "root", "var", "opt", "mnt", "usr", "tmp", "secrets")
+        starts = ["~/", "./", "../", *(f"/{place}/" for place in places)]
+        starts += ["[", "{", "%(", "#{", "projects/"]
+        starts += [f"{s}:" for s in ("arn", "vault", "ssm", "secretsmanager", "env", "file")]
+        values = [start + end for start in starts]
+        values += [f"%{end}%", f"@{end}@", f"^{end}$", f"ENC({end})z", f"ref[{end}]"]
+        values += [f"a/{end}.key", "DATABASE_LOGIN_9", f"https://host.internal/{end}"]
+        values += ["AgB" + end * 30]
+        self.assertEqual([v for v in values if self._caught("a.yml", v)], [])
+        near = [f"/srv/{end}", f"a/{end}.Key", f"a/{end}.verylong"]
+        near += [f"AgB{end * 10}", f"AgZ{end * 30}"]
+        self.assertEqual([v for v in near if not self._caught("a.yml", v)], [])
+
+    def test_the_parts_of_an_unquoted_name(self):
+        quiet = (
+            "$database-login", "&database-login", "!database-login", "@database-login",
+            "*database-login", "database:2024:login", "database:20241", "team/20241",
+            "\u043f\u0430\u0440\u043e\u043b\u044c-login7", "a1b-database-login",
+        )  # fmt: skip
+        caught = ("k8s-mongouplink", "a1bc-database-login", "database-login-a1b-2c3")
+        self.assertEqual([v for v in quiet if self._caught("a.yml", v)], [])
+        self.assertEqual([v for v in caught if not self._caught("a.yml", v)], [])
 
     def test_where_an_unquoted_value_starts_and_ends(self):
         value = "Zq8vL2mN" + "9xR4tY7w"
@@ -124,6 +159,13 @@ class SecretTests(unittest.TestCase):
             ("a.sh", f"make x|DB_PASSWORD={value} DB_TOKEN={value}"),
             ("a\\b\\prod.ENV", f"DB_PASSWORD={value};"),
             (".npmrc.sample.j2", f"_auth={value}"),
+            ("run.zsh", f"pass={value}"),
+            ("Containerfile.prod", f"RUN make x DB_PASSWORD={value}|sh"),
+            ("a.yml", f'{{user: app, "password": {value}}}'),
+            ("a.yml", f"DBPass: {value}"),
+            ("a.ini", f"\ufeffpassword={value}"),
+            ("a.ini", f"\ufffd\ufffdpassword={value}"),
+            ("a.sh", f'"DB_PASSWORD={value[:8]}"'),
         }
         quiet = {
             ("a.yml", f"password: #{value}"),
@@ -131,8 +173,17 @@ class SecretTests(unittest.TestCase):
             ("a.ini", f"note=a password={value}"),
             ("a.ini", f"$password={value}"),
             ("a.ini", f"_auth={value}"),
+            ("a.yml", f"allowByPass: {value}"),
+            ("a.ini", f"password{' ' * 41}={value}"),
+            ("a.sh", f"DB_PASSWORD=abc;{value}"),
+            ("a.sh", f"DB_PASSWORD=abc|{value}"),
+            ("a.sh", f"DB_PASSWORD=abc&{value}"),
+            ("a.sh", f"make x,DB_PASSWORD={value}"),
+            ("a.yml", f"{{password: abc}}{value}"),
+            ("a.yml", f"{{password: abc[{value}"),
+            ("a.yml", f"{{password: abc #{value}"),
+            ("a.yml", f"password: {value[:7]},;'"),
             ("a.ini", f"{'x' * 100}password={value}"),
-            ("Dockerfile.md", f"password: {value}"),
         }
         self.assertEqual({c for c in found if not secrets.scan_text(c[0], [(1, c[1])])}, set())
         self.assertEqual({c for c in quiet if secrets.scan_text(c[0], [(1, c[1])])}, set())
@@ -142,14 +193,24 @@ class SecretTests(unittest.TestCase):
         hosts = {
             "example.com": False, "db.example.org)": False, "a.example.net,b.invalid": False,
             "db.example": False, "example.com,db.internal": True, "db.test": True,
-            "myexample.com": True, "example.co.uk": True,
+            "myexample.com": True, "example.co.uk": True, "<host>": True,
         }  # fmt: skip
         for host, real in hosts.items():
             with self.subTest(host=host):
                 found = secrets.scan_text("a.py", [(1, f"x://app:{value}@{host}/test_example")])
                 self.assertEqual(bool(found), real)
+        filler = [(1, "x://app:password@db.test/a"), (2, f"x://test:{value}@db.corp/a")]
+        self.assertEqual([f.line for f in secrets.scan_text("a.py", filler)], [2])
         same = [(1, "x://apptwo:apptwo@db/test"), (2, "x://apptwo:apptwo@db.corp/test")]
         self.assertEqual([f.line for f in secrets.scan_text("a.py", same)], [2])
+
+    def test_binary_data_keeps_the_formats_it_had(self):
+        line = "\0\1\2\3x://app:" + "Summer" + "2024!@db.test/a"
+        self.assertEqual(secrets.scan_raw("a.bin", [(1, line)]), [])
+
+    def test_the_cluster_login_file_is_forbidden_by_name(self):
+        self.assertTrue(files.is_forbidden("home/.kube/config", _cfg()))
+        self.assertFalse(files.is_forbidden("app/config", _cfg()))
 
     def test_a_putty_key_counts_only_at_the_start_of_a_line(self):
         header = "PuTTY-User-Key-" + "File-2: ssh-rsa"

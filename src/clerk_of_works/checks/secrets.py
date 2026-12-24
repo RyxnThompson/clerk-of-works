@@ -112,7 +112,7 @@ _LINE_END = re.compile(r"(?<=\s)#")
 _WORD_END = re.compile(r"[\s;&|]|(?<=\s)#")
 _BRACE_END = re.compile(r"[,{}\[\]]|(?<=\s)#")
 # `pass` counts as a word of its own: DB_PASS and dbPass, never bypass.
-_PASS_KEY = re.compile(r"(?:(?:^|[^A-Za-z])(?i:pass)|[a-z0-9]Pass)$")
+_PASS_KEY = re.compile(r"(?:(?:^|[^A-Za-z])(?i:pass)|[A-Za-z0-9](?<!(?i:by))Pass)$")
 
 _LOOKUP = re.compile(
     r"@?[^\W\d][\w.-]*(?:\(.*\)|\[.*\])"  # ENC(...), getSecret()
@@ -124,7 +124,7 @@ _FILE = re.compile(r"~/|\.\.?/|/(?:run|etc|home|root|var|opt|mnt|usr|tmp|secrets
 _FILE_ENDING = re.compile(r"\.[a-z][a-z0-9]{1,4}$")
 _ESCAPED = re.compile(r"\\u([0-9a-fA-F]{4})")
 _WORD = re.compile(r"([^\W\d_]+)([0-9]{0,2})")
-_PIECE = re.compile(r"[A-Z]+[a-z]*|[a-z]+")
+_PIECE = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")  # HTTP, Server; get, Secret
 _ODD_PART = re.compile(r"[^\W_]{1,3}")
 
 
@@ -218,8 +218,8 @@ def _login_url(match: re.Match[str]) -> bool:
         return False
     # Text can run on from the host with no space: a closing bracket, `\n` in a string.
     host = re.split(r"[\\`<>()|&;*]", match.group("host").lower().rsplit("@", 1)[-1])[0]
-    hosts = [h.rstrip(".]") for h in host.split(",")]
-    if all(_SAMPLE_HOST.search(h) for h in hosts if h):
+    hosts = [h.rstrip(".]") for h in host.split(",") if h]
+    if hosts and all(_SAMPLE_HOST.search(h) for h in hosts):
         return False
     same = urllib.parse.unquote(password).lower() == match.group("user").lower()
     return not (same and "." not in host)
@@ -236,8 +236,6 @@ def _added_kinds(text: str) -> list[str]:
 def _settings_kind(path: str) -> str:
     """Which kind of settings file a name says it is, where values need no quotes, or ""."""
     name = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
-    if _DOCS.search(name):
-        return ""
     name = _SAMPLE_ENDINGS.sub("", name)
     if _YAML.search(name):
         return "yaml"
@@ -324,8 +322,6 @@ def _unquoted_secret(text: str, kind: str) -> str | None:
         word = _settings_key(key, kind)
         if not word or len(value) < 8 or re.search(r"\s", value):
             continue
-        if kind == "script" and value[0] == "`":  # a command's output, as $(...) is
-            continue
         if _PASSWORD_HASH.match(value) or not _looks_secret(value):
             continue
         if not _names_a_secret(value):
@@ -338,6 +334,7 @@ def _scan_named(text: str, docs: bool, settings: str) -> str | None:
     kind = scan_line(text, docs)
     if kind or ALLOW_MARKER in text:
         return kind
+    text = text.lstrip("\ufeff\ufffd")  # a byte-order mark, as text or as unread bytes
     added = _added_kinds(text)
     if added:
         return added[0]

@@ -12,8 +12,8 @@ These always block, in every layer, and ignore config: `secrets`, `forbidden-fil
 
 `secrets` reads a value with no quotes in YAML, `.properties`, `.ini`, `.cfg`, `.conf`, `.cnf`, `.env`, `.envrc`, `.npmrc` and `.pypirc` files, Dockerfiles and shell scripts, and in samples of these (`app.yml.example`). **Commits that passed before this was added can be blocked.** In any file it also blocks a password in a URL with `test` or `example` beside it, and a PGP or PuTTY private key.
 
-- **Quiet without quotes:** a value made only of words and short numbers (`my-app-db-credentials`), a variable, a path, and a lookup such as `vault:…` or `ENC(…)`. So a pass phrase, or random letters all in one case, gets through. In quotes, both the pass phrase and the name of a secret are still blocked.
-- **Still missed:** a value on the line after its key, `Password=…;` inside a longer value, XML, `Bearer …`, `--password=…`, a space in place of `=`, phrases with spaces, and values under 8 characters.
+- **Quiet without quotes:** a value made only of words and short numbers (`my-app-db-credentials`), a variable, a path, and a lookup such as `vault:…` or `ENC(…)`. So a pass phrase, or random letters all in one case, gets through, and so do some random letters of mixed case. In quotes, both the pass phrase and the name of a secret are still blocked.
+- **Still missed:** a value on the line after its key, `Password=…;` inside a longer value, XML, `Bearer …`, `--password=…`, a space in place of `=`, phrases with spaces, a script's `KEY=` right after `;` or `(`, and values under 8 characters.
 - **A wrong block:** in YAML and scripts, a person adds the comment `clerk:allow-secret` to the line. In the other files reword the sample, or a person lists the file in `secrets_allow`.
 
 `forbidden-files` also blocks files that only hold logins: `.netrc`, `_netrc`, `.pypirc`, `.pgpass`, `.git-credentials`, `.htpasswd`, `kubeconfig`, `*.ppk`, `*.kdbx`, `.aws/credentials`, `.docker/config.json` and `.kube/config`. A project that has one is stopped when it next changes it, and `clerk check --all` reports it at once. For a safe one, use `forbidden_allow`.

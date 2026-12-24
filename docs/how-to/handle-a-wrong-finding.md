@@ -12,11 +12,11 @@ Never use `git commit --no-verify` to get past one finding. It skips every check
 
 The way out depends on the file:
 
-| File                                                | What to do                                                                   | What it lets through                                    |
-| --------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------- |
-| YAML, shell scripts and code                        | Add the comment `clerk:allow-secret` to the line                             | That line only                                          |
-| `.env`, `.properties`, `.ini`, Dockerfiles and JSON | Reword a sample first (`change-me`), or move the value out of the file       | Nothing                                                 |
-| The same, when neither is possible                  | A person adds the file to [`secrets_allow`](#a-file-that-cannot-hold-comments) | Every secret in that file, real cloud keys included |
+| File                                                                         | What to do                                                                     | What it lets through                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------- |
+| YAML, shell scripts and code                                                 | Add the comment `clerk:allow-secret` to the line                               | That line only                                      |
+| `.env`, `.properties`, `.ini` and other settings files, Dockerfiles and JSON | Reword a sample first (`change-me`), or move the value out of the file         | Nothing                                             |
+| The same, when neither is possible                                           | A person adds the file to [`secrets_allow`](#a-file-that-cannot-hold-comments) | Every secret in that file, real cloud keys included |
 
 In `.env`, `.properties`, `.ini` and Dockerfiles a comment at the end of a line can become part of the value, and JSON has no comments.
 

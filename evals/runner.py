@@ -79,7 +79,8 @@ Case format::
 Placeholders keep this repository's own checks quiet about its test data:
 ``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{FAKE_PASSWORD}``, ``{PRIVATE_KEY_HEADER}``,
 ``{PGP_PRIVATE_KEY_HEADER}``, ``{ALLOW_MARKER}``, ``{TODO}`` and ``{LINES:n}``
-(n lines of filler code). A file whose text starts with ``{HEX}`` is written as the bytes that follow in hex, for real binary files.
+(n lines of filler code). A file whose text starts with ``{HEX}`` is written as the bytes
+that follow in hex, for real binary files.
 """
 
 from __future__ import annotations
