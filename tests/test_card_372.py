@@ -37,7 +37,7 @@ HEAD = "| Phase | Model | Input | Cache write | Cache read | Output | As of (UTC
 KINDS = ("input", "cache-write", "cache-read", "output")
 OPUS, FABLE, HAIKU = "claude-opus-5-6", "claude-fable-5-2", "claude-haiku-5-5"
 ONE, TWO, OTHER = (f"{n}a950dde-ff1f-5d47-a610-41e409056836" for n in (1, 2, 3))
-PASSWORD = "-".join(("made", "up", "words"))  # what must never come out, built as it runs
+PRIVATE_TEXT = "-".join(("made", "up", "words"))  # what must never come out, built as it runs
 
 posix_only = unittest.skipIf(os.name == "nt", "the stand-in for gh is a script; loops run on Linux")
 until_built = unittest.expectedFailure
@@ -66,7 +66,7 @@ def stand_in(world_file: str, arguments: list[str]) -> int:
         answer = write(world, method, path, data["body"])
     file.write_text(json.dumps(world), encoding="utf-8")
     if answer is None:
-        print(f"gh: {PASSWORD} (HTTP 502)", file=sys.stderr)
+        print(f"gh: {PRIVATE_TEXT} (HTTP 502)", file=sys.stderr)
         return 1
     print(json.dumps(answer))
     return 0
@@ -74,7 +74,7 @@ def stand_in(world_file: str, arguments: list[str]) -> int:
 
 def read(world: dict, path: str, query: dict):
     if found := re.fullmatch(r"pulls/(\d+)", path):
-        opened = PASSWORD if world["fails"] == "ODD" else OPENED
+        opened = PRIVATE_TEXT if world["fails"] == "ODD" else OPENED
         return {"number": int(found[1]), "created_at": opened, "user": {"login": AGENT}}
     if found := re.fullmatch(r"(issues|pulls)/(\d+)/(comments|reviews)", path):
         number = int(found[2])
@@ -116,7 +116,7 @@ def answer(name, numbers=(1, 20, 300, 4), model=OPUS, at=EARLY, **more) -> dict:
     return {"type": "assistant", "timestamp": at, "sessionId": ONE, "message": message} | more
 
 
-TYPED = {"type": "user", "timestamp": EARLY, "message": {"role": "user", "content": PASSWORD}}
+TYPED = {"type": "user", "timestamp": EARLY, "message": {"role": "user", "content": PRIVATE_TEXT}}
 
 
 class CardTest(unittest.TestCase):
@@ -414,16 +414,16 @@ class CardTest(unittest.TestCase):
     @until_built
     @posix_only
     def test_n2_no_text_from_the_files_comes_out(self):
-        name = f"[{PASSWORD}](https://example.invalid)|`x`"
-        poisoned = answer(f"m-{PASSWORD}", model=name, cwd=PASSWORD, gitBranch=PASSWORD)
-        poisoned["message"]["content"] = [{"type": "text", "text": PASSWORD}]
+        name = f"[{PRIVATE_TEXT}](https://example.invalid)|`x`"
+        poisoned = answer(f"m-{PRIVATE_TEXT}", model=name, cwd=PRIVATE_TEXT, gitBranch=PRIVATE_TEXT)
+        poisoned["message"]["content"] = [{"type": "text", "text": PRIVATE_TEXT}]
         for key in ("input_tokens", "service_tier"):
             bad = answer("m2")
-            bad["message"]["usage"][key] = PASSWORD
-            when = answer("m3", at=PASSWORD)
-            listed = answer("m4", model=[PASSWORD])
-            deep = "[" * 100_000 + PASSWORD
-            lines = [poisoned, bad, when, listed, f'{{"type": {PASSWORD}', deep, [PASSWORD]]
+            bad["message"]["usage"][key] = PRIVATE_TEXT
+            when = answer("m3", at=PRIVATE_TEXT)
+            listed = answer("m4", model=[PRIVATE_TEXT])
+            deep = "[" * 100_000 + PRIVATE_TEXT
+            lines = [poisoned, bad, when, listed, f'{{"type": {PRIVATE_TEXT}', deep, [PRIVATE_TEXT]]
             for fails, post in (
                 ("", True),
                 ("", False),
@@ -433,10 +433,10 @@ class CardTest(unittest.TestCase):
             ):
                 with self.subTest(key=key, fails=fails, post=post):
                     self.fresh(fails)
-                    self.session(*lines, agents={f"{PASSWORD}.jsonl": [f"{PASSWORD}\n"]})
+                    self.session(*lines, agents={f"{PRIVATE_TEXT}.jsonl": [f"{PRIVATE_TEXT}\n"]})
                     self.run_it(post=post)
                     out = self.said + json.dumps([self.world()["asked"], self.world()["comments"]])
-                    for text in (PASSWORD, "example.invalid", ONE, "Traceback"):
+                    for text in (PRIVATE_TEXT, "example.invalid", ONE, "Traceback"):
                         self.assertNotIn(text, out, "card N2")
                     if not fails and post:
                         self.assertIn(UNKNOWN, self.record(), "card N2")
@@ -539,7 +539,7 @@ class CardTest(unittest.TestCase):
         self.run_it(session=TWO)
         self.assertIn(("Plan", MISSING), self.rows(), "card, The record: only the loop's count")
         comment(world, ISSUE, good)
-        comment(world, ISSUE, good.replace("input=1 ", f"input={PASSWORD} "))
+        comment(world, ISSUE, good.replace("input=1 ", f"input={PRIVATE_TEXT} "))
         self.keep(world)
         self.run_it(session=TWO)
         self.assertIn(PART, self.rows()["Build", OPUS][4], "card, The record: any phase's")
