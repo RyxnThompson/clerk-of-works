@@ -694,15 +694,24 @@ class CardTests(unittest.TestCase):
             "in a new file": ("src/new.go", f"danger() /* {SHORT} */"),
             "in a document": ("docs/a.md", f"Write {LONG} there."),
             "a stray NUL byte": ("src/a.py", hidden + "\0"),
+            "a line that starts with ++": ("src/a.patch", "++ " + hidden),
+            "after a form feed and a lone return": ("src/a.rb", "x\f\ry  " + hidden),
         }
         for name, (path, line) in others.items():
             with self.subTest(name):
                 commit = self.repo.change({path: text_of("x = 1", line)})
                 self.waits("N7", commit, f"`{path}` line 2, {SCANNERS}")
-        with self.subTest("a file with a NUL byte: every line of it counts as new"):
-            self.repo.main = self.repo.change({"src/a.py": text_of(hidden, *FILLER, "\0")})
-            commit = self.repo.change({"src/a.py": text_of(hidden, *FILLER, "\0", "x = 1")})
-            self.waits("N7", commit, f"`src/a.py` line 1, {SCANNERS}")
+        with self.subTest("far down a long file"):
+            commit = self.repo.change({"src/a.py": "x = 1\n" * 200_000 + hidden})
+            self.waits("N7", commit, f"`src/a.py` line 200001, {SCANNERS}")
+        with self.subTest("main's file held a NUL byte, and the new one does not"):
+            self.repo.main = self.repo.change({"src/a.py": "x = 1\0\n"})
+            commit = self.repo.change({"src/a.py": text_of("x = 1", hidden)})
+            self.waits("N7", commit, f"`src/a.py` line 2, {SCANNERS}")
+        with self.subTest("a submodule that becomes a file"):
+            self.repo.main = self.repo.change({"library": "x"}, mode="160000")
+            commit = self.repo.change({"library": hidden})
+            self.waits("N7", commit, f"`library` line 1, {SCANNERS}")
         with self.subTest("only moved, with its file"):
             self.repo.main = self.repo.change({"src/old.py": text_of(hidden, *FILLER)})
             files = {"src/old.py": None, "src/moved.py": text_of(hidden, *FILLER)}
@@ -712,7 +721,7 @@ class CardTests(unittest.TestCase):
     @until_built
     def test_n7_new_code_right_under_a_marker_that_main_already_holds_waits(self):
         """The hole: this change adds no marker, and the scanner says nothing of its flaw."""
-        for spelling in (LONG, SHORT.upper(), OLD_S):
+        for spelling in (LONG, SHORT.upper(), OLD_S, "\u00df " + LONG):  # that letter folds to ss
             for name, below in {"changed": ["x = 1"], "put in": []}.items():
                 with self.subTest(ascii(spelling), how=name):
                     before = text_of(*FILLER, f"# {spelling}", *below, *FILLER)
@@ -734,6 +743,17 @@ class CardTests(unittest.TestCase):
                 commit = self.repo.change({"src/a.py": text})
                 check = self.waits("N7", commit, f"`src/a.py` line 2, {CLERKS}")
                 self.assertNotIn(value, json.dumps(check), "N7: the value is not shown")
+        with self.subTest("a symbolic link, whose text Clerk reads"):
+            commit = self.repo.change({"src/link": line}, mode="120000")
+            self.waits("N7", commit, f"`src/link` line 1, {CLERKS}")
+        with self.subTest("a line that holds both"):
+            commit = self.repo.change({"src/a.py": f"{line} {LONG}"})
+            both = (f"`src/a.py` line 1, {SCANNERS}", f"`src/a.py` line 1, {CLERKS}")
+            self.waits("N7", commit, *both)
+        with self.subTest("a file with a NUL byte, which Clerk reads whole"):
+            self.repo.main = self.repo.change({"src/a.py": text_of(line, *FILLER, "\0")})
+            commit = self.repo.change({"src/a.py": text_of(line, *FILLER, "\0", "x = 1")})
+            self.waits("N7", commit, f"`src/a.py` line 1, {CLERKS}")
         with self.subTest("another value on a marked line"):
             old = text_of(*FILLER, f"password = 'example'  # {SECRET_MARK}")
             self.repo.main = self.repo.change({"src/a.py": old})
@@ -782,6 +802,11 @@ class CardTests(unittest.TestCase):
         cases = {
             "a change further down": [*old[:-1], "new = 1"],
             "a change right above it": [*old[: at - 1], "new = 1", *old[at:]],
+            "a change right under it, as it stands after code": [
+                *old[: at + 1],
+                FLAW,
+                *old[at + 2 :],
+            ],
             "a change two lines under it": [*old[: at + 2], "new = 1", *old[at + 3 :]],
             "the line under it is taken out": [*old[: at + 1], *old[at + 2 :]],
             "the marker is taken out": [*old[:at], "y = 2", *old[at + 1 :]],
@@ -795,6 +820,12 @@ class CardTests(unittest.TestCase):
             with self.subTest(name):
                 commit, github = self.pull(files)
                 self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
+        with self.subTest("a file with a NUL byte"):
+            now = self.repo.main
+            self.repo.main = self.repo.change({"src/a.py": text_of(marked, *FILLER, "\0")})
+            commit, github = self.pull({"src/a.py": text_of(marked, *FILLER, "\0", "x = 1")})
+            self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
+            self.repo.main = now
         with self.subTest("made executable"):
             commit, github = self.pull({"src/a.py": text_of(*old)}, mode="100755")
             self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
@@ -827,6 +858,10 @@ class CardTests(unittest.TestCase):
         for above in range(1, 4):
             lines = [f"# {LONG}", *FILLER[: above - 1], *call]
             cases[f"above_{above}.py"] = (lines, above == 1)
+        befores = {"code": ("x = 1  # ", False), "word": ("# why ", False), "none": ("# ", True)}
+        befores["folds"] = ("# \u00df ", True)
+        for name, (before, is_hidden) in befores.items():
+            cases[f"under_{name}.py"] = ([before + LONG, FLAW], is_hidden)
         cases["below.py"] = ([*call, f"# {LONG}"], False)
         for n, spelling in enumerate((SHORT, LONG.upper(), OLD_S, LONG + ": a-rule")):
             cases[f"spelled_{n}.py"] = ([f"{FLAW}  # {spelling}"], True)
@@ -838,7 +873,7 @@ class CardTests(unittest.TestCase):
                 Path(folder, name).write_text(text_of(*lines), encoding="utf-8")
             command = ["semgrep", "scan", "--json", "--quiet", "--metrics=off"]
             command += ["--disable-version-check", "--config", rules.name]
-            for option, hides in (("--enable-nosem", True), ("--disable-nosem", False)):
+            for option, hides in ((f"--enable-{SHORT}", True), (f"--disable-{SHORT}", False)):
                 done = subprocess.run(
                     [*command, option, "--", *cases],
                     cwd=folder,
