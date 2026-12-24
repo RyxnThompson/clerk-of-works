@@ -127,6 +127,7 @@
 !/tools/loop/*.py
 !/tools/loop/engineer.md
 !/tools/loop/reviewer.md
+!/tools/loop/gates.toml
 !/tools/loop_guard/
 !/tools/loop_guard/*.py
 !/tools/loop_guard/README.md
