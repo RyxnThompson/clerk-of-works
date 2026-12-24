@@ -1,0 +1,11 @@
+# Who decides each gate of the loop. Only a person changes this file.
+# docs/explanation/who-decides.md says what it means. The story command reads it from main.
+
+# The one account whose approval counts. Never one that agents use.
+owner = "RyxnThompson"
+
+# "person" is the only accepted value: rules decide no gate yet.
+[gates]
+plan = "person"
+merge = "person"
+release = "person"
