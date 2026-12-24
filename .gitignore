@@ -135,6 +135,11 @@
 !/tools/loop_guard/config.toml
 !/tools/loop_guard/loop-guard.yml
 !/tools/loop_guard/loop-guard-main.yml
+!/tools/main_check/
+!/tools/main_check/*.py
+!/tools/main_check/README.md
+!/tools/main_check/config.toml
+!/tools/main_check/main-check.yml
 
 # endregion
 
