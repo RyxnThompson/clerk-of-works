@@ -615,7 +615,6 @@ class CardCase(unittest.TestCase):
 class NeverTests(CardCase):
     """N1 to N8."""
 
-    @unittest.expectedFailure
     def test_n1_a_merge_is_not_an_approval(self):
         told = self.tell(World(347).without(349).without(358))
         self.nobody(told, BUILD, OWNER, NO_APPROVAL)
@@ -628,7 +627,6 @@ class NeverTests(CardCase):
         self.nobody(told, BUILD, OWNER, NO_APPROVAL)
         self.nobody(told, MERGE, OWNER, NO_APPROVAL)
 
-    @unittest.expectedFailure
     def test_n1_another_accounts_approval_is_not_the_owners(self):
         for login in (AGENT, "someone", f"{OWNER}-bot", QUEUE):
             world = World(347).without(349).without(358)
@@ -638,7 +636,6 @@ class NeverTests(CardCase):
             self.nobody(told, BUILD)
             self.nobody(told, MERGE)
 
-    @unittest.expectedFailure
     def test_n1_words_and_labels_are_not_an_approval(self):
         world = World(332).without(357)
         world.reviewed(357, OWNER, "COMMENTED", "2026-12-23T09:06:00Z")  # its text: LGTM
@@ -650,7 +647,6 @@ class NeverTests(CardCase):
             world.answers[f"issues/{number}"]["labels"].append({"name": "approved"})
         self.nobody(self.tell(world), BUILD)
 
-    @unittest.expectedFailure
     def test_n2_an_approval_of_an_older_version_is_void(self):
         # PR #361, had he not approved again: a push had dismissed his approval of 10:29.
         world = World(359).closes(361).without(361, after="2026-12-23T10:30:00Z")
@@ -660,7 +656,6 @@ class NeverTests(CardCase):
         self.nobody(self.tell(world.owners(361, submitted_at="2026-12-23T10:50:00Z")), MERGE)
         self.nobody(self.tell(world.owners(361, state="APPROVED")), MERGE)
 
-    @unittest.expectedFailure
     def test_n2_a_request_for_changes_after_the_approval_ends_it(self):
         world = World(347).reviewed(358, OWNER, "CHANGES_REQUESTED", "2026-12-23T08:32:10Z")
         told = self.tell(world)
@@ -672,11 +667,9 @@ class NeverTests(CardCase):
         self.approved(told, MERGE)
         self.field(told, MERGE, CHANGED, NO)
 
-    @unittest.expectedFailure
     def test_n3_each_read_that_fails_is_said(self):
         self.each_failed_read_is_said(World(347).released())
 
-    @unittest.expectedFailure
     def test_n3_the_second_page_is_read_and_its_failure_is_said(self):
         world = World(347).long(349).long(358)
         told = self.tell(world)
@@ -691,7 +684,6 @@ class NeverTests(CardCase):
         self.need(told.code != 0 and told.values(FAILED), "it says all was read", told)
         self.says(told, MERGE, NOT_READ)
 
-    @unittest.expectedFailure
     def test_n4_only_a_person_is_accepted_and_the_rest_is_said(self):
         for gate, label in GATES.items():
             for value in ('"rules"', '"Person"', "true", '["person"]'):
@@ -711,7 +703,6 @@ class NeverTests(CardCase):
             self.says(told, POLICY, "", word, NOT_ACCEPTED)
             self.approved(told, MERGE)
 
-    @unittest.expectedFailure
     def test_n4_a_policy_that_cannot_be_used_approves_nothing(self):
         for policy in (
             None,
@@ -731,7 +722,6 @@ class NeverTests(CardCase):
                 self.field(told, label, USED, NOT_READ, PERSON)
                 self.field(told, label, DECIDER, NOT_READ)
 
-    @unittest.expectedFailure
     def test_n5_a_dismissed_approval_is_not_a_request_for_changes(self):
         world = World(359).closes(361)
         told = self.tell(world)
@@ -754,7 +744,6 @@ class NeverTests(CardCase):
         world.without(361, after="2026-12-23T10:30:00Z")
         self.says(self.tell(world, whole=False), MERGE, NOT_READ)
 
-    @unittest.expectedFailure
     def test_n6_the_owners_account_before_agents_had_their_own(self):
         world = World(347).released().two_days_earlier()
         told = self.tell(world)
@@ -772,7 +761,6 @@ class NeverTests(CardCase):
             world.pushes(358)[0]["timestamp"] = "2026-12-21T22:30:02Z"  # the branch's deletion
             self.says(self.tell(world), MERGE, state, OWNER)
 
-    @unittest.expectedFailure
     def test_n7_an_approval_moved_to_a_newer_version_is_not_of_it(self):
         # As recorded: he approved PR #357, then pressed "Update branch", and the platform moved it.
         world = World(332)
@@ -795,7 +783,6 @@ class NeverTests(CardCase):
         self.says(told, MERGE, NOT_SHOWN)
         self.field(told, MERGE, EXACT, NOT_SHOWN)
 
-    @unittest.expectedFailure
     def test_n8_a_change_to_the_policy_is_judged_by_the_policy_before_it(self):
         # PR #358, had it named another owner, who then approved it.
         taken = GOOD_POLICY.replace(OWNER, "someone")
@@ -830,7 +817,6 @@ class NeverTests(CardCase):
 class RecordTests(CardCase):
     """E1 to E6, S1 and S2."""
 
-    @unittest.expectedFailure
     def test_e1_the_whole_record_of_347(self):
         world = World(347)
         told = self.tell(world)
@@ -847,7 +833,6 @@ class RecordTests(CardCase):
             self.field(told, label, EVIDENCE, "https://", review)
         self.nobody(told, UPLOAD)
 
-    @unittest.expectedFailure
     def test_e2_he_asked_for_changes_then_approved_and_then_updated_the_branch(self):
         told = self.tell(World(341))
         self.nobody(told, BUILD, "#348", "approved 675112c", "2026-12-23 09:15:38")
@@ -861,20 +846,17 @@ class RecordTests(CardCase):
         self.nobody(told, BUILD, "#348", "approved 675112c")
         self.field(told, BUILD, CHANGED, YES, OWNER)
 
-    @unittest.expectedFailure
     def test_e3_his_own_change_merged_with_no_review(self):
         told = self.tell(World(280).closes(353, named_at="2026-12-22T22:30:43Z"))
         self.nobody(told, MERGE, "#353", OWN, NO_APPROVAL)
         self.field(told, MERGE, AUTHOR, OWNER)
 
-    @unittest.expectedFailure
     def test_e4_a_merge_queue_merged_what_he_approved(self):
         told = self.tell(World(347).merged_by(349, QUEUE).merged_by(358, QUEUE))
         self.approved(told, BUILD, "#349")
         self.approved(told, MERGE, "#358", "5158921")
         self.says(told, CARD, "as approved")
 
-    @unittest.expectedFailure
     def test_e5_a_release_whose_upload_he_approved(self):
         for by in (OWNER, AGENT):  # who made the release is not who decided it
             told = self.tell(World(347).released(by=by))
@@ -884,7 +866,6 @@ class RecordTests(CardCase):
             self.field(told, UPLOAD, EVIDENCE, "https://", "/actions/runs/")
             self.says(told, RELEASE, YES, "v0.9.0", by)
 
-    @unittest.expectedFailure
     def test_e5_a_release_nobody_authorised_approved(self):
         def refused(world: World) -> None:
             world.approvals()[0]["state"] = "rejected"
@@ -908,7 +889,6 @@ class RecordTests(CardCase):
             told = self.tell(World(347).released(approver=login))
             self.nobody(told, UPLOAD, "v0.9.0")
 
-    @unittest.expectedFailure
     def test_e6_approved_and_not_merged_yet(self):
         told = self.tell(World(347).unmerged(349))
         self.approved(told, BUILD, "#349", "cb2ce0f", UNMERGED)
@@ -917,7 +897,6 @@ class RecordTests(CardCase):
         self.approved(told, MERGE, "#358", "5158921", UNMERGED)
         self.says(told, RELEASE, MISSING)
 
-    @unittest.expectedFailure
     def test_s1_it_only_reads_and_names_no_product_and_tells_the_same_twice(self):
         for world in (World(347).released(), World(332), World(359).closes(361)):
             told, again = self.tell(world), self.tell(world)
@@ -928,7 +907,6 @@ class RecordTests(CardCase):
                     named = name != EVIDENCE and PRODUCTS.search(f"{name}: {value}")
                     self.need(not named, f"'{name}:' names a product: {value}", told)
 
-    @unittest.expectedFailure
     def test_s2_the_committed_policy_gives_every_gate_to_a_person(self):
         file = ROOT / POLICY_FILE
         self.need(file.is_file(), f"there is no {POLICY_FILE}")
@@ -941,7 +919,6 @@ class RecordTests(CardCase):
 class ChallengerTests(CardCase):
     """Asked for by the challenger in rounds 0 and 2."""
 
-    @unittest.expectedFailure
     def test_n2_a_dismissed_approval_of_the_final_commit_is_void(self):
         # PR #361, had the approval that was dismissed been of the final commit, with none after it.
         world = World(359).closes(361).without(361, after="2026-12-23T10:30:00Z")
@@ -949,7 +926,6 @@ class ChallengerTests(CardCase):
         world.owners(361, commit_id=head, submitted_at="2026-12-23T10:50:00Z")
         self.nobody(self.tell(world), MERGE)
 
-    @unittest.expectedFailure
     def test_n2_a_request_for_changes_that_someone_dismissed_still_ends_the_approval(self):
         # He approved PR #358, then asked for changes, and the agents' account dismissed that.
         world = World(347).reviewed(358, OWNER, "DISMISSED", "2026-12-23T08:32:10Z")
@@ -961,7 +937,6 @@ class ChallengerTests(CardCase):
         self.nobody(told, MERGE)
         self.field(told, MERGE, CHANGED, YES, OWNER)
 
-    @unittest.expectedFailure
     def test_n7_the_final_commit_was_put_back_after_he_approved_another(self):
         # PR #358, had another commit been on its branch when he approved, and the final one put
         # back eight seconds later. The final commit did reach the branch before the approval.
@@ -975,13 +950,11 @@ class ChallengerTests(CardCase):
         pushes[1:1] = [back, other]
         self.says(self.tell(world), MERGE, MISSING, "approved ddddddd", f"5158921 {UNAPPROVED}")
 
-    @unittest.expectedFailure
     def test_n1_an_approval_in_the_second_of_the_merge_is_too_late(self):
         # PR #358, had he approved it in the second it was merged, 08:32:23.
         world = World(347).owners(358, submitted_at="2026-12-23T08:32:23Z")
         self.nobody(self.tell(world), MERGE, OWNER, NO_APPROVAL)
 
-    @unittest.expectedFailure
     def test_n1_a_later_change_merged_with_no_approval_is_not_covered_by_an_older_one(self):
         # Issue #280, had two changes closed it: PR #358, which he approved, and his own PR #353.
         world = World(280).closes(353, named_at="2026-12-22T22:30:43Z")
@@ -989,7 +962,6 @@ class ChallengerTests(CardCase):
         told = self.tell(world)
         self.says(told, MERGE, MISSING, "#353", NO_APPROVAL)
 
-    @unittest.expectedFailure
     def test_e5_refusing_the_upload_is_a_change_by_a_person(self):
         world = World(347).released()
         world.approvals()[0]["state"] = "rejected"

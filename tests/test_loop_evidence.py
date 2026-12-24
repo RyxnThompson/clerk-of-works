@@ -179,6 +179,17 @@ class RunningTests(EvidenceCase):
         self.assertEqual(code, 1)
         self.assertEqual(out, "begun\nevals: FAIL: it ran out of time and was stopped\n")
 
+    def test_each_step_has_its_own_limit_and_the_option_wins(self):
+        self.assertEqual(list(evidence_steps.LIMITS), list(evidence_steps.STEPS))
+        given = []
+        stand_in = lambda branch, name, limit: given.append(limit) or evidence._record("pass")  # noqa: E731
+        with mock.patch.object(evidence, "run_step", stand_in):
+            for step in evidence_steps.STEPS:
+                self.call(step)
+            self.call("coverage", "--limit", "7")
+        self.assertEqual(given, [540, 540, 540, 1500, 540, 5400, 540, 540, 7])
+        self.assertIn("540 seconds, but 1500 for coverage and 5400 for mutation.", evidence.HELP)
+
     def test_an_interrupted_step_has_no_result_and_runs_again(self):
         with mock.patch("clerk_of_works.gate.run_in_group", side_effect=KeyboardInterrupt):
             said = self.call("lint")
