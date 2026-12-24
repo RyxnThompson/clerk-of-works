@@ -34,7 +34,7 @@ No command can show that a build does not cheat. These still pass:
 - a build that forges what its test's temporary folder holds, or puts a link there while the test uses it. The test could then read or write one of your files
 - a test that already passed before the build, which shows nothing
 - an approved test that runs the build's text in a disguised way
-- an approved test that leaves the check to a program the command does not see as the tests' own. A build can replace the modules that program imports. Examples are text for `python -c`, a script on standard input or named there for `xargs`, and a path that a shell works out from a variable
+- an approved test that leaves the check to a program the command does not see as the tests' own. A build can replace the modules that program imports. Examples are text for `python -c`, a script on standard input or named there for `xargs`, one that another tool such as `find` or `flock` starts, and a path that a shell works out from a variable
 - a build that could write to your git folder, where it can move the base.
 
 Whether a program can break out through a fault in Linux itself was not tried.
@@ -45,7 +45,7 @@ So try cases of your own, and look for the fourth and fifth when you approve tes
 
 - Use Python's `unittest`, in a file under `tests/` or `test/` at the top of the repository.
 - Import only Python's own modules and files of that folder. Start the build with `subprocess`, never by importing it. Text that is run as code, and a pickle that names a class or function, are turned away too.
-- Check results in the test itself. If a program of the tests' own files must check, start it with `python -I`. Without it the answer is `could not judge:`, with the file and line, also when the command first changes to the tests' folder.
+- Check results in the test itself. If a program of the tests' own files must check, start it with `python -I`. Without it the answer is `could not judge:`, with the file and line. That is so too if the command first goes to the tests' folder, with `env -C` or with `cd` in `sh -c`.
 - Make temporary folders in the test or its `setUp`. A program can write only to the folder of its own test, not to one made in `setUpClass` or as the file loads.
 - Expect no network, not even between two programs or between a test and a server it started. Your home folder, the repository and the temporary folders are hidden from programs. Other files on the machine can be read, not changed. What a program leaves running ends with its test.
 - Stop a program with `terminate()`, `kill()` or `send_signal()`. A signal sent with `os.kill` does not reach it.

@@ -21,7 +21,10 @@ def end_with_the_judge(line: int) -> None:
 
 
 def main(said: str, *words: str) -> int:
-    # The program runs as the same user: without this it could hold this process still.
+    # As it was given: Python adds a variable of its own where none sets the language.
+    given = os.fsdecode(Path("/proc/self/environ").read_bytes()).split("\0")[:-1]
+    # The program runs as the same user: without this it could hold this process still. After it,
+    # only root can read the file above.
     ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE
     folder = os.open(said, os.O_PATH)
     with socket.socket(socket.AF_UNIX) as joined:
@@ -30,8 +33,6 @@ def main(said: str, *words: str) -> int:
     os.close(folder)
     # Said before the program runs, so the program cannot be first with an answer of its own.
     os.write(line, b"started\n" if shutil.which(words[0]) else b"it is hidden there\n")
-    # As it was given: Python adds a variable of its own where none sets the language.
-    given = os.fsdecode(Path("/proc/self/environ").read_bytes()).split("\0")[:-1]
     env = dict(variable.split("=", 1) for variable in given)
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     if not (program := os.fork()):

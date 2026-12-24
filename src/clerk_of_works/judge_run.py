@@ -58,9 +58,9 @@ SHELL, IS_PYTHON = re.compile(r"(ba|da|k|z)?sh"), re.compile(r"python[\d.]*")
 # Python's words, joined by NUL: options but for -I and -c, then a module or a script, and the rest.
 PYTHON_RUNS = r"(?s)(?:--c[^\0]+s\0[^\0]*\0|--[^\0]+\0|-[^-\0ImcWX]*(?:[WX]\0?[^\0]*)?\0)*"
 PYTHON_RUNS += r"(?:-[^-\0ImcWX]*m\0?([^\0]*)|(?:--\0|(?!-))([^\0]+))(.*)"
-# The same for `env`: options and variables, then the last folder that `-C` or `--chdir` names.
-ENV_GOES = r"(?s)(?:(?:-[i0v]*[uCa]\0[^\0]*|--[uca][^\0=]*\0[^\0]*|-[^\0]*|[^\0]*=[^\0]*|)\0)*"
-ENV_GOES += r"(?:-[i0v]*C\0?|--c[^\0=]*[=\0])([^\0]+)"
+# Options of `env` that take a value, and what can stand in a shell before a command.
+ENV_TAKES = re.compile(r"(?s)-[i0v]*([uCa])(.*)|--([uca])[^=]*(=.*)?")
+BEFORE = re.compile(r"|[{!]|\w+=.*|if|then|elif|else|while|until|do|time|command|builtin", re.S)
 CANNOT = ("preexec_fn", "pass_fds", "user", "group", "extra_groups", "umask")
 PASSED_ON = ("bufsize", "universal_newlines", "encoding", "errors", "text", "pipesize")
 
@@ -96,11 +96,23 @@ def go_to(folders: list[str], to: str) -> list[str]:
     return list(dict.fromkeys([*folders, *filter(os.path.isdir, found)]))
 
 
+def find_env_folder(words: list[str]) -> str:
+    """The folder that `env` goes to, given these words, or ""."""
+    to, left = "", iter(words)
+    for word in left:
+        if word and word[0] != "-" and "=" not in word:
+            break
+        if takes := ENV_TAKES.fullmatch(word):
+            value = takes[2] or (takes[4] or "")[1:] or next(left, "")
+            to = value if (takes[1] or takes[3]) in "Cc" else to
+    return to
+
+
 def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
     """The file or folder in `tests` that this command runs as a program without `python -I`, or "".
     A path starts at one of `folders`, or where the command goes from there. What a shell works out
     for itself is not seen."""
-    runs = [x for x in words if not re.match(r"$|-|\w+=", x)][:1]
+    runs = list(itertools.dropwhile(BEFORE.fullmatch, words))[:1]
     for at, word in enumerate(words):
         left, name = words[at + 1 :], os.path.basename(word)
         ends_at = [os.path.basename(os.path.realpath(os.path.join(x, word))) for x in folders]
@@ -112,10 +124,10 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
             at_c = next((n for n, x in enumerate(left) if re.fullmatch(r"-\w*c", x)), len(left))
             text = [x for x in left[at_c:] if x[:1] not in ("-", "+")][:1]
             runs += [x for x in left[:at_c] if x[:1] not in ("-", "+")][:1]
-            for command in re.split(r"[;&|()<>\n]", text[0]) if text else ():
+            for command in re.split(r"[;&|()<>\n]", text[0].replace("\\\n", " ")) if text else ():
                 said = [x for x in re.split(r"[\s'\"]+", command) if x and x != "exec"]
-                goes = [n for n, x in enumerate(said) if x in ("cd", "pushd")][:1]
-                for to in [x for n in goes for x in said[n + 1 :] if x[0] != "-"][:1]:
+                first, *more = [*itertools.dropwhile(BEFORE.fullmatch, said), ""]
+                for to in [x for x in more if x[:1] not in ("-", "")][: first in ("cd", "pushd")]:
                     folders = go_to(folders, to)
                 runs.append(find_own_program(said, folders, tests))
         elif ran and any(map(IS_PYTHON.fullmatch, (name, *ends_at))):
@@ -128,10 +140,9 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
         elif name in ("env", "timeout", "nice", "nohup", "setsid"):
             cut = r"[\s'\"]+|^-\w*S|^--s[^=]*="  # `env -S` has a whole command in one word
             apart = [re.split(cut, x) if " " in x else [x] for x in left]
-            goes = re.match(ENV_GOES, "\0".join(itertools.chain(*apart))) if name == "env" else None
-            folders = go_to(folders, goes[1]) if goes else folders
-            skip = goes[1] if goes else ""
-            runs += [x for x in left if "/" in x and "=" not in x and x[0] != "-" and x != skip][:1]
+            to = find_env_folder([*itertools.chain(*apart)]) if name == "env" else ""
+            folders = go_to(folders, to) if to else folders
+            runs += [x for x in left if "/" in x and "=" not in x and x[0] != "-" and x != to][:1]
             runs += [find_own_program(x, folders, tests) for x in apart if len(x) > 1]
     paths = (os.path.realpath(os.path.join(top, x)) for x in filter(None, runs) for top in folders)
     return next((p for p in paths if Path(p).is_relative_to(tests) and os.path.exists(p)), "")
@@ -452,6 +463,8 @@ def run(asked: dict, say) -> None:
 
 def main(file: str, line: int) -> None:
     asked = json.loads(Path(file).read_text())
+    if asked.get("above", os.getppid()) != os.getppid():
+        return  # Clerk was killed before this process was set to end with it
     os.set_inheritable(line, False)
     lock = threading.Lock()
 

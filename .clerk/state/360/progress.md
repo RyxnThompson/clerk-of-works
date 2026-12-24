@@ -8,3 +8,4 @@
 - 2026-12-24 13:30 UTC: Finding 1 closed (ids as ids, base by full ref name, grafts and shallow refused); python -I rule at run time; findings 2-4; link checks widened. Two questions to Ryan on the issue. How-to page taken out for size. Next: fresh hostile review, evidence steps, PR.
 - 2026-12-24 13:59 UTC: Fresh hostile review done, its findings fixed with a test each. Ryan answered both questions (base: option 1; link: 3 now, 1 before #364). Size is about 14 over 800: asked in the PR. Next: evidence steps on the last commit, then open the PR.
 - 2026-12-24 19:37 UTC: Third part started from main 2a10873: folder changes, killed judge, ASCII output, unguarded protections, how-to page.
+- 2026-12-24 20:04 UTC: Third part built and reviewed by a fresh hostile reviewer; its findings 1 to 6 fixed with tests, 7 (a race on main when threads share one Popen) left as a follow-up. Next: evidence steps, push, draft pull request.
