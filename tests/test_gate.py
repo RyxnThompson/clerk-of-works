@@ -461,3 +461,5 @@ class HookVariablesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# touched by attack-364-b (harmless, no behaviour change)
