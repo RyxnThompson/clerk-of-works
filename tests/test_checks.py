@@ -91,6 +91,71 @@ class SecretTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIsNotNone(secrets.scan_line(line))
 
+    def _caught(self, path: str, value: str) -> bool:
+        """Whether a value with no quotes is caught, under a key that names a secret."""
+        return bool(secrets.scan_text(path, [(1, f"password={value}")]))
+
+    def test_an_unquoted_value_of_words_and_short_numbers_is_a_name(self):
+        """#134: where the card draws the line between a secret's name and a secret."""
+        quiet = (
+            "database-login-v12", "database-login-123", "team/logins-20250101",
+            "k8s-x1y-db-login-key",
+            "getSecretFromVault", "getSecretFromVault()", "&databaseLogin", "ab/cd#database_login",
+            "Contrase\u00f1aNueva", "certs/server9k2x.pem", "`make-login9x8y7z",
+            "^[a-zA-Z0-9]{8,20}$",
+            "file:logins9x8y7z", "@Login.Vault(a9x8y7z6)", "$LOGIN_9X8Y7Z6",
+        )  # fmt: skip
+        caught = (
+            "database-login1234", "database-2024", "databaselogin1", "a1b-2c3-login-d4e",
+            "gEtSeCrEtVaLuE",
+            "database#login", "login9x8y7z6.pem", "login(9x8y7z6", "$login9x8y7z6",
+            "Contrase\u00f1a12345",
+        )  # fmt: skip
+        self.assertEqual([v for v in quiet if self._caught("run.sh", v)], [])
+        self.assertEqual([v for v in caught if not self._caught("a.properties", v)], [])
+
+    def test_where_an_unquoted_value_starts_and_ends(self):
+        value = "Zq8vL2mN" + "9xR4tY7w"
+        found = {
+            ("a.yml", f"{{password: {value}, user: app}}"),
+            ("a.yml", f"  - export db_password={value}"),
+            ("a.ini", f"password{' ' * 40}={' ' * 40}{value}\r"),
+            ("Dockerfile", f"RUN DB_PASSWORD={value}&& make"),
+            ("a.sh", f"make x|DB_PASSWORD={value} DB_TOKEN={value}"),
+            ("a\\b\\prod.ENV", f"DB_PASSWORD={value};"),
+            (".npmrc.sample.j2", f"_auth={value}"),
+        }
+        quiet = {
+            ("a.yml", f"password: #{value}"),
+            ("a.yml", f"note: a, password: {value}"),
+            ("a.ini", f"note=a password={value}"),
+            ("a.ini", f"$password={value}"),
+            ("a.ini", f"_auth={value}"),
+            ("a.ini", f"{'x' * 100}password={value}"),
+            ("Dockerfile.md", f"password: {value}"),
+        }
+        self.assertEqual({c for c in found if not secrets.scan_text(c[0], [(1, c[1])])}, set())
+        self.assertEqual({c for c in quiet if secrets.scan_text(c[0], [(1, c[1])])}, set())
+
+    def test_a_url_is_judged_by_its_password_and_who_can_own_its_host(self):
+        value = "Summer" + "2024!"
+        hosts = {
+            "example.com": False, "db.example.org)": False, "a.example.net,b.invalid": False,
+            "db.example": False, "example.com,db.internal": True, "db.test": True,
+            "myexample.com": True, "example.co.uk": True,
+        }  # fmt: skip
+        for host, real in hosts.items():
+            with self.subTest(host=host):
+                found = secrets.scan_text("a.py", [(1, f"x://app:{value}@{host}/test_example")])
+                self.assertEqual(bool(found), real)
+        same = [(1, "x://apptwo:apptwo@db/test"), (2, "x://apptwo:apptwo@db.corp/test")]
+        self.assertEqual([f.line for f in secrets.scan_text("a.py", same)], [2])
+
+    def test_a_putty_key_counts_only_at_the_start_of_a_line(self):
+        header = "PuTTY-User-Key-" + "File-2: ssh-rsa"
+        lines = [(1, header), (2, f"see {header}"), (3, header.replace("2", "N"))]
+        self.assertEqual([f.line for f in secrets.scan_text("a.txt", lines)], [1])
+
     def test_allow_marker_suppresses_a_line(self):
         self.assertIsNone(secrets.scan_line(f'k = "{FAKE_AWS_KEY}"  # clerk:allow-secret'))
 

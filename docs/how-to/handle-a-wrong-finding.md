@@ -10,7 +10,15 @@ Never use `git commit --no-verify` to get past one finding. It skips every check
 
 ## A value that looks like a secret but is not
 
-Add the comment `clerk:allow-secret` to that line. The marker applies only to that line.
+The way out depends on the file:
+
+| File                                                | What to do                                                                   | What it lets through                                    |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------- |
+| YAML, shell scripts and code                        | Add the comment `clerk:allow-secret` to the line                             | That line only                                          |
+| `.env`, `.properties`, `.ini`, Dockerfiles and JSON | Reword a sample first (`change-me`), or move the value out of the file       | Nothing                                                 |
+| The same, when neither is possible                  | A person adds the file to [`secrets_allow`](#a-file-that-cannot-hold-comments) | Every secret in that file, real cloud keys included |
+
+In `.env`, `.properties`, `.ini` and Dockerfiles a comment at the end of a line can become part of the value, and JSON has no comments.
 
 Only a person adds the marker. An agent that writes it through a file tool is refused and told to ask you. That refusal is an early guard, not the control: an agent can still get the text into a file another way, so every marker a change adds is listed at the end of `clerk check`, at commit and in CI:
 
@@ -24,9 +32,9 @@ Use placeholder values that do not look like real vendor keys (for example `EXAM
 
 ## A file that cannot hold comments
 
-For a file such as a JSON export with placeholder values, add its path to `secrets_allow` under `[paths]` in `.clerk/config.toml`.
+For a file such as a JSON export with placeholder values, add its path to `secrets_allow` under `[paths]` in `.clerk/config.toml`. This turns the whole secret check off for that file, real key formats too, so reword the value or move it out if you can.
 
-For a file type the red line forbids, such as a `.env` example that is safe, add its path to `forbidden_allow` under `[paths]`.
+For a file the red line forbids by name, such as a `.netrc` with no real login in it, add its path to `forbidden_allow` under `[paths]`. Its lines are still read for secrets.
 
 Agents cannot edit `.clerk/config.toml`, so a person makes these changes.
 

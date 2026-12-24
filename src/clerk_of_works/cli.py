@@ -478,8 +478,9 @@ def _print_exception_hints(blocking_rules: list[str], config: Config) -> None:
     if any(not accept.acceptable(rule, config) for rule in blocking_rules):
         print(
             "Red lines cannot be accepted. For a value that is not a real secret, add the "
-            "comment `clerk:allow-secret` to its line, or list the file in [paths] "
-            "secrets_allow; for a safe forbidden file, use [paths] forbidden_allow."
+            "comment `clerk:allow-secret` to its line in YAML, scripts and code; elsewhere, list "
+            "the file in [paths] secrets_allow. For a safe forbidden file, use [paths] "
+            "forbidden_allow."
         )
 
 
@@ -857,7 +858,7 @@ _FORBIDDEN_FILE_HELP = (
 _FLAGGED_VALUE_HELP = (
     "clerk: this rule is a red line, so it cannot be accepted by a commit trailer (CI cannot "
     "tell who wrote one). If the value is not a real credential, add the comment "
-    "`clerk:allow-secret` to the line, or, for a file that cannot hold comments, add its "
+    "`clerk:allow-secret` to its line in YAML, scripts and code. For any other file, add its "
     "path to [paths] secrets_allow in .clerk/config.toml. Both show up in review."
 )
 
