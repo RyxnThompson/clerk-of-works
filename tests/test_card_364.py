@@ -730,6 +730,12 @@ class CardTests(unittest.TestCase):
                     commit = self.repo.change({"src/a.py": after})
                     self.waits("N7", commit, f"`src/a.py` line 7, {SCANNERS}, {UNDER}")
 
+        with self.subTest("under one that comes after code with no letter or digit"):
+            before = text_of(*FILLER, f"''; # {LONG}", "x = 1")
+            self.repo.main = self.repo.change({"src/a.py": before})
+            commit = self.repo.change({"src/a.py": before.replace("x = 1", FLAW)})
+            self.waits("N7", commit, f"`src/a.py` line 7, {SCANNERS}, {UNDER}")
+
     @until_built
     def test_n7_a_new_line_that_holds_clerks_own_marker_waits_and_is_never_shown(self):
         value = "Zx9q" + "Lm2Vb7Rt"
@@ -746,6 +752,9 @@ class CardTests(unittest.TestCase):
         with self.subTest("a symbolic link, whose text Clerk reads"):
             commit = self.repo.change({"src/link": line}, mode="120000")
             self.waits("N7", commit, f"`src/link` line 1, {CLERKS}")
+        with self.subTest("a line that is not UTF-8"):
+            commit = self.raw("src/b.py", b"# \xe9\n" + line.encode() + b" \xe9\n")
+            self.waits("N7", commit, f"`src/b.py` line 2, {CLERKS}")
         with self.subTest("a line that holds both"):
             commit = self.repo.change({"src/a.py": f"{line} {LONG}"})
             both = (f"`src/a.py` line 1, {SCANNERS}", f"`src/a.py` line 1, {CLERKS}")
@@ -786,6 +795,14 @@ class CardTests(unittest.TestCase):
             person = {"GITHUB_ACTOR": PERSON, "GITHUB_TRIGGERING_ACTOR": PERSON}
             said = self.run_it(commit, github, **BY_HAND, **person)
             self.assert_answer("N7", PASSES, said, github, commit)
+
+    def raw(self, path: str, data: bytes) -> str:
+        """A commit on main that adds a file of these bytes, which need not be text."""
+        blob = self.repo.git("hash-object", "-w", "--stdin", text=data)
+        self.repo.git("read-tree", self.repo.main)
+        self.repo.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}")
+        tree = self.repo.git("write-tree")
+        return self.repo.git("commit-tree", tree, "-p", self.repo.main, "-m", "change")
 
     def lose(self, commit: str, path: str) -> None:
         """Take what `path` holds in `commit` out of the repository."""
@@ -829,6 +846,12 @@ class CardTests(unittest.TestCase):
         with self.subTest("made executable"):
             commit, github = self.pull({"src/a.py": text_of(*old)}, mode="100755")
             self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
+        pictures = {"a picture": b"\x89PNG\r\n\x1a\n\0\xff\xfe", "Latin-1": b"# \xe9\n"}
+        for name, data in pictures.items():
+            with self.subTest(name):
+                commit = self.raw("src/other", data)
+                github = GitHub(self, commit)
+                self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
         with self.subTest("a submodule, whose commit is not here"):
             commit, github = self.pull({"library": "x"}, mode="160000")
             self.lose(commit, "library")
@@ -859,6 +882,7 @@ class CardTests(unittest.TestCase):
             lines = [f"# {LONG}", *FILLER[: above - 1], *call]
             cases[f"above_{above}.py"] = (lines, above == 1)
         befores = {"code": ("x = 1  # ", False), "word": ("# why ", False), "none": ("# ", True)}
+        befores["signs"] = ("''; # ", True)
         befores["folds"] = ("# \u00df ", True)
         for name, (before, is_hidden) in befores.items():
             cases[f"under_{name}.py"] = ([before + LONG, FLAW], is_hidden)
