@@ -5,6 +5,7 @@ from unittest import mock
 from clerk_of_works import git
 from clerk_of_works.git import parse_diff
 from clerk_of_works.paths import matches, matches_any
+from tests.helpers import TempRepo
 
 
 class PathMatchingTests(unittest.TestCase):
@@ -53,6 +54,38 @@ class DiffParsingTests(unittest.TestCase):
         [change] = parse_diff(diff)
         self.assertTrue(change.deleted)
         self.assertEqual(change.removed, ["assert x"])
+
+
+class HunkTests(unittest.TestCase):
+    """Where two files on disk differ, which `clerk scan` asks of an old and a new version."""
+
+    def _hunks(self, old: bytes, new: bytes) -> list[git.Hunk]:
+        repo = self.enterContext(TempRepo())
+        names = [repo.root / "old.py", repo.root / "-new.py"]
+        for path, data in zip(names, (old, new), strict=True):
+            path.write_bytes(data)
+        # Settings and attributes that change what a diff prints.
+        repo.write(".gitattributes", "*.py binary\n")
+        repo.git("config", "diff.context", "3")
+        with mock.patch.dict("os.environ", {"GIT_DIFF_OPTS": "-u5"}):
+            return git.hunks(repo.root, *names)
+
+    def test_lines_added_taken_out_and_changed(self):
+        old = b"a\nb\nc\nd\ne\n"
+        self.assertEqual(
+            self._hunks(old, b"a\nX\nY\nc\ne\nf\n"), [(2, 1, 2, 2), (4, 1, 4, 0), (5, 0, 6, 1)]
+        )
+        self.assertEqual(self._hunks(old, old[2:]), [(1, 1, 0, 0)])
+        self.assertEqual(self._hunks(b"\0@@ -1 +1 @@\n", b"\0@@ -9 +9 @@\n"), [(1, 1, 1, 1)])
+
+    def test_nothing_differs(self):
+        self.assertEqual(self._hunks(b"a\nb\n", b"a\nb\n"), [])
+        self.assertEqual(self._hunks(b"a\nb\n", b"a\r\nb\r\n"), [])
+
+    def test_a_failure_is_an_error(self):
+        repo = self.enterContext(TempRepo())
+        with self.assertRaises(git.GitError):
+            git.hunks(repo.root, repo.root / "gone", repo.root / "gone-too")
 
 
 class GitTimeoutTests(unittest.TestCase):

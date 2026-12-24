@@ -15,7 +15,7 @@ Settings apply in order: built-in defaults, then [standards packs](#packs), then
 | Setting               | Default                                                   | Effect                                                                                                                                                                                  |
 | --------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[checks] fail_on`    | `"block"`                                                 | Only blocking findings fail a commit, CI or the stop guard; warnings are shown but let work through. `"warn"` makes warnings fail too. `clerk check --strict` does the same for one run |
-| `[checks] ci_fail_on` | `"block"` (`clerk init` writes `"warn"` for new projects) | `"warn"` makes warnings fail only in CI on a branch, for the lines it adds, so commits stay gentle while pull requests stay clean                                                       |
+| `[checks] ci_fail_on` | `"block"` (`clerk init` writes `"warn"` for new projects) | `"warn"` makes warnings fail only in CI on a branch, for the lines it adds, so commits stay gentle while pull requests stay clean. It counts for `clerk check` and `clerk scan` |
 
 The clerk recognises CI from `CI` (set by GitHub, GitLab, Bitbucket and CircleCI), `TF_BUILD` (Azure Pipelines), `JENKINS_URL` and `TEAMCITY_VERSION`.
 

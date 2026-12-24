@@ -3,6 +3,7 @@ import io
 import json
 import re
 import unittest
+from unittest import mock
 
 from clerk_of_works import accept, cli, hooks
 from clerk_of_works.config import load
@@ -64,6 +65,26 @@ class AcceptTests(unittest.TestCase):
             _commit_with_trailers(repo, "Add table")
             code, out = _cli(repo, "check", "--base", "main")
             self.assertEqual(code, 0, out)
+
+    def test_a_scan_that_did_not_run_has_no_id_and_a_trailer_does_not_clear_it(self):
+        with TempRepo() as repo:
+            repo.stage(".clerk/config.toml", '[checks]\nfail_on = "warn"\n')
+            repo.git("commit", "-q", "-m", "config")
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.stage("a.pyw", "a = 1\n")
+            repo.git("commit", "-q", "-m", "a\n\nClerk-Accepted: 0123456789 security-scan (no)")
+            with mock.patch("clerk_of_works.security.shutil.which", return_value=None):
+                code, out = _cli(repo, "scan", "--base", "main")
+                self.assertEqual(code, 1, out)
+                named, missing = out.splitlines()
+                self.assertIn("a.pyw [warn] security-scan: not read: ", named)
+                self.assertIn("Semgrep is not installed", missing)
+                self.assertNotIn(" | id: ", missing)
+                ident = named.rsplit(" | id: ", 1)[1]
+                self.assertEqual(_cli(repo, "accept", ident, "--reason", "why")[0], 0)
+                code, out = _cli(repo, "scan", "--base", "main")
+            self.assertIn("a.pyw [accepted] security-scan: accepted by the local list", out)
+            self.assertEqual((code, missing in out), (1, True), out)
 
     def test_red_lines_cannot_be_accepted_by_a_person_or_a_trailer(self):
         with TempRepo() as repo:

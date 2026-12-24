@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from clerk_of_works import caught, security
+from clerk_of_works import caught, git, security
 from clerk_of_works.config import CONFIG_PATH, load
 from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
@@ -283,6 +283,42 @@ class RealSemgrepTests(unittest.TestCase):
             self.assertEqual((finding.rule, finding.severity), ("security-scan", "warn"))
             self.assertIn("(Semgrep exit code 7): ", finding.message)
             self.assertIn("missing.yml", finding.message)
+
+
+OWN_RULES = """rules:
+  - {id: own-eval, languages: [python], severity: ERROR, message: e, pattern: eval(...)}
+  - {id: own-src, languages: [python], severity: ERROR, message: s, pattern: run(...),
+     paths: {include: ["/src/*.py"]}}
+"""
+
+
+@unittest.skipIf(shutil.which("semgrep") is None, "Semgrep is not installed")
+class OldVersionTests(unittest.TestCase):
+    """The scan of the old files judges as the scan of the new ones does."""
+
+    def _lines(self, before: dict[str, str], after: dict[str, str]) -> list[str]:
+        repo = self.enterContext(TempRepo())
+        repo.stage("rules/own.yml", OWN_RULES)
+        repo.stage(str(CONFIG_PATH), '[security]\nsemgrep_configs = ["rules/own.yml"]\n')
+        for files, message in ((before, "before"), (after, "after")):
+            for name, text in files.items():
+                repo.stage(name, text)
+            repo.git("commit", "-q", "-m", message)
+        changes = git.collect(repo.root, "base", "HEAD~1")
+        return [f"{f.path}:{f.line}" for f in security.scan(load(repo.root), changes)]
+
+    def test_a_comment_that_hid_a_flaw_is_taken_out(self):
+        flaw = "x = eval(a)\n"
+        for comment in ("# nosemgrep", "# nosemgrep: rules.own-eval", "# nosemgrep: own-eval"):
+            with self.subTest(comment):
+                self.assertEqual(
+                    self._lines({"a.py": f"{comment}\n{flaw}"}, {"a.py": flaw}), ["a.py:1"]
+                )
+
+    def test_a_rule_for_some_folders_only(self):
+        old = "a = 1\nrun(a)\n"
+        files = {"src/a.py": old, "b.py": old}
+        self.assertEqual(self._lines(files, {name: "a = 2\nrun(a)\n" for name in files}), [])
 
 
 if __name__ == "__main__":

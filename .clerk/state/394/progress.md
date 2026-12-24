@@ -1,0 +1,6 @@
+# 394: A security flaw is left out of the scan when the change edits any line of it but the first
+
+- 2026-12-24 22:11 UTC: Claimed (comment 8047755941), branch claude/stoic-meitner-iklset. Design: unread.py (which files, why not read), security.py (old-version comparison, errors), git.py hunks(), cli _scan/_accept. rules.py is not on the card's list: its words are a follow-up.
+- 2026-12-24 22:12 UTC: Found: old scan runs with cwd=temp folder and the rule file by full path; check_id prefix then differs, so compare its last part. Semgrep knows shebangs by basename, also after env and env -S; python3.12 is not known. Endings match by endswith, case-sensitive. To test: a deleted '# nosemgrep: rules.x' line above a flaw. False block: scope-fence on a scratchpad copy with a ../ path. Next: write unread.py, git.hunks, security.py, cli.py, tests, eval case, pages, changelog.
+- 2026-12-24 22:15 UTC: Code written (unread.py, git.hunks, security.py, cli.py); card tests pass except the configuration row. Now: own tests, eval case, 8 pages, changelog; then fresh sub-agent, evidence, push, PR.
+- 2026-12-24 22:25 UTC: Committed the build; whole suite passes. Next: fresh sub-agent attacks N1 to N8, then merge main, evidence steps, push, PR.

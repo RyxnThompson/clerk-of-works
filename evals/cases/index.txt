@@ -159,6 +159,7 @@ marker-without-ticket.toml commit expect=["todo-without-ticket"]
 marker-written-by-shell-redirection-still-reported.toml branch expect=[]
 must-report-branches-git-cannot-merge.toml multi-branch expect=["conflict-unchecked"] pins={"conflict-unchecked": {"message_contains": "git merge-tree failed", "severity": "warn"}}
 must-report-merge-gate-with-no-test-command.toml multi-branch expect=["merge-gate"] pins={"merge-gate": {"message_contains": "the combined code was not tested", "severity": "warn"}}
+must-report-program-the-scanner-cannot-read.toml scan expect=["security-scan"] pins={"security-scan": {"message_contains": "not read: the scanner does not know .pyw files", "severity": "warn"}}
 must-report-scan-without-semgrep.toml scan expect=["security-scan"] pins={"security-scan": {"message_contains": "no security analysis ran", "severity": "block"}}
 must-report-staged-changes-git-cannot-list.toml commit expect=["not-checked"] pins={"not-checked": {"message_contains": "git-failed", "severity": "block"}}
 oversized-change.toml commit expect=["change-size", "untested-change"]
