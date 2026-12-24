@@ -502,7 +502,13 @@ class DecidingProcessTests(Asks):
             patch.start()
             self.addCleanup(patch.stop)
         self.said: list[tuple[str, str, str]] = []
-        self.place = {"way": ["unshare"], "hide": [], "keep": [], "work": str(self.work)}
+        self.place = {
+            "way": ["unshare"],
+            "hide": [],
+            "keep": [],
+            "work": str(self.work),
+            "path": [],
+        }
 
     def say(self, what: str, name: str = "", why: str = "") -> None:
         self.said.append((what, name, why))
@@ -852,6 +858,19 @@ class Never(unittest.TestCase):
             "a file that nobody may open and wait for": f"mount --bind '{waits}' /etc/hostname",
         }
         self.check_where_mounted(cases, "exit 7")
+
+    def test_a_hidden_folder_that_python_looks_in_is_there_and_empty(self):
+        """Python 3.15 says as it starts that a folder named in a `.pth` file is not there, so an
+        honest test that reads what its program says failed."""
+        hidden = self.work / "a repository/src"
+        hidden.mkdir(parents=True)
+        (hidden / "secret.py").write_text("")
+        with mock.patch.object(sys, "path", ["", "no/such", *sys.path, str(hidden)]):
+            self.find_a_way()
+        look = ["sh", "-c", 'cd "$1" && ls -A && ! touch new 2>/dev/null', "sh", str(hidden)]
+        with self.isolated()(look, stdout=-1, stderr=-2) as program:
+            said = program.communicate(timeout=60)[0]
+        self.assertEqual((0, b"", []), (program.returncode, said, self.said))
 
     def test_no_mount_stays_writable_whatever_lies_over_it(self):
         one = "mount -t tmpfs -o mode=0777 tmpfs /srv"

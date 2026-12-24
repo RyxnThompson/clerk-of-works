@@ -197,7 +197,8 @@ def find_place(case: Case, work: str) -> dict:
     # A folder of Python's is shown again, unless something else that is hidden is inside it.
     python = [p for p in find_python() if within(p, hide) and not any(within(h, {p}) for h in hide)]
     keep = [*sorted(python), *(f"{work}/{name}" for name in ("tree", "home", "own", "tmp/0"))]
-    return {"way": [], "hide": sorted(hide), "keep": keep, "work": work}
+    path = [p for p in sys.path if os.path.isabs(p) and os.path.isdir(p)]
+    return {"way": [], "hide": sorted(hide), "keep": keep, "work": work, "path": path}
 
 
 def isolate(case: Case, place: dict, allow_sudo: bool) -> None:

@@ -70,6 +70,8 @@ def isolated(place: dict, what: dict) -> list[str]:
         empty = f"mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs {new}{path}"
         steps.append(f"[ ! -d {new}{path} ] || {empty}")
     steps += [f": > {new}{path}\nmount --bind {path} {new}{path}" for path in DEVICES]
+    # Hidden folders that Python looks in are there, empty: from 3.15 it says so if one is not.
+    steps += [f"mkdir -p {new}{quote(path)}" for path in place["path"]]
     for path in map(quote, [*place["keep"], what["said"], what["writable"]]):
         steps.append(f"mkdir -p {new}{path}\nmount --bind {path} {new}{path}")
     user = f"--reuid={os.getuid()} --regid={os.getgid()} --clear-groups"
@@ -105,9 +107,8 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
             paths = [name.replace(".", "/") for name in (module, *more)]
             runs = [*runs, script, *more, *paths, *(f"{path}.py" for path in paths)]
             # `tests.x.Card` is a part of tests/x.py or of tests/x/__init__.py.
-            parts = [x.split(".")[:end] for x in more if "/" not in x for end in range(-1, -4, -1)]
-            above = ["/".join(names) for names in parts if names]
-            runs += [f"{x}{end}" for x in above for end in (".py", "/__init__.py")]
+            parts = [x.split(".")[:end] for x in more if "/" not in x for end in (-1, -2, -3)]
+            runs += ["/".join(x) + end for x in parts if x for end in (".py", "/__init__.py")]
         elif name in ("env", "timeout", "nice", "nohup", "setsid"):
             runs += [x for x in left if "/" in x and "=" not in x][:1]
     paths = (os.path.realpath(os.path.join(top, x)) for x in filter(None, runs) for top in folders)
@@ -259,8 +260,7 @@ class Isolated(REAL):
                 self.judge.stop(f"starts a program with {name}, which cannot be isolated")
         self.folder, self.signalled = self.judge.folder, False
         self.said = f"{self.judge.place['work']}/said/{next(self.judge.numbers)}"
-        what = self.describe(asked)
-        self.look_for_own_program(what)
+        self.look_for_own_program(what := self.describe(asked))
         command = isolated(self.judge.place, what)
         self.line = open_line(self.said)
         given = {name: asked[name] for name in PASSED_ON if name in asked}
