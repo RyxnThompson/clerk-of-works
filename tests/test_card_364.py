@@ -83,7 +83,7 @@ class Repo:
         for who in ("AUTHOR", "COMMITTER"):
             self.env |= {f"GIT_{who}_NAME": "T", f"GIT_{who}_EMAIL": "t@example.invalid"}
         self.git("init", "-q", "-b", BRANCH)
-            self.git("config", "core.protectNTFS", "false")
+        self.git("config", "core.protectNTFS", "false")
         self.main = self.change(FILES, parent="")
 
     def git(self, *command: str, text: bytes = b"") -> str:
