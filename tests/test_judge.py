@@ -745,6 +745,9 @@ class Never(unittest.TestCase):
             file = self.work / "tree/judged" / name
             file.parent.mkdir(exist_ok=True)
             file.write_text("")
+        for link in ("tmp/0/py", "tree/tools/py"):
+            (self.work / link).symlink_to(sys.executable)
+        (self.work / "tree/judged/more/x.py").write_text("")
         (self.work / "tmp/0/link.py").symlink_to(self.work / "tree/judged/read.py")
         file, py = f"{self.work}/tree/judged/read.py", sys.executable
         seen = [
@@ -752,7 +755,12 @@ class Never(unittest.TestCase):
             [py, "-X", "utf8", file], [py, "-sEm", "judged.read"], [py, "-mjudged.read"],
             [py, "-m", "judged.more"], [py, "judged/more"], ["python3", "--version", file],
             [py, "-m", "unittest", "-v", "judged.read"], [py, "-m", "trace", "-t", file],
-            [py, "-m", "unittest", "judged.read.Card"], ["env", "A=/b", "judged/check.sh"],
+            [py, "--", file], [py, "-B", "--", "judged/read.py"], [py, "-m", "judged.more.x"],
+            [py, "--check-hash-based-pycs", "never", file], ["env", "-S", f"python3 {file}"],
+            ["env", "-S", f"python3 -B '{file}' x"], ["env", f"-S{py} {file}"],
+            ["env", "-i", f"--split-string=A=b python3 {file}"], [f"{self.work}/tmp/0/py", file],
+            ["tools/py", "judged/read.py"], [py, "-m", "unittest", "judged.read.Card"],
+            ["env", "A=/b", "judged/check.sh"],
             ["timeout", "9", "judged/check.sh"],
             [file], ["sh", "judged/check.sh"], ["bash", "-e", "judged/check.sh"],
             ["env", "A=b", "python3.12", file], [py, "-P", f"{self.work}/tmp/0/link.py"],
@@ -761,6 +769,9 @@ class Never(unittest.TestCase):
         ]  # fmt: skip
         fine = [
             [py, "-I", file], [py, "-IS", file, "x"], [py, "-B", "-I", file], [py, "-sIB", file],
+            [py, "--check-hash-based-pycs", "never", "-I", file], [py, "-I", "--", file],
+            ["env", "-S", f"python3 -I {file}"], ["tools/py", "-I", file],
+            [py, "--", "tools/x", file],
             [py, "-c", "import x", file], [py, "tools/x.py", file], [py, "-m", "tools.x", file],
             [py, "-m", "tools.x", "judged.read"], ["cat", file], ["tools/x", file], [py], [py, "-"],
             ["env", "A=b", "tools/x", file],
@@ -806,6 +817,27 @@ class Never(unittest.TestCase):
                 self.assertEqual(str(theirs.exception), str(ours.exception))
                 self.assertEqual(missing, ours.exception.filename)
         self.assertEqual([], self.said)
+
+    def test_after_sudo_a_program_is_handed_back_to_the_user_who_asks(self):
+        """Seen for real only on GitHub's machines, where the user is not root."""
+        what = {"said": "/s", "writable": "/w", "folder": "/", "umask": 0o022, "env": {}}
+        what["words"] = ["true"]
+        back = f"setpriv --reuid={os.getuid()} --regid={os.getgid()} --clear-groups --no-new-privs"
+        for way in judge.WAYS:
+            with self.subTest(way=way):
+                command = judge_run.isolated({**self.place, "way": way}, what)
+                self.assertEqual(list(way), command[: len(way)])
+                self.assertEqual(way[0] == "sudo", back in " ".join(command))
+
+    def test_your_repository_and_its_git_folder_are_hidden_wherever_they_are(self):
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as folder:
+            for name in ("repository", "elsewhere/.git"):
+                Path(folder, name).mkdir(parents=True)
+            case = mock.Mock(root=Path(folder, "repository"))
+            case.git_says.return_value = "../elsewhere/.git"
+            hide = judge.find_place(case, str(self.work))["hide"]
+            for name in ("repository", "elsewhere/.git"):
+                self.assertIn(os.path.realpath(Path(folder, name)), hide)
 
     def test_what_would_reach_past_the_isolation_is_not_started(self):
         asked = {"preexec_fn": print, "pass_fds": (3,), "user": 0, "group": 0, "umask": 0}

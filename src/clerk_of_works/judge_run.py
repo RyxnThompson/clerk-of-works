@@ -55,8 +55,8 @@ FOLLOWS += ("os.utime", "sqlite3.connect", *READS)
 WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
 SHELL, IS_PYTHON = re.compile(r"(ba|da|k|z)?sh"), re.compile(r"python[\d.]*")
 # Python's words, joined by NUL: options but for -I and -c, then a module or a script, and the rest.
-PYTHON_RUNS = r"(?s)(?:--[^\0]+\0|-[^-\0ImcWX]*(?:[WX]\0?[^\0]*)?\0)*"
-PYTHON_RUNS += r"(?:-[^-\0ImcWX]*m\0?([^\0]*)|([^-\0][^\0]*))(.*)"
+PYTHON_RUNS = r"(?s)(?:--c[^\0]+s\0[^\0]*\0|--[^\0]+\0|-[^-\0ImcWX]*(?:[WX]\0?[^\0]*)?\0)*"
+PYTHON_RUNS += r"(?:-[^-\0ImcWX]*m\0?([^\0]*)|(?:--\0|(?!-))([^\0]+))(.*)"
 CANNOT = ("preexec_fn", "pass_fds", "user", "group", "extra_groups", "umask")
 PASSED_ON = ("bufsize", "universal_newlines", "encoding", "errors", "text", "pipesize")
 
@@ -74,8 +74,7 @@ def isolated(place: dict, what: dict) -> list[str]:
     steps += [f"mkdir -p {new}{quote(path)}" for path in place["path"]]
     for path in map(quote, [*place["keep"], what["said"], what["writable"]]):
         steps.append(f"mkdir -p {new}{path}\nmount --bind {path} {new}{path}")
-    user = f"--reuid={os.getuid()} --regid={os.getgid()} --clear-groups"
-    user = user if "-n" in place["way"] else ""  # after `sudo`
+    user = f"--reuid={os.getuid()} --regid={os.getgid()} --clear-groups" * ("-n" in place["way"])
     shut = f"""{SHUT}mount -o remount,bind,rw none {quote(what["writable"])}
 umask {what["umask"]:o}; cd {quote(what["folder"])}
 exec setpriv {user} --no-new-privs --bounding-set=-all --inh-caps=-all -- env -i -- "$@" """
@@ -93,24 +92,25 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
     runs = words[:1]
     for at, word in enumerate(words):
         left, name = words[at + 1 :], os.path.basename(word)
+        ends_at = os.path.basename(os.path.realpath(os.path.join(folders[0], word)))
+        ran = re.match(PYTHON_RUNS, "\0".join(left))
         if SHELL.fullmatch(name):
             text = [x for option, x in itertools.pairwise(left) if re.fullmatch(r"-\w*c", option)]
             for command in re.split(r"[;&|()<>\n]", text[0]) if text else ():
                 said = [x for x in re.split(r"[\s'\"]+", command) if x != "exec" and "=" not in x]
-                if found := find_own_program([x for x in said if x], folders, tests):
-                    return found
+                runs.append(find_own_program([x for x in said if x], folders, tests))
             runs = [*runs, *[x for x in left if x[:1] not in ("-", "+")][: not text]]
-        elif IS_PYTHON.fullmatch(name) and (ran := re.match(PYTHON_RUNS, "\0".join(left))):
+        elif ran and any(map(IS_PYTHON.fullmatch, (name, ends_at))):
             module, script, more = ran.groups(default="")
-            # One of Python's own modules, such as `unittest`, is given what to run.
+            # Python's own modules are given what to run: `unittest tests.x.Card` runs tests/x.py.
             more = more.split("\0") if module.split(".")[0] in sys.stdlib_module_names else []
-            paths = [name.replace(".", "/") for name in (module, *more)]
-            runs = [*runs, script, *more, *paths, *(f"{path}.py" for path in paths)]
-            # `tests.x.Card` is a part of tests/x.py or of tests/x/__init__.py.
-            parts = [x.split(".")[:end] for x in more if "/" not in x for end in (-1, -2, -3)]
-            runs += ["/".join(x) + end for x in parts if x for end in (".py", "/__init__.py")]
+            parts = [x.split(".")[:end] for x in (module, *more) for end in (None, -1, -2, -3)]
+            ends = (".py", "/__init__.py", "/__main__.py")
+            runs += [script, *more, *("/".join(x) + end for x in parts if x for end in ends)]
         elif name in ("env", "timeout", "nice", "nohup", "setsid"):
             runs += [x for x in left if "/" in x and "=" not in x][:1]
+            cut = r"[\s'\"=]+|^-\w*S"  # `env -S` has a whole command in one word
+            runs += [find_own_program(re.split(cut, x), folders, tests) for x in left if " " in x]
     paths = (os.path.realpath(os.path.join(top, x)) for x in filter(None, runs) for top in folders)
     return next((p for p in paths if Path(p).is_relative_to(tests) and os.path.exists(p)), "")
 
