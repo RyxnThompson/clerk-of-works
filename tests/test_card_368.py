@@ -1060,7 +1060,6 @@ class CardTests(unittest.TestCase):
         self.assert_says("N9, a question to work from", ASKED, said)
         return said.comments[0]["body"]
 
-    @until_built
     def test_n9_a_question_goes_on_github_and_assigns_him_at_once(self):
         for number, place in ((BUILD_PULL, "pull request"), (ISSUE, "issue")):
             with self.subTest(place):
@@ -1099,7 +1098,6 @@ class CardTests(unittest.TestCase):
         said = self.run_it(world, "ask", str(ISSUE), *self.asks("Skip it?"), "--post")
         self.assert_says("N9, he could not be assigned", COULD_NOT, said)
 
-    @until_built
     def test_n9_only_his_own_answer_to_that_question_counts(self):
         asked = self.question(BUILD_PULL, "Skip it?")
 
