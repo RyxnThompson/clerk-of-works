@@ -1,84 +1,67 @@
-# Card for #364: one check that a pull request cannot alter or imitate
-**Outcome.** Every pull request into main gets one new check, `main-check`. Main's own workflow makes it, and a GitHub App of its own reports it. You can believe who made it without reading the workflow. You still approve and merge everything.
-## Must never happen
-- **N1.** A branch reports `main-check` itself, by its name, a workflow it adds or a key it can reach. Shown by: `test_n1_*`; demonstrations 3 and 4
-- **N2.** "It did not run" reads as a pass: missing, failed, skipped, cancelled, or unable to read GitHub. Shown by: `test_n2_*`. With nothing reported, GitHub says "Expected" and blocks the merge: demonstration 1
-- **N3.** A result for an earlier commit, or an earlier main, counts. Shown by: `test_n3_*`
-- **N4.** A change to what defines the checks, to Clerk's code or an existing test, or a finding the branch marked accepted, passes before a person you list decides. Shown by: `test_n4_*`; demonstration 1
-- **N5.** The green claims too much. **The tests run the change's own code, and that code can fake a pass.** Every pass says so. Shown by: `test_n5_*`
-- **N6.** The app does more than report this check, or its access reaches a job that runs the change. Shown by: `test_n6_*`, `test_n1_the_draft_*`; you set its permissions at step 1
-## Now, and after
-- **E1.** A change to documents, or one that only adds tests. Now: green from a workflow the branch could have edited. After: also `passes:`. Shown by: `test_e1_*`
-- **E2.** #379 changed Clerk's code and its tests, as most changes here do. After: `waiting for a person:`. The title says which kind, so a workflow edit stands out. Your approval turns it green. One given before the check asked does not count: approve again. Shown by: `test_e2_*`
-- **E3.** Your own #381 changed a workflow. You cannot approve your own, so you start `main-check` by hand and tick "I have read what changed". Shown by: `test_e3_*`
-- **E4.** A pull request runs against a side branch, then moves to main. Now: its old green stays. After: no `main-check` until main's workflow has judged it. Shown by: `test_e4_*`; demonstration 2
-## What each green is worth
-- **Can be believed:** which files changed, and main's Clerk (check and security scan), by main's rules. Demonstration 5.
-- **Only if the code is honest:** tests, on main's workflow or not. #360 helps for a card's tests alone.
-- **As today, a branch can fake it:** `test`, `windows`, `clerk`, `workflows`, `links`. CodeQL has GitHub's own app; I did not try to fake it.
-## Must stay as it is
-- **S1.** Today's checks, reviews and merging. Shown by: the reviewer sees no change in `.github/` or an existing test
-## Outside it
-GitHub stamps an approval with the newest commit, even one pushed while your page was open. So look at the files the check names before you merge. Anyone who can edit or bypass the merge rules can go round this, and so can anything signed in as you. You check the bypass list at step 5.
-## Decisions for Ryan
-1. **What does main's workflow do?**
-   - (a) Only reads: changed files, and main's Clerk. The smallest: a minute or two. But failing tests can still hide, by E4 or a cache an earlier commit left, with no edit you would see.
-   - (b) Also runs the tests again, on Linux. About 7 minutes, beside CI. The change's code runs before you look, with no access to anything. **Advice: b.**
-   - Rejected: trusting CI's run by GitHub's record of it. An old run of #380 lists today's base, not its own.
-2. **Which app reports it?**
-   - (a) A new one that has no key: GitHub lets it in only from this workflow on main. It is a preview; if it breaks, merges stop. **Advice: a.**
-   - (b) A new one with a key, in an environment only main may use. You look after the key.
-   - (c) `clerk-of-works-reviewer`. Nothing to create, but it can also write reviews.
-3. **What does a change to a definition show?**
-   - (a) Blocked until you decide, as in E2 and E3. **Advice: a.**
-   - (b) Green with a note. You might miss it.
-4. **Which jobs are in it at first?**
-   - (a) Clerk, and the tests on Python 3.11. **Advice: a,** then add more once it has run for a week.
-   - (b) Windows, evals and all versions too. Up to 8 minutes, and more to go wrong.
+# Card for #364, second version: a comment that can hide a finding waits for you
+**Outcome.** A comment in the code can switch off a security finding, and today `main-check` says `passes:`. After this build it says `waiting for a person: comments that can hide a finding`, with the file and line. Your approval of that commit turns it green.
 
-**Merging takes the advice in all four; another choice changes the card and its tests first.** After the build merges, you do the nine steps under "Set up" below, once.
+Start: when merged
+Merge: Ryan
+## Built, and stays (`51f30a4`)
+- **N1 to N6 and E1 to E4** hold as you approved them, and their tests stay as they are: nobody can imitate the check, "did not run" is no pass, a change to the checks waits.
+## Must never happen
+- **N7.** Clerk would report a flaw or a secret on a new line, a comment hides it, and you are not asked. `test_n7_*`
+- **N8.** Honest work waits only because its file already holds such a comment. `test_n8_*`
+- **N9.** The changed text could not be read, and that counts as "nothing hidden". It is `could not judge:`, and no approval clears it. `test_n9_*`
+## Now, and after
+- **E5. The hole.** Main holds the scanner's comment `nosemgrep` above harmless code. A change puts a flaw under it and adds no comment. Now: `passes:`. After: it waits. `test_n7_new_code_*`
+- **E6.** `main-tests` took 11 of its 20 minutes on #392. After: it uses main's faster runner, about 5 minutes in CI. Today a test file that quits early can pass there; the faster runner fails it. `test_e6_*`
+- **E7.** You review with only a comment, and the check looks again. It still waits. `test_n7_only_a_decision_*`
+## What waits
+- **A new or changed line that holds the scanner's comment,** in any spelling it obeys, or Clerk's own secret-allow comment.
+- **A new or changed line right under the scanner's comment,** old or new. The scanner obeys it there too.
+- **Not:** taking one out, or work elsewhere in its file.
+## Decisions for Ryan
+1. **How is it found?** This goes further than your answer of 24 December ("an added one waits"): that leaves E5 open.
+   - (a) `main-check` reads the new lines itself. Nothing new runs. It sometimes asks when nothing is hidden. **Advice: a.** In trials it missed none of 1,226 hidden findings.
+   - (b) Main's Clerk scans again, ignoring such comments. It asks only when something is hidden, but needs a new option in Clerk, one more job, a separate part for secrets, and a way to tell "found" from "did not run".
+   - (c) Both. In my trials (b) found nothing that (a) missed.
+2. **What about one that hides nothing:** in a document, or only moved with its file?
+   - (a) It waits too. **Advice: a.** Of the last 49 merges, 2 held one, and both waited for you anyway.
+   - (b) Leave documents out. Fewer questions, but Clerk looks for secrets there, so one could be hidden.
+
+**Merging takes the advice in both.**
+## Not covered
+- **A flaw where the change edits any line but its first:** #394.
+- **What the scanner does not read or know:** `.txt` files, files with no extension that are not executable, flaws no rule describes. A line it cannot read gives only a warning. As today.
+- **A secret that looks like a sample,** with `test` or `example` in it. As today.
+- **Clerk's `swallowed-error` rule** accepts a comment that gives the reason. That is its purpose.
+## By hand, after the build merges
+Three steps, at the end. The waiting works at once; copying the workflow brings only the faster tests.
 
 ## For the engineer
-**Files the build may change:** new `tools/main_check/` (`cli.py`, other modules, `config.toml`, `main-check.yml`, `README.md`); `.gitignore`, to name them; `tests/test_main_check.py`; the marks in `tests/test_card_364.py`; a new `docs/how-to/run-the-deciding-check-from-main.md`, with its line in `index.md` there and in `zensical.toml`. Anything else: stop and ask. Python's standard library only. **Clerk's part and ours.** Clerk owns the how-to page: any project can copy its workflow, which runs main's Clerk over a change without running the change. No loop, account or app is named there. `tools/main_check/` is ours, and every name is in `config.toml`. Clerk's core does not change.
-### Fixed words, which the tests read
-- `python3 -m tools.main_check.cli --settings <file> --checkout <folder> --main <commit> --commit <commit>`, with `--earlier`. Both commits are full ids, in the checkout's git. `--main` is `github.sha`, the commit of main the run started from. **It runs from main's checkout; settings come from there, never from the change.**
-- Variables: `GITHUB_API_URL`, `GITHUB_REPOSITORY`, `GITHUB_TOKEN` (every read), `CHECK_TOKEN` (the app's; one POST, no more), `GITHUB_EVENT_NAME`, `GITHUB_ACTOR`, `GITHUB_TRIGGERING_ACTOR`, `DECIDED`, and `JOBS`, which is `toJSON(needs)`. Settings: `check`, `app` (its number), `branch`, `people`, `reads` and `runs` (job names: those that only read the change, and those that run it), `defining`, `judge` and `tests` (path patterns; `**` is any depth), and `claims` (names of the commit trailers that clear a finding).
-- The first line is the answer, the check's title, and its conclusion: `passes:` (exit 0, `success`), `refused:` (3, `failure`), `waiting for a person:` (4, `action_required`), `could not judge:` (6, `failure`). Never `neutral` or `skipped`: GitHub counts [both as passes](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks). `refused:` names the jobs that failed. When no check is due, the first line is `nothing posted:` (exit 0). If the post itself fails, it is `could not judge:` and exit 6.
-- When a person is awaited, the title holds each kind that is there: `what defines the checks`, `the judge's own code`, `existing tests`, `accepted findings`. The summary names each such file or line, and who decided. A pass has one line that starts `Not shown:`, names the jobs in `runs` and says each `can fake a pass`. No text from the change may start a line with an answer. When the jobs passed, `external_id` is `jobs passed at <main>`, and with a tick `, ticked by <login>` after it. If they did not, it is empty.
-- It reads four addresses under `/repos/<repository>/`: `pulls` (open, into `branch`), `pulls/<n>/reviews`, `commits/<commit>/check-runs`, and it posts to `check-runs`. It follows every page, and checks each answer itself rather than trust a filter.
-### The rule, in this order
-1. No open pull request into `branch` has this commit: `nothing posted:`. If several have it, a decision on any of them counts. Whatever cannot be read, in any step, is `could not judge:`.
-2. `JOBS`: any job in `reads` or `runs` that failed is `refused:`, whoever approved. One that is missing, or ended any other way but `success`, is `could not judge:`.
-3. With `--earlier`, in place of 2: the newest check (highest `id`) with our `app` number, our name and this commit must hold `jobs passed at <main>`. If not, `nothing posted:`. If so, its `external_id` is kept and an answer is always posted, so an old pass does not stand when the reviews cannot be read. Until that check is found, a failed read posts nothing (exit 6). Ask GitHub for `filter=all`: by default it hides the older ones, which step 6 needs.
-4. The commit must contain `--main`; if not, `could not judge:`, and it says to bring main in. The ruleset already demands an up-to-date branch, so the commit is then exactly what merges.
-5. Compare the two commits with renames off. Anything done to a path in `defining` or `judge`, an edit or deletion in `tests`, or a commit since `--main` with a trailer named in `claims`, needs a decision. Ask git for the trailers, `%(trailers:key=<name>,valueonly)`, as Clerk does: git also takes a blank before the colon, and any case. A new test does not.
-6. A decision is one of three. **An approval,** only with `--earlier`: someone in `people` whose newest review, comments aside, is `APPROVED`, on this commit, and submitted later than our first `waiting for a person:` check for this commit and main; and nobody in `people` whose newest asks for changes. **A tick:** `workflow_dispatch` with `DECIDED=true`, where `GITHUB_ACTOR` and `GITHUB_TRIGGERING_ACTOR` are one person in `people`, since a run started again keeps its tick. **A recorded tick,** with `--earlier`, by someone in `people`. If none, `waiting for a person:`. A full run reads no reviews, so an approval that lands while it runs, or before someone repeats it, turns to waiting. The way out is any new review event: approve again. Our first check of that kind counts, not the newest, and never another app's.
-### The draft workflow, `main-check.yml`
-- **Events:** `workflow_run` (`requested`) of `ci` and `loop-guard`, and `workflow_dispatch` with the full commit and the tick box. GitHub runs main's copy for the first. The second can name a branch's copy, which GitHub then does not let act as the app. The commit is `workflow_run.head_sha`. Go by the run that started it: `ci` on `pull_request` is a full run; `loop-guard` on `pull_request_review` uses `--earlier` and skips the other jobs; all others do nothing. The commit reaches the shell as a variable, and must be 40 hex digits. **Three jobs.** `main-clerk`: installs main's Clerk from main's folder, puts the change in a second folder (`git worktree`), and there runs that Clerk by its full path, `check --base` and `scan --base` with `--main`, and `CI=true`. Tried: rules then come from main, and a rule the change turns off still blocks. In main's own folder it compares main with main, and passes anything. `main-tests`: tools as main pins them, then the change's tests. Both have `contents: read`, no secret, no environment, `cache-mode: none` (a run by hand could otherwise write main's cache) and no credentials kept. `main-clerk` runs no `mise` or `uv` in the change's folder. `say` (`if: always()`, no cache, no kept credentials, nothing installed) checks out main, fetches the commit without checking it out, signs in as the app asking for `checks: write` alone, and runs the command. Its own token reads contents, pull requests and checks, and `id-token: write` is for the sign-in. It reads only `needs.*.result`: never an output, artifact, cache or log of another job.
-- `defining` at first: `.github/**`, `.mise/**`, `.clerk/config.toml`, `.clerk/bin/**`, `.agents/**`, `.claude/**`, `.kiro/**`, `AGENTS.md`, `CODEOWNERS`, `pyproject.toml`, `uv.lock`, `lychee.toml`, `tools/**`, `CLAUDE.md`, `mise.toml`, `uv.toml`, `ruff.toml`, and `.semgrepignore` and `.gitattributes` in any folder. `judge`: `src/clerk_of_works/**`. `tests`: `tests/**` and `evals/**`. `claims`: `Clerk-Accepted`, which today clears a finding though the branch wrote it.
-### Ways to forge it, and what stops each
-| A branch could | What stops it |
-| --- | --- |
-| Edit or delete `ci.yml` or `loop-guard.yml` | N4 names an edit. With `ci.yml` gone the jobs never start, so the missing check blocks. With `loop-guard.yml` gone your approval is not noticed, so it stays blocked. A run by hand judges either |
-| Add a workflow or job with our name, or post a check or status by that name | The ruleset takes it only from our app ([GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)), and so does `--earlier`; demonstration 3 |
-| Ask for the app's access from its own workflow, or start `main-check` on its own branch | The app admits one workflow file on `main` ([GitHub](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/creating-a-workload-federation-policy-for-a-github-app)); demonstration 4 |
-| Change what a job installs or runs | N4: `.mise/`, `pyproject.toml`, `uv.lock`, an action's pin |
-| Cancel or repeat a run | Cancelled: no new check, so what this same commit earned stays. An approval taken back is then stopped by GitHub's own review rule. Repeated: the same main and commit again. A tick counts only if one person both started and repeated it |
-| Use an older commit's result, or one from before main moved | N3, and the ruleset's up-to-date rule |
-| Leave a cache or artifact | None is read or written. GitHub keeps a pull request's cache from main's runs too ([GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)) |
-| Run against another base, then move to main; or open two pull requests of one commit | E4. The answer is about this commit and main, whichever pull request asked |
-| Push while the approval page is open | Not stopped: see "Outside it". An approval from before our check named that commit's files does not count |
-| Print something that reads as a pass, or name a file so | N5. Titles are ours, and names are quoted |
-| Make its own code turn the tests green | **Nothing.** N5 says so on every pass |
-**You may decide alone, and must list:** how the code is split, words after the fixed ones, retries, time limits. Stop and ask about a fifth answer, any other access, or another way to forge it.
-**Documentation.** The how-to and the README say truthfully: which checks are of this kind and which are not; the two rows above that nothing stops; that administrators can go round it; that it is not a reason to merge without a person. The README holds the set-up below, with how to rename or remove it. The how-to says that a project needs some workflow that runs on a review, to start the second look.
-### Set up: Ryan, after the build merges (if you chose 1b, 2a, 3a, 4a). No key is made, so never paste one anywhere
-1. **Create the app:** the organisation's Settings, Developer settings, GitHub Apps, New. Private; webhook off. Repository permissions: Checks, write (to report); Commit statuses, write (GitHub offers an app as a required source only with it; it is never used). Make no private key. Note its App ID, a number, and its client ID. **Install it** on this repository only. You see it under the repository's Settings, GitHub Apps. *Undo:* delete the app.
-2. **Copy the draft** to `.github/workflows/main-check.yml`, and put the App ID in `config.toml`, in one pull request of yours. In the repository's Settings, Secrets and variables, Actions, Variables, add `MAIN_CHECK_CLIENT_ID` with the client ID; it is not secret. Runs of `main-check` fail until step 3. *Undo:* revert it.
-3. **Let the workflow in:** the app, Edit, Credentials, Workload federation, New policy: this repository, that file, branch `main`, events `workflow_run` and `workflow_dispatch` only. *Undo:* delete the policy.
-4. **Try it:** ask an agent to bring main into its open pull request. You see `main-check`, reported by your app; approve, and it says `passes:`; dismiss your approval, and it says `waiting for a person:` again. Then, on one of your own, Actions, `main-check`, Run workflow, with its commit and the tick: `passes:`. GitHub needs one pass in the last seven days for step 5. If not, stop here: nothing depends on it yet.
-5. **Require it:** Settings, Rules, Rulesets, `main-checks`: add `main-check` and choose your app as its source. If the app is not offered, save with "any source", open it again and choose it; merge nothing in between. Check that the bypass list is empty, and tell the planner if not. *Undo:* remove that line, which is also the way out if it ever blocks you wrongly.
-6. **Demonstration 1.** Ask an agent to open the pull requests for 6 to 9; you only look. One edits `ci.yml` to always pass: `waiting for a person:`, with that file named. Approve it, then dismiss your approval: the merge box lists `main-check` as waiting again, not only the missing review. If it stays green, GitHub kept the older check, and the build must update one check in place instead. One deletes `ci.yml` and `loop-guard.yml`: "Expected". Merging is blocked in both. *Undo, for each demonstration:* close it, unmerged, and delete its branch.
-7. **Demonstration 2:** one opened against a side branch, then moved to main. No `main-check` until its next push or a run by hand.
-8. **Demonstration 3:** one whose own workflow reports `main-check` as a job, a check and a status, and tries to edit the app's. The merge box still waits for the app's.
-9. **Demonstration 4:** one whose workflow asks to act as the app: its sign-in step fails. **Demonstration 5:** one that adds a TODO with no ticket and turns that rule off in its own `.clerk/config.toml`: `refused:`, naming `main-clerk`. If 6 to 9 show anything else, undo step 5 and tell the planner: the card is wrong.
+```loop-build
+engineer: anthropic/claude-opus-5-6
+reviewer: anthropic/claude-fable-5-2
+size: warn 150, block 200
+first-line: Refs #364 (the second build: comments that can hide a finding)
+files: tools/main_check/change.py, tools/main_check/rule.py, tools/main_check/main-check.yml, tools/main_check/README.md, tests/test_main_check.py, tests/test_card_364.py, .clerk/state/364/
+```
+Size counts source and documents, never tests. In `tests/test_card_364.py` only the six marks come off. Any other file: stop and ask. Never `.github/`. The first card's fixed words, rule and draft hold: `git show 51f30a4:work/364/card.md`. Its approved tests need no change. Clerk's own code does not change, so there is no line for `docs/reference/commands.md` and no changelog fragment. Nothing here meets #360 (`cli.py`) or #368 (`tools/loop/`). My trial version was about 45 lines in `change.py` and one in the draft.
+### The rule: one more kind in step 5 of the first card
+- **The kind** is `comments that can hide a finding`, after `accepted findings`. It is worked out from git each time, with `--earlier` too, so `external_id` does not change and nothing has to be remembered. It waits, and is decided, like the other kinds. It is never `refused:`.
+- **Fixed words,** one summary line for each comment, by the comment's own line number: `` - comments that can hide a finding: `src/a.py` line 7, the scanner's``. The end is `the scanner's`, `the scanner's, new code under it` when only the line under it is new, or `Clerk's own`. A line that holds both kinds gets two. Never show the line's text: it may hold a secret. The path is quoted as the others are.
+- **The scanner's comment** is `nosem` anywhere in the line, once the line is folded with `casefold()`. Not `lower()`: the scanner also takes the old letter ſ (U+017F) for an s. **Clerk's own** is `ALLOW_MARKER` in `src/clerk_of_works/checks/secrets.py`, exactly. Write both as constants, put together from parts; the settings get no new name, since the approved tests hold none.
+- **New lines** are those `git diff` gives between the two blobs, as text (`--text -U0 --no-ext-diff --no-textconv`), the way Clerk reads them. Renames stay off, so every line of a moved file is new. So is every line of a changed file that holds a NUL byte: Clerk reads those whole. Drop the NUL bytes before looking, which also reads UTF-16. Split at `\n` only, as git and the scanner do.
+- **Nothing to read:** a deleted file, a mode change alone, a submodule. **Anything else that cannot be read is a Trouble,** so `could not judge:`. `git cat-file --batch` says `missing` and still exits 0.
+- `say` keeps its rule: it reads git and GitHub, and of the other jobs only their results. It runs no scanner. Clerk's normal scan stays in `main-clerk`: if that does not run, the job fails and the answer is `refused:`, as today. A comment waits whether what it hides would block or only warn.
+### The faster tests
+In the draft, the last step of `main-tests` runs `"$GITHUB_WORKSPACE/.venv/bin/python" "$GITHUB_WORKSPACE/tools/run_tests.py"` in the change's folder, in place of `unittest discover`. No other line of the draft changes. I ran it over a second folder with the change's package installed as the draft does. It tested the change's code and not main's. A file that quit early, one that could not be loaded, and no tests at all each failed; the old way passed the first. **Not tried: the whole suite that way.** Do that before you hand over, and paste its end. The change's code can still fake a pass (N5).
+### The README says
+- In place of the line that a branch can silence a finding: what waits, and all of "Not covered" above.
+- A new CI run on the same commit forgets a tick or an approval, since a full run reads neither. It fails safe: tick or approve again.
+- `main-tests` may run a fork's code before anyone has allowed that fork's workflows. It holds no secret and can write nothing. Nobody has seen it: this repository's newest 100 runs, on 24 December, had none from a fork.
+### Known, and how
+- **Where the scanner obeys its comment:** Semgrep 1.189.0, tried on each line of a call over several lines, above and below it: only the first line of a finding, and the line above that. `test_n7_the_scanner_*` keeps this fact. If a new version fails it, stop and ask: the rule is then wrong. It uses a rule file of its own and no network, and skips where Semgrep is not installed, as on Windows in CI. The other tests need no scanner.
+- **The 1,226:** random changes to files with flaws, secrets and comments, in 30 throwaway repositories. Clerk ran with and without the comments obeyed; every finding that differed was named. With `lower()`, or only added comments, the same trial missed some.
+- **Three new tests pass today and carry no mark:** `test_n8_*`, `test_n7_the_scanner_*`, and `test_n4_a_tick_by_someone_*`, which fails if `_tick` stops looking at `people`.
+### Ryan's steps, after the build merges
+1. **Copy the draft again** to `.github/workflows/main-check.yml`, in one pull request of yours. The diff shows one changed step, in `main-tests`. Start `main-check` by hand on it with the tick: `passes:`. On the next pull request, the log of `main-tests` ends with `Files run:` and `OK`, in about 5 minutes. *Undo:* revert it. The `say` job does not change, so CodeQL's alert 11 should stay dismissed. If it comes back, [the same reason holds](https://github.com/clerk-of-works-org/clerk-of-works/issues/364#issuecomment-8034514680).
+2. **See it wait.** Ask an agent to open a pull request that adds one line with the scanner's comment to a new file. You see `waiting for a person: comments that can hide a finding`, with that file and line. Comment on it: it still waits. Approve: `passes:`. *Undo:* close it unmerged and delete its branch.
+3. Go on with the set-up in `tools/main_check/README.md`, step 5. If you saw anything else, stop and tell the planner.
