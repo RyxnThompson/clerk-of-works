@@ -11,7 +11,7 @@ Merge: Ryan
 - **N9.** The changed text could not be read, and that counts as "nothing hidden". It is `could not judge:`, and no approval clears it. `test_n9_*`
 ## Now, and after
 - **E5. The hole.** Main holds the scanner's comment `nosemgrep` above harmless code. A change puts a flaw there and adds no comment. Now: `passes:`. After: it waits. `test_n7_new_code_*`
-- **E6.** `main-tests` took 11 of its 20 minutes on #392. After: it uses main's faster runner, about 5 minutes in CI. Today a test file that quits early can pass there; the faster runner fails it. `test_e6_*`
+- **E6.** `main-tests` took 11 of its 20 minutes on #392. After: it uses main's faster runner, about 5 minutes in CI. Today a test file that quits early can pass; the faster runner fails it. `test_e6_*`
 - **E7.** You review with only a comment, and the check looks again. It still waits. `test_n7_only_a_decision_*`
 ## What waits
 - **A new or changed line that holds the scanner's comment,** in any spelling it obeys, or Clerk's own secret-allow comment.
@@ -35,7 +35,7 @@ Clerk's own gaps, for #394 or an issue you open:
 - **A secret that looks like a sample,** with `test` or `example` in it.
 - **Clerk's `swallowed-error` rule** and a few like it accept a comment that gives a reason. By design.
 ## By hand, after the build merges
-Three steps, at the end. The waiting works at once: copying the workflow only brings faster tests.
+Three steps, at the end. The waiting works at once: copying the workflow brings faster tests.
 
 ## For the engineer
 ```loop-build
