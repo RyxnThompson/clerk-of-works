@@ -6,6 +6,7 @@ the look for isolation are the card's own. Nothing here leaves an audit hook or 
 import argparse
 import collections
 import contextlib
+import ctypes
 import io
 import json
 import os
@@ -1177,6 +1178,8 @@ class InsideTests(unittest.TestCase):
                     code = judge_inside.main(f"{folder}/said", *words)
                 finally:
                     signal.signal(signal.SIGINT, before)
+                    # It closes the process it is in to others: here, that is the one of all tests.
+                    ctypes.CDLL(None).prctl(4, 1, 0, 0, 0)  # PR_SET_DUMPABLE
             return code, judge_run.hear(line)
 
     def test_it_tells_how_the_program_ended(self):
