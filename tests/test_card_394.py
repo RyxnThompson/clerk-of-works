@@ -41,6 +41,16 @@ RULES = """rules:
 """
 ANY_TEXT = "  - {id: any-text, languages: [generic], severity: ERROR, message: a, pattern: zq zq}\n"
 WARNINGS_FAIL = '[checks]\nci_fail_on = "warn"\n'
+# The whole list of names that hold no code unless they start with `#!`.
+SETTINGS = (
+    "toml ini cfg conf config env properties lock mod sum css scss sass less styl svg json json5 "
+    "jsonc yml yaml plist service desktop inf reg xml props targets sln"
+)
+DOCUMENTS = "md markdown txt rst adoc csv tsv log po pot diff patch"
+PAPERS = (
+    "README LICENSE LICENCE COPYING NOTICE AUTHORS CONTRIBUTORS CONTRIBUTING MAINTAINERS "
+    "CHANGELOG CHANGES HISTORY VERSION"
+)
 FLAW = "x = eval(input())\n"
 # Python 3.13 runs it and the scanner cannot parse it. It has to hold a word that a rule looks
 # for: the scanner does not even try to parse a file that holds none.
@@ -76,9 +86,13 @@ def _result(path: str, line: int, severity: str = "ERROR") -> dict:
     return {"check_id": "a.demo", "path": path, "start": {"line": line}, "extra": extra}
 
 
-def _unparsed(path: str, line: int) -> dict:
+def _unparsed(path: str, line: int, last: int = 0) -> dict:
     """An error as Semgrep 1.189.0 writes it for lines that it cannot parse."""
-    span = {"file": path, "start": {"line": line, "col": 1}, "end": {"line": line, "col": 9}}
+    span = {
+        "file": path,
+        "start": {"line": line, "col": 1},
+        "end": {"line": last or line, "col": 9},
+    }
     kind = ["PartialParsing", [{"path": path, "start": span["start"], "end": span["end"]}]]
     message = f"Syntax error at line {path}:{line}:\n `T =` was unexpected"
     return {"type": kind, "level": "warn", "message": message, "path": path, "spans": [span]}
@@ -257,6 +271,12 @@ class ReadingTests(Card):
         said = _clerk(repo, "scan", "--base", "main")
         self._names("N4", said, "a.py", "warn")
         self._finds("N4", said, "a.py:2")
+        ident = re.search(r" \| id: ([0-9a-f]{10})$", said[1], re.MULTILINE)
+        trailer = f"Clerk-Accepted: {ident[1]} security-scan a.py (valid Python)"
+        repo.git("commit", "-q", "--allow-empty", "-m", f"accept\n\n{trailer}")
+        said = _clerk(repo, "scan", "--base", "main")  # accepted as not read, and its flaw blocks
+        self.assertIn("a.py:1 [accepted] security-scan", said[1], "N4")
+        self._finds("N4", said, "a.py:2")
 
     @until_built
     def test_n4_old_lines_that_cannot_be_read_only_give_a_notice(self):
@@ -264,6 +284,11 @@ class ReadingTests(Card):
         said = self._change({"a.py": UNPARSED}, after, config=WARNINGS_FAIL)
         self._names("N4", said, "a.py", "notice")
         self.assertEqual(said[0], 0, f"N4: {said[1]}")
+        # Semgrep 1.189.0 gives up on lines 1 to 9 here, and loses the flaw on line 1.
+        rest = "z = 1\n" * 6 + "def (:\n    pass\n"
+        said = self._change({"a.py": "z = 0\n" + rest}, {"a.py": FLAW + rest}, config=WARNINGS_FAIL)
+        self._names("N3", said, "a.py", "warn")
+        self.assertEqual(said[0], 1, f"N3: {said[1]}")
 
     @until_built
     def test_n7_a_link_or_a_submodule_does_not_stop_the_scan(self):
@@ -329,10 +354,27 @@ class StandInTests(Card):
         said = {f.path: f.severity for f in found if f"{f.rule}: {f.message}".startswith(NOT_READ)}
         # Nobody can write `${{ }}` in a workflow another way, so a settings file never fails.
         self.assertEqual(said, {"hidden.py": "warn", "ci.yml": "notice", "gone.py": "warn"}, "N3")
+        old = "".join(f"a{n}\n" for n in range(1, 10))
+        for name, new, last, level in (
+            ("a new line inside", old.replace("a5\n", "b\n"), 9, "warn"),
+            ("a line taken out inside", old.replace("a5\n", ""), 8, "warn"),
+            ("the first line taken out", old.replace("a1\n", ""), 8, "warn"),
+            ("a new line after", old + "b\n", 9, "notice"),
+        ):
+            with self.subTest(name):
+                report = {"results": [], "errors": [_unparsed("a.py", 1, last)]}
+                found = self._scan({"a.py": old}, {"a.py": new}, report)
+                said = [f.severity for f in found if f"{f.rule}: {f.message}".startswith(NOT_READ)]
+                self.assertEqual(said, [level], "N3")
+        with self.subTest("a report with no list, and a name the scanner does not know"):
+            found = self._scan({}, {"a.pyw": "a\n", "a.py": "a\n"}, {"results": [], "errors": []})
+            said = [(f.path, f.severity) for f in found]
+            self.assertEqual(said, [("a.pyw", "warn")], "N3")
 
     def test_n6_what_holds_no_code_is_not_named(self):
-        after = {"a.py": "a\n", "logo.svg": "<svg/>\n", "logo.png": b"\x89PNG\r\n\x1a\n\0\0"}
-        after |= dict.fromkeys(("notes.md", "notes.txt", "b.toml", "c.yml", "LICENSE"), "a\n")
+        after = {"a.py": "a\n", "logo.png": b"\x89PNG\r\n\x1a\n\0\0", "py.typed": ""}
+        names = [f"x.{ending}" for ending in f"{SETTINGS} {DOCUMENTS}".split()]
+        after |= dict.fromkeys([*names, *PAPERS.split(), ".gitignore", "uv.lock", "go.sum"], "a\n")
         for name, more in (("a list", {"paths": {"scanned": ["a.py"]}}), ("no list", {})):
             with self.subTest(name):
                 report = {"results": [], "errors": [], **more}
