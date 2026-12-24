@@ -193,10 +193,7 @@ def find_place(case: Case, work: str) -> dict:
     hide = ["/run", "/tmp", "/var/tmp", "/home", "/root", Path.home(), case.root, work]
     hide = {os.path.realpath(path) for path in [*hide, tempfile.gettempdir(), case.root / common]}
     hide = {path for path in hide if path != "/" and os.path.isdir(path)}
-
-    def within(path: str, others: set[str]) -> bool:
-        return any(Path(path).is_relative_to(other) for other in others)
-
+    within = lambda path, others: any(Path(path).is_relative_to(x) for x in others)  # noqa: E731
     # A folder of Python's is shown again, unless something else that is hidden is inside it.
     python = [p for p in find_python() if within(p, hide) and not any(within(h, {p}) for h in hide)]
     keep = [*sorted(python), *(f"{work}/{name}" for name in ("tree", "home", "own", "tmp/0"))]

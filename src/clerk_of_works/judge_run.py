@@ -33,8 +33,10 @@ DEVICES = [f"/dev/{name}" for name in ("null", "zero", "full", "random", "urando
 # Each mount by itself: `ro=recursive` leaves some writable. One that is covered by another is out
 # of reach. One that stays writable ends the script. `none` keeps `mount` from reading /etc/fstab.
 SHUT = r"""set -e
-while read -r _ _ _ _ at has _; do
-  at=$(printf '%b.' "$at"); at=${at%.}
+while read -r id _ _ _ at has _; do
+  at=$(printf '%b.' "$at"); at=${at%.} on=$id
+  [ ! -d "$at" ] || on=$({ grep ^mnt_id: /proc/self/fdinfo/3 3< "$at"; } 2> /dev/null) || on=$id
+  [ "${on##*[!0-9]}" = "$id" ] || continue
   ! mountpoint -q "$at" || mount -o "remount,bind,ro${has#r[ow]}" none "$at"
 done < /proc/self/mountinfo
 """

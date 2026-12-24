@@ -827,17 +827,42 @@ class Never(unittest.TestCase):
             self.assertEqual("given", program.communicate("given")[0])
         self.assertEqual([], self.said)
 
-    def test_what_the_machine_lists_to_mount_plays_no_part(self):
-        """GitHub's machines list `/` by a disk that cannot be found from within, and `mount` reads
-        that list if it is told only where. The list is a stand-in, in a mount space of its own."""
+    def check_where_mounted(self, cases: dict[str, str], script: str) -> None:
+        """Run `script` shut in, on a machine that also has these mounts. They are made in a mount
+        space of the test's own, so nothing on this machine changes."""
         self.find_a_way()
-        listed = self.work / "fstab"
+        start = self.isolated()
+        way = self.place["way"]
+        for name, made in cases.items():
+            with self.subTest(name):
+                made = f'mount --make-rprivate / && {made} && exec "$@"'
+                self.place["way"] = [*way, "--mount", "sh", "-c", made, "sh", "unshare"]
+                with start(["sh", "-c", script], stdout=-1, stderr=-2) as program:
+                    said = program.communicate(timeout=60)[0]
+                self.assertEqual((7, b"", []), (program.returncode, said, self.said))
+
+    def test_what_the_machine_mounts_and_lists_is_no_hindrance(self):
+        """The first two stopped the command on GitHub's machines."""
+        listed, waits = self.work / "fstab", self.work / "tree/waits"
         listed.write_text("UUID=5f1e8a5c-0000-4000-8000-000000000000 / ext4 defaults 0 1\n")
-        swap = f"mount --make-rprivate / && mount --bind '{listed}' /etc/fstab && exec \"$@\""
-        self.place["way"] += ["--mount", "sh", "-c", swap, "sh", "unshare"]
-        with self.isolated()(["sh", "-c", "exit 7"], stderr=subprocess.PIPE, text=True) as program:
-            why = program.communicate()[1]
-        self.assertEqual((7, "", []), (program.returncode, why, self.said))
+        os.mkfifo(waits)
+        cases = {
+            "a list of disks, one not to be found": f"mount --bind '{listed}' /etc/fstab",
+            "a mount that the new /proc covers": "mount -t tmpfs tmpfs /proc/sys/fs",
+            "a file that nobody may open and wait for": f"mount --bind '{waits}' /etc/hostname",
+        }
+        self.check_where_mounted(cases, "exit 7")
+
+    def test_no_mount_stays_writable_whatever_lies_over_it(self):
+        one = "mount -t tmpfs -o mode=0777 tmpfs /srv"
+        cases = {
+            "one": one,
+            "two at one place": f"{one} && {one}",
+            "one that cannot be listed": "mount -t tmpfs -o mode=0333 tmpfs /srv",
+            "one below another": f"{one} && mkdir /srv/x && mount -t tmpfs tmpfs /srv/x",
+        }
+        script = "for at in /srv /srv/x; do touch $at/new 2>/dev/null && echo $at; done; exit 7"
+        self.check_where_mounted(cases, script)
 
     def test_a_signal_reaches_the_program_itself(self):
         self.find_a_way()
