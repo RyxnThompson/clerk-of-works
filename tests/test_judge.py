@@ -34,6 +34,25 @@ HEAD += "ROOT = Path(__file__).resolve().parents[1]\n"
 linux_only = unittest.skipUnless(card.LINUX, "the deciding process runs on Linux only")
 
 
+@contextlib.contextmanager
+def measured_without(folder: Path):
+    """Under `coverage run`, leave out files in `folder`: it is gone when coverage reports, which
+    then fails on them. The clerk's own lines are still measured."""
+    tool = sys.modules.get("coverage")
+    if not (outside := tool and tool.Coverage.current()):
+        yield
+        return
+    outside.stop()
+    here = tool.Coverage(data_file=None, omit=[f"{folder}/*"])
+    here.start()
+    try:
+        yield
+    finally:
+        here.stop()
+        outside.get_data().update(here.get_data())
+        outside.start()
+
+
 def a_test(body: str, head: str = "") -> str:
     """An approved test file with one test."""
     body = textwrap.indent(textwrap.dedent(body).strip(), " " * 8)
@@ -466,6 +485,7 @@ class DecidingProcessTests(Asks):
         held = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(held.cleanup)
         self.work = Path(held.name).resolve()
+        self.enterContext(measured_without(self.work))
         for name in ("new", "tree/judged", "tree/tools", "home", "own", "tmp/0", "package"):
             (self.work / name).mkdir(parents=True)
         shutil.copy(judge_inside.__file__, self.work / "own")

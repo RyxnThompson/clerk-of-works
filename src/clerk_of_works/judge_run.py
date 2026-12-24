@@ -51,12 +51,10 @@ READS = ("os.chdir", "os.getxattr", "os.listdir", "os.listxattr", "os.scandir")
 FOLLOWS = ("open", "os.chmod", "os.chown", "os.removexattr", "os.setxattr", "os.truncate")
 FOLLOWS += ("os.utime", "sqlite3.connect", *READS)
 WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
-WRAPPERS = ("env", "timeout", "nice", "nohup", "setsid")
 SHELL, IS_PYTHON = re.compile(r"(ba|da|k|z)?sh"), re.compile(r"python[\d.]*")
 # Python's words, joined by NUL: options but for -I and -c, then a module or a script, and the rest.
-PYTHON_RUNS = r"(?:--[^\0]+\0|-[^-\0ImcWX]*(?:[WX]\0?[^\0]*)?\0)*"
+PYTHON_RUNS = r"(?s)(?:--[^\0]+\0|-[^-\0ImcWX]*(?:[WX]\0?[^\0]*)?\0)*"
 PYTHON_RUNS += r"(?:-[^-\0ImcWX]*m\0?([^\0]*)|([^-\0][^\0]*))(.*)"
-PYTHON_RUNS = re.compile(PYTHON_RUNS, re.DOTALL)
 CANNOT = ("preexec_fn", "pass_fds", "user", "group", "extra_groups", "umask")
 PASSED_ON = ("bufsize", "universal_newlines", "encoding", "errors", "text", "pipesize")
 
@@ -92,14 +90,13 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
     for at, word in enumerate(words):
         left, name = words[at + 1 :], os.path.basename(word)
         if SHELL.fullmatch(name):
-            pairs = itertools.pairwise(left)
-            text = [x for option, x in pairs if re.fullmatch(r"-\w*c", option)]
+            text = [x for option, x in itertools.pairwise(left) if re.fullmatch(r"-\w*c", option)]
             for command in re.split(r"[;&|()<>\n]", text[0]) if text else ():
                 said = [x for x in re.split(r"[\s'\"]+", command) if x != "exec" and "=" not in x]
                 if found := find_own_program([x for x in said if x], folders, tests):
                     return found
             runs = [*runs, *[x for x in left if x[:1] not in ("-", "+")][: not text]]
-        elif IS_PYTHON.fullmatch(name) and (ran := PYTHON_RUNS.match("\0".join(left))):
+        elif IS_PYTHON.fullmatch(name) and (ran := re.match(PYTHON_RUNS, "\0".join(left))):
             module, script, more = ran.groups(default="")
             # One of Python's own modules, such as `unittest`, is given what to run.
             more = more.split("\0") if module.split(".")[0] in sys.stdlib_module_names else []
@@ -109,7 +106,7 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
             parts = [x.split(".")[:end] for x in more if "/" not in x for end in range(-1, -4, -1)]
             above = ["/".join(names) for names in parts if names]
             runs += [f"{x}{end}" for x in above for end in (".py", "/__init__.py")]
-        elif name in WRAPPERS:
+        elif name in ("env", "timeout", "nice", "nohup", "setsid"):
             runs += [x for x in left if "/" in x and "=" not in x][:1]
     paths = (os.path.realpath(os.path.join(top, x)) for x in filter(None, runs) for top in folders)
     return next((p for p in paths if Path(p).is_relative_to(tests) and os.path.exists(p)), "")
@@ -255,8 +252,7 @@ class Isolated(REAL):
 
     def __init__(self, *args, **options):
         asked = PARAMETERS.bind(*args, **options).arguments
-        cannot = CANNOT if asked.get("shell") else (*CANNOT, "executable")
-        for name in cannot:
+        for name in CANNOT if asked.get("shell") else (*CANNOT, "executable"):
             if asked.get(name) not in (None, (), -1):
                 self.judge.stop(f"starts a program with {name}, which cannot be isolated")
         self.folder, self.signalled = self.judge.folder, False

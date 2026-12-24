@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable, Iterator
 
 MARK = b"@unittest.expectedFailure"
-# What loads code or starts a program another way, also through a module: `subprocess.os.system`.
+# What loads code, or starts a program, in a way that is not `import` or `subprocess`.
 TURNED_AWAY = re.compile(
     r"(\w+\.)*((importlib|runpy|pty|multiprocessing|_?ctypes|_posixsubprocess)(\..*)?"
     r"|concurrent\.futures\.(process(\..*)?|ProcessPoolExecutor)"
@@ -47,8 +47,7 @@ def only_marks_gone(approved: bytes, build: bytes) -> bool:
 
 
 def find_tests(source: bytes) -> list[str]:
-    """Every `test*` function by its name in the file, such as `Card.test_x`. One that hides
-    another of its name is listed twice."""
+    """Every `test*` function by its name in the file, `Card.test_x`: twice if it is there twice."""
     found, left = [], [(ast.parse(source), "")]
     for node, within in left:
         for child in ast.iter_child_nodes(node):
@@ -73,7 +72,7 @@ def find_imports(tree: ast.AST, package: str) -> Iterator[tuple[int, str, str, s
 
 
 def find_names(tree: ast.AST, known: dict[str, str]) -> Iterator[tuple[int, str]]:
-    """(line, full name) of everything the file names, such as `os.system`, if it is imported."""
+    """(line, full name) of everything the file names, such as `os.system`."""
     for node in ast.walk(tree):
         words, at = [], node
         while isinstance(at, ast.Attribute):

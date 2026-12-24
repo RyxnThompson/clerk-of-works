@@ -62,8 +62,7 @@ class Case:
                 why = f"the git folder has a file {name}, so the past of a commit cannot be trusted"
                 raise Answer(COULD_NOT_JUDGE, f"{why}. Judge in a new, full clone.")
         self.approved = self.find("--approved", args.approved)
-        head = args.build == "HEAD"
-        build = self.git_says("rev-parse", "--verify", "HEAD") if head else args.build
+        build = self.git_says("rev-parse", "HEAD") if args.build == "HEAD" else args.build
         self.build = self.find("--build", build)
         base = self.find_base(args.base)
         self.about = f"Build {self.build[:10]}, tests approved in {self.approved[:10]}, "
@@ -326,8 +325,7 @@ def judge(root: Path, args) -> Answer:
 
 
 def answer(root: Path, args) -> tuple[list[str], int]:
-    """What to print, the answer first, and the exit code: 0 passes, 3 refused, 6 could not
-    judge."""
+    """What to print, the answer first, and the exit code, as `EXITS` has it."""
     try:
         said = judge(root, args)
     except Answer as early:
