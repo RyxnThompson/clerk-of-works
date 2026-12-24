@@ -1,0 +1,8 @@
+# The switch for builds that start when their card is merged. Only a person changes this file.
+# tools/loop/start.py reads it from main.
+
+# The number of the issue that is the switch: starts are on while it is open, and only the owner
+# in gates.toml can turn them on. 0: there is none, so nothing starts.
+switch = 0
+# How long after the merge the owner is told that nothing started.
+minutes = 30
