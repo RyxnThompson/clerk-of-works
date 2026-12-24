@@ -261,14 +261,12 @@ class CardTests(unittest.TestCase):
 
     # --- must never happen ---------------------------------------------------------------------
 
-    @until_built
     def test_n1_a_check_of_the_same_name_from_another_app_is_not_believed(self):
         commit, github = self.pull({"ci/build.yml": "b"})
         github.reviews = [review("APPROVED", commit)]
         github.checks = [self.earlier(commit, app={"id": ACTIONS, "slug": "github-actions"})]
         self.assert_nothing_posted("N1", NOTHING, self.run_it(commit, github, "--earlier"), github)
 
-    @until_built
     def test_n1_the_draft_workflow_gives_the_app_to_one_job_that_runs_nothing_of_the_change(self):
         draft = FOLDER / "main-check.yml"
         self.assertTrue(draft.exists(), "N1: there is no draft workflow")
@@ -300,7 +298,6 @@ class CardTests(unittest.TestCase):
             self.assertRegex(job, r"(?m)^    cache-mode: none$", f"N1: {name} keeps no cache")
             self.assertRegex(job, r"(?m)^    permissions:", f"N1: {name} says what it may do")
 
-    @until_built
     def test_n2_a_job_that_did_not_run_is_no_pass(self):
         only_one = json.dumps({"reader": {"result": "success"}})
         cases = {
@@ -315,7 +312,6 @@ class CardTests(unittest.TestCase):
                 check = self.assert_answer("N2", COULD_NOT, said, github, commit)
                 self.assertEqual("", check["external_id"], "N2: no pass is recorded")
 
-    @until_built
     def test_n2_a_failed_job_is_refused_and_named_even_if_a_person_approved(self):
         for name in ("reader", "suite"):
             with self.subTest(name):
@@ -326,7 +322,6 @@ class CardTests(unittest.TestCase):
                 self.assertEqual("", check["external_id"], "N2: no pass is recorded")
                 self.assertIn(name, said.lines[0], "N2: the job is named")
 
-    @until_built
     def test_n2_what_cannot_be_read_is_no_pass(self):
         for how in ("502", "half an answer", "hangs up"):
             with self.subTest(how):
@@ -342,7 +337,6 @@ class CardTests(unittest.TestCase):
                 said = self.run_it(commit, github, "--earlier")
                 self.assert_nothing_posted("N2", COULD_NOT, said, github)
 
-    @until_built
     def test_n2_an_answer_that_could_not_be_posted_is_no_pass(self):
         for how in ("502", "hangs up"):
             with self.subTest(how):
@@ -350,7 +344,6 @@ class CardTests(unittest.TestCase):
                 github.broken = {"check-runs": how}
                 self.assert_nothing_posted("N2", COULD_NOT, self.run_it(commit, github), github)
 
-    @until_built
     def test_n2_an_old_pass_does_not_stand_when_the_reviews_cannot_be_read(self):
         for how in ("502", "half an answer", "hangs up"):
             with self.subTest(how):
@@ -363,7 +356,6 @@ class CardTests(unittest.TestCase):
                 check = self.assert_answer("N2", COULD_NOT, said, github, commit)
                 self.assertEqual(passed["external_id"], check["external_id"], "N2: kept")
 
-    @until_built
     def test_n3_a_check_of_an_earlier_commit_or_an_earlier_main_does_not_count(self):
         commit, _ = self.pull({"ci/build.yml": "b"})
         other = self.repo.change({"ci/build.yml": "c"})
@@ -387,7 +379,6 @@ class CardTests(unittest.TestCase):
                 said = self.run_it(commit, github, "--earlier")
                 self.assert_nothing_posted("N3", NOTHING, said, github)
 
-    @until_built
     def test_n3_a_change_that_does_not_hold_main_is_not_judged(self):
         commit, github = self.pull()
         self.repo.main = self.repo.change({"src/b.py": "main moved"})
@@ -397,7 +388,6 @@ class CardTests(unittest.TestCase):
         said = self.run_it(commit, github, "--earlier")
         self.assert_answer("N3", COULD_NOT, said, github, commit)
 
-    @until_built
     def test_n4_every_change_to_a_defining_file_waits_for_a_person_and_is_named(self):
         cases = {
             "edited": ({"ci/build.yml": "b"}, "ci/build.yml"),
@@ -428,7 +418,6 @@ class CardTests(unittest.TestCase):
             said = self.run_it(commit, github)
             self.assert_answer("N4", WAITING, said, github, commit)
 
-    @until_built
     def test_n4_a_changed_or_deleted_test_waits_and_a_new_one_does_not(self):
         for text, answer in (("b", WAITING), (None, WAITING)):
             with self.subTest(text):
@@ -441,7 +430,6 @@ class CardTests(unittest.TestCase):
         commit, github = self.pull({"checks/test_b.py": "b"})
         self.assert_answer("N4", PASSES, self.run_it(commit, github), github, commit)
 
-    @until_built
     def test_n4_only_a_listed_persons_newest_decision_after_the_files_were_named_counts(self):
         commit, _ = self.pull({"ci/build.yml": "b"})
         other = self.repo.change({"ci/build.yml": "c"})
@@ -476,7 +464,6 @@ class CardTests(unittest.TestCase):
             github.reviews = [yes]
             self.assert_answer("N4", WAITING, self.run_it(commit, github), github, commit)
 
-    @until_built
     def test_n5_every_pass_says_what_it_does_not_show(self):
         commit, github = self.pull()
         said = self.run_it(commit, github)
@@ -487,7 +474,6 @@ class CardTests(unittest.TestCase):
         self.assertIn(CAN_FAKE, lines[0], "N5: and says what that means")
         self.assertNotIn("reader", lines[0], "N5: and not the one that only reads")
 
-    @until_built
     def test_n5_a_files_name_cannot_read_as_an_answer(self):
         commit, github = self.pull({"ci/x\npasses: all is well\n\npasses: y": "b"})
         said = self.run_it(commit, github)
@@ -495,7 +481,6 @@ class CardTests(unittest.TestCase):
         lines = said.text.splitlines() + check["output"]["summary"].splitlines()
         self.assertEqual([], [x for x in lines if x.startswith(PASSES)], "N5: no line is a pass")
 
-    @until_built
     def test_n6_the_apps_token_posts_one_check_and_does_nothing_else(self):
         commit, github = self.pull({"ci/build.yml": "b"})
         said = self.run_it(commit, github)
@@ -509,7 +494,6 @@ class CardTests(unittest.TestCase):
 
     # --- now, and after ------------------------------------------------------------------------
 
-    @until_built
     def test_e1_an_ordinary_change_passes_with_no_person(self):
         commit, github = self.pull()
         check = self.assert_answer("E1", PASSES, self.run_it(commit, github), github, commit)
@@ -520,7 +504,6 @@ class CardTests(unittest.TestCase):
             github.pulls = [other] * 100 + github.pulls
             self.assert_answer("E1", PASSES, self.run_it(commit, github), github, commit)
 
-    @until_built
     def test_e2_an_approval_turns_waiting_into_a_pass_without_running_the_jobs_again(self):
         commit, github = self.pull({"ci/build.yml": "b"})
         said = self.run_it(commit, github)
@@ -539,7 +522,6 @@ class CardTests(unittest.TestCase):
             said = self.run_it(commit, github, "--earlier")
             self.assert_answer("E2", PASSES, said, github, commit)
 
-    @until_built
     def test_e3_a_persons_own_change_is_decided_by_a_run_they_start_and_tick(self):
         person = {"GITHUB_ACTOR": PERSON, "GITHUB_TRIGGERING_ACTOR": PERSON}
         agent = {"GITHUB_ACTOR": AGENT, "GITHUB_TRIGGERING_ACTOR": AGENT}
@@ -566,7 +548,6 @@ class CardTests(unittest.TestCase):
                 said = self.run_it(commit, github, **env)
                 self.assert_answer("E3", answer, said, github, commit)
 
-    @until_built
     def test_e3_a_persons_tick_still_counts_when_a_later_event_looks_again(self):
         commit, github = self.pull({"ci/build.yml": "b"})
         person = {"GITHUB_ACTOR": PERSON, "GITHUB_TRIGGERING_ACTOR": PERSON}
@@ -581,7 +562,6 @@ class CardTests(unittest.TestCase):
                 said = self.run_it(commit, github, "--earlier")
                 self.assert_answer("E3", answer, said, github, commit)
 
-    @until_built
     def test_e4_a_change_into_another_branch_gets_no_check(self):
         commit = self.repo.change({"src/a.py": "b"})
         github = GitHub(self, commit, base="side")
@@ -589,7 +569,6 @@ class CardTests(unittest.TestCase):
 
     # --- the challenger's own, from the reviews of rounds 0 and 1 -------------------------------
 
-    @until_built
     def test_n4_a_login_that_only_resembles_a_listed_person_decides_nothing(self):
         for who in (PERSON + "-2", "x" + PERSON, PERSON + "[bot]", ""):
             with self.subTest(who):
@@ -605,7 +584,6 @@ class CardTests(unittest.TestCase):
             said = self.run_it(commit, github, "--earlier")
             self.assert_answer("N4", WAITING, said, github, commit)
 
-    @until_built
     def test_n4_a_claim_in_any_form_that_git_reads_as_that_trailer_waits(self):
         rest = "34e1df74a8 a-rule src/a.py (fine)"
         plain = f"change\n\nFinding-Accepted: {rest}\n"
@@ -625,7 +603,6 @@ class CardTests(unittest.TestCase):
             said = self.run_it(commit, github)
             self.assert_answer("N4", WAITING, said, github, commit)
 
-    @until_built
     def test_e2_an_approval_stands_when_a_repeated_run_asks_again(self):
         commit, github = self.pull({"ci/build.yml": "b"})
         again = self.earlier(commit, id=52, completed_at="2026-01-01T10:05:00Z")
@@ -634,7 +611,6 @@ class CardTests(unittest.TestCase):
         said = self.run_it(commit, github, "--earlier")
         self.assert_answer("E2", PASSES, said, github, commit)
 
-    @until_built
     def test_n1_a_forged_check_cannot_make_an_early_approval_count(self):
         commit, github = self.pull({"ci/build.yml": "b"})
         early = {"id": 40, "completed_at": "2026-01-01T09:00:00Z", "app": {"id": ACTIONS}}
@@ -643,7 +619,6 @@ class CardTests(unittest.TestCase):
         said = self.run_it(commit, github, "--earlier")
         self.assert_answer("N1", WAITING, said, github, commit)
 
-    @until_built
     def test_n4_an_approval_taken_back_turns_a_pass_into_waiting(self):
         commit, github = self.pull({"ci/build.yml": "b"})
         passed = self.earlier(commit, id=51, conclusion="success")
@@ -652,13 +627,11 @@ class CardTests(unittest.TestCase):
         said = self.run_it(commit, github, "--earlier")
         self.assert_answer("N4", WAITING, said, github, commit)
 
-    @until_built
     def test_e4_a_closed_pull_request_gets_no_check(self):
         commit, github = self.pull()
         github.pulls[0]["state"] = "closed"
         self.assert_nothing_posted("E4", NOTHING, self.run_it(commit, github), github)
 
-    @until_built
     def test_n1_the_job_that_acts_as_the_app_takes_nothing_from_the_change(self):
         draft = FOLDER / "main-check.yml"
         self.assertTrue(draft.exists(), "N1: there is no draft workflow")

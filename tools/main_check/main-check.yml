@@ -1,0 +1,143 @@
+# Draft, does nothing here. A person copies it to `.github/workflows/main-check.yml` to turn it on,
+# and does the set-up in tools/main_check/README.md, in its order.
+#
+# One check on a pull request that the pull request cannot alter or imitate. GitHub takes this file
+# from main, and an app that admits only this file on main reports the answer.
+name: main-check
+
+# Nothing by default. Each job asks for what it needs.
+permissions: {}
+
+env:
+  COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha }}
+
+on:
+  # Risky when a job holds access and runs the change. Here the one that runs it holds none.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [ci, loop-guard]
+    types: [requested]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The pull request's newest commit, all 40 characters
+        required: true
+        type: string
+      decided:
+        description: I have read what changed
+        type: boolean
+        default: false
+
+jobs:
+  # Only reads the change: main's Clerk, by main's rules. Nothing of the change is run or installed.
+  main-clerk:
+    # A full run: a pull request's own CI has started, or a person asked for it.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.name == 'ci' && github.event.workflow_run.event == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    cache-mode: none
+    permissions:
+      contents: read
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.10
+      - name: Install main's Clerk and its scanner
+        run: mise run setup
+      - name: Put the change in a second folder
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit id"; exit 1; }
+          git fetch --no-tags origin "$COMMIT"
+          git worktree add --detach "$RUNNER_TEMP/change" "$COMMIT"
+      # In the change's folder, or it would compare main with main. By its full path, so that it
+      # is main's Clerk. The rules come from main too, because --base takes them from there.
+      - name: Main's Clerk checks the change
+        run: |
+          cd "$RUNNER_TEMP/change"
+          PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH"
+          "$GITHUB_WORKSPACE/.venv/bin/clerk" check --base "$GITHUB_SHA"
+      - name: Main's Clerk scans the change
+        run: |
+          cd "$RUNNER_TEMP/change"
+          PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH"
+          "$GITHUB_WORKSPACE/.venv/bin/clerk" scan --base "$GITHUB_SHA"
+
+  # Runs the change's own code, before anyone has read it. It holds no secret and can write nothing.
+  # That code can fake a pass, and every pass of the check says so.
+  main-tests:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.name == 'ci' && github.event.workflow_run.event == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    cache-mode: none
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.10
+      - name: Install the tools main pins
+        run: mise run setup
+      # The change's package takes the place of main's, or the tests would test main.
+      - name: Put the change in a second folder, and its package in place of main's
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit id"; exit 1; }
+          git fetch --no-tags origin "$COMMIT"
+          git worktree add --detach "$RUNNER_TEMP/change" "$COMMIT"
+          mise exec -- uv pip install --no-config --no-deps --python .venv --editable "$RUNNER_TEMP/change"
+      - name: Run the change's tests
+        run: |
+          cd "$RUNNER_TEMP/change"
+          PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH"
+          "$GITHUB_WORKSPACE/.venv/bin/python" -m unittest discover -s tests -t .
+
+  # The one job that can act as the app. It runs, loads and installs nothing of the change, and
+  # reads only whether the other two succeeded.
+  say:
+    needs: [main-clerk, main-tests]
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.name == 'ci' && github.event.workflow_run.event == 'pull_request') || (github.event.workflow_run.name == 'loop-guard' && github.event.workflow_run.event == 'pull_request_review'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    cache-mode: none
+    # One at a time for each commit, in order, so that an older look never answers last.
+    concurrency:
+      group: main-check-${{ inputs.commit || github.event.workflow_run.head_sha }}
+      queue: max
+    permissions:
+      contents: read # main's code, and the commits
+      pull-requests: read # which pull requests have this commit, and their reviews
+      checks: read # what this check said before
+      id-token: write # signs in as the app: no key is kept anywhere
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Sign in as the app, to write checks and nothing else
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.MAIN_CHECK_CLIENT_ID }}
+          permission-checks: write
+      # If the commit cannot be fetched, the command says that it could not judge.
+      - name: Judge the commit and report it
+        env:
+          EARLIER: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'loop-guard' }}
+          JOBS: ${{ toJSON(needs) }}
+          DECIDED: ${{ inputs.decided }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CHECK_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit id"; exit 1; }
+          git fetch --no-tags origin "$COMMIT" || echo "the commit could not be fetched"
+          if [ "$EARLIER" = true ]; then set -- --earlier; fi
+          python3 -m tools.main_check.cli --settings tools/main_check/config.toml --checkout . \
+            --main "$GITHUB_SHA" --commit "$COMMIT" "$@"
