@@ -572,7 +572,7 @@ class Never(unittest.TestCase):
         python = os.path.dirname(os.__file__)
         for by in ("dataclasses.py", "collections/__init__.py", "unittest/mock.py", "typing.py"):
             self.tell(watch, "exec", (text,), f"{python}/{by}")
-        self.tell(watch, "object.__setattr__", (print, "__doc__", ""), "x.py")
+        self.tell(watch, "object.__setattr__", (print, "__doc__", ""), "<other>")
         self.assertEqual([], self.said)
         code = "runs text as code"
         cases = (
@@ -582,7 +582,7 @@ class Never(unittest.TestCase):
             ("pickle.find_class", ("os", "getcwd"), "loads a pickle that can run code"),
         )
         for event, args, why in cases:
-            for by in (f"{self.work}/tree/judged/test_it.py", f"{python}/timeit.py", "typing.py"):
+            for by in (f"{self.work}/tree/judged/test_it.py", f"{python}/timeit.py", "<typing.py>"):
                 with self.subTest(event=event, by=by):
                     self.said.clear()
                     with self.assertRaisesRegex(RuntimeError, f"^{why}$"):
@@ -633,7 +633,7 @@ class Never(unittest.TestCase):
         watch.hook("subprocess.Popen", ())
         setting_up = self.judge_with(setting_up=True)
         for name in (f"{self.work}/package/x.py", f"{tree}/judged/other.py"):
-            self.tell(setting_up, "exec", (compile("1", name, "exec"),), "x.py")
+            self.tell(setting_up, "exec", (compile("1", name, "exec"),), "<other>")
         self.assertEqual([], self.said)
 
     def test_the_watch_sees_that_python_looked_for_code_in_the_build(self):
