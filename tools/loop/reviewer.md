@@ -138,7 +138,6 @@ false-blocks: <rule: what it blocked: why false; or none>
 10. Stop when one of these is true. The engineer follows the same limits.
    - a third review still says `changes`
    - `blocking` did not fall from one `changes` review to the next
-   - only Ryan can settle something
    - the waiting time runs out. Once a review has said `ready`, post the leaving comment of step 9 instead of a stop: a stop would end every new session too
 
    Both counts start again at each Request changes by Ryan, and his requests have no limit. A round that only brings main in counts for neither, and a `changes` review that follows a `ready` is an ordinary fix round.
@@ -165,6 +164,20 @@ Exit codes:
 ## If context runs short
 
 Clerk may warn that context is filling up and say to start a fresh session. The loop's rule wins: stay in this one. If you really cannot carry on, stop.
+
+## How to ask Ryan
+
+In every loop, ask on GitHub, never in your session alone. Ask only what is his to decide, and never offer an option outside the brief or card. `<number>` is the pull request, or the issue if there is none. Give two to four options.
+
+```sh
+(cd <folder> && python3 -m tools.loop.start ask <number> --question "…" --option "…" --option "…" --advice "a: …" --if-no-answer "…" --post)
+(cd <folder> && python3 -m tools.loop.start answer <the question's comment number> --post)
+```
+
+- `already asking:` another question waits there. Wait for its answer, then ask.
+- Do what does not depend on the answer. Then run `answer` at least every 8 minutes, for up to 6 hours. If none comes, say on that thread that you left, with your `Brief:` link, and end. Never choose for him, and never post `LOOP STOPPED` for lack of an answer. A new session with that link looks for the question first.
+- `no longer asked:` if the thread is still open, ask again.
+- While the other role's question is open, your own waiting time does not run.
 
 ## How to stop
 
