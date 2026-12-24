@@ -1,4 +1,5 @@
-"""The rule: four answers, or none due. The order of the steps is the card's (work/364/card.md)."""
+"""The rule: four answers, or none due. The order of the steps is the first card's, which
+`git show 51f30a4:work/364/card.md` prints. The second card, there now, adds a kind to step 5."""
 
 import json
 import re
