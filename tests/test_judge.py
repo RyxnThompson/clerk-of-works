@@ -1192,7 +1192,8 @@ class InsideTests(unittest.TestCase):
             python = "/usr/bin/python3"  # one that this user can reach
             user = ["setpriv", "--reuid=1000", "--regid=1000", "--clear-groups", "--no-new-privs"]
             user += ["--bounding-set=-all", "--inh-caps=-all", "--"]
-        with tempfile.TemporaryDirectory() as folder:
+        # In /tmp itself: the folder that `TMPDIR` names can be in one that only root may open.
+        with tempfile.TemporaryDirectory(dir="/tmp") as folder:
             line = judge_run.open_line(f"{folder}/said")
             shutil.copy(judge_inside.__file__, inside := f"{folder}/inside.py")
             if user:
