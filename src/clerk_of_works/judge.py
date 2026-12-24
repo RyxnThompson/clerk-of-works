@@ -4,6 +4,7 @@ judged? `judge_read` reads the tests, `judge_run` decides, and `judge_inside` st
 from __future__ import annotations
 
 import collections
+import contextlib
 import io
 import json
 import os
@@ -14,6 +15,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -35,9 +37,10 @@ NOT_SHOWN = (
     "data and answers only that; (2) one that forges what its test's temporary folder holds, or "
     "puts a link there as the test uses it; (3) a test that already passed before the build, which "
     "shows nothing; (4) an approved test that runs the build's text in a disguised way; (5) one "
-    "that leaves the check to a program, started where this command cannot see it, whose modules a "
-    "build can replace; (6) a build that can write to your git folder and move the base. Try cases "
-    "of your own. Judge only on a machine you can throw away, never where your own files are."
+    "that leaves the check to a program this command does not see as the tests' own, such as text "
+    "for `python -c` or a script on standard input, whose modules a build can replace; (6) a build "
+    "that can write to your git folder and move the base. Try cases of your own. Judge only on a "
+    "machine you can throw away, never where your own files are."
 )
 WITH_SUDO = "Isolated with sudo, for that alone: no test and no program ran as administrator."
 
@@ -299,6 +302,30 @@ def decide(case: Case, heard: dict[str, dict[str, str]], more: list[str]) -> Ans
     return Answer(PASSES, first, *more, NOT_SHOWN)
 
 
+@contextlib.contextmanager
+def make_folder():
+    """A folder that is gone afterwards, also when Clerk is told to end (SIGTERM)."""
+
+    def leave(sig, _):
+        signal.signal(sig, signal.SIG_IGN)  # so that a second one does not cut the tidying short
+        sys.exit(128 + sig)
+
+    here = threading.current_thread() is threading.main_thread()
+    before = signal.signal(signal.SIGTERM, leave) if here else None
+    held = tempfile.TemporaryDirectory(prefix="clerk-judge-", ignore_cleanup_errors=True)
+    try:
+        yield os.path.realpath(held.name)
+    finally:
+        # A program that is just ending can still write there.
+        until = time.monotonic() + 5
+        held.cleanup()
+        while os.path.exists(held.name) and time.monotonic() < until:
+            time.sleep(0.05)
+            held.cleanup()
+        if here:
+            signal.signal(signal.SIGTERM, before)
+
+
 def judge(root: Path, args) -> Answer:
     if args.limit < 1:
         raise Answer(COULD_NOT_JUDGE, f"--limit is {args.limit}, and must be 1 second or more.")
@@ -310,8 +337,7 @@ def judge(root: Path, args) -> Answer:
     files, problem = read(case.tests, set(case.old), lambda f: case.read(case.old[f]))
     if problem:
         raise case.unjudged(problem, NOT_THE_BUILD)
-    with tempfile.TemporaryDirectory(prefix="clerk-judge-", ignore_cleanup_errors=True) as folder:
-        work = os.path.realpath(folder)
+    with make_folder() as work:
         for name in ("new", "tree", "home", "own", "tmp/0"):
             os.makedirs(f"{work}/{name}")
         shutil.copy(Path(judge_run.__file__).with_name("judge_inside.py"), f"{work}/own")
