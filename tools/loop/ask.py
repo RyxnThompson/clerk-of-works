@@ -105,16 +105,18 @@ def next_question(desk: Desk, comments: list[dict], question: dict) -> dict | No
 
 def answer_to(desk: Desk, comments: list[dict], question: dict) -> str:
     """The letter of the owner's newest answer, or nothing. Anyone who can write here can edit a
-    comment, so an edited one is not theirs."""
+    comment, so an edited one is not theirs. Nor does the answer before it count again: it may
+    have been the one that replaced it."""
     end, letter = next_question(desk, comments, question), ""
     for one in comments:
-        if when(one) <= when(question) or (end and when(one) >= when(end)):
+        inside = when(one) > when(question) and not (end and when(one) >= when(end))
+        if not inside or not desk.is_owner(one["user"]):
             continue
-        first = (one["body"] or "").partition("\n")[0].strip()
-        found = re.fullmatch(r"answer: ([a-z])", first.lower())
+        first = (one["body"] or "").partition("\n")[0].strip().lower()
+        found = re.fullmatch(r"answer: ([a-z])", first)
         offered = found and found[1] in question_in(desk, question).get("options", "").split(", ")
-        if offered and desk.is_owner(one["user"]) and not edited(one):
-            letter = found[1]
+        if edited(one) or first.startswith("answer:"):
+            letter = found[1] if offered and not edited(one) else ""
     return letter
 
 

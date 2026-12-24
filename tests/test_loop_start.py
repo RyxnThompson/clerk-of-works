@@ -136,6 +136,35 @@ class AskTests(unittest.TestCase):
         world.comment(card.OWNER, "ANSWER: B  \r\nSorry.", world.at(120), 7002)
         self.assertEqual((0, "answer: b\n", []), self.run_it(world, "answer", "7000"))
 
+    def test_an_answer_he_replaced_never_counts_again(self):
+        for name, words, edit in (
+            ("the newer one was edited", "Answer: b", True),
+            ("another comment of his was edited", "Words.", True),
+            ("the newer one is not offered", "Answer: c", False),
+            ("the newer one has more words", "answer: b, please", False),
+        ):
+            with self.subTest(name):
+                world = card.World()
+                world.comment(card.AGENT, self.asked(), world.at(60), 7000)
+                world.comment(card.OWNER, "Answer: a", world.at(120), 7001)
+                newer = world.comment(card.OWNER, words, world.at(180), 7002)
+                newer["updated_at"] = world.at(240 if edit else 180)
+                said = (3, f"no answer yet: {self.link(7000)}\n", [])
+                self.assertEqual(said, self.run_it(world, "answer", "7000", "--post"))
+                world.comment(card.OWNER, "Answer: b", world.at(300), 7003)
+                world.comment(card.OWNER, "Thanks.", world.at(360), 7004)
+                self.assertEqual((0, "answer: b\n", []), self.run_it(world, "answer", "7000"))
+
+    def test_a_strangers_question_neither_waits_nor_ends_the_loops(self):
+        world = card.World()
+        world.comment(card.AGENT, self.asked(), world.at(60), 7000)
+        world.comment(card.OUTSIDER, self.asked("Another?"), world.at(90), 7001)
+        world.comment(card.OWNER, "Answer: b", world.at(120), 7002)
+        self.assertEqual((0, "answer: b\n", []), self.run_it(world, "answer", "7000"))
+        only = card.World()
+        only.comment(card.OUTSIDER, self.asked("Another?"), only.at(60), 7000)
+        self.assertEqual(3, self.ask(only)[0])
+
     def test_a_comment_that_is_no_question_of_the_loops(self):
         world = card.World()
         world.comment(card.AGENT, "Words.", world.at(60), 7000)
