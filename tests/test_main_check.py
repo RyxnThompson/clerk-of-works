@@ -417,6 +417,154 @@ class MainCheckTests(unittest.TestCase):
         why = "there are more files for a person to decide on than a check can name"
         self.assert_said(f"could not judge: {why}", said, hub)
 
+    # --- comments that can hide a finding -------------------------------------------------------
+
+    def hides(self, commit: str) -> list[str]:
+        """What a change is said to hide, without the words that are the same each time."""
+        one = change.Change(self.repo.root, self.repo.main, commit)
+        own = settings.load(self.settings)
+        return [x.replace("`", "") for x in one.to_decide(own).get(change.HIDES, [])]
+
+    def test_every_new_line_is_looked_at_and_no_other_in_gits_order(self):
+        mark, own = f"# {card.LONG}", f"# {card.SECRET_MARK}"
+        old = [mark, "a = 1", *card.FILLER, own, "b = 1", mark, "c = 1", *card.FILLER, mark]
+        self.repo.main = self.repo.change({"src/b.py": card.text_of(*old), "src/c.py": "x"})
+        new = [*old]
+        new[1], new[11] = "a = 2", "c = 2"
+        new[12:12] = ["", f"{own} {mark}", mark]
+        files = {"src/b.py": card.text_of(*new), "src/a.py": mark, "src/c.py": None}
+        wanted = [
+            "src/a.py line 1, the scanner's",
+            "src/b.py line 1, the scanner's, new code under it",
+            "src/b.py line 11, the scanner's, new code under it",
+            "src/b.py line 14, the scanner's",
+            "src/b.py line 14, Clerk's own",
+            "src/b.py line 15, the scanner's",
+        ]
+        self.assertEqual(wanted, self.hides(self.repo.change(files)))
+
+    def test_a_link_that_becomes_a_file_is_all_new_and_so_is_a_file_that_becomes_a_link(self):
+        text = f"x  # {card.SECRET_MARK}"
+        for before, after in (("120000", "100644"), ("100644", "120000")):
+            with self.subTest(before):
+                self.repo.main = self.repo.change({"src/link": text}, mode=before)
+                commit = self.repo.change({"src/link": text}, mode=after)
+                self.assertEqual(["src/link line 1, Clerk's own"], self.hides(commit))
+
+    def test_a_setting_of_git_does_not_change_which_lines_are_new(self):
+        old = [f"# {card.LONG}", "x = 1", "y = 1", "z = 1"]
+        self.repo.main = self.repo.change({"src/a.py": card.text_of(*old)})
+        commit = self.repo.change({"src/a.py": card.text_of(*old[:2], "y = 2", "z = 1")})
+        for name, value in {
+            "color.ui": "always",
+            "diff.interHunkContext": "9",
+            "diff.context": "9",
+            "diff.external": "false",
+        }.items():
+            self.repo.git("config", name, value)
+        self.assertEqual([], self.hides(commit))
+        commit = self.repo.change({"src/a.py": card.text_of(old[0], "x = 2", *old[2:])})
+        found = ["src/a.py line 1, the scanner's, new code under it"]
+        self.assertEqual(found, self.hides(commit))
+        # Two changes with one old line between them stay two.
+        old = ["a = 1", f"# {card.LONG}", "x = 1", "b = 1"]
+        self.repo.main = self.repo.change({"src/a.py": card.text_of(*old)})
+        commit = self.repo.change({"src/a.py": card.text_of("a = 2", old[1], "x = 2", "b = 1")})
+        found = ["src/a.py line 2, the scanner's, new code under it"]
+        self.assertEqual(found, self.hides(commit))
+
+    def test_mains_text_that_is_not_there_is_a_trouble(self):
+        self.repo.main = self.repo.change({"src/a.py": "lost"})
+        commit = self.repo.change({"src/a.py": "b"})
+        card.CardTests.lose(self, self.repo.main, "src/a.py")
+        hub = card.GitHub(self, commit)
+        why = "could not judge: git diff failed: is the commit in the checkout?"
+        self.assert_said(why, self.look(hub, commit), hub)
+
+    def test_a_new_file_whose_text_is_not_there_is_a_trouble(self):
+        commit = self.repo.change({"src/new.py": f"# {card.LONG}"})
+        card.CardTests.lose(self, commit, "src/new.py")
+        hub = card.GitHub(self, commit)
+        why = "could not judge: git cat-file failed: is the commit in the checkout?"
+        self.assert_said(why, self.look(hub, commit), hub)
+
+    def test_a_list_of_files_that_is_cut_off_is_never_a_shorter_list(self):
+        commit = self.repo.change({"src/a.py": "b"})
+        hub = card.GitHub(self, commit)
+        whole = change.Change._git
+
+        def cut(self, *command, **more):
+            code, out = whole(self, *command, **more)
+            return code, out.rpartition("src/a.py")[0] if command[0] == "diff-tree" else out
+
+        with mock.patch.object(change.Change, "_git", cut):
+            said = self.look(hub, commit)
+        self.assert_said("could not judge: the check itself has a fault (`ValueError`)", said, hub)
+
+    def test_no_file_line_or_place_is_left_out(self):
+        both = f"x  // {card.SECRET_MARK} {card.LONG}"
+        paths = "a.md a.json a.png a.lock a.ipynb checks/a.py tools/a.py .github/a.yml a"
+        for path in paths.split():
+            for mode in ("100644", "100755"):
+                with self.subTest(path, mode=mode):
+                    commit = self.repo.change({path: both}, mode=mode)
+                    wanted = [f"{path} line 1, the scanner's", f"{path} line 1, Clerk's own"]
+                    self.assertEqual(wanted, self.hides(commit))
+        with self.subTest("a very long line, far down a file with many separate changes"):
+            old = [f"line {n}" for n in range(1_000)]
+            new = [f"{line} b" if n % 2 else line for n, line in enumerate(old)]
+            self.repo.main = self.repo.change({"a.py": card.text_of(*old)})
+            commit = self.repo.change({"a.py": card.text_of(*new, "x" * 9_000_000 + both)})
+            wanted = ["a.py line 1001, the scanner's", "a.py line 1001, Clerk's own"]
+            self.assertEqual(wanted, self.hides(commit))
+        with self.subTest("a link that points elsewhere"):
+            self.repo.main = self.repo.change({"link": "x"}, mode="120000")
+            commit = self.repo.change({"link": both}, mode="120000")
+            wanted = ["link line 1, the scanner's", "link line 1, Clerk's own"]
+            self.assertEqual(wanted, self.hides(commit))
+        with self.subTest("a submodule, whose commit is not here, that becomes a file"):
+            self.repo.main = self.repo.change({"library": "gone"}, mode="160000")
+            card.CardTests.lose(self, self.repo.main, "library")
+            wanted = ["library line 1, the scanner's", "library line 1, Clerk's own"]
+            self.assertEqual(wanted, self.hides(self.repo.change({"library": both})))
+
+    def test_any_change_to_the_line_below_counts(self):
+        mark = "#" + " " * 6_000 + card.LONG
+        belows = {
+            "spaces": "    x = 1",
+            "a carriage return": "x = 1\r",
+            "a blank line": "",
+            "a NUL byte": "x = 2\0",
+        }
+        for path in ("src/a.py", "docs/a.md"):
+            self.repo.main = self.repo.change({path: card.text_of(mark, "x = 1", "y = 1")})
+            for name, below in belows.items():
+                with self.subTest(name, path=path):
+                    commit = self.repo.change({path: card.text_of(mark, below, "y = 1")})
+                    wanted = [f"{path} line 1, the scanner's, new code under it"]
+                    self.assertEqual(wanted, self.hides(commit))
+
+    def test_a_replaced_object_is_read_as_it_was(self):
+        commit = self.repo.change({"src/a.py": f"# {card.LONG}"})
+        bad = self.repo.git("rev-parse", f"{commit}:src/a.py")
+        good = self.repo.git("hash-object", "-w", "--stdin", text=b"fine")
+        self.repo.git("replace", bad, good)
+        self.assertEqual(["src/a.py line 1, the scanner's"], self.hides(commit))
+
+    def test_more_lines_than_a_check_can_name_are_not_passed_over(self):
+        commit = self.repo.change({"src/a.py": f"# {card.LONG}\n" * 2_000})
+        hub = card.GitHub(self, commit)
+        why = "there are more files for a person to decide on than a check can name"
+        self.assert_said(f"could not judge: {why}", self.look(hub, commit), hub)
+
+    def test_the_scanner_counts_the_line_below_unless_a_letter_or_digit_comes_first(self):
+        after = {"# ": True, "\u0661 _ ": True, "\u00df ": True, "x ": False, "7": False}
+        after["\\xe9 "] = False  # how a byte that is not UTF-8 is read: the scanner agrees
+        for before, wanted in after.items():
+            for mark in (card.SHORT, card.OLD_S.upper(), card.LONG + " a"):
+                with self.subTest(ascii(before), mark=ascii(mark)):
+                    self.assertEqual(wanted, change._counts_below(before + mark))
+
     # --- what git says -------------------------------------------------------------------------
 
     def test_a_submodule_that_asks_to_be_ignored_is_still_named(self):

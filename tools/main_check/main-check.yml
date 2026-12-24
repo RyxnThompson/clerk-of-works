@@ -99,7 +99,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/change"
           PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH"
-          "$GITHUB_WORKSPACE/.venv/bin/python" -m unittest discover -s tests -t .
+          "$GITHUB_WORKSPACE/.venv/bin/python" "$GITHUB_WORKSPACE/tools/run_tests.py"
 
   # The one job that can act as the app. It runs, loads and installs nothing of the change, and
   # reads only whether the other two succeeded.
