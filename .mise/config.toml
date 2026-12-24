@@ -70,7 +70,7 @@ run = "clerk init --agents claude,kiro,copilot"
 
 [tasks.test]
 description = "Run the unit tests"
-run = "python -m unittest discover -s tests -t ."
+run = "python tools/run_tests.py"
 
 [tasks.lint]
 description = "Check lint and formatting"
@@ -99,7 +99,7 @@ run = "python -m evals"
 [tasks.coverage]
 description = "Check test coverage of the lines this branch changes"
 run = [
-  "coverage run -m unittest discover -s tests -t .",
+  "python tools/run_tests.py --coverage",
   "coverage xml",
   "clerk coverage --base origin/main",
 ]
