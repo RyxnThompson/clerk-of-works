@@ -31,11 +31,11 @@ SYSTEM = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}
 NEW = ("--mount", "--pid", "--net", "--ipc", "--fork", "--kill-child")
 DEVICES = [f"/dev/{name}" for name in ("null", "zero", "full", "random", "urandom")]
 # Each mount by itself: `ro=recursive` leaves some writable. One that is covered by another is out
-# of reach. One that stays writable ends the script.
+# of reach. One that stays writable ends the script. `none` keeps `mount` from reading /etc/fstab.
 SHUT = r"""set -e
 while read -r _ _ _ _ at has _; do
   at=$(printf '%b.' "$at"); at=${at%.}
-  ! mountpoint -q "$at" || mount -o "remount,bind,ro${has#r[ow]}" "$at"
+  ! mountpoint -q "$at" || mount -o "remount,bind,ro${has#r[ow]}" none "$at"
 done < /proc/self/mountinfo
 """
 # What Python reports when a program is started other than by `subprocess`.
@@ -72,7 +72,7 @@ def isolated(place: dict, what: dict) -> list[str]:
         steps.append(f"mkdir -p {new}{path}\nmount --bind {path} {new}{path}")
     user = f"--reuid={os.getuid()} --regid={os.getgid()} --clear-groups"
     user = user if "-n" in place["way"] else ""  # after `sudo`
-    shut = f"""{SHUT}mount -o remount,bind,rw {quote(what["writable"])}
+    shut = f"""{SHUT}mount -o remount,bind,rw none {quote(what["writable"])}
 umask {what["umask"]:o}; cd {quote(what["folder"])}
 exec setpriv {user} --no-new-privs --bounding-set=-all --inh-caps=-all -- env -i -- "$@" """
     steps += [f"mount -t proc proc {new}/proc", "ip link set lo up 2>/dev/null || :", f"cd {new}"]

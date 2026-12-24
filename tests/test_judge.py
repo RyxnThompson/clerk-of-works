@@ -827,6 +827,18 @@ class Never(unittest.TestCase):
             self.assertEqual("given", program.communicate("given")[0])
         self.assertEqual([], self.said)
 
+    def test_what_the_machine_lists_to_mount_plays_no_part(self):
+        """GitHub's machines list `/` by a disk that cannot be found from within, and `mount` reads
+        that list if it is told only where. The list is a stand-in, in a mount space of its own."""
+        self.find_a_way()
+        listed = self.work / "fstab"
+        listed.write_text("UUID=5f1e8a5c-0000-4000-8000-000000000000 / ext4 defaults 0 1\n")
+        swap = f"mount --make-rprivate / && mount --bind '{listed}' /etc/fstab && exec \"$@\""
+        self.place["way"] += ["--mount", "sh", "-c", swap, "sh", "unshare"]
+        with self.isolated()(["sh", "-c", "exit 7"], stderr=subprocess.PIPE, text=True) as program:
+            why = program.communicate()[1]
+        self.assertEqual((7, "", []), (program.returncode, why, self.said))
+
     def test_a_signal_reaches_the_program_itself(self):
         self.find_a_way()
         start = self.isolated()
@@ -1202,7 +1214,7 @@ class WholeTests(Asks):
             self.assertEqual(wide.encode(), (tree / ".gitattributes").read_bytes())
             self.assertEqual("/nowhere", os.readlink(tree / "link"))
             modes = [os.access(tree / name, os.X_OK) for name in ("run.sh", ".gitattributes")]
-            self.assertEqual([True, False], modes)
+            self.assertEqual([True, os.name == "nt"], modes)  # Windows can run any file
             with self.assertRaisesRegex(ValueError, "outside"):
                 case.lay({"../out": case.old[card.TESTS]}, str(tree))
             self.assertFalse(ran.exists())
