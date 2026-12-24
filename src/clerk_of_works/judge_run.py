@@ -40,6 +40,8 @@ done < /proc/self/mountinfo
 # What Python reports when a program is started other than by `subprocess`.
 STARTS = {f"os.{name}" for name in ("system", "exec", "fork", "forkpty", "posix_spawn", "spawn")}
 STARTS |= {"pty.spawn", "ctypes.dlopen", "subprocess.Popen"}
+# What Python reports when it follows a path to its very end, a last link included.
+FOLLOWS = ("open", "os.chmod", "os.listdir", "os.scandir", "os.truncate", "sqlite3.connect")
 CANNOT = ("preexec_fn", "pass_fds", "user", "group", "extra_groups", "umask")
 PASSED_ON = ("bufsize", "universal_newlines", "encoding", "errors", "text", "pipesize")
 
@@ -146,6 +148,19 @@ class Judge:
         # A compiled file can claim any source, so it is known by its own name.
         elif event == "open" and str(args[0]).endswith(".pyc") and self.is_build(args[0]):
             self.stop("loads the build's code")
+        if event in FOLLOWS or event.startswith("os."):
+            self.look_for_link(event, args[:2])
+
+    def look_for_link(self, event: str, paths: tuple) -> None:
+        """Fail a test that would follow a link, which the build may have left in its temporary
+        folder, to a file of yours."""
+        for path in paths:
+            if isinstance(path, (str, bytes, os.PathLike)):
+                at = Path(os.path.abspath(os.fsdecode(path)))
+                leads = os.path.realpath(at if event in FOLLOWS else at.parent)
+                work = self.place["work"]
+                if at.is_relative_to(f"{work}/tmp") and not Path(leads).is_relative_to(work):
+                    raise PermissionError(f"{at.name} leads out of the test's temporary folder")
 
     def is_build(self, path: str) -> bool:
         at = Path(os.path.realpath(path))

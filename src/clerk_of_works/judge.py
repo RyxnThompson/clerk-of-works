@@ -4,6 +4,7 @@ judged? `judge_read` reads the tests, `judge_run` decides, and `judge_inside` st
 from __future__ import annotations
 
 import collections
+import io
 import json
 import os
 import select
@@ -20,6 +21,7 @@ from clerk_of_works.findings import shown
 
 PASSES, REFUSED, COULD_NOT_JUDGE = "passes:", "refused:", "could not judge:"
 EXITS = {PASSES: 0, REFUSED: 3, COULD_NOT_JUDGE: 6}
+LINK, MODULE = "120000", "160000"  # how git marks a link, and another repository
 TOPS = ("tests", "test")  # folders that hold tests alone, so that one can be swapped whole
 WAYS = (["unshare"], ["unshare", "--user", "--map-root-user"], ["sudo", "-n", "unshare"])
 END_WITH_CLERK = ("/usr/bin/setpriv", "--pdeathsig", "KILL", "--")  # even if Clerk is killed
@@ -31,7 +33,8 @@ NOT_SHOWN = (
     "Not shown: that no build can cheat. These still pass: (1) a build that knows the tests' own "
     "data and answers only that; (2) one that forges what its test's temporary folder holds; "
     "(3) a test that already passed before the build, which shows nothing; (4) an approved test "
-    "that runs the build's text in a disguised way. Try cases of your own."
+    "that runs the build's text in a disguised way; (5) an approved test that leaves the check to "
+    "a program it starts, whose modules a build can replace. Try cases of your own."
 )
 WITH_SUDO = (
     "Isolated with sudo: administrator rights set the isolation up. No test and no program of the "
@@ -101,27 +104,37 @@ class Case:
         how = "changed" if new else "removed"
         raise Answer(REFUSED, f"the build {how} {self.tests}, the approved tests. {self.about}")
 
-    def lay(self, commit: str, names: list[str], folder: str) -> None:
-        """Write files of a commit into a folder. Not by `git archive`, which leaves out what a
-        build's own settings name."""
-        os.makedirs(folder, exist_ok=True)
-        where = self.git("rev-parse", "--absolute-git-dir").decode().rstrip("\n")
-        env = {"GIT_DIR": where, "GIT_WORK_TREE": folder, "GIT_INDEX_FILE": f"{folder}.index"}
-        quiet = ("-c", "core.hooksPath=/dev/null", "-c", "core.splitIndex=false")
-        self.git(*quiet, "read-tree", commit, **env)
-        data = b"".join(os.fsencode(name) + b"\0" for name in names)
-        self.git(*quiet, "checkout-index", "-z", "--stdin", data=data, **env)
+    def lay(self, files: dict[str, str], folder: str) -> None:
+        """Write files as their commit has them. Git would obey the build's own settings: leave
+        files out, change them, or start a filter that you have set up, which can be its file."""
+        # Links last, so that nothing is written through one.
+        laid = sorted(files.items(), key=lambda file: file[1][:6] == LINK)
+        ids = "".join(f"{entry.split()[-1]}\n" for _, entry in laid if entry[:6] != MODULE)
+        held = io.BytesIO(self.git("cat-file", "--batch", data=ids.encode()))
+        for name, entry in laid:
+            path = f"{folder}/{name}"
+            if ".." in name.split("/"):
+                raise ValueError(f"a commit names a file outside it: {name}")
+            os.makedirs(path if entry[:6] == MODULE else os.path.dirname(path), exist_ok=True)
+            if entry[:6] == MODULE:
+                continue
+            data = held.read(int(held.readline().split()[-1]))
+            held.read(1)
+            if entry[:6] == LINK:
+                os.symlink(data, os.fsencode(path))
+                continue
+            Path(path).write_bytes(data)
+            os.chmod(path, int(entry[3:6], 8))
 
     def lay_all(self, work: str) -> list[str]:
         """The build with the approved tests in it, and the package as it was approved. Returns
         the folders of the build, its tests and that package."""
         tree, package = f"{work}/tree", f"{work}/package"
-        ours = [name for name in self.old if name.split("/")[0] == self.top]
-        self.lay(self.build, [name for name in self.new if name.split("/")[0] != self.top], tree)
-        self.lay(self.approved, ours, tree)
+        self.lay({n: e for n, e in self.new.items() if n.split("/")[0] != self.top}, tree)
+        self.lay({n: e for n, e in self.old.items() if n.split("/")[0] == self.top}, tree)
         Path(tree, self.tests).write_bytes(judge_read.take_marks_off(self.source))
-        source = [name for name in self.old if name.startswith("src/")]
-        self.lay(self.approved, source or list(self.old), package)
+        source = {n: e for n, e in self.old.items() if n.startswith("src/")}
+        self.lay(source or self.old, package)
         return [tree, f"{tree}/{self.top}", f"{package}/src" if source else package]
 
     def tell_not_used(self, modules: set[str]) -> list[str]:
@@ -294,6 +307,6 @@ def answer(root: Path, args) -> tuple[list[str], int]:
         said = early
     except subprocess.TimeoutExpired:
         said = Answer(COULD_NOT_JUDGE, f"{args.tests} ran out of time ({args.limit} seconds).")
-    except (git.GitError, OSError, ValueError) as error:
+    except (git.GitError, OSError, ValueError, OverflowError, RecursionError) as error:
         said = Answer(COULD_NOT_JUDGE, f"{args.tests}: {error}")
     return [shown(line) for line in said.lines], EXITS[said.word]

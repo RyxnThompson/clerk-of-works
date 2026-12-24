@@ -205,6 +205,10 @@ class AnswerTests(Asks):
         first = f"could not judge: {card.TESTS} ran out of time (0 seconds)."
         self.assertEqual((6, [first]), said)
 
+    def test_a_limit_too_long_to_count_is_no_crash(self):
+        code, said = self.ask(card.Small(self), limit=10**15)
+        self.assertEqual(6, code, said)
+
     def test_a_git_failure_is_no_answer(self):
         failed = git.GitError("fatal: x\npasses: 2 of 2 tests")
         with mock.patch.object(judge, "judge", side_effect=failed):
@@ -627,6 +631,53 @@ class WholeTests(Asks):
         """
         files = {".gitattributes": "* export-ignore\n", "tools/new.py": "print('built')\n"}
         self.check_passes(a_test(body), files)
+
+    def test_files_are_laid_as_the_commit_has_them_and_start_nothing(self):
+        """Git's filters ran a file of the build outside isolation, and changed approved data."""
+        with tempfile.TemporaryDirectory() as folder:
+            ran = Path(folder, "ran")
+            small = card.Small(self, {card.TESTS: "", "tests/data.txt": "Zo\u00eb\n"})
+            small.git("config", "filter.x.smudge", f"touch '{ran}'; cat")
+            small.git("config", "core.autocrlf", "true")
+            wide = "* text eol=crlf filter=x\ntests/** working-tree-encoding=ISO-8859-1\n"
+            (small.root / "link").symlink_to("/nowhere")
+            small.commit({".gitattributes": wide, "run.sh": "#!/bin/sh\n"})
+            small.git("update-index", "--chmod=+x", "run.sh")
+            small.git("commit", "-q", "-m", "x")
+            asked = {"approved": small.approved, "tests": card.TESTS, "build": "HEAD"}
+            case = judge.Case(small.root, argparse.Namespace(**asked, base="origin/main", limit=60))
+            tree = Path(case.lay_all(folder)[0])
+            self.assertEqual("Zo\u00eb\n".encode(), (tree / "tests/data.txt").read_bytes())
+            self.assertEqual(wide.encode(), (tree / ".gitattributes").read_bytes())
+            self.assertEqual("/nowhere", os.readlink(tree / "link"))
+            modes = [os.access(tree / name, os.X_OK) for name in ("run.sh", ".gitattributes")]
+            self.assertEqual([True, False], modes)
+            with self.assertRaisesRegex(ValueError, "outside"):
+                case.lay({"../out": case.old[card.TESTS]}, str(tree))
+            self.assertFalse(ran.exists())
+
+    def test_a_link_a_program_left_leads_the_test_to_none_of_your_files(self):
+        for name, use in (("written", ".write_text('new')"), ("read", ".read_text()")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                Path(folder, "yours").write_text("old")
+                body = f"""
+                    import tempfile
+                    with tempfile.TemporaryDirectory() as folder:
+                        subprocess.run([sys.executable, "tools/new.py", folder], cwd=ROOT)
+                        Path(folder, "out/yours"){use}
+                """
+                link = f"import os, sys\nos.symlink({folder!r}, sys.argv[1] + '/out')\n"
+                first, said = self.judge(a_test(body), {"tools/new.py": link})
+                self.assertEqual(f"refused: 1 of 1 tests failed in {card.TESTS}.", first)
+                self.assertIn("yours leads out of the test's temporary folder", said)
+                self.assertEqual("old", Path(folder, "yours").read_text())
+
+    def test_folders_too_deep_to_remove_are_no_crash(self):
+        deep = "import os\nos.chdir(os.environ['TMPDIR'])\n"
+        deep += "for _ in range(2000):\n    os.mkdir('d')\n    os.chdir('d')\n"
+        body = "subprocess.run([sys.executable, 'tools/new.py'], cwd=ROOT, check=True)"
+        first, said = self.judge(a_test(body), {"tools/new.py": deep})
+        self.assertRegex(first, "^(could not judge|passes): ", said)
 
     def test_programs_see_none_of_your_files_and_can_make_no_place_of_their_own(self):
         self.need_isolation()

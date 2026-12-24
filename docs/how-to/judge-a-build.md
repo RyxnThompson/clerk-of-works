@@ -29,14 +29,16 @@ No command can show that a build does not cheat. These still pass:
 - a build that knows the tests' own data and answers only that
 - a build that forges what its test's temporary folder holds
 - a test that already passed before the build, which shows nothing
-- an approved test that runs the build's text in a disguised way.
+- an approved test that runs the build's text in a disguised way
+- an approved test that leaves the check to a program it starts: a build can replace the modules that program imports.
 
-So try cases of your own, and look for the last one when you approve tests.
+So try cases of your own, and look for the last two when you approve tests.
 
 ## Write tests it can judge
 
 - Use Python's `unittest`, in a file under `tests/` or `test/` at the top of the repository.
 - Import only Python's own modules and files of that folder. Start the build with `subprocess`, never by importing it.
+- Check results in the test itself. If a program of your own must check, start it with `python -I`.
 - Make temporary folders in the test or its `setUp`. A program can write only to the folder of its own test.
 - Expect no network, not even between two programs, and no other files of yours. What a program leaves running ends with it.
 - Stop a program with `terminate()`, `kill()` or `send_signal()`. A signal sent with `os.kill` does not reach it.
