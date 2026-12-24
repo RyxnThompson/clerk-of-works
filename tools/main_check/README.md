@@ -1,10 +1,10 @@
 # Main check
 
-One check on every pull request into main, `main-check`, that the pull request cannot alter or imitate. Main's own workflow makes it and a GitHub App of its own reports it. It never approves, merges or edits anything. The card is `work/364/card.md`.
+One check on every pull request into main, `main-check`, that the pull request cannot alter or imitate. Main's own workflow makes it and a GitHub App of its own reports it. It never approves, merges or edits anything. The first card, `git show 51f30a4:work/364/card.md`, holds the rule and its order. The second, `work/364/card.md`, adds the comments that can hide a finding.
 
 **It does nothing until a person does the set-up below.**
 
-`config.toml` holds every name: the check, the app, who decides, which files need a person. `rule.py` is the rule, in the card's order; `change.py` asks git and `github.py` asks GitHub. `main-check.yml` is a draft workflow, which a person copies to `.github/workflows/`.
+`config.toml` holds every name: the check, the app, who decides, which files need a person. `rule.py` is the rule, in the first card's order; `change.py` asks git and `github.py` asks GitHub. `main-check.yml` is a draft workflow, which a person copies to `.github/workflows/`.
 
 ## What it says
 
@@ -12,13 +12,32 @@ One check on every pull request into main, `main-check`, that the pull request c
 | --- | --- | --- | --- |
 | `passes:` | 0 | success | Both jobs passed, and nothing needs a person or a person has decided. |
 | `refused:` | 3 | failure | A job failed. An approval does not change that. |
-| `waiting for a person:` | 4 | action required | The change touches what defines the checks, Clerk's code or an existing test, or claims an accepted finding. |
-| `could not judge:` | 6 | failure | A job did not run to its end, something could not be read, main is not in the branch, or there are too many files to name in one check. |
+| `waiting for a person:` | 4 | action required | The change touches what defines the checks, Clerk's code or an existing test, claims an accepted finding, or has a comment that can hide a finding. |
+| `could not judge:` | 6 | failure | A job did not run to its end, something could not be read, main is not in the branch, or there are too many files or lines to name in one check. |
 | `nothing posted:` | 0 | nothing | No check was due. |
 
 Nothing reported at all blocks the merge too, once the check is required: GitHub says "Expected".
 
 **To decide,** approve the pull request after the check has asked. An approval from before that does not count: approve again. On your own pull request, choose Actions, `main-check`, Run workflow, paste its newest commit's full id and tick the box. If a listed person has asked for changes, an approval counts only once that is withdrawn or replaced. A tick counts all the same.
+
+**A new CI run on the same commit forgets a tick or an approval,** since a full run reads neither. It fails safe: tick or approve again.
+
+## Comments that can hide a finding
+
+Two comments switch off a security finding: the scanner's `nosemgrep` (`nosem` is enough, in any letter case) and Clerk's own secret-allow comment. The check waits, and names the file and the comment's line, for:
+
+- **a new or changed line that holds one,** even if it hides nothing, in a document, or only moved with its file;
+- **a new or changed line right under the scanner's comment,** old or new, unless a letter or digit comes before that comment. The scanner obeys it there too.
+
+Taking one out does not wait. Nor does other work in its file, unless the file holds a NUL byte: Clerk looks for secrets in all of such a file, so its own comment there always counts.
+
+**Not covered.** These are gaps in Clerk's own scan, and `main-check` says `passes:` to each:
+
+- A flaw where the change edits any line but its first.
+- What the scan skips: a file only renamed, `.txt`, `.pyw`, UTF-16, a file with no extension, old Mac line ends, and flaws no rule describes.
+- What only warns: a rule below ERROR, a line the scanner cannot read, a file it gives up on.
+- A secret that looks like a sample, with `test` or `example` in it.
+- Clerk's `swallowed-error` rule and a few like it accept a comment that gives a reason. That is by design.
 
 ## What to believe
 
@@ -26,7 +45,7 @@ Nothing reported at all blocks the merge too, once the check is required: GitHub
 - **Not of this kind:** `test`, `windows`, `clerk`, `workflows` and `links`. A branch can edit the workflow that makes them. CodeQL has GitHub's own app; nobody has tried to fake it.
 - **The tests can be faked, here too.** `main-tests` runs the change's own code, and that code can make them pass. Nothing stops this, and every pass says so.
 - **A push while your approval page is open is not stopped.** GitHub stamps the approval with the newest commit. Look at the files the check names before you merge.
-- **A branch can write a comment that silences a finding** on that line: Clerk's secret-allow marker, or `nosemgrep` for the security scan. Main's Clerk then passes it, and no person is asked for. Look for them.
+- **`main-tests` may run a fork's code before anyone has allowed that fork's workflows.** It holds no secret and can write nothing. Nobody has seen it: this repository's newest 100 runs, on 24 December 2026, had none from a fork.
 - **The `Clerk-Checked` line in a commit can be typed by hand,** so it does not show that Clerk's commit hook ran.
 - **`.gitignore` does not ask for a person,** as every new file here edits it. Lint skips what it ignores.
 - **Administrators can go round it:** anyone who can edit or bypass the merge rules, and anything signed in as them.

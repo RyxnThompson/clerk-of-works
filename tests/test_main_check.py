@@ -417,6 +417,78 @@ class MainCheckTests(unittest.TestCase):
         why = "there are more files for a person to decide on than a check can name"
         self.assert_said(f"could not judge: {why}", said, hub)
 
+    # --- comments that can hide a finding -------------------------------------------------------
+
+    def hides(self, commit: str) -> list[str]:
+        """What a change is said to hide, without the words that are the same each time."""
+        one = change.Change(self.repo.root, self.repo.main, commit)
+        own = settings.load(self.settings)
+        return [x.replace("`", "") for x in one.to_decide(own).get(change.HIDES, [])]
+
+    def test_every_new_line_is_looked_at_and_no_other_in_gits_order(self):
+        mark, own = f"# {card.LONG}", f"# {card.SECRET_MARK}"
+        old = [mark, "a = 1", *card.FILLER, own, "b = 1", mark, "c = 1", *card.FILLER, mark]
+        self.repo.main = self.repo.change({"src/b.py": card.text_of(*old), "src/c.py": "x"})
+        new = [*old]
+        new[1], new[11] = "a = 2", "c = 2"
+        new[12:12] = ["", f"{own} {mark}", mark]
+        files = {"src/b.py": card.text_of(*new), "src/a.py": mark, "src/c.py": None}
+        wanted = [
+            "src/a.py line 1, the scanner's",
+            "src/b.py line 1, the scanner's, new code under it",
+            "src/b.py line 11, the scanner's, new code under it",
+            "src/b.py line 14, the scanner's",
+            "src/b.py line 14, Clerk's own",
+            "src/b.py line 15, the scanner's",
+        ]
+        self.assertEqual(wanted, self.hides(self.repo.change(files)))
+
+    def test_a_link_that_becomes_a_file_is_all_new_and_so_is_a_file_that_becomes_a_link(self):
+        text = f"x  # {card.SECRET_MARK}"
+        for before, after in (("120000", "100644"), ("100644", "120000")):
+            with self.subTest(before):
+                self.repo.main = self.repo.change({"src/link": text}, mode=before)
+                commit = self.repo.change({"src/link": text}, mode=after)
+                self.assertEqual(["src/link line 1, Clerk's own"], self.hides(commit))
+
+    def test_a_setting_of_git_does_not_change_which_lines_are_new(self):
+        old = [f"# {card.LONG}", "x = 1", "y = 1", "z = 1"]
+        self.repo.main = self.repo.change({"src/a.py": card.text_of(*old)})
+        commit = self.repo.change({"src/a.py": card.text_of(*old[:2], "y = 2", "z = 1")})
+        for name, value in {
+            "color.ui": "always",
+            "diff.interHunkContext": "9",
+            "diff.context": "9",
+            "diff.external": "false",
+        }.items():
+            self.repo.git("config", name, value)
+        self.assertEqual([], self.hides(commit))
+        commit = self.repo.change({"src/a.py": card.text_of(old[0], "x = 2", *old[2:])})
+        found = ["src/a.py line 1, the scanner's, new code under it"]
+        self.assertEqual(found, self.hides(commit))
+
+    def test_mains_text_that_is_not_there_is_a_trouble(self):
+        self.repo.main = self.repo.change({"src/a.py": "lost"})
+        commit = self.repo.change({"src/a.py": "b"})
+        card.CardTests.lose(self, self.repo.main, "src/a.py")
+        hub = card.GitHub(self, commit)
+        why = "could not judge: git diff failed: is the commit in the checkout?"
+        self.assert_said(why, self.look(hub, commit), hub)
+
+    def test_more_lines_than_a_check_can_name_are_not_passed_over(self):
+        commit = self.repo.change({"src/a.py": f"# {card.LONG}\n" * 2_000})
+        hub = card.GitHub(self, commit)
+        why = "there are more files for a person to decide on than a check can name"
+        self.assert_said(f"could not judge: {why}", self.look(hub, commit), hub)
+
+    def test_the_scanner_counts_the_line_below_unless_a_letter_or_digit_comes_first(self):
+        after = {"# ": True, "\u0661 _ ": True, "\u00df ": True, "x ": False, "7": False}
+        after["\\xe9 "] = False  # how a byte that is not UTF-8 is read: the scanner agrees
+        for before, wanted in after.items():
+            for mark in (card.SHORT, card.OLD_S.upper(), card.LONG + " a"):
+                with self.subTest(ascii(before), mark=ascii(mark)):
+                    self.assertEqual(wanted, change._counts_below(before + mark))
+
     # --- what git says -------------------------------------------------------------------------
 
     def test_a_submodule_that_asks_to_be_ignored_is_still_named(self):
