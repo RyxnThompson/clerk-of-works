@@ -28,7 +28,7 @@ In our last 100 merges, no file would have been named. The default rules found n
    - (a) Rewrite it, or you accept that version of the file with `clerk accept` and its id. `main-check` then waits for your approval. **Advice: a.** It takes a computer with Semgrep and a new commit, after each edit.
    - (b) Only rewrite it.
 3. **An old flaw, and the change edits a line inside it.**
-   - (a) Reported. **Advice: a.** In a noisy trial, about twice as many as today.
+   - (a) Reported. **Advice: a.** In a noisy trial, about twice as many.
    - (b) Quiet, though it may get worse.
 
 **Merging takes the advice in all three.**
