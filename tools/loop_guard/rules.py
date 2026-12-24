@@ -541,7 +541,7 @@ def model_of(text: str) -> tuple[str, ...] | None:
     """Which model it is, the same for every spelling of it, or None if unreadable. The provider
     never tells two apart. One that names Claude in no known form is unreadable, not another."""
     if provided := _PROVIDED.fullmatch(text.lower()):
-        name = re.sub(r"[._]", "-", re.sub(r"^[a-z]+\.", "", provided[1]))  # `maker.model`
+        name = re.sub(r"[._]", "-", re.sub(r"^[a-z]+\.(?=[a-z])", "", provided[1]))  # `maker.model`
         if not _CLAUDES.search(text.lower()):
             return (name,)
         text = name

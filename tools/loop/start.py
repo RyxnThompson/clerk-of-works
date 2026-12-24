@@ -24,24 +24,26 @@ EXITS |= {"could not read:": wait.COULD_NOT_READ}
 ROLES = ("engineer", "reviewer")
 FIELDS = ("engineer", "reviewer", "size", "first-line", "files")
 ALREADY = "already started"
+# A line that says how the build starts, in a list, a quote or bold too, and what it says.
+START_LINE = re.compile(
+    r"(?mi)^[^\w\n]{0,8}start[^\w\n]{0,3}:[^\w\n]*(.*?)[^\w\n]*$",
+)
 ODD = (LookupError, TypeError, ValueError, AttributeError, RecursionError)
 NOT_READ = (wait.ReadError, Unreadable, *ODD)
 
 
-def start_lines(text: str) -> tuple[list[str], bool, bool]:
-    """The visible `Start:` lines above the engineer's part, whether they say to start when merged,
-    and whether `Merge:` is Ryan's."""
+def start_and_merge(text: str) -> tuple[bool, bool]:
+    """Whether what a reader sees above the engineer's part says to start when merged, once, and
+    whether its `Merge:` is Ryan's."""
     seen = story.UNSEEN.sub("", re.sub(r"\r\n?", "\n", text))
     seen = re.sub(r"<!--.*?(?:-->|\Z)", "", seen, flags=re.DOTALL)  # one that starts mid-line
     above, heading, _ = f"\n{seen}\n".partition("\n## For the engineer\n")
     # What GitHub may hide in other ways: a tag's own block, and a link's definition.
-    odd = re.search(r"(?m)^[ \t]*(?:<[?!/a-zA-Z]|\[[^\]\n]+\]:)", above)
-    starts, merges = (re.findall(rf"(?mi)^[ \t]*{word}:.*$", above) for word in ("start", "merge"))
-    return (
-        starts,
-        bool(heading) and not odd and starts == ["Start: when merged"],
-        merges == ["Merge: Ryan"],
-    )
+    odd = re.search(r"(?mi)^[ \t]*(?:<[?!/a-z]|\[[^\]\n]+\]:)|<details", above)
+    starts = [line[0] for line in START_LINE.finditer(above)]
+    merges = re.findall(r"(?mi)^[ \t]*merge:.*$", above)
+    start = bool(heading) and not odd and starts == ["Start: when merged"]
+    return start, merges == ["Merge: Ryan"]
 
 
 def build_block(text: str, issue: int) -> rules.Fields:
@@ -128,7 +130,7 @@ class Card:
             found |= {
                 "the loop asked for changes": self.loop_said_no(),
                 "changed since the approval": self.changed(running),
-                "the card does not say start": not start_lines(self.text)[1],
+                "the card does not say start": not start_and_merge(self.text)[0],
                 "the card is incomplete": not block,
                 "the same model twice": block
                 and len({*map(rules.model_of, map(block.get, ROLES))}) == 1,
@@ -216,7 +218,7 @@ class Card:
 
     def record(self, role: str) -> str:
         """The brief for one role. Nothing in it comes from a title, a body or a comment."""
-        note = "" if start_lines(self.text)[2] else " Its `Merge:` line is treated as `Ryan`."
+        note = "" if start_and_merge(self.text)[1] else " Its `Merge:` line is treated as `Ryan`."
         lines = [f"{key}: {value}" for key, value in self.fields(role).items()]
         return "\n".join((
             f"**Brief `brief-{self.issue}-{role}-start-{self.merge[:12]}`**", "",

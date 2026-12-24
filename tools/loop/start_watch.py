@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 from tools.loop import ask, story, wait
 from tools.loop.ask import Desk, when
-from tools.loop.start import NOT_READ, ROLES, Card
+from tools.loop.start import NOT_READ, ROLES, START_LINE, Card
 from tools.loop_guard import rules
 
 WEEK, QUIET = timedelta(days=7), timedelta(hours=4)
@@ -79,7 +79,7 @@ def _look(desk: Desk, issue: int, number: int, pulls: list[dict], post: bool) ->
     """What is told now of one card."""
     card = Card(desk, number, issue)
     # Wherever it stands and however it is written: one that starts nothing by mistake is told.
-    starts = re.findall(r"(?mi)^\W{0,8}start\W{0,3}:\W*(.*?)\W*$", card.text)
+    starts = START_LINE.findall(card.text)
     if all(line.lower() == "by hand" for line in starts):
         return []
     thread = desk.records.one(f"issue #{issue}", f"issues/{issue}")

@@ -150,7 +150,7 @@ false-blocks: <rule: what it blocked: why false; or none>
    - **`merged` or `closed`:** end.
    - **Only `not ready`, and the link is a review by the loop's account, yours or not, that does not say a readable `changes`:** if you skipped the review at step 4, look at the label again as there, and if it is on, run the command again. If not, post a new review of that commit and round, as in steps 6 and 7, and go to step 8.
    - **Anything else after `found:`** is the engineer's to act on. Go to step 4 with `<round>` one higher. Each time that says `not yet`, run the command above once with a past `<until>`: `merged` or `closed` ends the loop, and `not yet` means the reason is gone, so carry on here with the round you had.
-10. Stop when one of these is true. The engineer follows the same limits.
+10. Stop when one of these is true. The engineer follows these two as well, and stops when no review comes.
    - a third review still says `changes`
    - `blocking` did not fall from one `changes` review to the next
 

@@ -21,6 +21,7 @@ from tests.test_card_368 import (
     AGENT,
     BASE,
     BOT,
+    BUILD_BLOCK,
     BUILD_PULL,
     CARD,
     CARD_PULL,
@@ -317,6 +318,21 @@ class StartTests(card.CardTests):
         posted, reads, wrong = (card._noted(folder, name) for name in ("posted", "reads", "wrong"))
         reads = sorted({one["read"] for one in reads})
         return card.Said(code, out.getvalue().splitlines(), out.getvalue(), posted, reads, wrong)
+
+    def folder(self, world):
+        """The card's stand-in, which can also serve a file with another mode."""
+        folder = super().folder(world)
+        if "modes" in world.data:
+            script = (folder / "gh").read_text(encoding="utf-8")
+            served = (
+                "old = it.GitHub._tree; it.GitHub._tree = lambda me, sha: (lambda tree: "
+                '[one.update(mode=me.world["modes"].get(sha + one["path"], one["mode"])) '
+                'for one in tree["tree"]] and tree)(old(me, sha)); '
+            )
+            self.assertEqual(1, script.count("sys.exit(it.gh("))
+            script = script.replace("sys.exit(it.gh(", f"{served}sys.exit(it.gh(")
+            (folder / "gh").write_text(script, encoding="utf-8")
+        return folder
 
     def test_n2_other_builds(self):
         for name, body, who, refused in (
@@ -661,10 +677,90 @@ class StartTests(card.CardTests):
         self.assert_says("N8", COULD_NOT, said)
 
     def test_n1_a_line_that_github_may_not_show(self):
-        for above in ("<details>", "<?x", "<style>", '[x]: https://example.invalid "'):
+        for above in (
+            "Words <details><summary>more</summary>",
+            "<details>",
+            "<?x",
+            "<style>",
+            '[x]: https://example.invalid "',
+        ):
             with self.subTest(above):
                 text = CARD_TEXT.replace(START_LINE, f"{above}\n{START_LINE}")
                 self.assert_refused("N1", (NOT_ASKED,), self.start(World(text)))
+
+    def test_n1_a_file_with_another_mode_is_another_version(self):
+        for name, sha in (("approved", FINAL), ("merged", MERGE), ("on main now", LATER)):
+            with self.subTest(name):
+                world = World()
+                world.main_moves(other="2")
+                world.data["modes"] = {f"{sha}{TESTS}": "100755"}
+                self.assert_refused("N1", (CHANGED,), self.start(world))
+        world = World()
+        world.data["modes"] = {f"{sha}{TESTS}": "100755" for sha in (FINAL, MERGE)}
+        block = self.assert_starts("N1, alike in all", self.start(world))["body"]
+        files = {TESTS: "100755", CARD: "100644"}
+        tree = world.data["trees"][MERGE]
+        lines = "".join(f"{mode} {blob(tree[path])} {path}\n" for path, mode in files.items())
+        self.assertIn(hashlib.sha256(lines.encode()).hexdigest(), block)
+
+    def test_n1_a_card_with_no_engineers_part_does_not_start(self):
+        text = CARD_TEXT.replace("## For the engineer\n", "")
+        self.assert_refused("N1", (NOT_ASKED,), self.start(World(text)))
+
+    def test_n1_a_second_start_line_in_a_list_or_quote_is_a_second_answer(self):
+        for other in ("- Start: by hand", "> Start: by hand", "**Start:** by hand"):
+            with self.subTest(other):
+                text = CARD_TEXT.replace(START_LINE, f"{START_LINE}\n{other}\n")
+                self.assert_refused("N1", (NOT_ASKED,), self.start(World(text)))
+
+    def test_n3_an_approval_that_cannot_be_read_does_not_end_a_build(self):
+        world = World()
+        record = self.record(world)
+        world.reviews[-1]["state"] = "DISMISSED"  # and nothing says what it was
+        self.assert_says("N3", COULD_NOT, self.run_it(world, "still", str(record["id"])))
+
+    def test_n4_a_block_in_the_description_sets_nothing_and_the_order_is_the_cards(self):
+        world = World()
+        other = BUILD_BLOCK.replace("tools/one.py", "tools/loop/gates.toml").replace("800", "9000")
+        world.pull["body"] += f"\n{other}"
+        body = self.assert_starts("N4", self.start(world))["body"]
+        block = re.search(r"(?ms)^```loop-start\n(.*?)^```$", body)[1]
+        self.assertNotIn("gates.toml", body)
+        self.assertIn("size: warn 600, block 800\n", block)
+        wanted = "role issue card approved merge fingerprint engineer reviewer size first-line"
+        keys = [line.partition(":")[0] for line in block.splitlines()]
+        self.assertEqual([*wanted.split(), "files", "merged-by"], keys)
+
+    def test_n7_a_typed_record_with_a_field_added(self):
+        world = World()
+        record = self.record(world)
+        record["body"] = record["body"].replace("merged-by: Ryan", "merged-by: Ryan\nextra: x")
+        self.assert_says("N7", STOP, self.run_it(world, "still", str(record["id"])))
+
+    def test_n8_one_by_hand_among_several_does_not_silence_the_rest(self):
+        text = CARD_TEXT.replace(START_LINE, f"Start: by hand\n{START_LINE}")
+        self.assertIn(NOT_ASKED, self.tell(World(text, _now(45)), NEVER).comments[0]["body"])
+
+    def test_n8_nothing_started_is_told_once_on_a_closed_issue_and_he_stays_on_till_the_next(self):
+        world = World(merged=_now(45))
+        world.issue |= {"state": "closed", "assignees": [user(OWNER)]}
+        world.comment(BOT, "<!-- loop-watch the loop stopped 1 -->\nAn older card's.")
+        said = self.tell(world, NEVER)
+        self.assertEqual([], said.taken_off, "he was told just now")
+        world.comment(BOT, said.comments[0]["body"])
+        self.assertEqual([(ISSUE, [OWNER])], self.tell(world).taken_off)
+
+    def test_n8_he_stays_on_where_he_was_never_told_anything(self):
+        world, _ = self.begun(60)
+        world.issue["assignees"] = [user(OWNER)]
+        self.assertEqual([], self.tell(world).posted)
+
+    def test_n8_an_edited_note_does_not_count_as_told(self):
+        world = World(merged=_now(45))
+        note = world.comment(BOT, self.tell(world, NEVER).comments[0]["body"])
+        self.tell(world)
+        note["updated_at"] = _now()
+        self.tell(world, NEVER)
 
     def test_n1_another_repositorys_issue_is_not_named(self):
         text = CARD_TEXT.replace(f"Closes #{ISSUE}", f"Closes other/repo#{ISSUE}")

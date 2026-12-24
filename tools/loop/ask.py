@@ -126,10 +126,10 @@ def question_in(desk: Desk, comment: dict) -> rules.Fields:
 
 
 def notes(desk: Desk, comments: list[dict]) -> list[str]:
-    """The first line of each note that the workflow left on this thread."""
+    """The first line of each note that the workflow left on this thread, and nobody edited."""
     return [one["body"].splitlines()[0] for one in comments
             if (one["user"] or {}).get("login") == desk.config.comment_author
-            and (one["body"] or "").startswith(NOTE)]  # fmt: skip
+            and (one["body"] or "").startswith(NOTE) and not edited(one)]  # fmt: skip
 
 
 def next_question(desk: Desk, comments: list[dict], question: dict) -> dict | None:

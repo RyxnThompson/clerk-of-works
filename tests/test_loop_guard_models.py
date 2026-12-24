@@ -86,6 +86,10 @@ class ModelNoteTests(unittest.TestCase):
             review("openai/gpt-6-mini", "openai/gpt-6-mini"),
         )
 
+    def test_a_dot_before_a_version_is_no_maker(self):
+        names = [rules.model_of(f"any/{one}") for one in ("gpt.5", "gemini.5", "maker.gpt-5")]
+        self.assertEqual([("gpt-5",), ("gemini-5",), ("gpt-5",)], names)
+
     def test_claude_in_no_known_form_is_unreadable_and_never_another_model(self):
         for value in (
             "anthropic/opus-latest",
