@@ -1,7 +1,7 @@
 # The settings of main-check. Only a person changes them. README.md says what each step does.
 
 check = "main-check" # the check's name, as the ruleset requires it
-app = 0 # the App ID of the app that reports it: a person puts it here
+app = 6378558 # the App ID of the app that reports it: a person puts it here
 branch = "main"
 people = ["RyxnThompson"] # who decides on a change that needs a person
 
