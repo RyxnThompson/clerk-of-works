@@ -34,7 +34,10 @@ until_built = unittest.expectedFailure
 START, NO_START, WOULD = "start:", "no start:", "would start:"
 GO_ON, STOP, COULD_NOT = "go on:", "stop:", "could not read:"
 TOLD, NOTHING = "told:", "nothing to tell:"
+ASKED, ANSWER = "asked:", "answer:"
+NO_ANSWER, NOT_ASKED_NOW = "no answer yet:", "no longer asked:"
 EXITS = {START: 0, GO_ON: 0, TOLD: 0, NOTHING: 0, WOULD: 3, NO_START: 4, STOP: 4, COULD_NOT: 6}
+EXITS |= {ASKED: 0, ANSWER: 0, NO_ANSWER: 3, NOT_ASKED_NOW: 4}
 NOT_A_CARD, NOT_HIS_MERGE = "not only a card", "not merged by the owner"
 NOT_APPROVED, LOOP_SAYS_NO = "not approved", "the loop asked for changes"
 CHANGED, NOT_ASKED = "changed since the approval", "the card does not say start"
@@ -183,7 +186,7 @@ class GitHub:
         if path == "activity":
             return {"whole": world["activity"].get(query["ref"].removeprefix("refs/heads/"), [])}
         if found := re.fullmatch(r"issues/comments/(\d+)", path):
-            every = [one for n in (ISSUE, CARD_PULL, SWITCH) for one in self._comments(n)]
+            every = [one for n in (ISSUE, CARD_PULL, BUILD_PULL) for one in self._comments(n)]
             for one in every:
                 if one["id"] == int(found[1]):
                     return one
@@ -257,16 +260,17 @@ def _noted(folder: Path, name: str) -> list[dict]:
     return [json.loads(line) for line in lines]
 
 
-def _post(folder: Path, world: dict, path: str) -> dict:
-    """Keep a comment or an assignment. With ``together``, no comment lands until that many runs
-    want to post one, as when two runs start at the same moment."""
+def _write(folder: Path, world: dict, path: str, method: str) -> dict:
+    """Keep a comment, or an assignment made or taken back. With ``together``, no comment lands
+    until that many runs want to post one, as when two runs start at the same moment."""
     data = json.loads(sys.stdin.buffer.read())
     found = re.fullmatch(r"issues/(\d+)/(comments|assignees)", path)
-    if not found or path in world["fail"]:
+    if not found or path in world["fail"] or (method == "DELETE" and found[2] == "comments"):
         raise NoAnswer(502 if found else 404, unknown=not found)
     issue = int(found[1])
     if found[2] == "assignees":
-        _note(folder, "posted", {"issue": issue, "assign": data["assignees"]})
+        kind = "assign" if method == "POST" else "unassign"
+        _note(folder, "posted", {"issue": issue, kind: data["assignees"]})
         return {"number": issue}
     (folder / f"wants-{os.getpid()}").touch()
     give_up = time.monotonic() + 20
@@ -290,7 +294,8 @@ def _post(folder: Path, world: dict, path: str) -> dict:
 def gh(folder: Path, words: list[str]) -> int:
     """Answer one call as `gh api` does. The card fixes the only form of a write."""
     world = json.loads((folder / "world.json").read_text(encoding="utf-8"))
-    form = ["api", "--method", "POST", None, "--input", "-"]
+    method = words[2] if len(words) > 2 and words[2] == "DELETE" else "POST"
+    form = ["api", "--method", method, None, "--input", "-"]
     posts = len(words) == len(form) and all(
         b in (a, None) for a, b in zip(words, form, strict=True)
     )
@@ -306,7 +311,7 @@ def gh(folder: Path, words: list[str]) -> int:
     read += f"#{sum(one['read'] == read for one in _noted(folder, 'reads'))}"
     try:
         if posts:
-            answer = _post(folder, world, path)
+            answer = _write(folder, world, path, method)
         else:
             _note(folder, "reads", {"read": read.rpartition("#")[0]})
             address = read.rpartition("#")[0]
@@ -475,6 +480,10 @@ class Said(NamedTuple):
     @property
     def comments(self) -> list[dict]:
         return [one["comment"] for one in self.posted if "comment" in one]
+
+    @property
+    def taken_off(self) -> list[tuple[int, list[str]]]:
+        return [(one["issue"], one["unassign"]) for one in self.posted if "unassign" in one]
 
     @property
     def assigned(self) -> list[tuple[int, list[str]]]:
@@ -688,7 +697,7 @@ class CardTests(unittest.TestCase):
                 self.assert_refused("N1", (NOT_A_CARD,), self.start(world))
 
     @until_built
-    def test_n1_the_card_itself_must_say_start_where_he_reads_it(self):
+    def test_n1_the_card_itself_must_say_start_and_leave_nothing_out(self):
         line, below = "Start: when merged\n", "## For the engineer\n"
         for name, card in {
             "absent": CARD_TEXT.replace(line, ""),
@@ -700,6 +709,12 @@ class CardTests(unittest.TestCase):
         }.items():
             with self.subTest(name):
                 self.assert_refused("N1", (NOT_ASKED,), self.start(World(card)))
+        for name in ("engineer", "reviewer", "size", "first-line", "files"):
+            with self.subTest(name):
+                card = re.sub(rf"(?m)^{name}: .*\n", "", CARD_TEXT)
+                self.assert_refused("N1", (INCOMPLETE,), self.start(World(card)))
+        with self.subTest("two blocks"):
+            self.assert_refused("N1", (INCOMPLETE,), self.start(World(CARD_TEXT + BUILD_BLOCK)))
         self.assert_starts("N1, line endings", self.start(World(CARD_TEXT.replace("\n", "\r\n"))))
 
     @until_built
@@ -851,15 +866,6 @@ class CardTests(unittest.TestCase):
         self.assertIn("treated as `Ryan`", record, "N4: another value of Merge: is said")
 
     @until_built
-    def test_n4_a_card_that_leaves_something_out_starts_nothing(self):
-        for name in ("engineer", "reviewer", "size", "first-line", "files"):
-            with self.subTest(name):
-                card = re.sub(rf"(?m)^{name}: .*\n", "", CARD_TEXT)
-                self.assert_refused("N4", (INCOMPLETE,), self.start(World(card)))
-        with self.subTest("two blocks"):
-            self.assert_refused("N4", (INCOMPLETE,), self.start(World(CARD_TEXT + BUILD_BLOCK)))
-
-    @until_built
     def test_n5_only_the_loops_account_starts_and_only_as_the_cards_two_models(self):
         for login in (OWNER, OUTSIDER):
             with self.subTest(login):
@@ -999,6 +1005,71 @@ class CardTests(unittest.TestCase):
         world.data["fail"] = [f"issues/{ISSUE}/comments?[]#1"]
         world.data["login"] = BOT
         self.assert_says("N8, unreadable", COULD_NOT, self.run_it(world, "watch", "--post"))
+
+    @until_built
+    def test_n9_a_question_reaches_him_and_only_his_own_answer_counts(self):
+        words = {"--question": "Skip the dead link?", "--advice": "a: it is one link",
+                 "--if-no-answer": "The build waits."}  # fmt: skip
+        options = ("Skip that one link", "Wait for the website")
+        asks = [part for pair in words.items() for part in pair]
+        asks += [part for option in options for part in ("--option", option)]
+        world = World()
+        world.build("none")
+        said = self.run_it(world, "ask", str(BUILD_PULL), *asks, "--post")
+        self.assert_says("N9", ASKED, said)
+        self.assertEqual([(BUILD_PULL, [OWNER])], said.assigned, "N9: he is assigned, there")
+        self.assertEqual(1, len(said.comments), "N9: one question is posted")
+        asked = said.comments[0]
+        self.assertTrue(
+            asked["html_url"].endswith(f"/{BUILD_PULL}#issuecomment-{asked['id']}"), "N9"
+        )
+        self.assertIn(asked["html_url"], said.lines[0], "N9: its link")
+        for text in (*words.values(), *options, "Answer: a", "Answer: b"):
+            self.assertIn(text, asked["body"], "N9: he can answer from his phone")
+
+        def look(*comments: tuple[str, str, int], change=lambda world, question: None) -> Said:
+            """What `answer` finds, with these comments: who, what, minutes after the question."""
+            world = World()
+            world.build("none")
+            question = world.comment(AGENT, asked["body"], world.at(600), 7000, BUILD_PULL)
+            for at, (who, text, minutes) in enumerate(comments):
+                world.comment(who, text, world.at(600 + 60 * minutes), 7001 + at, BUILD_PULL)
+            change(world, question)
+            return self.run_it(world, "answer", "7000", "--post")
+
+        for name, comments in {
+            "nobody": (),
+            "the loop's account": ((AGENT, "Answer: b", 1),),
+            "a stranger": ((OUTSIDER, "Answer: b", 1),),
+            "his, before it was asked": ((OWNER, "Answer: b", -1),),
+            "his, in other words": ((OWNER, "I like b. Answer: b", 1),),
+            "his, not one of the options": ((OWNER, "Answer: c", 1),),
+        }.items():
+            with self.subTest(name):
+                said = look(*comments)
+                self.assert_says("N9", NO_ANSWER, said)
+                self.assertEqual([], said.posted, "N9: he stays assigned")
+        with self.subTest("his, but edited since: the loop's account can edit it"):
+            edit = lambda w, q: w.data["comments"][str(BUILD_PULL)][1].update(updated_at=w.at(900))  # noqa: E731
+            said = look((OWNER, "Answer: b", 1), change=edit)
+            self.assert_says("N9", NO_ANSWER, said)
+        said = look((OUTSIDER, "Answer: a", 1), (OWNER, "answer: B\n\nAnd also build a boat.", 2))
+        self.assert_says("N9", ANSWER, said)
+        self.assertEqual("answer: b", said.lines[0].strip(), "N9: his answer, and no other words")
+        self.assertNotIn("boat", said.text, "N9: more words add nothing to the card")
+        self.assertEqual([(BUILD_PULL, [OWNER])], said.taken_off, "N9: he is taken off")
+        self.assertEqual([], said.comments + said.assigned, "N9: nothing else is written")
+        for name, change in {
+            "closed": lambda w, q: w.data["pulls"][str(BUILD_PULL)].update(state="closed"),
+            "the question was edited": lambda w, q: q.update(updated_at=w.at(900)),
+        }.items():
+            with self.subTest(name):
+                said = look((OWNER, "Answer: b", 1), change=change)
+                self.assert_says("N9", NOT_ASKED_NOW, said)
+                self.assertEqual([(BUILD_PULL, [OWNER])], said.taken_off, "N9: he is taken off")
+        lost = f"issues/{BUILD_PULL}/comments?[]#1"
+        said = look((OWNER, "Answer: b", 1), change=lambda w, q: w.data.update(fail=[lost]))
+        self.assert_says("N9, unreadable", COULD_NOT, said)
 
 
 class DraftTests(unittest.TestCase):

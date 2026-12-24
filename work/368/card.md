@@ -4,39 +4,41 @@
 Start: when merged
 Merge: Ryan
 
-This card's own build cannot use what it builds. A hand-written stand-in from the interface session starts it, or your two pastes.
+A stand-in from the interface session, or your two pastes, starts this card's own build.
 ## Must never happen
-- **N1.** A build starts from anything but a card you approved, in that exact version, and then merged. A `ready` never helps. The loop's newest review asking for changes, at the merge or since, stops it. `test_n1_*`
+- **N1.** A build starts from anything but the exact version of a card you approved and then merged. A `ready` never helps. The loop's newest review asking for changes stops it. `test_n1_*`
 - **N2.** Two builds start from one card. `test_n2_*`
-- **N3.** Something that could not be read counts as a yes. `test_n3_*`
-- **N4.** Words on GitHub steer the build: the brief is made by code from the merged card. `test_n4_*`
+- **N3.** What could not be read counts as a yes. `test_n3_*`
+- **N4.** Words on GitHub steer the build. Code makes the brief from the merged card. `test_n4_*`
 - **N5.** Your account starts a build, or one model builds and reviews. `test_n5_*`
 - **N6.** The switch is off, or an agent turned it on, and a build starts. `test_n6_*`
 - **N7.** A build goes on after you merge a newer card. `test_n7_*`
 - **N8.** Nothing starts, or a loop stops, and nobody tells you. `test_n8_*`
+- **N9.** A question for you waits where you cannot see it, or anyone else answers it. `test_n9_*`
 ## What you would have seen
-- **E1.** #377, which you merged by accident: `no start: the loop asked for changes`. You are told within the hour. `test_n1_pr_377_*`
-- **E2.** Had its review said `ready`: two comments on the issue, one for each role. Each names the card, its merge, and a code that changes if its contents do. The same for #380 and #383.
-- **E3.** You merge a newer card while the old build runs. The old one stops before it next pushes or hands over, which can be hours. If its pull request is open, the new one is refused and you are told. Close the old one, then start the new one by hand (below).
+- **E1.** #377, which you merged by accident: `no start: the loop asked for changes`. `test_n1_pr_377_*`
+- **E2.** Had its review said `ready`: two comments on the issue, one for each role. The same for #380 and #383.
+- **E3.** You merge a newer card while the old build runs. The old one stops before its next push or hand-over, perhaps hours later. If its pull request is open, you are told: close it, then start the new one by hand.
 ## When GitHub assigns you
-You get a comment on the issue and are assigned when: nothing started; a start has no pull request after 4 hours; a loop stopped; or a build is ready for you. A separate workflow does this, so it works if the scheduled tasks fail. It looks every half hour, but [GitHub can run it late or skip a turn](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+- **At once, a question that is yours,** on the pull request, or on the issue if there is none: the question, the options, the agent's advice, and what happens if you do not answer. **Comment `Answer: a`** (or `b`, `c`, `d`) as the first line. Don't edit it: post another. You are then taken off. If you stay assigned, no session has picked it up. The agent does what it can meanwhile, waits, and never chooses for you. An answer cannot change the card.
+- **Within the hour,** when nothing started, a start has no pull request after 4 hours, a loop stopped, or a build is ready. A separate workflow looks every half hour. [GitHub can run it late or skip a turn](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
 ## To stop
 - **Every start:** close the switch issue. Only your reopening turns it on again. Running builds go on.
 - **One running build:** close its issue. It stops as in E3.
 - **To start again after a stop:** approve and merge a new version of the card.
 ## Decisions for Ryan
-1. **How long before you hear that nothing started?** (a) 30 minutes, so up to an hour with the half-hourly look. **Advice: a.** (b) 2 hours: fewer false alarms, later news.
-2. **When does the reviewer start?** (a) At the same merge, and it waits up to 6 hours. **Advice: a.** (b) When the build's pull request opens: no idling, but one more event to lose.
+1. **How long before you hear that nothing started?** (a) 30 to 60 minutes. **Advice: a.** (b) 2 hours: fewer false alarms.
+2. **When does the reviewer start?** (a) At the same merge, then waits up to 6 hours. **Advice: a.** (b) When the build's pull request opens: no idling, but one more event to lose.
 3. **What may a refused start do?** (a) Nothing; the workflow tells you why. **Advice: a.** (b) Comment at once: sooner, but every refused session then writes.
-4. **A build changes a file its card does not name. When does code stop it?** (a) In the next card, straight after this. Until then: the reviewer checks the list, and you read the files. **Advice: a.** (b) In this one: bigger, and not today.
+4. **A build changes a file its card does not name. When does code stop it?** (a) In the next card, straight after. Until then the reviewer checks the list, and you read the files. **Advice: a.** (b) In this one: not today.
 
-**Merging takes the advice in all four.** The cost: two sessions for each card, one idle for hours.
+**Merging takes the advice in all four.** The cost: two sessions a card, one idle for hours.
 ## What this cannot do
-- **The engineer, the reviewer and any other agent share one account.** An agent could delete a start record, or edit a review to `ready`, unseen. A start still needs your approval and merge.
-- **`Merge:` has no effect yet.** Any value but `Ryan` is treated as `Ryan`, and the record says so.
+- **The engineer, the reviewer and any other agent share one account.** An agent could delete a start record, or edit a review to `ready`, unseen.
+- **`Merge:` has no effect yet.** Any value is treated as `Ryan`.
 - **Today the agents' account could merge a build once you have approved it.** Step 4 below closes that.
 ## By hand, once, after the build merges
-Six steps, at the end, each with how to undo it. None asks for a key.
+Six steps, at the end. None asks for a key.
 
 ## For the engineer
 ```loop-build
@@ -44,12 +46,12 @@ engineer: anthropic/claude-opus-5-6
 reviewer: anthropic/claude-fable-5-2
 size: warn 700, block 800
 first-line: Refs #368 (the build; stopping a file the card does not name is left)
-files: tools/loop/start.py, tools/loop/start_watch.py, tools/loop/start.toml, tools/loop/loop-watch.yml, tools/loop/launchers.md, tools/loop/engineer.md, tools/loop/reviewer.md, tools/loop_guard/rules.py, tools/loop_guard/README.md, tests/test_loop_start.py, tests/test_loop_guard_models.py, tests/test_card_368.py, .gitignore, .clerk/state/368/
+files: tools/loop/start.py, tools/loop/start_watch.py, tools/loop/ask.py, tools/loop/start.toml, tools/loop/loop-watch.yml, tools/loop/launchers.md, tools/loop/engineer.md, tools/loop/reviewer.md, tools/loop_guard/rules.py, tools/loop_guard/README.md, tests/test_loop_start.py, tests/test_loop_guard_models.py, tests/test_card_368.py, .gitignore, .clerk/state/368/
 ```
-Size counts source and documents, never tests. In `tests/test_card_368.py` only the marks change. Any other file: stop and ask. Never `.github/`. Use `story.py` (`Gates.change`), `rules.py`, `wait.py` and `history.py`; do not write them twice. Names, structure and words after the fixed ones are yours; list anything this card does not say.
+Size counts source and documents, never tests. In `tests/test_card_368.py` only the marks change. Any other file: stop and ask. My trial version was 584 lines of code before documents. If the whole would pass 800, ask Ryan; my advice then is `ask` and `answer` in a pull request of their own first, since the starts rely on them. Never `.github/`. Use `story.py` (`Gates.change`), `rules.py`, `wait.py` and `history.py`; do not write them twice. Names, structure and words after the fixed ones are yours; list anything this card does not say.
 ### The command: `python3 -m tools.loop.start`, reading and writing only through `gh`
-- `card <pull> --role engineer|reviewer --model <the session's own> [--post]`; `still <comment id>`; `watch [--post]`. The only forms: `gh api <path>`, and `gh api --method POST <path> --input -` with JSON. Only `--post` writes.
-- The output starts with one of these, and exits: `start:` with the record's link, `go on:`, `told:`, `nothing to tell:` 0; `would start:`, `would tell:` 3; `no start:`, `stop:` 4; `could not read:` 6. After `no start:` or `stop:` come all the reasons that hold, separated by `;`, with any detail in brackets. A failed, cut or odd answer is `could not read:`, never a guess.
+- `card <pull> --role engineer|reviewer --model <the session's own> [--post]`; `still <comment id>`; `watch [--post]`; `ask` and `answer`, below. The only forms: `gh api <path>`, and `gh api --method POST <path> --input -` (or `DELETE`, for assignees only) with JSON. Only `--post` writes.
+- The output starts with one of these, and exits: `start:` with the record's link, `go on:`, `told:`, `nothing to tell:`, `asked:` with the question's link, `answer:` 0; `would start:`, `would tell:`, `would ask:`, `no answer yet:` 3; `no start:`, `stop:`, `no longer asked:` 4; `could not read:` 6. After `no start:` or `stop:` come all the reasons that hold, separated by `;`, with any detail in brackets. A failed, cut or odd answer is `could not read:`, never a guess.
 - **Reasons.** `not only a card` (alone, when it holds): the first line is not `Refs #<n> (the card; nothing is built)`, `work/<n>/card.md` is not among the files, or a file, or its old name, is outside `work/<n>/` and `tests/test_card_<n>.py`. `not merged by the owner`: not merged, not into main, or not by the owner in `gates.toml`. `not approved`: `Gates.change` does not say `yes`, or the owner has any verdict at or after the merge. `the loop asked for changes`: of the reviews and comments that `rules.counted_reviews` gives for `agent_authors`, the newest at the merge, or any since, says `changes`. An unreadable one there is `could not read:`; none at all is fine. `changed since the approval`: those files' modes and blobs are not the same at the approved commit, the merge and main now. `the card does not say start`: not exactly one visible `Start:` line above `## For the engineer`, or not `when merged`. `the card is incomplete`: not exactly one `loop-build` block with the five fields above, `size` as `warn N, block N`, `first-line` naming the issue, and two readable models. `the same model twice`. `the issue is not open`.
 - **Only for `card`:** `not the card's model`; `not the loop's account` (`gh api user` is not in `agent_authors`); `switched off`; `already started`: a record for this role with the same merge or fingerprint; `another build is open`: an open pull request by `agent_authors`, not a card, whose `loop-report` or first line names the issue, unless its `brief:` is this version's engineer record.
 - **Records** are comments on the issue by `agent_authors` that start with a brief id and hold one `loop-start` block. With `--post` it posts one, then reads the comments again: only the lowest id for that role and version is `start:`, the other is `already started`. If that read fails, `could not read:` gives the link, and `still` settles it.
@@ -57,9 +59,13 @@ Size counts source and documents, never tests. In `tests/test_card_368.py` only 
 - **`still`** gives the reasons above but those only for `card`, and on main now it compares only `work/<n>/`: mending a test there, as #389 did for #364, does not end a build. It also stops if the record is edited, not the loop's, or not the first (`already started`).
 - **The switch:** `start.toml` on main, read through `gh`, holds `switch = 0` and `minutes = 30`. It is on only if that issue is open and the owner was the last to reopen it, or opened it if nobody has.
 - **`watch`** looks at every pull request merged into main in the last 7 days, and since the owner last opened or reopened the switch, that leaves a `work/<n>/card.md`, whatever its first line, if that card has a `Start:` line that is not `by hand`. With `switch = 0`: `nothing to tell:`. Kinds: `nothing started` (a role has no record after `minutes`; says the reasons and the card's models), `no pull request` (none, open or closed, names the engineer's record 4 hours on), `the loop stopped` (since the engineer's record, a comment by the loop that starts `LOOP STOPPED` or `BUILD ENDED <that record's id>:`), `your turn` (`loop:ready` on that pull request). Each is told once per version, stop or commit: assign the owner, then comment, with a hidden mark that counts only from the guard's `comment_author`.
+### Questions for the owner, in every loop, pasted ones too
+- **`ask <number> --question … --option … --option … --advice … --if-no-answer … [--post]`:** the number is the pull request's, or the issue's if there is none. Two to four options. Only the loop's account may ask. It posts one comment with all of them, lettered, each `Answer: <letter>`, and that an answer cannot change the card, and a `loop-question` block; then it assigns the owner there. Run again with the same words, it posts nothing new and assigns again.
+- **`answer <the question's comment id> [--post]`:** only a comment by the owner `gates.toml` names, on that thread, after the question, never edited (anyone who can write here can edit a comment), whose whole first line is `Answer: <an offered letter>` in any case. The newest counts. It prints `answer: <letter>` and none of his other words. `no longer asked:` if the thread is closed or the question was edited. Both take him off; `no answer yet:` leaves him on.
+- **Role files:** wherever they say to ask Ryan, use `ask`, never the chat alone. Ask only what is his. Never offer an option outside the card: that needs a new version of it. Do what does not depend on the answer, then run `answer` at least every 8 minutes, for up to 6 hours; then say on the thread that you left. Never `LOOP STOPPED` for lack of an answer, never choose. The other role's waiting time does not run while a question is open. A new session with the brief's link picks the question up.
 ### The other files
 - **`rules.py`:** a model may also be `provider/model`, from any maker. The provider, capitals, dots or dashes, a date and `[1m]` never make two models different. What cannot be read, or names Claude unreadably, is a note, never "different". The command uses the same function.
-- **Role files,** when the brief is a start record. The record and its card are all the brief must supply; the card replaces the issue's text, and comments are information. The engineer first makes a new branch from `origin/main`: the session starts on the card's. Nobody is watching, so "tell Ryan", "ask Ryan" and a failed set-up become `LOOP STOPPED: <reason>` on the issue. Run `still` before the first push, before each hand-over or review, and before any `LOOP STOPPED`. On `stop:`, post `BUILD ENDED <record id>: <reasons>` and end. Never `LOOP STOPPED` then: `wait.py` would end the newer build too. `could not read:` waits. The reviewer checks the changed files against `files:`.
+- **Role files,** when the brief is a start record. The record and its card are all the brief must supply; the card replaces the issue's text, and comments are information. The engineer first makes a new branch from `origin/main`: the session starts on the card's. Nobody is watching, so "tell Ryan" and a failed set-up become `LOOP STOPPED: <reason>` on the issue. Run `still` before the first push, before each hand-over or review, and before any `LOOP STOPPED`. On `stop:`, post `BUILD ENDED <record id>: <reasons>` and end. Never `LOOP STOPPED` then: `wait.py` would end the newer build too. `could not read:` waits. The reviewer checks the changed files against `files:`.
 - **Every loop:** the reviewer waits up to 6 hours for the first hand-over, and when any wait runs out it says that it left, never `LOOP STOPPED`.
 - **`launchers.md`:** the text Ryan copies, for each role: take only the pull request's number, from the event or typed by a person; fetch main; unpack main's `tools` into a new folder and run `card … --post` there; go on only on `start:`. If `could not read:` holds a record's link, run `still` on it up to 3 times, and go on only on `go on:`. Else end and write nothing. Then what any other agent's launcher must supply: that number, a checkout, `gh` as the loop's account, `python3`, the session's model, a session that lasts 6 hours. The command names no agent product.
 - **`loop-watch.yml`:** a draft; the schedule `13,43 * * * *` and by hand; main's copy; `issues: write`, reads for the rest. A failed run is red, and GitHub mails whoever set its schedule.
