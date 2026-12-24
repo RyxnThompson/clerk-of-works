@@ -27,7 +27,7 @@ pre_push = ["conflicts", "shared-core", "deps", "scan", "merge-check", "ci"]
 # What merge-check runs, in the temporary merged copy. Through uv, so the tests
 # import the merged code, not the package installed from this checkout.
 gate_commands = [
-  "uv run --locked python -m unittest discover -s tests -t .",
+  "uv run --locked python tools/run_tests.py",
   "uv run --locked ruff check src tests",
 ]
 
