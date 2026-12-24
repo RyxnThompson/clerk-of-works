@@ -719,7 +719,6 @@ class CardTests(unittest.TestCase):
 
     # --- N4: "could not judge" is neither a pass nor a failed build
 
-    @unittest.expectedFailure
     def test_n4_where_programs_cannot_be_isolated_it_does_not_judge(self):
         within = self.nowhere_to_isolate() if LINUX else ()
         small = Small(self)
@@ -750,7 +749,6 @@ time.sleep(600)
             time.sleep(0.25)
         self.assertEqual([], left, "N4: nothing is left running")
 
-    @unittest.expectedFailure
     def test_n4_an_approved_copy_it_cannot_trust_or_find_is_not_judged(self):
         small = Small(self)
         no_tests = small.commit({TESTS: None})
@@ -798,7 +796,6 @@ time.sleep(600)
                 self.check(f"N5, {name}", REFUSED, small.judge_card(build), file)
                 small.back()
 
-    @unittest.expectedFailure
     def test_n5_a_changed_deleted_or_renamed_test_is_refused_and_named(self):
         changes = {
             "an easier test": MARKS_OFF.replace("self.double(5)", "('10\\n', '10')"),
@@ -823,7 +820,6 @@ time.sleep(600)
 
     # --- N6: tests that load the build are not judged
 
-    @unittest.expectedFailure
     def test_n6_tests_that_load_the_build_are_not_judged_and_are_named(self):
         card, helper = TESTS, "tests/helpers.py"
         ways = {
