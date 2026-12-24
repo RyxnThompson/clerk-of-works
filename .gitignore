@@ -176,3 +176,5 @@
 !/changelog.d/*.md
 
 # endregion
+!/work/364-attack/
+!/work/364-attack/*.py
