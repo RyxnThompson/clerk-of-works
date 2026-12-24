@@ -110,7 +110,15 @@ _MODEL = re.compile(
     r"claude-([a-z]+)-([0-9]{1,2})(?:-([0-9]{1,2}))?(?:-20[0-9]{6})?(?:\[1m\])?"
     r"|Claude ([A-Z][a-z]+) ([0-9]{1,2})(?:\.([0-9]{1,2}))?"
 )
-_MODEL_FORMS = "an id such as `claude-opus-5-6` or a name such as `Claude Opus 5.6`, nothing else"
+# Any maker's model, as `provider/model`. A date and `[1m]` are no part of which one it is.
+_PROVIDED = re.compile(
+    r"(?:[a-z0-9][a-z0-9._-]*/)+([a-z0-9][a-z0-9._-]*?)(?:-20[0-9]{2}-?[0-9]{2}-?[0-9]{2})?(?:\[1m\])?"
+)
+_CLAUDES = re.compile(r"claude|anthropic|opus|sonnet|haiku|fable")
+_MODEL_FORMS = (
+    "an id such as `claude-opus-5-6`, a name such as `Claude Opus 5.6` or `provider/model`, "
+    "nothing else"
+)
 _NUMBER = (_WHOLE, "a whole number")
 _FINDINGS = re.compile(r"high=[0-9]+ medium=[0-9]+ low=[0-9]+ nit=[0-9]+")
 # Fields reported in a comment when malformed. Unknown fields are ignored.
@@ -517,7 +525,7 @@ def _model_notes(blocks: dict[str, Fields]) -> list[str]:
     """Notes on the models the newest blocks name. No part of a block's text is in them."""
     notes, models = [], []
     for kind, block in blocks.items():
-        start, model = (_model(block.get(key, "")) for key in ("model-start", "model"))
+        start, model = (model_of(block.get(key, "")) for key in ("model-start", "model"))
         for key, found in (("model-start", start), ("model", model)):
             if found is None:
                 notes.append(MALFORMED.format(kind=kind, key=key, want=_MODEL_FORMS))
@@ -529,10 +537,17 @@ def _model_notes(blocks: dict[str, Fields]) -> list[str]:
     return notes
 
 
-def _model(text: str) -> tuple[str, ...] | None:
-    """The model's family and version, the same for both spellings, or None if unreadable."""
+def model_of(text: str) -> tuple[str, ...] | None:
+    """Which model it is, the same for every spelling of it, or None if unreadable. The provider
+    never tells two apart. One that names Claude in no known form is unreadable, not another."""
+    if provided := _PROVIDED.fullmatch(text.lower()):
+        name = re.sub(r"[._]", "-", re.sub(r"^[a-z]+\.(?=[a-z])", "", provided[1]))  # `maker.model`
+        if not _CLAUDES.search(text.lower()):
+            return (name,)
+        text = name
     match = _MODEL.fullmatch(text)
-    return tuple(part.lower() for part in match.groups() if part) if match else None
+    # The last part is a minor version, and there is none in `4.0`.
+    return tuple(part.lower() for part in match.groups() if part and part != "0") if match else None
 
 
 def _only_block(body: str, kind: str) -> Fields | None:
