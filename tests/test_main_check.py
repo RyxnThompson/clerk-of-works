@@ -26,8 +26,21 @@ class Odd(card.GitHub):
 
     def __init__(self, test: unittest.TestCase, commit: str, **answers: object) -> None:
         super().__init__(test, commit)
+        self.headers = answers.pop("headers", {})
         self.odd = answers
         self.queries: list[dict] = []
+
+    def _handler(self) -> type:
+        """The usual one, which also sends `headers` with every answer to a read."""
+        hub = self
+
+        class Handler(super()._handler()):
+            def end_headers(self) -> None:
+                for name, value in hub.headers.items() if self.command == "GET" else ():
+                    self.send_header(name, value)
+                super().end_headers()
+
+        return Handler
 
     def answer(self, method: str, path: str, query: dict, body: bytes) -> tuple[int, object]:
         self.queries.append(query)
@@ -166,9 +179,78 @@ class MainCheckTests(unittest.TestCase):
         self.assertEqual((6, 1), (code, sum(method == "POST" for method, _, _ in hub.asked)))
 
     def test_no_redirect_is_followed_so_no_token_goes_elsewhere(self):
-        request = github.urllib.request.Request("http://127.0.0.1/a")
-        moved = github._NoRedirect().redirect_request(request, None, 302, "", {}, "http://b/")
-        self.assertIsNone(moved)
+        commit = self.repo.change({"src/a.py": "b"})
+        elsewhere = card.GitHub(self, commit)
+        hub = Odd(
+            self, commit, headers={"Location": f"{elsewhere.address}/a"}, pulls=[(302, [])] * 3
+        )
+        said = self.look(hub, commit)
+        self.assert_said("could not judge: GitHub answered HTTP 302 for pulls", said, hub)
+        self.assertEqual([], elsewhere.asked)
+
+    def test_a_short_page_is_not_the_last_when_github_names_another(self):
+        commit = self.repo.change(DEFINING)
+        yes, no = card.review("APPROVED", commit), card.review("CHANGES_REQUESTED", commit)
+        hub = card.GitHub(self, commit)
+        hub.checks = [self.earlier(commit)]
+        whole = github.GitHub._page
+
+        def page(self, path):
+            if "/reviews" not in path:
+                return whole(self, path)
+            return ([yes], True) if path.endswith("&page=1") else ([no], False)
+
+        with mock.patch.object(github.GitHub, "_page", page):
+            self.assertEqual(4, self.look(hub, commit, "--earlier")[0])
+        hub.posted.clear()
+        with mock.patch.object(github.GitHub, "_page", lambda *_: ([], True)):
+            said = self.look(hub, commit)
+        self.assert_said("could not judge: GitHub's list for pulls does not end", said, hub)
+
+    def test_the_link_to_another_page_is_read(self):
+        commit = self.repo.change({"src/a.py": "b"})
+        good = card.GitHub(self, commit).pulls
+        first = [good[0] | {"head": {"sha": "f" * 40}}]
+        pages = [(200, first), (200, good)]
+        hub = Odd(self, commit, headers={"Link": '<http://x/>; rel="next"'}, pulls=pages)
+        with mock.patch.object(github, "MOST_PAGES", 2):
+            said = self.look(hub, commit)
+        # Every answer here names another page, so it ends at the limit, having asked for two.
+        self.assert_said("could not judge: GitHub's list for pulls does not end", said, hub)
+        self.assertEqual([["1"], ["2"]], [query["page"] for query in hub.queries[:2]])
+
+    def test_a_filter_in_the_address_is_not_trusted(self):
+        commit = self.repo.change({"src/a.py": "b"})
+        good = card.GitHub(self, commit).pulls[0]
+        cases = {
+            "another commit": good | {"head": {"sha": "f" * 40}},
+            "closed": good | {"state": "closed"},
+            "another base": good | {"base": {"ref": "side"}},
+        }
+        for name, pull in cases.items():
+            with self.subTest(name):
+                hub = Odd(self, commit, pulls={"is": [pull]})
+                wanted = f"nothing posted: no open pull request into {card.BRANCH} has this commit"
+                self.assert_said(wanted, self.look(hub, commit), hub, posts=0)
+
+    def test_the_newest_check_is_by_number_not_by_place_in_the_list(self):
+        commit = self.repo.change(DEFINING)
+        hub = card.GitHub(self, commit)
+        refused = self.earlier(commit, id=60, external_id="", conclusion="failure")
+        hub.checks = [refused, self.earlier(commit)]
+        wanted = "nothing posted: no full run has passed its jobs on this commit and main"
+        self.assert_said(wanted, self.look(hub, commit, "--earlier"), hub, posts=0)
+
+    def test_a_record_with_anything_more_in_it_does_not_count(self):
+        commit = self.repo.change({"src/a.py": "b"})
+        for more in ("0", " and more", ", ticked by a b", "\n"):
+            with self.subTest(more):
+                hub = card.GitHub(self, commit)
+                record = self.earlier(commit)["external_id"] + more
+                hub.checks = [self.earlier(commit, external_id=record)]
+                said = self.look(hub, commit, "--earlier")
+                self.assertEqual((0, []), (said[0], hub.posted))
+                self.assertTrue(said[1][0].startswith("nothing posted:"))
 
     def test_a_missing_or_broken_variable_is_no_pass_and_is_not_shown(self):
         commit = self.repo.change({"src/a.py": "b"})
@@ -237,7 +319,10 @@ class MainCheckTests(unittest.TestCase):
         commit = self.repo.change({"src/a.py": "b"})
         hub = card.GitHub(self, commit)
         said = self.look(hub, commit, JOBS=json.dumps({"reader": "success"}))
-        self.assert_said("could not judge: reader, suite did not run to its end", said, hub)
+        wanted = "could not judge: reader, suite did not run to its end"
+        self.assert_said(wanted, said, hub)
+        hub.posted.clear()
+        self.assert_said(wanted, self.look(hub, commit, JOBS="[" * 100_000), hub)
 
     def test_two_pull_requests_of_one_commit(self):
         commit = self.repo.change(DEFINING)
@@ -458,7 +543,12 @@ class DraftTests(unittest.TestCase):
         defining = line.partition("`judge`")[0]
         names = {*re.findall(r"`([^`]+)`", defining)} - {"defining"}
         names -= {".semgrepignore", ".gitattributes"}
-        self.assertEqual(names | {"**/.semgrepignore", "**/.gitattributes"}, {*own.defining})
+        self.assertLessEqual(names | {"**/.semgrepignore", "**/.gitattributes"}, {*own.defining})
+        # Other names for the same tools' settings, which would otherwise pass as a new file.
+        others = ".mise.toml mise.local.toml .mise.local.toml mise/config.toml .config/mise.toml"
+        others += " .tool-versions .python-version .coveragerc .ruff.toml tests/ruff.toml"
+        for path in (*others.split(), "tests/pyproject.toml", "zizmor.yml", ".lycheeignore"):
+            self.assertTrue(settings.matches(path, own.defining), path)
         self.assertEqual(
             (["src/clerk_of_works/**"], ["tests/**", "evals/**"]), (own.judge, own.tests)
         )

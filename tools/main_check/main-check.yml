@@ -47,6 +47,7 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.10
+          cache: false
       - name: Install main's Clerk and its scanner
         run: mise run setup
       - name: Put the change in a second folder
@@ -84,6 +85,7 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.10
+          cache: false
       - name: Install the tools main pins
         run: mise run setup
       # The change's package takes the place of main's, or the tests would test main.

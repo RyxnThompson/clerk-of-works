@@ -15,6 +15,11 @@ defining = [
   ".clerk/config.toml", ".clerk/bin/**", ".agents/**", ".claude/**", ".kiro/**",
   "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "lychee.toml", "tools/**",
   "**/.semgrepignore", "**/.gitattributes",
+  # Not on the card: other names under which these tools read settings. A new file of such a
+  # name takes over from the ones above.
+  ".mise.toml", "mise.*.toml", ".mise.*.toml", "mise/**", ".config/mise/**", ".config/mise.toml",
+  ".tool-versions", ".python-version", ".coveragerc", "setup.cfg", "tox.ini",
+  "**/pyproject.toml", "**/ruff.toml", "**/.ruff.toml", "zizmor.yml", ".lycheeignore",
 ]
 judge = ["src/clerk_of_works/**"]
 # Only an edit or a deletion here waits. A new test does not.

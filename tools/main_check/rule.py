@@ -74,7 +74,7 @@ class Rule:
         """What is wrong with the jobs of a full run, or None when every one succeeded."""
         try:
             needs = json.loads(self._env.get("JOBS", ""))
-        except ValueError:
+        except (ValueError, RecursionError):
             needs = None
         results = {}
         for name in (*self._settings.reads, *self._settings.runs):

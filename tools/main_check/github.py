@@ -20,6 +20,7 @@ PAGE = 100
 TRIES = 3  # for a read; the one post is never repeated
 PAUSE = 0.5  # seconds between tries
 CALL_SECONDS = 30
+MOST_PAGES = 200
 COMMIT = re.compile(r"[0-9a-f]{40}")
 _TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 
@@ -40,7 +41,10 @@ class GitHub:
     def __init__(self, env: Mapping[str, str]) -> None:
         self._env = env
 
-    def _call(self, method: str, path: str, token: str, payload: dict | None = None):
+    def _call(
+        self, method: str, path: str, token: str, payload: dict | None = None
+    ) -> tuple[object, bool]:
+        """The answer, and whether GitHub says that another page follows it."""
         api = variable(self._env, "GITHUB_API_URL", r"https?://[!-~]+")
         repository = variable(self._env, "GITHUB_REPOSITORY", r"[\w-]+/[\w.-]+")
         headers = {
@@ -56,14 +60,15 @@ class GitHub:
         try:
             opener = urllib.request.build_opener(_NoRedirect)
             with opener.open(request, timeout=CALL_SECONDS) as response:
-                return json.loads(response.read())
+                link = response.headers.get("Link") or ""
+                return json.loads(response.read()), 'rel="next"' in link
         except urllib.error.HTTPError as error:
             error.close()  # it holds the response open
             raise Trouble(f"GitHub answered HTTP {int(error.code)} for {what}") from None
         except (OSError, http.client.HTTPException, ValueError):
             raise Trouble(f"GitHub's answer for {what} could not be read") from None
 
-    def _page(self, path: str) -> object:
+    def _page(self, path: str) -> tuple[object, bool]:
         for _ in range(TRIES - 1):
             try:
                 return self._call("GET", path, "GITHUB_TOKEN")
@@ -74,20 +79,20 @@ class GitHub:
     def _list(self, path: str, query: str, key: str = "") -> list[dict]:
         """Every item of a list, from all its pages, and no fewer than GitHub says there are."""
         items: list[dict] = []
-        while True:
-            page = len(items) // PAGE + 1
-            answer = self._page(f"{path}?{query}per_page={PAGE}&page={page}")
+        for page in range(1, MOST_PAGES + 1):
+            answer, more = self._page(f"{path}?{query}per_page={PAGE}&page={page}")
             found = answer.get(key) if key and isinstance(answer, dict) else answer
             if not isinstance(found, list) or not all(isinstance(item, dict) for item in found):
                 raise Trouble(f"GitHub's answer for {path} has an unexpected shape")
             items += found
-            if len(found) == PAGE:
+            if more or len(found) == PAGE:  # a page may be short and not the last
                 continue
             if key:
                 with _shape(path):
                     if int(answer["total_count"]) > len(items):
                         raise Trouble(f"GitHub's list for {path} is cut short")
             return items
+        raise Trouble(f"GitHub's list for {path} does not end")
 
     def pulls(self, commit: str, branch: str) -> list[tuple[int, str]]:
         """The open pull requests of this commit into `branch`: each one's number and author."""
@@ -124,7 +129,7 @@ class GitHub:
 
     def post(self, check: dict) -> None:
         with _shape("the check that was posted"):
-            int(self._call("POST", "check-runs", "CHECK_TOKEN", check)["id"])
+            int(self._call("POST", "check-runs", "CHECK_TOKEN", check)[0]["id"])
 
 
 @contextmanager

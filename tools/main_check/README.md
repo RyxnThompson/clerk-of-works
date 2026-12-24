@@ -4,12 +4,7 @@ One check on every pull request into main, `main-check`, that the pull request c
 
 **It does nothing until a person does the set-up below.**
 
-| File | What it is |
-| --- | --- |
-| `config.toml` | Every name: the check, the app, who decides, which files need a person. |
-| `rule.py` | The rule, in the card's order, and the four answers. |
-| `change.py`, `github.py`, `settings.py`, `cli.py` | Ask git, ask GitHub, read the settings, run it. |
-| `main-check.yml` | Draft workflow. A person copies it to `.github/workflows/`. |
+`config.toml` holds every name: the check, the app, who decides, which files need a person. `rule.py` is the rule, in the card's order; `change.py` asks git and `github.py` asks GitHub. `main-check.yml` is a draft workflow, which a person copies to `.github/workflows/`.
 
 ## What it says
 
@@ -23,7 +18,7 @@ One check on every pull request into main, `main-check`, that the pull request c
 
 Nothing reported at all blocks the merge too, once the check is required: GitHub says "Expected".
 
-**To decide,** approve the pull request after the check has asked. An approval from before that does not count: approve again. On your own pull request, choose Actions, `main-check`, Run workflow, paste its newest commit's full id and tick the box. If a listed person has asked for changes, that must be withdrawn or replaced first.
+**To decide,** approve the pull request after the check has asked. An approval from before that does not count: approve again. On your own pull request, choose Actions, `main-check`, Run workflow, paste its newest commit's full id and tick the box. If a listed person has asked for changes, an approval counts only once that is withdrawn or replaced. A tick counts all the same.
 
 ## What to believe
 
@@ -32,6 +27,8 @@ Nothing reported at all blocks the merge too, once the check is required: GitHub
 - **The tests can be faked, here too.** `main-tests` runs the change's own code, and that code can make them pass. Nothing stops this, and every pass says so.
 - **A push while your approval page is open is not stopped.** GitHub stamps the approval with the newest commit. Look at the files the check names before you merge.
 - **A branch can write a comment that silences a finding** on that line: Clerk's secret-allow marker, or `nosemgrep` for the security scan. Main's Clerk then passes it, and no person is asked for. Look for them.
+- **The `Clerk-Checked` line in a commit can be typed by hand,** so it does not show that Clerk's commit hook ran.
+- **`.gitignore` does not ask for a person,** as every new file here edits it. Lint skips what it ignores.
 - **Administrators can go round it:** anyone who can edit or bypass the merge rules, and anything signed in as them.
 - **It is not a reason to merge without a person.**
 
@@ -42,7 +39,7 @@ For the owner, after this is merged, once and in this order. No key is made, so 
 1. **Create the app.** In the organisation's Settings, Developer settings, GitHub Apps, New. Make it private, with the webhook off. Repository permissions: Checks, write (to report); Commit statuses, write (GitHub offers an app as a required source only with it; it is never used). Make no private key. Note its App ID, a number, and its client ID. Install it on this repository only. You see it under the repository's Settings, GitHub Apps. *Undo:* delete the app.
 2. **Copy the draft,** in one pull request of yours: `main-check.yml` to `.github/workflows/main-check.yml`, and the App ID into `config.toml` as `app`. In the repository's Settings, Secrets and variables, Actions, Variables, add `MAIN_CHECK_CLIENT_ID` with the client ID. It is not secret. Runs of `main-check` fail until step 3. *Undo:* revert the pull request.
 3. **Let the workflow in.** The app, Edit, Credentials, Workload federation, New policy: this repository, the file `main-check.yml`, branch `main`, events `workflow_run` and `workflow_dispatch` only. *Undo:* delete the policy.
-4. **Try it.** Ask an agent to bring main into its open pull request. You see `main-check`, reported by your app. If it says `waiting for a person:`, approve and it says `passes:`; dismiss your approval and it waits again. Then, on a pull request of your own, run it by hand with its commit and the tick: `passes:`. GitHub needs one pass in the last seven days for step 5. If you see anything else, stop here: nothing depends on it yet.
+4. **Try it.** Ask an agent to bring main into its open pull request. You see `main-check`, reported by your app. If it says `waiting for a person:`, approve and it says `passes:`; dismiss your approval and it waits again. Then, on a pull request of your own, run it by hand with its commit and the tick: `passes:`. GitHub needs one pass in the last seven days for step 5. If you see anything else, or GitHub calls the workflow file invalid, stop here: nothing depends on it yet.
 5. **Require it.** Settings, Rules, Rulesets, `main-checks`: add `main-check` and choose your app as its source. If the app is not offered, save with "any source", open it again and choose it; merge nothing in between. Check that the bypass list is empty, and tell the planner if not. *Undo:* remove that line. This is also the way out if it ever blocks you wrongly.
 
 Then see it refuse. Ask an agent to open these pull requests; you only look. *Undo, for each:* close it unmerged and delete its branch.
