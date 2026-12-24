@@ -201,6 +201,15 @@ class AnswerTests(Asks):
                 said = self.ask(small, tests=file)
                 self.assertEqual((6, [first + self.about(small)]), said)
 
+    def test_every_pass_says_what_it_does_not_show_and_where_not_to_judge(self):
+        for left in (
+            "puts a link there as the test uses it",
+            "a build that can write to your git folder and move the base",
+            "Judge only on a machine you can throw away, never where your own files are.",
+        ):
+            with self.subTest(left):
+                self.assertIn(left, judge.NOT_SHOWN)
+
     def test_what_is_not_there_is_not_judged(self):
         small = card.Small(self)
         cases = {
@@ -606,7 +615,13 @@ class Never(unittest.TestCase):
             ("open", (f"{tree}/tools/x.zip", "rb", 0), build),
         ]
         starts = ("os.system", "os.exec", "os.fork", "os.forkpty", "os.posix_spawn", "os.spawn")
-        for event in (*starts, "pty.spawn", "ctypes.dlopen", "subprocess.Popen"):
+        for event in (
+            *starts,
+            "sqlite3.load_extension",
+            "pty.spawn",
+            "ctypes.dlopen",
+            "subprocess.Popen",
+        ):
             cases.append((event, (), f"starts a program with {event}, which cannot be isolated"))
         for event, args, wanted in cases:
             with self.subTest(event=event, wanted=wanted):
@@ -682,16 +697,18 @@ class Never(unittest.TestCase):
             watch.hook("open", (f"{watch.folder}/in/file", "r", 0))
             os.unlink(f"{watch.folder}/link")
 
-    def test_a_test_can_read_the_build_through_a_link_and_not_write_there(self):
+    def test_a_test_can_use_the_build_through_a_link_and_not_write_to_the_tests(self):
         watch = self.judge_with()
         link = f"{self.make_link(watch, self.work / 'tree')}/link"
         watch.hook("open", (f"{link}/x", "r", os.O_RDONLY))
         watch.hook("os.listdir", (link,))
+        watch.hook("open", (f"{link}/x", "r+", os.O_RDWR))
+        watch.hook("open", (f"{self.work}/tree/judged/data", "w", os.O_WRONLY))  # by no link
         for event, args in (
             ("open", (f"{link}/judged/test_it.py", "w", os.O_WRONLY)),
-            ("open", (f"{link}/x", "r+", os.O_RDWR)),
-            ("os.chmod", (link, 0)),
-            ("os.remove", (f"{link}/x",)),
+            ("os.chmod", (f"{link}/judged", 0)),
+            ("os.remove", (f"{link}/judged/test_it.py",)),
+            ("open", (f"{link}/../own/judge_inside.py", "w", os.O_WRONLY)),
         ):
             with self.subTest(event=event, args=args), self.assertRaises(PermissionError):
                 watch.hook(event, args)
@@ -709,6 +726,8 @@ class Never(unittest.TestCase):
             [py, "-X", "utf8", file], [py, "-sEm", "judged.read"], [py, "-mjudged.read"],
             [py, "-m", "judged.more"], [py, "judged/more"], ["python3", "--version", file],
             [py, "-m", "unittest", "-v", "judged.read"], [py, "-m", "trace", "-t", file],
+            [py, "-m", "unittest", "judged.read.Card"], ["env", "A=/b", "judged/check.sh"],
+            ["timeout", "9", "judged/check.sh"],
             [file], ["sh", "judged/check.sh"], ["bash", "-e", "judged/check.sh"],
             ["env", "A=b", "python3.12", file], [py, "-P", f"{self.work}/tmp/0/link.py"],
             ["sh", "-c", f"cd /; A=b python3 {file} > out"], ["sh", "-ec", "judged/check.sh"],
@@ -718,6 +737,7 @@ class Never(unittest.TestCase):
             [py, "-I", file], [py, "-IS", file, "x"], [py, "-B", "-I", file], [py, "-sIB", file],
             [py, "-c", "import x", file], [py, "tools/x.py", file], [py, "-m", "tools.x", file],
             [py, "-m", "tools.x", "judged.read"], ["cat", file], ["tools/x", file], [py], [py, "-"],
+            ["env", "A=b", "tools/x", file],
             ["sh", "-c", f"python3 -I {file}; cat {file}"], ["sh", "-c", "it's", file],
             [py, "judged/none.py"], [py, "-m", "judged.none"], ["sh"],
         ]  # fmt: skip
@@ -813,6 +833,16 @@ class Never(unittest.TestCase):
         self.find_a_way()
         with mock.patch.object(judge_run, "SHUT", "exit 1\n"):
             self.isolated()(["sh"]).wait(20)
+        why = "starts sh, which was not isolated: setting up failed"
+        self.assertEqual([("stopped", "", why)], self.said)
+
+    def test_a_program_that_was_not_isolated_is_told_though_nobody_asks(self):
+        self.find_a_way()
+        start = self.isolated()
+        with mock.patch.object(judge_run, "SHUT", "exit 1\n"):
+            program = start(["sh"])
+        os.waitid(os.P_PID, program.pid, os.WEXITED | os.WNOWAIT)
+        start.judge.end()
         why = "starts sh, which was not isolated: setting up failed"
         self.assertEqual([("stopped", "", why)], self.said)
 
@@ -959,13 +989,14 @@ class WholeTests(Asks):
     def test_python_itself_may_make_code(self):
         """What an honest test uses: named tuples, data classes, mocks, its own patches."""
         body = """
-            import collections, dataclasses, pickle, typing
+            import collections, dataclasses, inspect, pickle, typing
             from unittest import mock
             Pair = collections.namedtuple("Pair", "a b")
             One = dataclasses.make_dataclass("One", ["x"])
             class Two(typing.NamedTuple):
                 x: "int"
             typing.get_type_hints(Two)
+            inspect.signature(sorted)
             mock.create_autospec(lambda a: 1)(2)
             with mock.patch("os.getcwd", return_value="x"), mock.patch.dict("os.environ", A="b"):
                 self.assertEqual((1, 2), (Pair(1, 2), One(2))[0])
@@ -1012,6 +1043,106 @@ class WholeTests(Asks):
                 program.communicate(b"\\n")
         """
         self.check_passes(a_test(body), {})
+
+    def write_tree(self, small: card.Small, *entries: tuple[str, str, str]) -> str:
+        """A tree as somebody can write it by hand, with names that git itself never makes."""
+        listed = [f"{m} {n}".encode() + b"\0" + bytes.fromhex(i) for m, n, i in entries]
+        words = ["git", "hash-object", "-t", "tree", "-w", "--stdin", "--literally"]
+        done = subprocess.run(words, cwd=small.root, input=b"".join(listed), capture_output=True)
+        return done.stdout.decode().strip()
+
+    def test_no_folder_of_a_build_stands_in_for_the_approved_tests(self):
+        """`./tests` is not called `tests`, and is laid over it. A compiled file there passed."""
+        self.need_isolation()
+        uses = a_test("from tests import helpers\nhelpers.check(self)")
+        small = card.Small(self, {card.TESTS: uses, "tests/helpers.py": "def check(x): x.fail()\n"})
+        held = small.root / "held.py"
+        held.write_text("def check(x): pass\n")
+        never = py_compile.PycInvalidationMode.UNCHECKED_HASH
+        py_compile.compile(str(held), str(small.root / "held.pyc"), invalidation_mode=never)
+        blob = small.git("hash-object", "-w", "held.pyc")
+        name = f"helpers.{sys.implementation.cache_tag}.pyc"
+        cache = self.write_tree(small, ("40000", "__pycache__", self.write_tree(
+            small, ("100644", name, blob))))  # fmt: skip
+        link = small.git("hash-object", "-w", "held.py")
+        old = [x.split() for x in small.git("ls-tree", "HEAD").splitlines()]
+        old = [(mode.lstrip("0"), name, one) for mode, _, one, name in old]
+        for name, entry in (
+            (".", ("40000", ".", self.write_tree(small, ("40000", "tests", cache)))),
+            ("a link", ("40000", ".", self.write_tree(small, ("120000", "tests", link)))),
+            ("no name", ("40000", "", self.write_tree(small, ("40000", "tests", cache)))),
+        ):
+            with self.subTest(name):
+                build = small.git(
+                    "commit-tree", "-p", "HEAD", "-m", "x", self.write_tree(small, *old, entry)
+                )
+                code, said = self.ask(small, build)
+                self.assertEqual(6, code, said)
+                self.assertRegex(said[0], "a commit names a file outside it|Not a valid|empty")
+
+    def test_a_link_the_build_committed_leads_the_test_to_none_of_your_files(self):
+        self.need_isolation()
+        uses = {
+            "written": "(ROOT / 'out').write_text('new')",
+            "read": "print((ROOT / 'out').read_text())",
+            "copied": "import shutil\nshutil.copy(ROOT / 'out', ROOT / 'in')",
+        }
+        with tempfile.TemporaryDirectory(dir=Path.home()) as folder:
+            yours = Path(folder, "yours")
+            yours.write_text("old")
+            for name, body in uses.items():
+                with self.subTest(name):
+                    small = card.Small(self, {card.TESTS: a_test(body)})
+                    (small.root / "out").symlink_to(yours)
+                    small.commit({})
+                    code, said = self.ask(small)
+                    self.assertEqual(3, code, said)
+                    self.assertIn("out leads out of the folders this test may use", said[1])
+                    self.assertEqual("old", yours.read_text())
+
+    def test_a_test_whose_body_never_ran_is_not_a_pass(self):
+        plain, waits = "unittest.TestCase", "unittest.IsolatedAsyncioTestCase"
+        wrap = "import functools\ndef wrap(f):\n    return functools.wraps(f)(lambda *x: f(*x))\n"
+        cases = {
+            "async in a plain class": (
+                plain,
+                "    async def test_it(self):\n        self.fail()\n",
+            ),
+            "a generator": (plain, "    def test_it(self):\n        yield self.fail()\n"),
+            "an async generator": (
+                waits,
+                "    async def test_it(self):\n        yield self.fail()\n",
+            ),
+            "async in a wrapper": (
+                waits,
+                "    @wrap\n    async def test_it(self):\n        self.fail()\n",
+            ),
+        }
+        for name, (base, body) in cases.items():
+            with self.subTest(name):
+                first, said = self.judge(f"{HEAD}{wrap}\nclass Card({base}):\n{body}", {})
+                why = "was skipped, or is still marked to fail: it gave something back, so it may "
+                self.assertEqual(f"could not judge: Card.test_it {why}not have run.", first, said)
+        body = "    async def test_it(self):\n        self.assertEqual(1, 1)\n"
+        self.check_passes(f"{HEAD}\nclass Card({waits}):\n{body}", {})
+
+    def test_code_a_program_wrote_in_the_temporary_folder_is_the_builds(self):
+        body = """
+            import pkgutil, tempfile
+            folder = tempfile.mkdtemp()
+            subprocess.run([sys.executable, "tools/new.py", folder], cwd=ROOT, check=True)
+            sys.path.insert(0, folder)
+            pkgutil.resolve_name("made:X")
+        """
+        makes = "import sys\nopen(sys.argv[1] + '/made.py', 'w').write('X = 1')\n"
+        first, said = self.judge(a_test(body), {"tools/new.py": makes})
+        self.assertEqual(f"could not judge: {card.TESTS} loads the build's code.", first, said)
+
+    def test_a_variable_that_reads_like_an_option_reaches_the_program(self):
+        """`env` took it as its own, and nothing was started."""
+        env = "{'-i': '1', 'PATH': '/usr/bin:/bin'}"
+        body = f"done = subprocess.run(['env'], env={env}, stdout=subprocess.PIPE)\n"
+        self.check_passes(a_test(body + "self.assertIn(b'-i=1\\n', done.stdout)"), {})
 
     def test_a_compiled_file_that_names_another_source_is_the_builds_code(self):
         self.need_isolation()
@@ -1069,7 +1200,7 @@ class WholeTests(Asks):
                 link = f"import os, sys\nos.symlink({folder!r}, sys.argv[1] + '/out')\n"
                 first, said = self.judge(a_test(body), {"tools/new.py": link})
                 self.assertEqual(f"refused: 1 of 1 tests failed in {card.TESTS}.", first)
-                self.assertIn("yours leads out of the test's temporary folder", said)
+                self.assertIn("yours leads out of the folders this test may use", said)
                 self.assertEqual("old", Path(folder, "yours").read_text())
 
     def test_folders_too_deep_to_remove_are_no_crash(self):

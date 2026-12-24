@@ -37,7 +37,7 @@ NOT_SHOWN = (
     "shows nothing; (4) an approved test that runs the build's text in a disguised way; (5) one "
     "that leaves the check to a program, started where this command cannot see it, whose modules a "
     "build can replace; (6) a build that can write to your git folder and move the base. Try cases "
-    "of your own."
+    "of your own. Judge only on a machine you can throw away, never where your own files are."
 )
 WITH_SUDO = "Isolated with sudo, for that alone: no test and no program ran as administrator."
 
@@ -139,7 +139,7 @@ class Case:
         held = io.BytesIO(self.git("cat-file", "--batch", data=ids.encode()))
         for name, entry in laid:
             path = f"{folder}/{name}"
-            if ".." in name.split("/"):
+            if {"", ".", ".."} & {*name.split("/")}:  # `./tests` would be laid over `tests`
                 raise ValueError(f"a commit names a file outside it: {name}")
             os.makedirs(path if entry[:6] == MODULE else os.path.dirname(path), exist_ok=True)
             if entry[:6] == MODULE:
@@ -308,12 +308,9 @@ def judge(root: Path, args) -> Answer:
     case = Case(root, args)
     case.compare()
     if case.top not in TOPS or not case.tests.endswith(".py"):
-        raise case.unjudged(
-            f"{case.tests} is not a Python file in {'/ or '.join(TOPS)}/, at the top"
-        )
-    files, problem = judge_read.read_tests(
-        case.tests, set(case.old), lambda f: case.read(case.old[f])
-    )
+        raise case.unjudged(f"{case.tests} is not a Python file in tests/ or test/, at the top")
+    read = judge_read.read_tests
+    files, problem = read(case.tests, set(case.old), lambda f: case.read(case.old[f]))
     if problem:
         raise case.unjudged(problem, NOT_THE_BUILD)
     with tempfile.TemporaryDirectory(prefix="clerk-judge-", ignore_cleanup_errors=True) as folder:

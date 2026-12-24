@@ -40,10 +40,10 @@ done < /proc/self/mountinfo
 """
 # What Python reports when a program is started other than by `subprocess`.
 STARTS = {f"os.{name}" for name in ("system", "exec", "fork", "forkpty", "posix_spawn", "spawn")}
-STARTS |= {"pty.spawn", "ctypes.dlopen", "subprocess.Popen"}
+STARTS |= {"pty.spawn", "ctypes.dlopen", "sqlite3.load_extension", "subprocess.Popen"}
 # Python's own files that make code from text as they work, and those that load a file of code.
 LOADS = [f"<frozen {name}>" for name in ("importlib._bootstrap_external", "zipimport")]
-MAKES_CODE = ("dataclasses", "collections/__init__", "types", "typing", "unittest/mock")
+MAKES_CODE = ("dataclasses", "collections/__init__", "inspect", "types", "typing", "unittest/mock")
 MAKES_CODE = [f"{os.path.dirname(os.__file__)}/{x}.py" for x in (*MAKES_CODE, "annotationlib")]
 MAKES_CODE += [*LOADS, "<frozen importlib._bootstrap>"]
 # What Python reports when it follows a path to its very end, a last link included.
@@ -51,6 +51,7 @@ READS = ("os.chdir", "os.getxattr", "os.listdir", "os.listxattr", "os.scandir")
 FOLLOWS = ("open", "os.chmod", "os.chown", "os.removexattr", "os.setxattr", "os.truncate")
 FOLLOWS += ("os.utime", "sqlite3.connect", *READS)
 WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
+WRAPPERS = ("env", "timeout", "nice", "nohup", "setsid")
 SHELL, IS_PYTHON = re.compile(r"(ba|da|k|z)?sh"), re.compile(r"python[\d.]*")
 # Python's words, joined by NUL: options but for -I and -c, then a module or a script, and the rest.
 PYTHON_RUNS = r"(?:--[^\0]+\0|-[^-\0ImcWX]*(?:[WX]\0?[^\0]*)?\0)*"
@@ -75,7 +76,7 @@ def isolated(place: dict, what: dict) -> list[str]:
     user = user if "-n" in place["way"] else ""  # after `sudo`
     shut = f"""{SHUT}mount -o remount,bind,rw {quote(what["writable"])}
 umask {what["umask"]:o}; cd {quote(what["folder"])}
-exec setpriv {user} --no-new-privs --bounding-set=-all --inh-caps=-all -- env -i "$@" """
+exec setpriv {user} --no-new-privs --bounding-set=-all --inh-caps=-all -- env -i -- "$@" """
     steps += [f"mount -t proc proc {new}/proc", "ip link set lo up 2>/dev/null || :", f"cd {new}"]
     # `chroot`, because a program in one cannot make a user namespace and mount things there.
     steps.append(f'exec chroot . /bin/sh -c {quote(shut)} sh "$@"')
@@ -104,6 +105,12 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
             more = more.split("\0") if module.split(".")[0] in sys.stdlib_module_names else []
             paths = [name.replace(".", "/") for name in (module, *more)]
             runs = [*runs, script, *more, *paths, *(f"{path}.py" for path in paths)]
+            # `tests.x.Card` is a part of tests/x.py or of tests/x/__init__.py.
+            parts = [x.split(".")[:end] for x in more if "/" not in x for end in range(-1, -4, -1)]
+            above = ["/".join(names) for names in parts if names]
+            runs += [f"{x}{end}" for x in above for end in (".py", "/__init__.py")]
+        elif name in WRAPPERS:
+            runs += [x for x in left if "/" in x and "=" not in x][:1]
     paths = (os.path.realpath(os.path.join(top, x)) for x in filter(None, runs) for top in folders)
     return next((p for p in paths if Path(p).is_relative_to(tests) and os.path.exists(p)), "")
 
@@ -199,8 +206,8 @@ class Judge:
             self.stop("runs text as code")
 
     def look_for_link(self, event: str, args: tuple) -> None:
-        """Let the test follow no link, which a program may have left in its temporary folder, to a
-        file of yours. A program that still runs could change it after this look."""
+        """Let the test follow no link, which the build may have made, to a file of yours. A program
+        that still runs could change it after this look."""
         flags, args = (args[2], args[:1]) if event == "open" else (0, args[:2])
         last = event in FOLLOWS and not flags & (os.O_EXCL | os.O_NOFOLLOW)
         reads = event in READS or (event == "open" and not flags & WRITES)
@@ -209,12 +216,15 @@ class Judge:
             at = at if at.is_absolute() else Path.cwd() / at
             leads = Path(os.path.realpath(at if last else at.parent))
             allowed = leads.is_relative_to(work if reads else f"{work}/tmp")
-            if at.is_relative_to(f"{work}/tmp") and not allowed:
-                raise PermissionError(f"{at.name} leads out of the test's temporary folder")
+            allowed |= leads.is_relative_to(self.tree) and not leads.is_relative_to(self.tests)
+            if at.is_relative_to(work) and not allowed and leads != (at if last else at.parent):
+                raise PermissionError(f"{at.name} leads out of the folders this test may use")
 
     def is_build(self, path: str) -> bool:
+        """Whether the build can have written `path`: in its own copy, or in a temporary folder."""
         at = Path(os.path.realpath(path))
-        return at.is_relative_to(self.tree) and not at.is_relative_to(self.tests)
+        ours = at.is_relative_to(self.tests) or at.is_relative_to(self.package)
+        return at.is_relative_to(self.place["work"]) and not ours
 
     def look_at(self, path: str) -> None:
         """Stop unless code from the file `path` may run in this process."""
@@ -288,9 +298,9 @@ class Isolated(REAL):
         tree, tests = self.judge.tree, self.judge.tests
         paths = [
             "",
-            *what["env"].get("PYTHONPATH", "").split(":"),
             tree,
-        ]  # a shell can change to it
+            *what["env"].get("PYTHONPATH", "").split(":"),
+        ]  # a shell can go to `tree`
         folders = [os.path.join(what["folder"], path) for path in paths]
         if own := find_own_program(what["words"], folders, tests):
             frame = sys._getframe()
@@ -329,7 +339,7 @@ class Isolated(REAL):
             time.sleep(0.01)
 
     def end(self) -> None:
-        self.signalled = True
+        self.signalled = self.poll() is None
         while self.poll() is None:
             end_children(self.pid)
 
@@ -349,6 +359,13 @@ class Result(unittest.TestResult):
 
     def startTest(self, test):
         self.tell("start", test)
+        method = getattr(test, name := getattr(test, "_testMethodName", ""), None)
+        waits = isinstance(test, unittest.IsolatedAsyncioTestCase)
+        if method and not (waits and inspect.iscoroutinefunction(method)):
+            # The body of a coroutine or generator that nobody waits for never ran, yet it "passes".
+            why = "it gave something back, so it may not have run"
+            run = lambda: None if method() is None else test.skipTest(why)  # noqa: E731
+            setattr(test, name, functools.wraps(method)(run))
         self.outside, folder = self.judge.folder, next(self.judge.numbers)
         self.judge.use(f"{self.judge.place['work']}/tmp/{folder}")
 

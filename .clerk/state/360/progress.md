@@ -6,3 +6,4 @@
 - 2026-12-24 00:28 UTC: First part pushed. Mutation found two unguarded options; test added. Next: evidence steps on the last commit, then open the PR.
 - 2026-12-24 13:10 UTC: Second part picked up by a new session on claude/360-part-2. Order: finding 1 (stand-ins), python -I, findings 2-4, link race, docs.
 - 2026-12-24 13:30 UTC: Finding 1 closed (ids as ids, base by full ref name, grafts and shallow refused); python -I rule at run time; findings 2-4; link checks widened. Two questions to Ryan on the issue. How-to page taken out for size. Next: fresh hostile review, evidence steps, PR.
+- 2026-12-24 13:59 UTC: Fresh hostile review done, its findings fixed with a test each. Ryan answered both questions (base: option 1; link: 3 now, 1 before #364). Size is about 14 over 800: asked in the PR. Next: evidence steps on the last commit, then open the PR.
