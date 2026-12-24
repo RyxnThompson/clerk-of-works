@@ -1,3 +1,4 @@
 # 364: The checks that decide a merge must run from main's own definition
 
 - 2026-12-24 01:16 UTC: Built tools/main_check (command, settings, draft workflow, README) from the card merged in #383. Next: the how-to page, docs/how-to/run-the-deciding-check-from-main.md with its index and nav lines, as a second pull request, because one would pass 800 lines. Open for Ryan: inline comments that silence Clerk (nosemgrep, the secret-allow marker) ask for no person; the extra config file names added to defining; more files than one check can name.
+- 2026-12-24 02:06 UTC: PR #388 open. Windows CI fails on one card test, test_n5_a_files_name_cannot_read_as_an_answer: git on Windows leaves its file out of the commit. The fix is one line in tests/test_card_364.py, which only Ryan may allow. test_main_check.py now shows the same case on Windows.

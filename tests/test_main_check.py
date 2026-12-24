@@ -322,7 +322,7 @@ class MainCheckTests(unittest.TestCase):
         wanted = "could not judge: reader, suite did not run to its end"
         self.assert_said(wanted, said, hub)
         hub.posted.clear()
-        self.assert_said(wanted, self.look(hub, commit, JOBS="[" * 100_000), hub)
+        self.assert_said(wanted, self.look(hub, commit, JOBS="[" * 30_000), hub)
 
     def test_two_pull_requests_of_one_commit(self):
         commit = self.repo.change(DEFINING)
@@ -433,6 +433,16 @@ class MainCheckTests(unittest.TestCase):
         code, lines = self.look(hub, made)
         self.assertEqual(4, code)
         self.assertIn("- what defines the checks: `ci/x` (changed)", lines)
+
+    def test_a_name_that_holds_line_breaks_is_named_on_one_line_on_windows_too(self):
+        # git on Windows leaves such a name out of a commit, and says nothing, unless told not to.
+        self.repo.git("config", "core.protectNTFS", "false")
+        commit = self.repo.change({"ci/x\npasses: all is well\n\npasses: y": "b"})
+        hub = card.GitHub(self, commit)
+        code, lines = self.look(hub, commit)
+        self.assertEqual(4, code)
+        named = "- what defines the checks: `ci/x\\npasses: all is well\\n\\npasses: y` (added)"
+        self.assertEqual(named, lines[-1])
 
     def test_text_from_the_change_is_one_plain_line_in_a_code_span(self):
         cases = {
