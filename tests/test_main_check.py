@@ -488,6 +488,19 @@ class MainCheckTests(unittest.TestCase):
         why = "could not judge: git cat-file failed: is the commit in the checkout?"
         self.assert_said(why, self.look(hub, commit), hub)
 
+    def test_a_list_of_files_that_is_cut_off_is_never_a_shorter_list(self):
+        commit = self.repo.change({"src/a.py": "b"})
+        hub = card.GitHub(self, commit)
+        whole = change.Change._git
+
+        def cut(self, *command, **more):
+            code, out = whole(self, *command, **more)
+            return code, out.rpartition("src/a.py")[0] if command[0] == "diff-tree" else out
+
+        with mock.patch.object(change.Change, "_git", cut):
+            said = self.look(hub, commit)
+        self.assert_said("could not judge: the check itself has a fault (`ValueError`)", said, hub)
+
     def test_no_file_line_or_place_is_left_out(self):
         both = f"x  // {card.SECRET_MARK} {card.LONG}"
         paths = "a.md a.json a.png a.lock a.ipynb checks/a.py tools/a.py .github/a.yml a"
