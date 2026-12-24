@@ -466,6 +466,12 @@ class MainCheckTests(unittest.TestCase):
         commit = self.repo.change({"src/a.py": card.text_of(old[0], "x = 2", *old[2:])})
         found = ["src/a.py line 1, the scanner's, new code under it"]
         self.assertEqual(found, self.hides(commit))
+        # Two changes with one old line between them stay two.
+        old = ["a = 1", f"# {card.LONG}", "x = 1", "b = 1"]
+        self.repo.main = self.repo.change({"src/a.py": card.text_of(*old)})
+        commit = self.repo.change({"src/a.py": card.text_of("a = 2", old[1], "x = 2", "b = 1")})
+        found = ["src/a.py line 2, the scanner's, new code under it"]
+        self.assertEqual(found, self.hides(commit))
 
     def test_mains_text_that_is_not_there_is_a_trouble(self):
         self.repo.main = self.repo.change({"src/a.py": "lost"})
@@ -474,6 +480,63 @@ class MainCheckTests(unittest.TestCase):
         hub = card.GitHub(self, commit)
         why = "could not judge: git diff failed: is the commit in the checkout?"
         self.assert_said(why, self.look(hub, commit), hub)
+
+    def test_a_new_file_whose_text_is_not_there_is_a_trouble(self):
+        commit = self.repo.change({"src/new.py": f"# {card.LONG}"})
+        card.CardTests.lose(self, commit, "src/new.py")
+        hub = card.GitHub(self, commit)
+        why = "could not judge: git cat-file failed: is the commit in the checkout?"
+        self.assert_said(why, self.look(hub, commit), hub)
+
+    def test_no_file_line_or_place_is_left_out(self):
+        both = f"x  // {card.SECRET_MARK} {card.LONG}"
+        paths = "a.md a.json a.png a.lock a.ipynb checks/a.py tools/a.py .github/a.yml a"
+        for path in paths.split():
+            for mode in ("100644", "100755"):
+                with self.subTest(path, mode=mode):
+                    commit = self.repo.change({path: both}, mode=mode)
+                    wanted = [f"{path} line 1, the scanner's", f"{path} line 1, Clerk's own"]
+                    self.assertEqual(wanted, self.hides(commit))
+        with self.subTest("a very long line, far down a file with many separate changes"):
+            old = [f"line {n}" for n in range(1_000)]
+            new = [f"{line} b" if n % 2 else line for n, line in enumerate(old)]
+            self.repo.main = self.repo.change({"a.py": card.text_of(*old)})
+            commit = self.repo.change({"a.py": card.text_of(*new, "x" * 9_000_000 + both)})
+            wanted = ["a.py line 1001, the scanner's", "a.py line 1001, Clerk's own"]
+            self.assertEqual(wanted, self.hides(commit))
+        with self.subTest("a link that points elsewhere"):
+            self.repo.main = self.repo.change({"link": "x"}, mode="120000")
+            commit = self.repo.change({"link": both}, mode="120000")
+            wanted = ["link line 1, the scanner's", "link line 1, Clerk's own"]
+            self.assertEqual(wanted, self.hides(commit))
+        with self.subTest("a submodule, whose commit is not here, that becomes a file"):
+            self.repo.main = self.repo.change({"library": "gone"}, mode="160000")
+            card.CardTests.lose(self, self.repo.main, "library")
+            wanted = ["library line 1, the scanner's", "library line 1, Clerk's own"]
+            self.assertEqual(wanted, self.hides(self.repo.change({"library": both})))
+
+    def test_any_change_to_the_line_below_counts(self):
+        mark = "#" + " " * 6_000 + card.LONG
+        belows = {
+            "spaces": "    x = 1",
+            "a carriage return": "x = 1\r",
+            "a blank line": "",
+            "a NUL byte": "x = 2\0",
+        }
+        for path in ("src/a.py", "docs/a.md"):
+            self.repo.main = self.repo.change({path: card.text_of(mark, "x = 1", "y = 1")})
+            for name, below in belows.items():
+                with self.subTest(name, path=path):
+                    commit = self.repo.change({path: card.text_of(mark, below, "y = 1")})
+                    wanted = [f"{path} line 1, the scanner's, new code under it"]
+                    self.assertEqual(wanted, self.hides(commit))
+
+    def test_a_replaced_object_is_read_as_it_was(self):
+        commit = self.repo.change({"src/a.py": f"# {card.LONG}"})
+        bad = self.repo.git("rev-parse", f"{commit}:src/a.py")
+        good = self.repo.git("hash-object", "-w", "--stdin", text=b"fine")
+        self.repo.git("replace", bad, good)
+        self.assertEqual(["src/a.py line 1, the scanner's"], self.hides(commit))
 
     def test_more_lines_than_a_check_can_name_are_not_passed_over(self):
         commit = self.repo.change({"src/a.py": f"# {card.LONG}\n" * 2_000})

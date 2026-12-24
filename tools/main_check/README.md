@@ -29,9 +29,9 @@ Two comments switch off a security finding: the scanner's `nosemgrep` (`nosem` i
 - **a new or changed line that holds one,** even if it hides nothing, in a document, or only moved with its file;
 - **a new or changed line right under the scanner's comment,** old or new, unless a letter or digit comes before that comment. The scanner obeys it there too.
 
-Taking one out does not wait. Nor does other work in its file, unless the file holds a NUL byte: Clerk looks for secrets in all of such a file, so its own comment there always counts.
+Taking one out does not wait. Nor does other work in its file, unless the file holds a NUL byte: Clerk looks for secrets in all of such a file, so its own comment there always counts. A last line with no line end counts as changed when a line is added after it, as git has it.
 
-**Not covered.** These are gaps in Clerk's own scan, and `main-check` says `passes:` to each:
+**Not covered.** These are gaps in Clerk's own checks. `main-check` may say `passes:` and name nothing:
 
 - A flaw where the change edits any line but its first.
 - What the scan skips: a file only renamed, `.txt`, `.pyw`, UTF-16, a file with no extension, old Mac line ends, and flaws no rule describes.
