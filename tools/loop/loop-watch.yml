@@ -1,0 +1,38 @@
+# Draft, does nothing here. A person must copy to `.github/workflows/loop-watch.yml` to turn it on.
+#
+# Tells the owner, on the issue, when a merged card's build did not start, went quiet, stopped or
+# is ready. It only comments and assigns. Rules: work/368/card.md. Settings: tools/loop/start.toml.
+name: loop-watch
+
+on:
+  schedule:
+    - cron: "13,43 * * * *" # off the hour, when GitHub is less busy
+  workflow_dispatch:
+
+# Nothing by default. The job asks for what it needs.
+permissions: {}
+
+# One run at a time, so two runs cannot both tell the same thing.
+concurrency:
+  group: loop-watch
+  cancel-in-progress: false
+
+jobs:
+  loop-watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write # the comment, and who is assigned
+      pull-requests: read # the cards, their reviews and the builds
+      contents: read # main's files, and the push log
+    steps:
+      # The default branch's copy, whatever branch the run was started on by hand.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      # A read that fails makes the run red. Nothing is ever taken for "all is well".
+      - name: Tell the owner what waits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.loop.start watch --post
