@@ -2,12 +2,14 @@
 Small repositories are the card's own."""
 
 import argparse
+import contextlib
+import io
 import sys
 import textwrap
 import unittest
 from unittest import mock
 
-from clerk_of_works import git, judge, judge_read
+from clerk_of_works import cli, git, judge, judge_read
 from tests import test_card_360 as card
 
 MARK = "    @unittest.expectedFailure\n"
@@ -156,6 +158,15 @@ class AnswerTests(Asks):
         for first, asked in cases.items():
             with self.subTest(first):
                 self.assertEqual((6, [f"could not judge: {first}"]), self.ask(small, **asked))
+
+    def test_the_approved_commit_and_the_test_file_must_be_given(self):
+        for given, missing in (("--tests", "--approved"), ("--approved", "--tests")):
+            said = io.StringIO()
+            with self.subTest(missing), contextlib.redirect_stderr(said):
+                with self.assertRaises(SystemExit) as ended:
+                    cli.main(["judge", given, "x"])
+                self.assertEqual(2, ended.exception.code)
+                self.assertIn(f"required: {missing}\n", said.getvalue())
 
     def test_no_time_at_all_is_no_answer(self):
         said = self.ask(card.Small(self), limit=0)
