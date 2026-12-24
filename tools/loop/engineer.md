@@ -44,7 +44,7 @@ You are a new session with an old brief link. Do steps 1 to 3, check out the pul
    - Get `<since>` with the number at the end of the `Brief:` link: `gh api repos/clerk-of-works-org/clerk-of-works/issues/comments/<number> --jq .created_at`
 4. Read `AGENTS.md`, the engineering-workflow skill, and the issue with every comment. Then run `clerk task start <n> "<issue title>"`.
 5. Do the work in the brief, test-first. At least one new test must fail on main. List by name any that pass on main as deliberate guards. Tests, evals and fixtures are never counted towards size. Never drop or shorten a test to fit a size limit.
-6. Commit, and follow the self-review skill. Then bring main in, so that the review covers the main it will merge into: `git fetch origin main && git merge --no-edit origin/main`. If it clashes, settle it yourself, and ask Ryan if two behaviours conflict. When the change is final, log your task notes with `clerk task log`, commit them, and run every step below on that last commit. Each goes in its own call, in the foreground, with the tool timeout set to 600000 ms (`coverage` can take over 5 minutes). If one fails or runs out of time, run it once more, then report it under `escalate:`. If `lint`, `check-branch`, `evals`, `coverage` or `base` still fails and your change cannot fix it, stop as in "How to stop": step 10 cannot pass. Fix every warning in lines you changed. Any new commit means running them all again. Write no task note again until the review: a changed file makes every step refuse.
+6. Commit, and follow the self-review skill. Then bring main in, so that the review covers the main it will merge into: `git fetch origin main && git merge --no-edit origin/main`. If it clashes, settle it yourself, and ask Ryan if two behaviours conflict. When the change is final, log your task notes with `clerk task log`, commit them, and run every step below on that last commit. Each goes in its own call, one after the other. `coverage` and `mutation` can take longer than a call in the foreground may last: run each in the background, with the tool timeout set to 7200000 ms, and do nothing else until it has ended. Run the others in the foreground, with 600000 ms. Each step has its own time limit (`--help` lists them), and one that runs out of time is never a pass. If one fails or runs out of time, run it once more, then report it under `escalate:`. If `lint`, `check-branch`, `evals`, `coverage` or `base` still fails and your change cannot fix it, stop as in "How to stop": step 10 cannot pass. Fix every warning in lines you changed. Any new commit means running them all again. Write no task note again until the review: a changed file makes every step refuse.
 
    ```sh
    (cd <folder> && python3 -m tools.loop.evidence lint --checkout <path>)
@@ -56,7 +56,7 @@ You are a new session with an old brief link. Do steps 1 to 3, check out the pul
    (cd <folder> && python3 -m tools.loop.evidence size --checkout <path>)
    (cd <folder> && python3 -m tools.loop.evidence catches --checkout <path>)
    ```
-7. Push with plain `git push`, never through `mise exec`. Never rebase once it is pushed: a rebased commit no longer holds the one that was reviewed.
+7. Push with plain `git push`, never through `mise exec`. The push runs the whole suite first, so run it in the background too, and wait for it. Never rebase once it is pushed: a rebased commit no longer holds the one that was reviewed.
 8. Open the pull request, in short, plain words, with its block already in the description: the loop guard escalates one that opens without it, for good.
    - Start with the first line the brief gives. If part of the issue is left, never write "closes", "fixes" or "resolves" next to its number.
    - Before you open it, write the evidence: there is no number yet, so leave out `--pr <pr>` this time. Paste what this prints as the template's Evidence section, and nothing typed in its place. It ends with your block.
@@ -174,7 +174,7 @@ tokens: <number, or unknown>
 
 ## How to wait
 
-- Run the command in the foreground with the tool timeout set to 600000 ms. Never run it in the background, and never wait by ending your turn. Do no other work while waiting.
+- Run `tools.loop.wait` in the foreground with the tool timeout set to 600000 ms. Never run it in the background, and never wait for it by ending your turn. Do no other work while waiting.
 - Before every call, type `<until>` out as a new UTC time at most 8 minutes ahead, such as `2026-12-22T14:08`. Never work it out inside the command with `date`: the text then never changes, and Clerk blocks it as a repeat. A past time reads once and returns.
 - If the repository name is refused, add `--repo RyxnThompson/clerk-of-works`. If `gh` is missing, make the same reads with your GitHub tool, with a 60-second sleep between them.
 

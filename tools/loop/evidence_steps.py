@@ -34,6 +34,7 @@ UNCOUNTED = ("tests/", "evals/")
 _RAN = re.compile(r"^(?:\[[^\]]*\] )?Ran (\d+) tests? in .*$", re.MULTILINE)
 _VERDICT = re.compile(r"^(?:\[[^\]]*\] )?(OK|FAILED|NO TESTS RAN)\b.*$", re.MULTILINE)
 _TRIED = re.compile(r"^clerk: (\d+) selected.*$", re.MULTILINE)
+_MISSED = re.compile(r"\b(\d+) (?:survived|on untested lines)")
 _CAUGHT = re.compile(r"^\| (\S+) \| (\S+) \| (block|warn) \| (\d+) \|$", re.MULTILINE)
 
 
@@ -83,6 +84,7 @@ class Outcome:
     output: str
     why: str = ""  # why it failed, or why there was nothing to do
     facts: dict[str, str] = field(default_factory=dict)  # for the loop-report block
+    ran_only: bool = False  # it passed, but only in that it ran: `why` says what it found
 
 
 def noted(error: BaseException) -> str:
@@ -337,7 +339,9 @@ def mutation(branch: Branch) -> Outcome:
     head = "Not noticed by the changed test files; other tests may notice:\n"
     head = "" if "clerk: every mutant was caught" in done.stdout.splitlines() else head
     foot = f"Tried: {tried[1]}. The limit is {limit}. Test files used: {len(modules)}."
-    return Outcome(True, command, f"{head}{done.stdout.strip()}\n{foot}")
+    missed = sum(int(count) for count in _MISSED.findall(tried[0]))
+    why = f"{missed} of {tried[1]} not noticed"
+    return Outcome(True, command, f"{head}{done.stdout.strip()}\n{foot}", why, ran_only=True)
 
 
 def _interruptible(words: Sequence[str], cwd: Path, env: dict[str, str], limit: float):
@@ -404,4 +408,16 @@ STEPS: dict[str, Callable[[Branch], Outcome]] = {
     "mutation": mutation,
     "size": size,
     "catches": catches,
+}
+
+SHORT = 540  # ends before a call in the foreground does, which may last 600
+LIMITS: dict[str, int] = {  # seconds, unless --limit says otherwise
+    "lint": SHORT,
+    "check-branch": SHORT,
+    "evals": SHORT,
+    "coverage": 1500,  # the whole suite: up to 779 one file at a time, and it grows
+    "base": SHORT,  # only the new tests
+    "mutation": 5400,  # the changed test files, once for each of 10 mutants and once before
+    "size": SHORT,
+    "catches": SHORT,
 }
