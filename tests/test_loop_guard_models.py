@@ -11,7 +11,10 @@ from tests.test_loop_guard_rules import CONFIG, decide, report_body, review_body
 OPENED = datetime(2026, 12, 23, tzinfo=UTC)
 OPUS, OPUS_NAME = "claude-opus-5-6", "Claude Opus 5.6"
 FABLE = "claude-fable-5-2"
-FORMS = "an id such as `claude-opus-5-6` or a name such as `Claude Opus 5.6`, nothing else"
+FORMS = (
+    "an id such as `claude-opus-5-6`, a name such as `Claude Opus 5.6` or `provider/model`, "
+    "nothing else"
+)
 
 
 def malformed(kind, key):
@@ -62,6 +65,44 @@ class ModelNoteTests(unittest.TestCase):
         self.assert_notes([], report(), review("claude-opus-5-20261101", "claude-opus-5"))
         dated = "claude-opus-4-20250514"
         self.assert_notes([], report(dated, dated), review("claude-opus-4-1", "claude-opus-4-1"))
+
+    def test_provider_and_model_from_any_maker(self):
+        same = {
+            OPUS: (
+                "anthropic/claude-opus-5-6",
+                "other-host/anthropic/Claude-Opus-5.6-20261101[1m]",
+            ),
+            "openai/gpt-6.1": ("other-host/GPT-6-1", "openai/gpt-6.1-2026-11-01", "openai/gpt_6.1"),
+        }
+        for one, others in same.items():
+            for other in others:
+                with self.subTest(one=one, other=other):
+                    self.assertEqual(rules.model_of(one), rules.model_of(other))
+                    self.assert_notes([rules.SAME_MODEL], report(one, one), review(other, one))
+        self.assert_notes([], report(), review("openai/gpt-6.1", "openai/gpt-6.1"))
+        self.assert_notes(
+            [],
+            report("openai/gpt-6", "openai/gpt-6"),
+            review("openai/gpt-6-mini", "openai/gpt-6-mini"),
+        )
+
+    def test_a_dot_before_a_version_is_no_maker(self):
+        names = [rules.model_of(f"any/{one}") for one in ("gpt.5", "gemini.5", "maker.gpt-5")]
+        self.assertEqual([("gpt-5",), ("gemini-5",), ("gpt-5",)], names)
+
+    def test_claude_in_no_known_form_is_unreadable_and_never_another_model(self):
+        for value in (
+            "anthropic/opus-latest",
+            "some-host/anthropic.claude-opus-5-6-v1:0",
+            "some-host/claude-opus",
+            "some-host/opus-5.6",
+            "gpt-6.1",
+            "openai/",
+            "/gpt-6.1",
+            "openai/gpt 6.1",
+        ):
+            with self.subTest(value):
+                self.assertIsNone(rules.model_of(value))
 
     def test_model_that_changed_part_way(self):
         in_review, in_report = (
