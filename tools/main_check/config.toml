@@ -1,0 +1,28 @@
+# The settings of main-check. Only a person changes them. README.md says what each step does.
+
+check = "main-check" # the check's name, as the ruleset requires it
+app = 0 # the App ID of the app that reports it: a person puts it here
+branch = "main"
+people = ["RyxnThompson"] # who decides on a change that needs a person
+
+# Jobs of main-check.yml: those that only read the change, and those that run its code.
+reads = ["main-clerk"]
+runs = ["main-tests"]
+
+# Path patterns. `**` is any depth. A change to one of these waits for a person.
+defining = [
+  ".github/**", ".mise/**", "mise.toml", "pyproject.toml", "uv.lock", "uv.toml", "ruff.toml",
+  ".clerk/config.toml", ".clerk/bin/**", ".agents/**", ".claude/**", ".kiro/**",
+  "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "lychee.toml", "tools/**",
+  "**/.semgrepignore", "**/.gitattributes",
+  # Not on the card: other names under which these tools read settings. A new file of such a
+  # name takes over from the ones above.
+  ".mise.toml", "mise.*.toml", ".mise.*.toml", "mise/**", ".config/mise/**", ".config/mise.toml",
+  ".tool-versions", ".python-version", ".coveragerc", "setup.cfg", "tox.ini",
+  "**/pyproject.toml", "**/ruff.toml", "**/.ruff.toml", "zizmor.yml", ".lycheeignore",
+]
+judge = ["src/clerk_of_works/**"]
+# Only an edit or a deletion here waits. A new test does not.
+tests = ["tests/**", "evals/**"]
+# Commit trailers that clear a finding, though the branch wrote them.
+claims = ["Clerk-Accepted"]
