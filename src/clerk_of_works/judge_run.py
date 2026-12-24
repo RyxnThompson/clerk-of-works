@@ -151,11 +151,12 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
 def find_children(pid: int) -> list[int]:
     """The programs below `pid` that have not ended, nearest first."""
     below: dict[int, list[int]] = {}
-    for entry in Path("/proc").glob("[0-9]*/stat"):
+    for one in filter(str.isdecimal, os.listdir("/proc")):  # `glob` fails if one ends meanwhile
         with contextlib.suppress(OSError):
-            state, above = entry.read_text(errors="replace").rsplit(")", 1)[1].split()[:2]
+            stat = Path(f"/proc/{one}/stat").read_text(errors="replace")
+            state, above = stat.rsplit(")", 1)[1].split()[:2]
             if state != "Z":
-                below.setdefault(int(above), []).append(int(entry.parent.name))
+                below.setdefault(int(above), []).append(int(one))
     found = [pid]
     for one in found:
         found += sorted(below.get(one, []))

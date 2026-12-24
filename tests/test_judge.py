@@ -68,6 +68,13 @@ def measured_without(folder: Path):
         outside.start()
 
 
+def find_programs(token: str) -> list[str]:
+    """The card's own look, again if a program ended meanwhile: Python 3.11 fails at that."""
+    while True:
+        with contextlib.suppress(ProcessLookupError):
+            return card.find_programs(token)
+
+
 def a_test(body: str, head: str = "") -> str:
     """An approved test file with one test."""
     body = textwrap.indent(textwrap.dedent(body).strip(), " " * 8)
@@ -1078,6 +1085,13 @@ class Never(unittest.TestCase):
                 with self.assertRaisesRegex(OSError, "it is hidden there"):
                     judge.isolate(case, self.place, False)
 
+    def test_a_program_that_ends_while_programs_are_looked_for_is_passed_over(self):
+        with judge_run.REAL(["sleep", "9"]) as program:
+            there = ["self", "999999999", str(program.pid)]
+            with mock.patch.object(os, "listdir", return_value=there):
+                self.assertEqual([program.pid], judge_run.find_children(os.getpid()))
+            program.kill()
+
     def test_a_signal_reaches_the_program_itself(self):
         self.find_a_way()
         start = self.isolated()
@@ -1600,10 +1614,10 @@ class Card(unittest.TestCase):
                     env=os.environ | {"PYTHONPATH": str(card.ROOT / "src")},
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )  # fmt: skip
-                self.wait_for(lambda: card.find_programs(token))
+                self.wait_for(lambda: find_programs(token))
                 clerk.send_signal(sig)
                 clerk.wait(30)
-                self.wait_for(lambda: not card.find_programs(token))
+                self.wait_for(lambda: not find_programs(token))
 
     def test_a_program_that_holds_on_to_the_judges_line_ends_with_it(self):
         """The program opens whatever it finds of the line on which its start was told, and tries to
@@ -1630,7 +1644,7 @@ class Card(unittest.TestCase):
                 self.wait_for(ready)
                 clerk.send_signal(sig)
                 self.assertEqual(code, clerk.wait(30))
-                self.wait_for(lambda: not card.find_programs(token))
+                self.wait_for(lambda: not find_programs(token))
                 self.assertEqual(left, len(os.listdir(temporary)))
 
     def test_a_program_cannot_take_back_that_it_was_started(self):
