@@ -5,17 +5,21 @@ start.py, which shares the Desk, and the card says what each answer means: work/
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import re
 import subprocess
+import tomllib
 from datetime import UTC, datetime
 from functools import cached_property
 from pathlib import Path
+from urllib.parse import quote
 
 from tools.loop import story, wait
 from tools.loop_guard import rules
 
+SETTINGS = "tools/loop/start.toml"
 LETTERS = "abcd"
 NOTE = "<!-- loop-watch "  # what every note by the workflow starts with
 
@@ -75,6 +79,36 @@ class Desk:
         named = made.get("assignees")
         if method == "POST" and named is not None and not any(map(self.is_owner, named)):
             raise wait.ReadError(f"{self.owner} could not be assigned to #{number}")
+
+    def text(self, path: str, ref: str) -> tuple[str, str]:
+        """A file's id and its text."""
+        file = self.records.one(f"{path} at {ref[:7]}", f"contents/{quote(path)}?ref={ref}")
+        if file["encoding"] != "base64":
+            raise self.records.fail(path, "GitHub gave no text")
+        return file["sha"], base64.b64decode(file["content"]).decode()
+
+    def settings(self) -> tuple[int, int]:
+        """The switch issue's number, and the minutes until the owner is told."""
+        found = tomllib.loads(self.text(SETTINGS, "main")[1])
+        switch, minutes = found["switch"], found["minutes"]
+        if type(switch) is not int or type(minutes) is not int or switch < 0 or minutes < 1:
+            raise self.records.fail(SETTINGS, "switch and minutes must be whole numbers")
+        return switch, minutes
+
+    def switch(self) -> tuple[bool, datetime | None]:
+        """Whether starts are on, and when the owner last turned them on."""
+        number = self.settings()[0]
+        if not number:
+            return False, None
+        issue = self.records.one("the switch", f"issues/{number}")
+        events = self.records.every("the switch's timeline", f"issues/{number}/timeline")
+        opened = [(issue["created_at"], issue["user"])]
+        opened += [(one["created_at"], one["actor"]) for one in events
+                   if one.get("event") == "reopened"]  # fmt: skip
+        opened.sort(key=lambda one: story.moment(one[0]))
+        his = [story.moment(at) for at, user in opened if self.is_owner(user)]
+        on = issue["state"] == "open" and self.is_owner(opened[-1][1])
+        return on and "pull_request" not in issue, max(his, default=None)
 
 
 def when(comment: dict) -> tuple[datetime, int]:
@@ -176,7 +210,7 @@ def _body(owner: str, options: argparse.Namespace) -> tuple[str, str]:
 def answer(desk: Desk, options: argparse.Namespace) -> tuple[str, str]:
     question = desk.records.one("the question", f"issues/comments/{options.comment}")
     number = rules.comment_from_api(question).issue
-    if not edited(question) and not question_in(desk, question):
+    if not desk.by_loop(question) or not (edited(question) or question_in(desk, question)):
         raise wait.ReadError("that comment is no question of the loop's")
     comments = desk.comments(number)
     if desk.records.one(f"#{number}", f"issues/{number}")["state"] != "open":
