@@ -209,7 +209,9 @@ class CardTests(unittest.TestCase):
                     check = self.look("N3", WAITING, github, *again)
                     self.assert_first("N3", f"CARD CHANGED ({before} before, #{WIDE} now)", check)
                     self.keep(github, at="2026-01-01T10:00:20Z")
-                    self.look("N3", WAITING, github, "--earlier")
+                    for options in (["--earlier"], []):
+                        check = self.look("N3", WAITING, github, *options)
+                        self.assert_first("N3", "CARD CHANGED", check)
                     at = "2026-01-01T10:00:30Z"
                     github.reviews.append(base.review("APPROVED", commit, at=at))
                     check = self.look("N3", PASSES, github, "--earlier")
@@ -286,6 +288,16 @@ class CardTests(unittest.TestCase):
             "in a comment": good.replace(f"```{BLOCK}", f"<!--\n```{BLOCK}") + "-->\n",
             "in a tag": good.replace(f"```{BLOCK}", f"<style>\n```{BLOCK}") + "</style>\n",
         }
+        inner = f"```{BLOCK}\nfiles: src/a.py, src/b.py\n```"
+        unusable |= {
+            "in a list's comment": f"- <!--\n  {inner.replace(chr(10), chr(10) + '  ')}\n  -->\n",
+            "in a numbered list's comment": f"1. <!--\n{inner}\n-->\n",
+            "in a quote": "> " + inner.replace("\n", "\n> ") + "\n",
+            "in a list": f"- {inner.replace(chr(10), chr(10) + '  ')}\n",
+            "spaces before it": f"  {inner.replace(chr(10), chr(10) + '  ')}\n",
+            "with tildes": inner.replace("`", "~") + "\n",
+        }
+        unusable["a second one, in a quote"] = good + unusable["in a quote"]
         unseen = {
             "in another fence": good.replace(f"```{BLOCK}", f"````text\n```{BLOCK}") + "````\n",
         }
