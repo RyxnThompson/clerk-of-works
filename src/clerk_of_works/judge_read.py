@@ -8,13 +8,12 @@ import sys
 from collections.abc import Callable, Iterator
 
 MARK = b"@unittest.expectedFailure"
-# What loads code, or starts a program, in a way that is not `import` or `subprocess`. Any module
-# that uses one of these leads to it too, such as `subprocess.os.system`.
+# What loads code or starts a program another way, also through a module: `subprocess.os.system`.
 TURNED_AWAY = re.compile(
-    r"(\w+\.)*(importlib|runpy|pty|multiprocessing|_?ctypes|_posixsubprocess)(\..*)?"
-    r"|(\w+\.)*concurrent\.futures\.(process(\..*)?|ProcessPoolExecutor)"
-    r"|(\w+\.)*(os|posix)\.(system|\*|(spawn|exec|fork|posix_spawn)\w*)"
-    r"|((\w+\.)*builtins\.)?(exec|eval|__import__)|builtins\.\*"
+    r"(\w+\.)*((importlib|runpy|pty|multiprocessing|_?ctypes|_posixsubprocess)(\..*)?"
+    r"|concurrent\.futures\.(process(\..*)?|ProcessPoolExecutor)"
+    r"|(os|posix)\.(system|\*|(spawn|exec|fork|posix_spawn)\w*)"
+    r"|(builtins\.)?(exec|eval|__import__)|builtins\.\*)"
 )
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
@@ -74,8 +73,7 @@ def find_imports(tree: ast.AST, package: str) -> Iterator[tuple[int, str, str, s
 
 
 def find_names(tree: ast.AST, known: dict[str, str]) -> Iterator[tuple[int, str]]:
-    """(line, full name) of everything the file names, such as `os.system`. Of what is no module,
-    only the name itself: `self.pty` is the test's own."""
+    """(line, full name) of everything the file names, such as `os.system`, if it is imported."""
     for node in ast.walk(tree):
         words, at = [], node
         while isinstance(at, ast.Attribute):
@@ -89,13 +87,13 @@ def read_file(source: bytes, package: str) -> tuple[set[str], str]:
     file away, or ""."""
     tree, known, inside = ast.parse(source), {}, set()
     for line, module, full, here in find_imports(tree, package):
-        top = module.split(".")[0]
-        known |= {here: full} if here else {top: top}
-        if top == package.split(".")[0]:
+        known |= {here: full} if here else {}
+        known.setdefault(module.split(".")[0], module.split(".")[0])  # `import os.path` gives `os`
+        if module.split(".")[0] == package.split(".")[0]:
             inside |= {module, full}
         elif TURNED_AWAY.fullmatch(module) or TURNED_AWAY.fullmatch(full):
             return inside, f"uses {full} (line {line})"
-        elif top not in sys.stdlib_module_names:
+        elif module.split(".")[0] not in sys.stdlib_module_names:
             return inside, f"imports {module} (line {line})"
     for line, name in find_names(tree, known):
         if TURNED_AWAY.fullmatch(name):

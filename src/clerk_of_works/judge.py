@@ -23,7 +23,6 @@ from clerk_of_works.findings import shown
 PASSES, REFUSED, COULD_NOT_JUDGE = "passes:", "refused:", "could not judge:"
 EXITS = {PASSES: 0, REFUSED: 3, COULD_NOT_JUDGE: 6}
 LINK, MODULE = "120000", "160000"  # how git marks a link, and another repository
-HIDES = ("info/grafts", "shallow")  # files that change what came before a commit, as git sees it
 TOPS = ("tests", "test")  # folders that hold tests alone, so that one can be swapped whole
 WAYS = (["unshare"], ["unshare", "--user", "--map-root-user"], ["sudo", "-n", "unshare"])
 END_WITH_CLERK = ("/usr/bin/setpriv", "--pdeathsig", "KILL", "--")  # even if Clerk is killed
@@ -33,20 +32,18 @@ NOT_THE_BUILD = (
 )
 NOT_SHOWN = (
     "Not shown: that no build can cheat. These still pass: (1) a build that knows the tests' own "
-    "data and answers only that; (2) one that forges what its test's temporary folder holds; "
-    "(3) a test that already passed before the build, which shows nothing; (4) an approved test "
-    "that runs the build's text in a disguised way; (5) an approved test that leaves the check to "
-    "a program, started where this command cannot see it, whose modules a build can replace; (6) a "
-    "build that can write to your git folder and move the base. Try cases of your own."
+    "data and answers only that; (2) one that forges what its test's temporary folder holds, or "
+    "puts a link there as the test uses it; (3) a test that already passed before the build, which "
+    "shows nothing; (4) an approved test that runs the build's text in a disguised way; (5) one "
+    "that leaves the check to a program, started where this command cannot see it, whose modules a "
+    "build can replace; (6) a build that can write to your git folder and move the base. Try cases "
+    "of your own."
 )
-WITH_SUDO = (
-    "Isolated with sudo: administrator rights set the isolation up. No test and no program of the "
-    "build ran with them."
-)
+WITH_SUDO = "Isolated with sudo, for that alone: no test and no program ran as administrator."
 
 
 class Answer(Exception):
-    """One of the three answers, raised as soon as it is known."""
+    """One of the answers, raised as soon as it is known."""
 
     def __init__(self, word: str, first: str, *more: str):
         super().__init__(first)
@@ -60,7 +57,7 @@ class Case:
         self.root, self.tests, self.limit = root, args.tests, args.limit
         self.until = time.monotonic() + args.limit
         self.top = args.tests.split("/")[0]
-        for name in HIDES:
+        for name in ("info/grafts", "shallow"):  # git believes these about what came before
             if os.path.lexists(root / self.git_says("rev-parse", "--git-path", name)):
                 why = f"the git folder has a file {name}, so the past of a commit cannot be trusted"
                 raise Answer(COULD_NOT_JUDGE, f"{why}. Judge in a new, full clone.")
@@ -106,8 +103,10 @@ class Case:
             git.command("-c", "core.commitGraph=false", *words),
             cwd=self.root,
             env={**git.without_hook_variables(os.environ), "GIT_NO_REPLACE_OBJECTS": "1"},
-            input=data, capture_output=True, timeout=max(0, self.until - time.monotonic()),
-        )  # fmt: skip
+            input=data,
+            capture_output=True,
+            timeout=max(0, self.until - time.monotonic()),
+        )
         if done.returncode:
             raise git.GitError(done.stderr.decode("utf-8", "replace").strip())
         return done.stdout
@@ -239,8 +238,7 @@ def run(case: Case, place: dict, files: dict[str, str]) -> dict[str, dict[str, s
     work = place["work"]
     asked = {"place": place, "folders": case.lay_all(work), "read": list(files.values())}
     asked |= {"module": case.tests[:-3].replace("/", ".")}
-    asked_for = f"{work}/asked.json"
-    Path(asked_for).write_text(json.dumps(asked))
+    Path(asked_for := f"{work}/asked.json").write_text(json.dumps(asked))
     tree = asked["folders"][0]
     env = {"PATH": os.environ.get("PATH", os.defpath), "LANG": os.environ.get("LANG", "C.UTF-8")}
     source = f"{tree}/src" if os.path.isdir(f"{tree}/src") else tree

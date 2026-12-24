@@ -49,7 +49,12 @@ These take `--base REF` (default: `[team] base`) to compare with a branch. `cove
 
 ## Judging a build
 
-`clerk judge --approved COMMIT --tests FILE` runs the approved copy of a test file on a build, out of the build's reach, and answers `passes:` (exit code 0), `refused:` (3) or `could not judge:` (6). `--build COMMIT` is the build (default: `HEAD`), `--base REF` must hold the approved commit (default: `origin/main`), `--limit SECONDS` is for the whole run (default: 900), and `--allow-sudo` allows administrator rights to isolate the build. Linux only. See [Judge a build](../how-to/judge-a-build.md).
+`clerk judge --approved COMMIT --tests FILE` runs the approved copy of a test file on a build, out of the build's reach. It answers `passes:` (exit code 0), `refused:` (3: a test failed, or the build changed the test file) or `could not judge:` (6: neither a pass nor a failed build, and the line says why). Any other exit code is no answer. Nothing requires this command yet. Run an installed clerk from main, in a full clone that no build could write to: a program that can change the git folder can move the base.
+
+- **What it takes.** `--approved` is the id of the commit in which you approved the tests, and `--build` that of the build (default: `HEAD`): 7 characters or more, never the name of a branch or tag. `--base` must hold the approved commit (default: `origin/main`, always the remote's branch; give any other ref by its full name, such as `refs/heads/main`). `--limit SECONDS` is for the whole run (default: 900).
+- **What it needs.** Linux, and tests written with `unittest` in `tests/` or `test/`, which import only Python's own modules and that folder, and start the build with `subprocess`. To start a program of the tests' own files, use `python -I`: without it a build can replace the modules that program imports, and the answer is `could not judge:`.
+- **Administrator rights.** Some Linux machines, GitHub's among them, isolate programs only with `sudo`. There, `--allow-sudo` lets `sudo` set the isolation up, without a password and for that alone: no test and no program of the build runs with its rights. Without the option `sudo` is never used.
+- **What a pass does not show.** That no build can cheat. A build still passes if it knows the tests' own data and answers only that, or forges what its test's temporary folder holds. Every pass lists these and the other ways that are left, under `Not shown:`. A test that passed before the build shows nothing. Whether a program can break out through a fault in Linux itself was not tried. So try cases of your own.
 
 ## Exceptions and approvals
 

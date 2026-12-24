@@ -669,6 +669,19 @@ class Never(unittest.TestCase):
             watch.hook("open", (link, None, new | os.O_EXCL))  # which follows no last link
             os.unlink(link)
 
+    def test_a_link_is_seen_from_the_folder_the_test_is_in(self):
+        watch = self.judge_with()
+        with tempfile.TemporaryDirectory(dir=Path.home()) as yours:
+            os.chdir(self.make_link(watch, Path(yours)))
+            with self.assertRaises(PermissionError):
+                watch.hook("open", ("link/x", "r", 0))
+            gone = self.work / "gone"
+            gone.mkdir()
+            os.chdir(gone)
+            gone.rmdir()
+            watch.hook("open", (f"{watch.folder}/in/file", "r", 0))
+            os.unlink(f"{watch.folder}/link")
+
     def test_a_test_can_read_the_build_through_a_link_and_not_write_there(self):
         watch = self.judge_with()
         link = f"{self.make_link(watch, self.work / 'tree')}/link"
@@ -682,36 +695,6 @@ class Never(unittest.TestCase):
         ):
             with self.subTest(event=event, args=args), self.assertRaises(PermissionError):
                 watch.hook(event, args)
-
-    def test_a_path_is_not_followed_while_a_program_can_still_change_it(self):
-        """Else the program could put a link there between the look and the opening."""
-        watch = self.judge_with()
-        folder = self.make_link(watch, self.work / "tree")
-        watch.running.append(mock.Mock(folder=folder, is_running=lambda: True))
-        new = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-        for event, args in (
-            ("open", (f"{folder}/in/file", "r", 0)),
-            ("open", (f"{folder}/file", "w", os.O_WRONLY)),
-            ("open", (f"{folder}/in/new", None, new)),
-            ("os.listdir", (f"{folder}/in",)),
-            ("os.mkdir", (f"{folder}/in/new",)),
-        ):
-            with self.subTest(event=event, args=args):
-                self.said.clear()
-                with self.assertRaises(RuntimeError):
-                    watch.hook(event, args)
-                name = Path(args[0]).name
-                why = f"uses {name} in its temporary folder while a program that can change it "
-                why += "still runs: end the program, or wait for it, first"
-                self.assertEqual([("stopped", "", why)], self.said)
-        self.said.clear()
-        fine = [("open", (f"{folder}/new", None, new)), ("os.mkdir", (f"{folder}/new",))]
-        fine += [("os.listdir", (folder,)), ("open", (f"{self.work}/tmp/8/x", "r", 0))]
-        for event, args in fine:
-            watch.hook(event, args)
-        watch.running[0].is_running = lambda: False
-        watch.hook("open", (f"{folder}/in/file", "r", 0))
-        self.assertEqual([], self.said)
 
     def test_a_program_of_the_tests_own_files_must_be_started_with_python_i(self):
         """Without it, the modules that program imports can be the build's."""
@@ -1005,29 +988,30 @@ class WholeTests(Asks):
         self.assertEqual(f"refused: 1 of 1 tests failed in {card.TESTS}.", first, said)
         first, said = self.judge(apart, {}, {"tests/check_it.py": check.replace("2", "1")})
         self.assertEqual(f"passes: 1 of 1 tests in {card.TESTS}.", first, said)
-        self.assertIn("(5) an approved test that leaves the check to a program", said)
+        self.assertIn("(5) one that leaves the check to a program", said)
 
-    def test_a_program_that_still_runs_cannot_lead_the_test_away(self):
-        """It swaps a file and a link for ever, so a look before the opening is not enough."""
-        swaps = "import os, sys\nos.chdir(sys.argv[1])\nprint(1, flush=True)\nn = 0\n"
-        swaps += "while True:\n    os.symlink('/etc/hostname', 'l'); os.replace('l', 'x')\n"
-        swaps += "    open('f', 'w').close(); os.replace('f', 'x')\n"
+    def test_a_test_may_use_its_folder_while_other_programs_run(self):
+        """As the approved tests of #332 and #347 do, in threads. So the race that is left, a link
+        put there between the look and the opening, cannot be closed by turning such tests away."""
         body = """
             import tempfile
-            folder = tempfile.mkdtemp()
-            words = [sys.executable, "tools/new.py", folder]
-            with subprocess.Popen(words, cwd=ROOT, stdout=subprocess.PIPE) as program:
+            from concurrent.futures import ThreadPoolExecutor
+            words = [sys.executable, "-c", "print(1, flush=True); input()"]
+            def one(number):
+                with tempfile.TemporaryDirectory() as folder:
+                    Path(folder, "in").mkdir()
+                    Path(folder, "in/x").write_text(str(number))
+                    Path(folder, "in/x").chmod(0o600)
+                    return Path(folder, "in/x").read_text()
+            pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE}
+            with subprocess.Popen(words, **pipes) as program:
                 program.stdout.readline()
-                try:
-                    read = {Path(folder, "x").read_text() for _ in range(2000)}
-                finally:
-                    program.kill()
-            self.assertEqual({""}, read)
+                with ThreadPoolExecutor(4) as pool:
+                    self.assertEqual([*"01234567"], list(pool.map(one, range(8))))
+                self.assertIsNone(program.poll())
+                program.communicate(b"\\n")
         """
-        first, said = self.judge(a_test(body), {"tools/new.py": swaps})
-        why = "uses x in its temporary folder while a program that can change it still runs: end "
-        why += "the program, or wait for it, first."
-        self.assertEqual(f"could not judge: {card.TESTS} {why}", first, said)
+        self.check_passes(a_test(body), {})
 
     def test_a_compiled_file_that_names_another_source_is_the_builds_code(self):
         self.need_isolation()

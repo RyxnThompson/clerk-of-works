@@ -42,7 +42,6 @@ done < /proc/self/mountinfo
 STARTS = {f"os.{name}" for name in ("system", "exec", "fork", "forkpty", "posix_spawn", "spawn")}
 STARTS |= {"pty.spawn", "ctypes.dlopen", "subprocess.Popen"}
 # Python's own files that make code from text as they work, and those that load a file of code.
-CODE = ("open", "exec", "function.__new__", "object.__setattr__")
 LOADS = [f"<frozen {name}>" for name in ("importlib._bootstrap_external", "zipimport")]
 MAKES_CODE = ("dataclasses", "collections/__init__", "types", "typing", "unittest/mock")
 MAKES_CODE = [f"{os.path.dirname(os.__file__)}/{x}.py" for x in (*MAKES_CODE, "annotationlib")]
@@ -175,21 +174,19 @@ class Judge:
         raise RuntimeError(reason)
 
     def hook(self, event: str, args: tuple) -> None:
-        # The file whose code caused it. Not asked of every event, because asking is one too.
-        by = event in CODE and sys._getframe(1).f_code.co_filename
         if event in STARTS and not getattr(self.ours, "starting", False):
             self.stop(f"starts a program with {event}, which cannot be isolated")
         elif event == "pickle.find_class":
             self.stop("loads a pickle that can run code")
         elif event == "import" and args[1]:
             self.look_at(args[1])
-        # A compiled file can claim any source, so it is known by its own name.
-        elif event == "open" and by in LOADS and self.is_build(args[0]):
-            self.stop("loads the build's code")
+        elif event == "open" and sys._getframe(1).f_code.co_filename in LOADS:
+            if self.is_build(args[0]):  # a compiled file can claim any source
+                self.stop("loads the build's code")
         elif event in ("exec", "function.__new__"):
-            self.look_at_code(args[0], by)
+            self.look_at_code(args[0], sys._getframe(1).f_code.co_filename)
         elif event == "object.__setattr__" and args[1] == "__code__":
-            self.look_at_code(args[2], by)
+            self.look_at_code(args[2], sys._getframe(1).f_code.co_filename)
         if event in FOLLOWS or event.startswith("os."):
             self.look_for_link(event, args)
 
@@ -202,22 +199,17 @@ class Judge:
             self.stop("runs text as code")
 
     def look_for_link(self, event: str, args: tuple) -> None:
-        """Let the test follow no link that a program may have left in its temporary folder to a
-        file of yours, and no path there that a program can still change."""
-        flags = args[2] if event == "open" else 0
+        """Let the test follow no link, which a program may have left in its temporary folder, to a
+        file of yours. A program that still runs could change it after this look."""
+        flags, args = (args[2], args[:1]) if event == "open" else (0, args[:2])
         last = event in FOLLOWS and not flags & (os.O_EXCL | os.O_NOFOLLOW)
         reads = event in READS or (event == "open" and not flags & WRITES)
         work, paths = self.place["work"], (str, bytes, os.PathLike)
-        for at in [Path(os.getcwd(), os.fsdecode(x)) for x in args[:2] if isinstance(x, paths)]:
-            if not at.is_relative_to(f"{work}/tmp"):
-                continue
-            follows = at if last else at.parent
-            above = [str(folder) for folder in follows.parents]
-            if any(p.folder in above and p.is_running() for p in list(self.running)):
-                why = f"uses {at.name} in its temporary folder while a program that can change it "
-                self.stop(f"{why}still runs: end the program, or wait for it, first")
-            leads = Path(os.path.realpath(follows))
-            if not leads.is_relative_to(work if reads else f"{work}/tmp"):
+        for at in [Path(os.fsdecode(x)) for x in args if isinstance(x, paths)]:
+            at = at if at.is_absolute() else Path.cwd() / at
+            leads = Path(os.path.realpath(at if last else at.parent))
+            allowed = leads.is_relative_to(work if reads else f"{work}/tmp")
+            if at.is_relative_to(f"{work}/tmp") and not allowed:
                 raise PermissionError(f"{at.name} leads out of the test's temporary folder")
 
     def is_build(self, path: str) -> bool:
@@ -249,7 +241,7 @@ class Isolated(REAL):
     """`subprocess.Popen`, for a program that must not reach this process."""
 
     judge: Judge
-    line, pid = -1, None
+    line = -1
 
     def __init__(self, *args, **options):
         asked = PARAMETERS.bind(*args, **options).arguments
@@ -266,16 +258,13 @@ class Isolated(REAL):
         given = {name: asked[name] for name in PASSED_ON if name in asked}
         for name in ("stdin", "stdout", "stderr"):
             given[name] = subprocess.DEVNULL if asked.get(name) is None else asked[name]
-        self.judge.running.append(self)  # before it starts, for what other threads do meanwhile
         self.judge.ours.starting = True
         try:
             super().__init__(command, cwd="/", env=SYSTEM, start_new_session=True, **given)
-        except BaseException:
-            self.judge.running.remove(self)
-            raise
         finally:
             self.judge.ours.starting = False
         self.args = asked["args"]
+        self.judge.running.append(self)
 
     def describe(self, asked: dict) -> dict:
         """What to run, as text. Fails as `subprocess` does if it or its folder is not there."""
@@ -291,8 +280,8 @@ class Isolated(REAL):
             missing = words[0] if os.path.isdir(folder) else folder
             raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), missing)
         os.umask(umask := os.umask(0o022))
-        what = {"words": words, "env": env, "folder": folder, "umask": umask}
-        return what | {"said": self.said, "writable": self.folder}
+        what = {"said": self.said, "writable": self.folder, "umask": umask}
+        return what | {"words": words, "env": env, "folder": folder}
 
     def look_for_own_program(self, what: dict) -> None:
         """Stop where a program of the tests' own files would check with modules of the build."""
@@ -310,9 +299,6 @@ class Isolated(REAL):
             why = f"starts {os.path.relpath(own, tree)} (line {frame.f_lineno}), and a build can "
             why += "replace the modules it imports: check in the test itself, or use `python -I`"
             self.judge.stop(why, os.path.relpath(frame.f_code.co_filename, tree))
-
-    def is_running(self) -> bool:
-        return self.pid is None or self.poll() is None
 
     @property
     def returncode(self) -> int | None:

@@ -41,7 +41,6 @@ nav = [
       "how-to/work-in-a-team.md",
       "how-to/handle-a-wrong-finding.md",
       "how-to/show-findings-in-ci.md",
-      "how-to/judge-a-build.md",
       "how-to/record-what-the-work-took.md",
       "how-to/pilot-the-clerk.md",
     ] },
