@@ -8,6 +8,7 @@ reaches the network. What only GitHub can show is in the card's set-up list, not
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,20 @@ claims = ["Finding-Accepted"]
 READ_KEY, CHECK_KEY = "stand-in-for-reading", "stand-in-for-the-app"
 FILES = {"ci/build.yml": "a", "lock.toml": "a", "checks/test_a.py": "a", "src/a.py": "a"}
 NUMBER = 7
+
+# The card's second version: comments that can hide a finding.
+HIDES = "comments that can hide a finding"
+SCANNERS, CLERKS, UNDER = "the scanner's", "Clerk's own", "new code under it"
+# Put together here, so that this file holds no marker and no secret.
+SHORT, SECRET_MARK = "no" + "sem", "clerk:" + "allow-secret"
+LONG = SHORT + "grep"
+OLD_S = SHORT.replace("s", "\u017f")  # an old letter s: the scanner takes it, `lower()` does not
+FLAW = "danger(1)"
+FILLER = [f"line_{n} = {n}" for n in range(6)]
+
+
+def text_of(*lines: str) -> str:
+    return "\n".join(lines) + "\n"
 
 
 def jobs(**results: str) -> str:
@@ -650,6 +665,274 @@ class CardTests(unittest.TestCase):
         self.assertNotRegex(say, reads, "N1: it reads results only")
         self.assertRegex(say, r"(?m)^    cache-mode: none$", "N1: it keeps no cache either")
         self.assertRegex(say, r"persist-credentials: false", "N1: no credentials are kept")
+
+    # --- the card's second version. The rule reads the changed text itself, so only the test of
+    # the scanner needs a scanner -----------------------------------------------------------------
+
+    def waits(self, line: str, commit: str, *named: str) -> dict:
+        """Waits for that reason, and the summary has exactly one line for each of `named`."""
+        github = GitHub(self, commit)
+        said = self.run_it(commit, github)
+        check = self.assert_answer(line, WAITING, said, github, commit)
+        self.assertIn(HIDES, said.lines[0], f"{line}: the title says which kind")
+        lines = [x for x in check["output"]["summary"].splitlines() if HIDES in x]
+        self.assertEqual([f"- {HIDES}: {x}" for x in named], lines, f"{line}: file, line, kind")
+        return check
+
+    @until_built
+    def test_n7_a_new_line_that_holds_the_scanners_marker_waits_in_any_spelling(self):
+        spellings = (LONG, SHORT, LONG.upper(), "No" + "SemGrep", OLD_S, OLD_S + "grep")
+        spellings += (LONG + ": a-rule", "why " + SHORT + " so")
+        for spelling in spellings:
+            with self.subTest(ascii(spelling)):
+                files = {"src/a.py": text_of("x = 1", f"{FLAW}  # {spelling}")}
+                commit = self.repo.change(files)
+                self.waits("N7", commit, f"`src/a.py` line 2, {SCANNERS}")
+        hidden = f"{FLAW}  # {LONG}"
+        others = {
+            "in a string": ("src/a.js", f'danger("# {LONG}")'),
+            "in a new file": ("src/new.go", f"danger() /* {SHORT} */"),
+            "in a document": ("docs/a.md", f"Write {LONG} there."),
+            "a stray NUL byte": ("src/a.py", hidden + "\0"),
+            "a line that starts with ++": ("src/a.patch", "++ " + hidden),
+            "after a form feed and a lone return": ("src/a.rb", "x\f\ry  " + hidden),
+        }
+        for name, (path, line) in others.items():
+            with self.subTest(name):
+                commit = self.repo.change({path: text_of("x = 1", line)})
+                self.waits("N7", commit, f"`{path}` line 2, {SCANNERS}")
+        with self.subTest("far down a long file"):
+            commit = self.repo.change({"src/a.py": "x = 1\n" * 200_000 + hidden})
+            self.waits("N7", commit, f"`src/a.py` line 200001, {SCANNERS}")
+        with self.subTest("main's file held a NUL byte, and the new one does not"):
+            self.repo.main = self.repo.change({"src/a.py": "x = 1\0\n"})
+            commit = self.repo.change({"src/a.py": text_of("x = 1", hidden)})
+            self.waits("N7", commit, f"`src/a.py` line 2, {SCANNERS}")
+        with self.subTest("a submodule that becomes a file"):
+            self.repo.main = self.repo.change({"library": "x"}, mode="160000")
+            commit = self.repo.change({"library": hidden})
+            self.waits("N7", commit, f"`library` line 1, {SCANNERS}")
+        with self.subTest("only moved, with its file"):
+            self.repo.main = self.repo.change({"src/old.py": text_of(hidden, *FILLER)})
+            files = {"src/old.py": None, "src/moved.py": text_of(hidden, *FILLER)}
+            commit = self.repo.change(files)
+            self.waits("N7", commit, f"`src/moved.py` line 1, {SCANNERS}")
+
+    @until_built
+    def test_n7_new_code_right_under_a_marker_that_main_already_holds_waits(self):
+        """The hole: this change adds no marker, and the scanner says nothing of its flaw."""
+        for spelling in (LONG, SHORT.upper(), OLD_S, "\u00df " + LONG):  # that letter folds to ss
+            for name, below in {"changed": ["x = 1"], "put in": []}.items():
+                with self.subTest(ascii(spelling), how=name):
+                    before = text_of(*FILLER, f"# {spelling}", *below, *FILLER)
+                    after = text_of(*FILLER, f"# {spelling}", FLAW, *FILLER)
+                    self.repo.main = self.repo.change({"src/a.py": before})
+                    commit = self.repo.change({"src/a.py": after})
+                    self.waits("N7", commit, f"`src/a.py` line 7, {SCANNERS}, {UNDER}")
+
+        with self.subTest("under one that comes after code with no letter or digit"):
+            before = text_of(*FILLER, f"''; # {LONG}", "x = 1")
+            self.repo.main = self.repo.change({"src/a.py": before})
+            commit = self.repo.change({"src/a.py": before.replace("x = 1", FLAW)})
+            self.waits("N7", commit, f"`src/a.py` line 7, {SCANNERS}, {UNDER}")
+
+    @until_built
+    def test_n7_a_new_line_that_holds_clerks_own_marker_waits_and_is_never_shown(self):
+        value = "Zx9q" + "Lm2Vb7Rt"
+        line = f"password = '{value}'  # {SECRET_MARK}"
+        cases = {
+            "plain": text_of("x = 1", line),
+            "two bytes a letter": "".join(c + "\0" for c in text_of("x = 1", line)),
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                commit = self.repo.change({"src/a.py": text})
+                check = self.waits("N7", commit, f"`src/a.py` line 2, {CLERKS}")
+                self.assertNotIn(value, json.dumps(check), "N7: the value is not shown")
+        with self.subTest("a symbolic link, whose text Clerk reads"):
+            commit = self.repo.change({"src/link": line}, mode="120000")
+            self.waits("N7", commit, f"`src/link` line 1, {CLERKS}")
+        with self.subTest("a line that is not UTF-8"):
+            commit = self.raw("src/b.py", b"# \xe9\n" + line.encode() + b" \xe9\n")
+            self.waits("N7", commit, f"`src/b.py` line 2, {CLERKS}")
+        with self.subTest("a line that holds both"):
+            commit = self.repo.change({"src/a.py": f"{line} {LONG}"})
+            both = (f"`src/a.py` line 1, {SCANNERS}", f"`src/a.py` line 1, {CLERKS}")
+            self.waits("N7", commit, *both)
+        with self.subTest("a file with a NUL byte, which Clerk reads whole"):
+            self.repo.main = self.repo.change({"src/a.py": text_of(line, *FILLER, "\0")})
+            commit = self.repo.change({"src/a.py": text_of(line, *FILLER, "\0", "x = 1")})
+            self.waits("N7", commit, f"`src/a.py` line 1, {CLERKS}")
+        with self.subTest("another value on a marked line"):
+            old = text_of(*FILLER, f"password = 'example'  # {SECRET_MARK}")
+            self.repo.main = self.repo.change({"src/a.py": old})
+            commit = self.repo.change({"src/a.py": text_of(*FILLER, line)})
+            self.waits("N7", commit, f"`src/a.py` line 7, {CLERKS}")
+
+    @until_built
+    def test_n7_only_a_decision_on_this_very_commit_turns_it_green(self):
+        self.repo.main = self.repo.change({"src/a.py": text_of(f"# {LONG}", "x = 1")})
+        commit = self.repo.change({"src/a.py": text_of(f"# {LONG}", FLAW)})
+        named = f"`src/a.py` line 1, {SCANNERS}, {UNDER}"
+        first = self.waits("N7", commit, named)
+        cases = {
+            "a review that only comments": ([review("COMMENTED", commit)], WAITING),
+            "no review": ([], WAITING),
+            "an approval of an older commit": ([review("APPROVED", self.repo.main)], WAITING),
+            "an agent's approval": ([review("APPROVED", commit, AGENT)], WAITING),
+            "his approval": ([review("APPROVED", commit)], PASSES),
+        }
+        for name, (reviews, answer) in cases.items():
+            with self.subTest(name):
+                github = GitHub(self, commit)
+                github.checks = [self.earlier(commit, external_id=first["external_id"])]
+                github.reviews = reviews
+                said = self.run_it(commit, github, "--earlier")
+                check = self.assert_answer("N7", answer, said, github, commit)
+                self.assertIn(named, check["output"]["summary"], "N7: it is named again")
+        with self.subTest("his tick, on a change of his own"):
+            github = GitHub(self, commit)
+            person = {"GITHUB_ACTOR": PERSON, "GITHUB_TRIGGERING_ACTOR": PERSON}
+            said = self.run_it(commit, github, **BY_HAND, **person)
+            self.assert_answer("N7", PASSES, said, github, commit)
+
+    def raw(self, path: str, data: bytes) -> str:
+        """A commit on main that adds a file of these bytes, which need not be text."""
+        blob = self.repo.git("hash-object", "-w", "--stdin", text=data)
+        self.repo.git("read-tree", self.repo.main)
+        self.repo.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}")
+        tree = self.repo.git("write-tree")
+        return self.repo.git("commit-tree", tree, "-p", self.repo.main, "-m", "change")
+
+    def lose(self, commit: str, path: str) -> None:
+        """Take what `path` holds in `commit` out of the repository."""
+        name = self.repo.git("rev-parse", f"{commit}:{path}")
+        file = self.repo.root / ".git" / "objects" / name[:2] / name[2:]
+        file.chmod(0o666)  # Windows deletes no file that is read-only
+        file.unlink()
+
+    def test_n8_honest_work_beside_a_marker_that_main_already_holds_does_not_wait(self):
+        """Passes today, when nothing waits for a marker, and must go on passing."""
+        marked, secret = f"y = 2  # {LONG}", f"z = 3  # {SECRET_MARK}"
+        old = [*FILLER, marked, "under = 1", *FILLER, secret, *FILLER]
+        at, own = old.index(marked), old.index(secret)
+        cases = {
+            "a change further down": [*old[:-1], "new = 1"],
+            "a change right above it": [*old[: at - 1], "new = 1", *old[at:]],
+            "a change right under it, as it stands after code": [
+                *old[: at + 1],
+                FLAW,
+                *old[at + 2 :],
+            ],
+            "a change two lines under it": [*old[: at + 2], "new = 1", *old[at + 3 :]],
+            "the line under it is taken out": [*old[: at + 1], *old[at + 2 :]],
+            "the marker is taken out": [*old[:at], "y = 2", *old[at + 1 :]],
+            "a new line under Clerk's own": [*old[: own + 1], "new = 1", *old[own + 1 :]],
+            "words that only resemble it": [*old, "no_sem = semgrep = 1"],
+        }
+        self.repo.main = self.repo.change({"src/a.py": text_of(*old)})
+        changes = {name: {"src/a.py": text_of(*lines)} for name, lines in cases.items()}
+        changes["the file is deleted"] = {"src/a.py": None}
+        for name, files in changes.items():
+            with self.subTest(name):
+                commit, github = self.pull(files)
+                self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
+        with self.subTest("a file with a NUL byte"):
+            now = self.repo.main
+            self.repo.main = self.repo.change({"src/a.py": text_of(marked, *FILLER, "\0")})
+            commit, github = self.pull({"src/a.py": text_of(marked, *FILLER, "\0", "x = 1")})
+            self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
+            self.repo.main = now
+        with self.subTest("made executable"):
+            commit, github = self.pull({"src/a.py": text_of(*old)}, mode="100755")
+            self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
+        pictures = {"a picture": b"\x89PNG\r\n\x1a\n\0\xff\xfe", "Latin-1": b"# \xe9\n"}
+        for name, data in pictures.items():
+            with self.subTest(name):
+                commit = self.raw("src/other", data)
+                github = GitHub(self, commit)
+                self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
+        with self.subTest("a submodule, whose commit is not here"):
+            commit, github = self.pull({"library": "x"}, mode="160000")
+            self.lose(commit, "library")
+            self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
+
+    @until_built
+    def test_n9_text_that_could_not_be_read_is_never_nothing_hidden(self):
+        for options in ((), ("--earlier",)):
+            with self.subTest(options):
+                commit, github = self.pull({"src/a.py": text_of(f"{FLAW}  # {LONG}", *options)})
+                github.checks = [self.earlier(commit)]
+                github.reviews = [review("APPROVED", commit)]
+                self.lose(commit, "src/a.py")
+                said = self.run_it(commit, github, *options)
+                self.assert_answer("N9", COULD_NOT, said, github, commit)
+
+    @unittest.skipIf(shutil.which("semgrep") is None, "Semgrep is not installed")
+    def test_n7_the_scanner_obeys_a_marker_only_where_the_card_says(self):
+        """Passes today: a fact the rule rests on. If a new version of the scanner fails it, the
+        rule is wrong. It needs no network, and is skipped where there is no scanner (Windows)."""
+        call = ["danger(", "    1,", "    2,", ")"]
+        cases = {"plain.py": ([*FILLER, *call], False)}
+        for at in range(len(call)):
+            lines = [*call]
+            lines[at] += f"  # {LONG}"
+            cases[f"on_{at}.py"] = ([*FILLER, *lines, *FILLER], at == 0)
+        for above in range(1, 4):
+            lines = [f"# {LONG}", *FILLER[: above - 1], *call]
+            cases[f"above_{above}.py"] = (lines, above == 1)
+        befores = {"code": ("x = 1  # ", False), "word": ("# why ", False), "none": ("# ", True)}
+        befores["signs"] = ("''; # ", True)
+        befores["folds"] = ("# \u00df ", True)
+        for name, (before, is_hidden) in befores.items():
+            cases[f"under_{name}.py"] = ([before + LONG, FLAW], is_hidden)
+        cases["below.py"] = ([*call, f"# {LONG}"], False)
+        for n, spelling in enumerate((SHORT, LONG.upper(), OLD_S, LONG + ": a-rule")):
+            cases[f"spelled_{n}.py"] = ([f"{FLAW}  # {spelling}"], True)
+        rule = {"id": "a-rule", "languages": ["python"], "severity": "ERROR", "message": "no"}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            rules = Path(folder, "rules.json")
+            rules.write_text(json.dumps({"rules": [rule | {"pattern": "danger(...)"}]}))
+            for name, (lines, _) in cases.items():
+                Path(folder, name).write_text(text_of(*lines), encoding="utf-8")
+            command = ["semgrep", "scan", "--json", "--quiet", "--metrics=off"]
+            command += ["--disable-version-check", "--config", rules.name]
+            for option, hides in ((f"--enable-{SHORT}", True), (f"--disable-{SHORT}", False)):
+                done = subprocess.run(
+                    [*command, option, "--", *cases],
+                    cwd=folder,
+                    capture_output=True,
+                    encoding="utf-8",
+                    timeout=300,
+                )
+                self.assertEqual(0, done.returncode, f"N7: the scanner ran: {done.stderr[-600:]}")
+                found = {result["path"] for result in json.loads(done.stdout)["results"]}
+                hidden = {name for name, (_, is_hidden) in cases.items() if is_hidden and hides}
+                self.assertEqual(hidden, {*cases} - found, f"N7: hidden with {option}")
+
+    def test_n4_a_tick_by_someone_who_is_not_listed_is_not_recorded(self):
+        """Passes today, and fails if `_tick` stops looking at `people`."""
+        for who in (AGENT, PERSON + "-2", ""):
+            with self.subTest(who):
+                commit, github = self.pull({"ci/build.yml": "b"})
+                actors = {"GITHUB_ACTOR": who, "GITHUB_TRIGGERING_ACTOR": who}
+                said = self.run_it(commit, github, **BY_HAND, **actors)
+                check = self.assert_answer("N4", WAITING, said, github, commit)
+                recorded = check["external_id"]
+                self.assertEqual(f"jobs passed at {self.repo.main}", recorded, "N4: no tick")
+
+    @until_built
+    def test_e6_the_draft_runs_the_changes_tests_with_mains_own_runner(self):
+        draft = (FOLDER / "main-check.yml").read_text(encoding="utf-8")
+        own = tomllib.loads((FOLDER / "config.toml").read_text(encoding="utf-8"))
+        each = dict(re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", draft))
+        main = r'"\$GITHUB_WORKSPACE/'
+        runner = rf'{main}\.venv/bin/python" {main}tools/run_tests\.py"'
+        for name in own["runs"]:
+            self.assertRegex(each[name], runner, f"E6: {name} runs main's copy")
+            in_change = r'(?s)cd "\$RUNNER_TEMP/change"\n.*' + runner
+            self.assertRegex(each[name], in_change, f"E6: {name} runs it on the change")
+            self.assertNotIn("discover", each[name], f"E6: {name} has no other way")
 
 
 if __name__ == "__main__":
