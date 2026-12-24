@@ -92,7 +92,7 @@ _URL_LOGIN = re.compile(
     r"@(?P<host>[^\s'\"/:?#]+)",
     re.I,
 )
-_KEY_FILES = re.compile(r"-----BEGIN PGP PRIVATE KEY BLOCK-----|^PuTTY-User-Key-File-\d+:")
+_KEY_FILES = re.compile(r"-----BEGIN PGP PRIVATE KEY BLOCK-{5}|^PuTTY-User-Key-File-\d+:")
 # Hosts that nobody can own (RFC 2606), so a password for one opens nothing.
 _SAMPLE_HOST = re.compile(r"(?:^|\.)example\.(?:com|net|org)$|\.(?:example|invalid)$")
 

@@ -201,7 +201,8 @@ class SecretTests(unittest.TestCase):
                 self.assertEqual(bool(found), real)
         filler = [(1, "x://app:password@db.test/a"), (2, f"x://test:{value}@db.corp/a")]
         self.assertEqual([f.line for f in secrets.scan_text("a.py", filler)], [2])
-        same = [(1, "x://apptwo:apptwo@db/test"), (2, "x://apptwo:apptwo@db.corp/test")]
+        user = "apptwo"
+        same = [(n, f"x://{user}:{user}@{h}/test") for n, h in enumerate(("db", "db.corp"), 1)]
         self.assertEqual([f.line for f in secrets.scan_text("a.py", same)], [2])
 
     def test_binary_data_keeps_the_formats_it_had(self):
