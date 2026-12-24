@@ -10,11 +10,12 @@ from collections.abc import Callable, Iterator
 MARK = b"@unittest.expectedFailure"
 # What loads code, or starts a program, in a way that is not `import` or `subprocess`.
 TURNED_AWAY = re.compile(
-    r"(importlib|runpy|pty|multiprocessing|_?ctypes|_posixsubprocess)(\..*)?"
+    r"(\w+\.)*((importlib|runpy|pty|multiprocessing|_?ctypes|_posixsubprocess)(\..*)?"
     r"|concurrent\.futures\.(process(\..*)?|ProcessPoolExecutor)"
-    r"|(os|posix)\.(system|(spawn|exec|fork|posix_spawn)\w*)"
-    r"|(builtins\.)?(exec|eval|__import__)"
+    r"|(os|posix)\.(system|\*|(spawn|exec|fork|posix_spawn)\w*)"
+    r"|(builtins\.)?(exec|eval|__import__)|builtins\.\*)"
 )
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 def find_marks(source: bytes) -> set[int]:
@@ -28,6 +29,12 @@ def find_marks(source: bytes) -> set[int]:
     return {at for at in decorators if at < len(lines) and lines[at].strip() == MARK}
 
 
+def take_marks_off(source: bytes) -> bytes:
+    """The same file without its marks. Every other line keeps its number."""
+    marks = find_marks(source)
+    return b"\n".join(b"" if at in marks else x for at, x in enumerate(source.split(b"\n")))
+
+
 def only_marks_gone(approved: bytes, build: bytes) -> bool:
     """Whether `build` is `approved`, but for marks that were taken off."""
     marks, left = find_marks(approved), build.split(b"\n")[::-1]
@@ -37,6 +44,18 @@ def only_marks_gone(approved: bytes, build: bytes) -> bool:
         elif at not in marks:
             return False
     return not left
+
+
+def find_tests(source: bytes) -> list[str]:
+    """Every `test*` function by its name in the file, `Card.test_x`: twice if it is there twice."""
+    found, left = [], [(ast.parse(source), "")]
+    for node, within in left:
+        for child in ast.iter_child_nodes(node):
+            name = f"{within}{child.name}" if isinstance(child, (*FUNCTIONS, ast.ClassDef)) else ""
+            if isinstance(child, FUNCTIONS) and child.name.startswith("test"):
+                found.append(name)
+            left.append((child, f"{name}." if name else within))
+    return found
 
 
 def find_imports(tree: ast.AST, package: str) -> Iterator[tuple[int, str, str, str]]:
@@ -59,7 +78,7 @@ def find_names(tree: ast.AST, known: dict[str, str]) -> Iterator[tuple[int, str]
         while isinstance(at, ast.Attribute):
             words, at = [at.attr, *words], at.value
         if isinstance(at, ast.Name):
-            yield at.lineno, ".".join([known.get(at.id, at.id), *words])
+            yield at.lineno, ".".join([known[at.id], *words] if at.id in known else [at.id])
 
 
 def read_file(source: bytes, package: str) -> tuple[set[str], str]:
@@ -68,6 +87,7 @@ def read_file(source: bytes, package: str) -> tuple[set[str], str]:
     tree, known, inside = ast.parse(source), {}, set()
     for line, module, full, here in find_imports(tree, package):
         known |= {here: full} if here else {}
+        known.setdefault(module.split(".")[0], module.split(".")[0])  # `import os.path` gives `os`
         if module.split(".")[0] == package.split(".")[0]:
             inside |= {module, full}
         elif TURNED_AWAY.fullmatch(module) or TURNED_AWAY.fullmatch(full):

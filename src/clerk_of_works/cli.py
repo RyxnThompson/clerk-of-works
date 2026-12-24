@@ -159,7 +159,7 @@ def _add_analysis_parsers(sub: argparse._SubParsersAction) -> None:
 
 
 def _add_judge_parser(sub: argparse._SubParsersAction) -> None:
-    jud = sub.add_parser("judge", help="did a build change its approved tests? (runs none yet)")
+    jud = sub.add_parser("judge", help="does a build pass the approved copy of its tests?")
     jud.add_argument("--approved", required=True, metavar="COMMIT", help="holds the approved tests")
     jud.add_argument("--tests", required=True, metavar="FILE", help="the approved test file")
     jud.add_argument("--build", default="HEAD", metavar="COMMIT", help="default: HEAD")
@@ -168,7 +168,7 @@ def _add_judge_parser(sub: argparse._SubParsersAction) -> None:
     )
     jud.add_argument("--limit", type=int, default=900, help="seconds (default %(default)s)")
     jud.add_argument(
-        "--allow-sudo", action="store_true", help="no effect yet: this version isolates nothing"
+        "--allow-sudo", action="store_true", help="isolate with administrator rights if need be"
     )
 
 

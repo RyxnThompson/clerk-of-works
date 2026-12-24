@@ -679,7 +679,6 @@ class CardTests(unittest.TestCase):
         self.assertEqual([f"- {HIDES}: {x}" for x in named], lines, f"{line}: file, line, kind")
         return check
 
-    @until_built
     def test_n7_a_new_line_that_holds_the_scanners_marker_waits_in_any_spelling(self):
         spellings = (LONG, SHORT, LONG.upper(), "No" + "SemGrep", OLD_S, OLD_S + "grep")
         spellings += (LONG + ": a-rule", "why " + SHORT + " so")
@@ -718,7 +717,6 @@ class CardTests(unittest.TestCase):
             commit = self.repo.change(files)
             self.waits("N7", commit, f"`src/moved.py` line 1, {SCANNERS}")
 
-    @until_built
     def test_n7_new_code_right_under_a_marker_that_main_already_holds_waits(self):
         """The hole: this change adds no marker, and the scanner says nothing of its flaw."""
         for spelling in (LONG, SHORT.upper(), OLD_S, "\u00df " + LONG):  # that letter folds to ss
@@ -736,7 +734,6 @@ class CardTests(unittest.TestCase):
             commit = self.repo.change({"src/a.py": before.replace("x = 1", FLAW)})
             self.waits("N7", commit, f"`src/a.py` line 7, {SCANNERS}, {UNDER}")
 
-    @until_built
     def test_n7_a_new_line_that_holds_clerks_own_marker_waits_and_is_never_shown(self):
         value = "Zx9q" + "Lm2Vb7Rt"
         line = f"password = '{value}'  # {SECRET_MARK}"
@@ -769,7 +766,6 @@ class CardTests(unittest.TestCase):
             commit = self.repo.change({"src/a.py": text_of(*FILLER, line)})
             self.waits("N7", commit, f"`src/a.py` line 7, {CLERKS}")
 
-    @until_built
     def test_n7_only_a_decision_on_this_very_commit_turns_it_green(self):
         self.repo.main = self.repo.change({"src/a.py": text_of(f"# {LONG}", "x = 1")})
         commit = self.repo.change({"src/a.py": text_of(f"# {LONG}", FLAW)})
@@ -857,7 +853,6 @@ class CardTests(unittest.TestCase):
             self.lose(commit, "library")
             self.assert_answer("N8", PASSES, self.run_it(commit, github), github, commit)
 
-    @until_built
     def test_n9_text_that_could_not_be_read_is_never_nothing_hidden(self):
         for options in ((), ("--earlier",)):
             with self.subTest(options):
@@ -921,7 +916,6 @@ class CardTests(unittest.TestCase):
                 recorded = check["external_id"]
                 self.assertEqual(f"jobs passed at {self.repo.main}", recorded, "N4: no tick")
 
-    @until_built
     def test_e6_the_draft_runs_the_changes_tests_with_mains_own_runner(self):
         draft = (FOLDER / "main-check.yml").read_text(encoding="utf-8")
         own = tomllib.loads((FOLDER / "config.toml").read_text(encoding="utf-8"))
