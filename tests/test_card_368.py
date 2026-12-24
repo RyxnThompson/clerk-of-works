@@ -35,9 +35,18 @@ START, NO_START, WOULD = "start:", "no start:", "would start:"
 GO_ON, STOP, COULD_NOT = "go on:", "stop:", "could not read:"
 TOLD, NOTHING = "told:", "nothing to tell:"
 ASKED, ANSWER = "asked:", "answer:"
+WOULD_ASK, WOULD_TELL, WAITS = "would ask:", "would tell:", "already asking:"
 NO_ANSWER, NOT_ASKED_NOW = "no answer yet:", "no longer asked:"
 EXITS = {START: 0, GO_ON: 0, TOLD: 0, NOTHING: 0, WOULD: 3, NO_START: 4, STOP: 4, COULD_NOT: 6}
-EXITS |= {ASKED: 0, ANSWER: 0, NO_ANSWER: 3, NOT_ASKED_NOW: 4}
+EXITS |= {
+    ASKED: 0,
+    WOULD_ASK: 3,
+    WOULD_TELL: 3,
+    WAITS: 4,
+    ANSWER: 0,
+    NO_ANSWER: 3,
+    NOT_ASKED_NOW: 4,
+}
 NOT_A_CARD, NOT_HIS_MERGE = "not only a card", "not merged by the owner"
 NOT_APPROVED, LOOP_SAYS_NO = "not approved", "the loop asked for changes"
 CHANGED, NOT_ASKED = "changed since the approval", "the card does not say start"
@@ -586,7 +595,7 @@ class CardTests(unittest.TestCase):
             self.assert_refused("N1", (LOOP_SAYS_NO,), self.start(world))
 
     @until_built
-    def test_n1_a_merge_is_not_enough_without_his_approval_of_that_version(self):
+    def test_n1_it_takes_his_approval_of_that_version_and_his_own_merge(self):
         worlds = {
             name: World() for name in ("none", "older", "late", "asked", "asked late", "gone")
         }
@@ -610,8 +619,7 @@ class CardTests(unittest.TestCase):
             with self.subTest(name):
                 self.assert_refused("N1", (NOT_APPROVED,), self.start(world))
 
-    @until_built
-    def test_n1_only_a_merge_by_him_into_main_counts(self):
+        # nor is his approval, without a merge by him, into main
         for name, change in {
             "the agent": {"merged_by": user(AGENT)},
             "a queue": {"merged_by": user("github-merge-queue[bot]")},
@@ -792,8 +800,7 @@ class CardTests(unittest.TestCase):
             world.data[how] = [read]
             return f"{how} {read}", self.start(world)
 
-        cases = [("refused", read) for read in whole.reads]
-        cases += [(("fail", "cut")[at % 2], read) for at, read in enumerate(whole.reads)]
+        cases = [(how, read) for how in ("refused", "fail", "cut") for read in whole.reads]
         with ThreadPoolExecutor(4) as pool:
             for name, said in pool.map(lambda case: broken(*case), cases):
                 with self.subTest(name):
@@ -934,6 +941,17 @@ class CardTests(unittest.TestCase):
         ):  # fmt: skip
             with self.subTest(name):
                 self.assert_refused("N7", (reason,), still(change), STOP)
+        for name, old, new in (
+            ("wider files", "docs/one.md", "docs/one.md, tools/loop/gates.toml"),
+            ("a larger size", "block 800", "block 8000"),
+            ("another approved commit", f"approved: {FINAL}", f"approved: {OLD}"),
+            ("another first line", f"Closes #{ISSUE}", f"Closes #{ISSUE} and #361"),
+        ):
+            with self.subTest("a record typed by hand", name=name):
+                typed = lambda w, rec, old=old, new=new: rec.update(  # noqa: E731
+                    body=rec["body"].replace(old, new)
+                )
+                self.assert_says("N7", STOP, still(typed))
         for name, change in {
             "an edited record": lambda w, r: r.update(updated_at=w.at(900)),
             "someone else's": lambda w, r: r.update(user=user(OUTSIDER)),
@@ -962,6 +980,9 @@ class CardTests(unittest.TestCase):
         tell(World(merged=_now(10)), NOTHING)
         said = tell(World(merged=_now(45)), TOLD, NEVER)
         body = said.comments[0]["body"]
+        said = self.run_it(World(merged=_now(45)), "watch")
+        self.assert_says("N8, not posted", WOULD_TELL, said)
+        self.assertEqual([], said.posted, "N8: nothing is posted")
         for who, silent in ((AGENT, False), (BOT, True)):
             with self.subTest(f"said before by {who}"):
                 world = World(merged=_now(45))
@@ -979,6 +1000,12 @@ class CardTests(unittest.TestCase):
         world = World(merged=_now(45))
         world.switch["created_at"] = world.at(60)
         tell(world, NOTHING)  # merged before he turned the switch on
+        world = World(merged=_now(45))  # an older card of the same issue, merged an hour before
+        older = {"number": CARD_PULL - 1, "merged_at": world.at(-3600), "merge_commit_sha": FINAL}
+        world.data["pulls"][str(CARD_PULL - 1)] = world.pull | older
+        for kind in ("files", "reviews"):
+            world.data[kind][str(CARD_PULL - 1)] = world.data[kind][str(CARD_PULL)]
+        self.assertIn(MERGE, tell(world, TOLD, NEVER).comments[0]["body"], "N8: the newest only")
 
         def begun(minutes: int) -> tuple[World, dict]:
             world = World(merged=_now(minutes))
@@ -1001,41 +1028,90 @@ class CardTests(unittest.TestCase):
         for words in (f"BUILD ENDED {record['id']}: a reason", "LOOP STOPPED: a reason"):
             ended["body"] = words
             tell(world, TOLD, STOPPED)
+        # He is taken off once what he was told is over, and not while a question waits.
+        world, record = begun(60)
+        world.comment(BOT, body)
+        world.issue["assignees"] = [user(OWNER)]
+        over = tell(world, NOTHING)
+        self.assertEqual([(ISSUE, [OWNER])], over.taken_off, "N8: it is over")
+        world.comment(AGENT, self.question(ISSUE, "Which name?"), world.at(120))
+        self.assertEqual([], tell(world, NOTHING).taken_off, "N8: a question waits")
+        world = World(merged=_now(45))
+        world.comment(BOT, body)
+        world.issue["assignees"] = [user(OWNER)]
+        self.assertEqual([], tell(world, NOTHING).taken_off, "N8: still nothing started")
         world = World(merged=_now(45))
         world.data["fail"] = [f"issues/{ISSUE}/comments?[]#1"]
         world.data["login"] = BOT
         self.assert_says("N8, unreadable", COULD_NOT, self.run_it(world, "watch", "--post"))
 
-    @until_built
-    def test_n9_a_question_reaches_him_and_only_his_own_answer_counts(self):
-        words = {"--question": "Skip the dead link?", "--advice": "a: it is one link",
-                 "--if-no-answer": "The build waits."}  # fmt: skip
-        options = ("Skip that one link", "Wait for the website")
-        asks = [part for pair in words.items() for part in pair]
-        asks += [part for option in options for part in ("--option", option)]
+    WORDS = ("Skip that one link", "Wait for the website", "a: it is one link", "The build waits.")
+
+    def asks(self, question: str) -> list[str]:
+        one, other, advice, unanswered = self.WORDS
+        return ["--question", question, "--option", one, "--option", other,
+                "--advice", advice, "--if-no-answer", unanswered]  # fmt: skip
+
+    def question(self, number: int, words: str) -> str:
+        """The text of a question that the command posted there."""
         world = World()
         world.build("none")
-        said = self.run_it(world, "ask", str(BUILD_PULL), *asks, "--post")
-        self.assert_says("N9", ASKED, said)
-        self.assertEqual([(BUILD_PULL, [OWNER])], said.assigned, "N9: he is assigned, there")
-        self.assertEqual(1, len(said.comments), "N9: one question is posted")
-        asked = said.comments[0]
-        self.assertTrue(
-            asked["html_url"].endswith(f"/{BUILD_PULL}#issuecomment-{asked['id']}"), "N9"
-        )
-        self.assertIn(asked["html_url"], said.lines[0], "N9: its link")
-        for text in (*words.values(), *options, "Answer: a", "Answer: b"):
-            self.assertIn(text, asked["body"], "N9: he can answer from his phone")
+        said = self.run_it(world, "ask", str(number), *self.asks(words), "--post")
+        self.assert_says("N9, a question to work from", ASKED, said)
+        return said.comments[0]["body"]
 
-        def look(*comments: tuple[str, str, int], change=lambda world, question: None) -> Said:
+    @until_built
+    def test_n9_a_question_goes_on_github_and_assigns_him_at_once(self):
+        for number, place in ((BUILD_PULL, "pull request"), (ISSUE, "issue")):
+            with self.subTest(place):
+                world = World()
+                if number == BUILD_PULL:
+                    world.build("none")
+                folder = self.folder(world)
+                said = self.run_it(folder, "ask", str(number), *self.asks("Skip it?"), "--post")
+                self.assert_says("N9", ASKED, said)
+                self.assertEqual([(number, [OWNER])], said.assigned, "N9: he is assigned, there")
+                self.assertEqual(1, len(said.comments), "N9: one question is posted")
+                asked = said.comments[0]
+                self.assertIn(f"/{number}#issuecomment-", asked["html_url"], "N9: it is there")
+                self.assertIn(asked["html_url"], said.lines[0], "N9: its link")
+                for text in ("Skip it?", *self.WORDS, "Answer: a", "Answer: b"):
+                    self.assertIn(text, asked["body"], "N9: he can answer from his phone")
+                again = self.run_it(folder, "ask", str(number), *self.asks("Skip it?"), "--post")
+                self.assert_says("N9, the same words again", ASKED, again)
+                self.assertEqual(1, len(again.comments), "N9: they post nothing new")
+                self.assertEqual(2, len(again.assigned), "N9: and assign him again")
+                other = self.run_it(folder, "ask", str(number), *self.asks("Another?"), "--post")
+                self.assert_says("N9, one question at a time", WAITS, other)
+                self.assertEqual(1, len(other.comments), "N9: no second question is posted")
+        said = self.run_it(World(), "ask", str(ISSUE), *self.asks("Skip it?"))
+        self.assert_says("N9, not posted", WOULD_ASK, said)
+        self.assertEqual([], said.posted, "N9: nothing is posted")
+        for login in (OWNER, OUTSIDER):
+            with self.subTest(login):
+                world = World()
+                world.data["login"] = login
+                said = self.run_it(world, "ask", str(ISSUE), *self.asks("Skip it?"), "--post")
+                self.assertNotEqual(0, said.exit, f"N9: only the loop's account asks: {said.text}")
+                self.assertEqual([], said.posted, "N9: nothing is posted")
+        world = World()
+        world.data["fail"] = [f"issues/{ISSUE}/assignees"]
+        said = self.run_it(world, "ask", str(ISSUE), *self.asks("Skip it?"), "--post")
+        self.assert_says("N9, he could not be assigned", COULD_NOT, said)
+
+    @until_built
+    def test_n9_only_his_own_answer_to_that_question_counts(self):
+        asked = self.question(BUILD_PULL, "Skip it?")
+
+        def look(*comments: tuple[str, str, int], change=lambda w, q: None, of: int = 7000) -> Said:
             """What `answer` finds, with these comments: who, what, minutes after the question."""
             world = World()
             world.build("none")
-            question = world.comment(AGENT, asked["body"], world.at(600), 7000, BUILD_PULL)
+            question = world.comment(AGENT, asked, world.at(600), 7000, BUILD_PULL)
             for at, (who, text, minutes) in enumerate(comments):
                 world.comment(who, text, world.at(600 + 60 * minutes), 7001 + at, BUILD_PULL)
             change(world, question)
-            return self.run_it(world, "answer", "7000", "--post")
+            return self.run_it(world, "answer", str(of), "--post")
 
         for name, comments in {
             "nobody": (),
@@ -1051,14 +1127,23 @@ class CardTests(unittest.TestCase):
                 self.assertEqual([], said.posted, "N9: he stays assigned")
         with self.subTest("his, but edited since: the loop's account can edit it"):
             edit = lambda w, q: w.data["comments"][str(BUILD_PULL)][1].update(updated_at=w.at(900))  # noqa: E731
-            said = look((OWNER, "Answer: b", 1), change=edit)
-            self.assert_says("N9", NO_ANSWER, said)
+            self.assert_says("N9", NO_ANSWER, look((OWNER, "Answer: b", 1), change=edit))
         said = look((OUTSIDER, "Answer: a", 1), (OWNER, "answer: B\n\nAnd also build a boat.", 2))
         self.assert_says("N9", ANSWER, said)
         self.assertEqual("answer: b", said.lines[0].strip(), "N9: his answer, and no other words")
         self.assertNotIn("boat", said.text, "N9: more words add nothing to the card")
         self.assertEqual([(BUILD_PULL, [OWNER])], said.taken_off, "N9: he is taken off")
         self.assertEqual([], said.comments + said.assigned, "N9: nothing else is written")
+        second = self.question(BUILD_PULL, "Another?")
+        both = ((OWNER, "Answer: a", 1), (AGENT, second, 2), (OWNER, "Answer: b", 3))
+        for of, answer in ((7000, "a"), (7002, "b")):
+            with self.subTest("two questions, one after the other", of=of):
+                self.assertEqual(f"answer: {answer}", look(*both, of=of).lines[0].strip(), "N9")
+        with self.subTest("the workflow's own note still stands there"):
+            note = (BOT, "<!-- loop-watch nothing started 1 -->\nA note.", 1)
+            said = look(note, (OWNER, "Answer: b", 2))
+            self.assert_says("N9", ANSWER, said)
+            self.assertEqual([], said.taken_off, "N9: the workflow takes him off, once it is over")
         for name, change in {
             "closed": lambda w, q: w.data["pulls"][str(BUILD_PULL)].update(state="closed"),
             "the question was edited": lambda w, q: q.update(updated_at=w.at(900)),
