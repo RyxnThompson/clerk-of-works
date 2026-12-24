@@ -158,6 +158,20 @@ def _add_analysis_parsers(sub: argparse._SubParsersAction) -> None:
     sec_scope.add_argument("--all", action="store_true", help="audit the whole repository")
 
 
+def _add_judge_parser(sub: argparse._SubParsersAction) -> None:
+    jud = sub.add_parser("judge", help="did a build change its approved tests? (runs none yet)")
+    jud.add_argument("--approved", required=True, metavar="COMMIT", help="holds the approved tests")
+    jud.add_argument("--tests", required=True, metavar="FILE", help="the approved test file")
+    jud.add_argument("--build", default="HEAD", metavar="COMMIT", help="default: HEAD")
+    jud.add_argument(
+        "--base", default="origin/main", metavar="REF", help="must hold --approved (%(default)s)"
+    )
+    jud.add_argument("--limit", type=int, default=900, help="seconds (default %(default)s)")
+    jud.add_argument(
+        "--allow-sudo", action="store_true", help="no effect yet: this version isolates nothing"
+    )
+
+
 def _add_init_parser(sub: argparse._SubParsersAction) -> None:
     init = sub.add_parser("init", help="set up the clerk in this project (start here)")
     init.add_argument(
@@ -221,6 +235,7 @@ def _parser() -> argparse.ArgumentParser:
     _add_task_parser(sub)
     _add_team_parser(sub)
     _add_analysis_parsers(sub)
+    _add_judge_parser(sub)
 
     sub.add_parser("pre-push", help="(used by the git hook) checks before a push")
     trailer = sub.add_parser("trailers", help="(used by the git hook) label AI-assisted commits")
@@ -733,6 +748,14 @@ def _scan(args: argparse.Namespace, root: Path) -> int:
     return 1 if has_blocking(findings, fail_on) else code
 
 
+def _judge(args: argparse.Namespace, root: Path) -> int:
+    from clerk_of_works import judge  # slow to load, and hooks run this file on every tool call
+
+    said, code = judge.answer(root, args)
+    _print(said)
+    return code
+
+
 def _pre_push(root: Path) -> int:
     config = _load(root)
     # Git's ref lines, read before any step runs a command that could consume them.
@@ -939,6 +962,7 @@ COMMANDS = {
     "mutate": _mutate,
     "deps": _deps,
     "scan": _scan,
+    "judge": _judge,
     "pre-push": lambda args, root: _pre_push(root),
     "trailers": _trailers,
     "accept": _accept,
