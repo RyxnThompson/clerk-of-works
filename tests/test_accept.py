@@ -5,7 +5,7 @@ import re
 import unittest
 from unittest import mock
 
-from clerk_of_works import accept, cli, hooks
+from clerk_of_works import accept, cli, hooks, security
 from clerk_of_works.config import load
 from clerk_of_works.findings import Finding
 from clerk_of_works.git import FileChange
@@ -85,6 +85,53 @@ class AcceptTests(unittest.TestCase):
                 code, out = _cli(repo, "scan", "--base", "main")
             self.assertIn("a.pyw [accepted] security-scan: accepted by the local list", out)
             self.assertEqual((code, missing in out), (1, True), out)
+
+    def test_an_error_with_no_file_is_accepted_for_the_whole_change(self):
+        with TempRepo() as repo:
+            repo.stage(".clerk/config.toml", '[checks]\nfail_on = "warn"\n')
+            repo.stage("gone.py", "unlike = the_others\n")
+            repo.git("commit", "-q", "-m", "config")
+            repo.git("checkout", "-q", "-b", "feature")
+            for name in ("a.py", "p.pyw"):
+                repo.stage(name, "a = 1\n")
+            repo.git("commit", "-q", "-m", "a")
+            errors = [{"message": "one"}, {"message": "two"}, {"message": "one"}]
+            report = {"results": [], "errors": errors}
+
+            def ids(*mode: str) -> list[str]:
+                """The id of each such error, or its line if it has none."""
+                with (
+                    mock.patch("clerk_of_works.security.shutil.which", return_value="semgrep"),
+                    mock.patch.object(security, "_run", return_value=(report, [])),
+                ):
+                    out = _cli(repo, "scan", *(mode or ("--base", "main")))[1]
+                lines = [x for x in out.splitlines() if "could not fully run" in x]
+                return [x.rsplit(" | id: ", 1)[-1] if "accepted by" not in x else "" for x in lines]
+
+            first = ids()
+            self.assertEqual(len(set(first)), 2, first)
+            finding = Finding("security-scan", "warn", "m", fingerprint=first[0])
+            accept.add(repo.root, finding, "seen")
+            self.assertEqual(ids(), ["", first[1]])
+            repo.stage("p.pyw", "b = 2\n")  # named for its ending, and it counts all the same
+            repo.git("commit", "-q", "-m", "b")
+            second = ids()
+            self.assertEqual(len({*first, *second}), 4)
+            repo.git("rm", "-q", "gone.py")
+            repo.git("commit", "-q", "-m", "c")
+            self.assertEqual(len({*first, *second, *ids()}), 6)
+
+    def test_only_a_scan_of_a_branch_takes_an_acceptance(self):
+        with TempRepo() as repo:
+            repo.stage("a.pyw", "a = 1\n")
+            with mock.patch("clerk_of_works.security.shutil.which", return_value=None):
+                config = repo.root / ".clerk" / "config.toml"
+                config.parent.mkdir(exist_ok=True)
+                config.write_text('[checks]\nfail_on = "warn"\n', encoding="utf-8")
+                named = _cli(repo, "scan", "--worktree")[1].splitlines()[0]
+                ident = named.rsplit(" | id: ", 1)[1]
+                accept.add(repo.root, Finding("security-scan", "warn", "m", fingerprint=ident), "x")
+                self.assertEqual(_cli(repo, "scan", "--worktree")[1].splitlines()[0], named)
 
     def test_red_lines_cannot_be_accepted_by_a_person_or_a_trailer(self):
         with TempRepo() as repo:

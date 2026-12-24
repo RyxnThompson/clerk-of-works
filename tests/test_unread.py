@@ -68,17 +68,22 @@ class NatureTests(unittest.TestCase):
             b"#! /usr/bin/env python3\n",
             b"#!/usr/bin/env -S python3 -u\n",
             b"#!/bin/sh -e\n",
+            b"#!/bin/zsh\n",
+            b"#!/usr/bin/env -S A=1 python3\n",
         ):
             for path in ("tool", "x.wsgi", "x.txt"):
                 self._assert_level("warn", (path, start + FLAW))
                 self._assert_level(None, (path, start + FLAW, ORDINARY, True))
         for start in (
             b"#!/usr/bin/env python3.12\n",
-            b"#!/bin/zsh\n",
+            b"#!/usr/bin/python3\t-u\n",
             b"#!/usr/bin/env\n",
             b"#!\n",
         ):
             self._assert_level("notice", ("tool", start + FLAW, ORDINARY, True))
+        accent = b"# caf\xe9\n"
+        self._assert_level("warn", ("tool", PYTHON + b"x = 1\n" * 2000 + accent, ORDINARY, True))
+        self._assert_level(None, ("a.py", b"# coding: latin-1\n" + accent))
 
     def test_text_the_scanner_reads_as_other_text(self):
         for codec in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be"):
@@ -106,6 +111,20 @@ class NatureTests(unittest.TestCase):
     def test_what_holds_no_code_is_not_named(self):
         cases = [("CODEOWNERS", b"* a\n"), (".gitignore", b"a\n"), ("X.JSON", b"{}\n")]
         self._assert_level(None, *cases, ("empty.sql", b""), ("a.png", b"\x89PNG\r\n\x1a\n\0"))
+
+    def test_each_warning_says_how_to_cure_it(self):
+        accept = ", or a person accepts this version of the file with `clerk accept`"
+        for path, data, cure in (
+            ("a.pyw", FLAW, "rename it to .py"),
+            ("A.PY", FLAW, "rename it"),
+            ("tool", PYTHON, "make it executable, or give it its language's ending"),
+            ("a.py", b"\xff\xfea\0", "save it as UTF-8 with ordinary line ends"),
+            ("b.py", None, "scan a clean checkout, or rename it if its name is not UTF-8"),
+        ):
+            with self.subTest(path):
+                self._said(path, data)
+                found = unread.by_nature(self.root, _change(path), data)
+                self.assertEqual(found.fix, cure + accept)
 
     def test_an_id_only_where_there_is_a_version_to_accept(self):
         first = unread.finding(_change("a.py"), "why", "cure").fingerprint

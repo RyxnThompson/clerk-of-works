@@ -9,7 +9,6 @@ a warning where someone can cure it, else a notice.
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 from pathlib import Path
 
@@ -75,14 +74,24 @@ def holds_code(path: str, data: bytes) -> bool:
 
 
 def _program(data: bytes) -> str:
-    """The program a `#!` line names, as far as Semgrep reads one: its first word, or the one
-    after `env` or `env -S`. Anything else is a program that Semgrep does not know."""
-    if not data.startswith(b"#!"):
-        return ""
-    words = data[2:].split(b"\n", 1)[0].decode("utf-8", "replace").split()
-    if words and _name(words[0]) == "env":
-        words = words[2:] if words[1:2] == ["-S"] else words[1:]
-    return _name(words[0]) if words else ""
+    """The program of a `#!` line that Semgrep takes the file to be for, or "". The test is
+    Semgrep's own: 255 characters that end in a name it knows, or hold one before a space."""
+    line = re.split(rb"[\r\n]", data, maxsplit=1)[0].decode("utf-8", "replace")[:255].rstrip()
+    longest_first = sorted(PROGRAMS, key=len, reverse=True)
+    return next((p for p in longest_first if re.search(rf"^#!.*{p}( .*)?$", line)), "")
+
+
+def _is_utf_8(data: bytes) -> bool:
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def _runs(path: Path) -> bool:
+    """Whether Semgrep takes the file for executable: its owner can read and run it."""
+    return path.stat().st_mode & 0o500 == 0o500
 
 
 def _misread_name(path: str, data: bytes, runs: bool) -> tuple[str, str] | None:
@@ -90,7 +99,7 @@ def _misread_name(path: str, data: bytes, runs: bool) -> tuple[str, str] | None:
     name = _name(path)
     if name.endswith(ENDINGS):
         return None
-    known = _program(data) in PROGRAMS
+    known = bool(_program(data))
     if known and runs:
         return None
     if name.lower().endswith(".pyw"):
@@ -142,6 +151,8 @@ def _misread_text(path: str, data: bytes) -> str:
     """Why the scanner would read other text than the program that runs the file, or ""."""
     if _is_wide(data):
         return "it is in UTF-16 or UTF-32"
+    if not _name(path).endswith(ENDINGS) and not _is_utf_8(data):
+        return "the scanner passes over a script with a byte that is not UTF-8"
     if _LONE_RETURN.search(data):
         return "it holds a carriage return alone, which can end a line the scanner runs on"
     python = _name(path).lower().endswith((".py", ".pyi", ".pyw")) or "python" in _program(data)
@@ -184,9 +195,9 @@ def by_nature(root: Path, change: FileChange, data: bytes | None) -> Finding | N
         return finding(change, "it cannot be read in the working folder", cure)
     if not holds_code(change.path, data):
         return None
-    if named := _misread_name(change.path, data, os.access(root / change.path, os.X_OK)):
+    if named := _misread_name(change.path, data, _runs(root / change.path)):
         return finding(change, *named)
-    if not _name(change.path).endswith(ENDINGS) and _program(data) not in PROGRAMS:
+    if not _name(change.path).endswith(ENDINGS) and not _program(data):
         return finding(change, "the scanner has no language for this kind of file")
     if why := _misread_text(change.path, data):
         return finding(change, why, "save it as UTF-8 with ordinary line ends")

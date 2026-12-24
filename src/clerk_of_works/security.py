@@ -107,7 +107,7 @@ def _could_not_fully_run(reason: str) -> Finding:
 def _problem(proc: subprocess.CompletedProcess, report: dict, required: bool) -> Finding | None:
     """The finding for a scan that did not run or did not finish."""
     error = next(map(_said, _errors(report)), "")
-    has_results = isinstance(report.get("results"), list)
+    has_results = _has_results(report)
     if proc.returncode == 0 and has_results:
         return None
     if last := proc.stderr.strip().splitlines()[-1:]:
@@ -136,12 +136,22 @@ def _lines(result: dict) -> tuple[int, int]:
 
 
 def _path(result: dict) -> str:
-    return str(result.get("path") or "").removeprefix("./")
+    path = result.get("path")
+    return Path(path).as_posix() if path and isinstance(path, str) else ""
+
+
+def _has_results(report: dict) -> bool:
+    results = report.get("results")
+    return isinstance(results, list) and all(isinstance(r, dict) for r in results)
 
 
 def _results(report: dict) -> list[dict]:
-    results = report.get("results")
-    return results if isinstance(results, list) else []
+    return report["results"] if _has_results(report) else []
+
+
+def _extra(result: dict) -> dict:
+    extra = result.get("extra")
+    return extra if isinstance(extra, dict) else {}
 
 
 class _Before:
@@ -166,6 +176,9 @@ class _Before:
         if not old.resolve().is_relative_to(self.folder.resolve()):
             return None
         data = git.read_blob(self.root, change.entry.old_id)
+        if b"\r\n" not in data and b"\r\n" in (self.root / change.path).read_bytes():
+            # Git writes Windows line ends here, and a rule can take one into its message.
+            data = data.replace(b"\n", b"\r\n")
         try:
             old.parent.mkdir(parents=True, exist_ok=True)
             old.write_bytes(data)
@@ -217,7 +230,7 @@ def _place(result: dict, path: str, first: int, last: int) -> tuple:
     """What makes two findings the same one. The rule goes by the last part of its id: the
     rest is the way to its file, which differs between the two scans."""
     rule = str(result.get("check_id", "")).rsplit(".", 1)[-1]
-    message = str(result.get("extra", {}).get("message", ""))
+    message = str(_extra(result).get("message", ""))
     columns = [_number(result.get(side), "col") for side in ("start", "end")]
     return (rule, message, path, first, last, *columns)
 
@@ -225,39 +238,37 @@ def _place(result: dict, path: str, first: int, last: int) -> tuple:
 def _caused(
     results: list[dict], before: _Before, old_scan: Callable[[list[str]], tuple[dict, list]]
 ) -> tuple[list[dict], list[Finding]]:
-    """The results that are the change's own, in order, and what stopped the comparison.
+    """The results that are the change's own, and what stopped the comparison.
     The old versions are scanned once, for only the files with a result still to settle."""
-    known = [r for r in results if before.knows(_path(r))]
-    touched = [before.changed(_path(r), *_lines(r)) for r in known]
-    unsettled = [
-        r for r, own in zip(known, touched, strict=True) if not own and before.compared(_path(r))
+    # A path that is not in the change is kept: dropping it would hide what it says.
+    owns = [not before.knows(_path(r)) or before.changed(_path(r), *_lines(r)) for r in results]
+    settle = [
+        r for r, own in zip(results, owns, strict=True) if not own and before.compared(_path(r))
     ]
-    if not unsettled:
-        return [r for r, own in zip(known, touched, strict=True) if own], []
-    report, stopped = old_scan(sorted({before.old_path(_path(r)) for r in unsettled}))
+    caused = [r for r, own in zip(results, owns, strict=True) if own]
+    if not settle:
+        return caused, []
+    report, stopped = old_scan(sorted({before.old_path(_path(r)) for r in settle}))
     if stopped:
-        where = ", ".join(dict.fromkeys(f"{_path(r)}:{_lines(r)[0]}" for r in unsettled))
+        where = ", ".join(dict.fromkeys(f"{_path(r)}:{_lines(r)[0]}" for r in settle))
         also = f"the scan of the old files, which tells whether these flaws are new: {where[:300]}"
-        stopped = [replace(f, message=f"{f.message}. This was {also}") for f in stopped]
-        return [r for r, own in zip(known, touched, strict=True) if own], stopped
+        return caused, [replace(f, message=f"{f.message}. This was {also}") for f in stopped]
     old = Counter(_place(r, _path(r), *_lines(r)) for r in _results(report))
-    caused = []
-    for result, own in zip(known, touched, strict=True):
+    for result in settle:
         path = _path(result)
-        if not own and before.compared(path):
-            lines = (before.old_line(path, n) for n in _lines(result))
-            place = _place(result, before.old_path(path), *lines)
-            own = old[place] == 0
+        lines = (before.old_line(path, n) for n in _lines(result))
+        place = _place(result, before.old_path(path), *lines)
+        if old[place]:
             old[place] -= 1
-        if own:
+        else:
             caused.append(result)
-    return caused, []
+    return sorted(caused, key=lambda r: (_path(r), _lines(r))), []
 
 
 def _findings(results: list[dict], config: Config) -> list[Finding]:
     findings = []
     for result in results:
-        extra = result.get("extra", {})
+        extra = _extra(result)
         severity = config.severity("security-issue")
         if severity == "block" and str(extra.get("severity", "")).upper() not in HIGH:
             severity = "warn"
@@ -294,16 +305,23 @@ def _gave_up(change: FileChange, errors: list[dict], before: _Before, code: bool
     why = f"the scanner gave up on it: {_said(errors[0])}"
     if code and (edited or not all(spans)):
         cure = "rewrite those lines in a way the scanner can parse"
+        if not all(spans):
+            cure = "run the scan again, or split or simplify the file"
         return unread.finding(change, why, cure, min(edited, default=0))
     first = min((s[0] for some in spans for s in some), default=0)
     return unread.finding(change, why, line=first)
 
 
 def _not_read(
-    changes: list[FileChange], data: dict[str, bytes | None], report: dict, before: _Before
+    changes: list[FileChange],
+    data: dict[str, bytes | None],
+    report: dict,
+    before: _Before,
+    versions: list[str],
 ) -> list[Finding]:
     """What the scanner says it could not read, by file. An error that names no changed file
-    is a finding of its own, in the words for a scan that could not fully run."""
+    is a finding of its own, in the words for a scan that could not fully run. It is accepted
+    for these ``versions``, the object ids of every changed file."""
     failed: dict[str, list[dict]] = {}
     other = []
     for error in _errors(report):
@@ -324,7 +342,6 @@ def _not_read(
         elif code and scanned is not None and change.path not in scanned:
             why = "the scanner left it out: no loaded rule is for this kind of file or its path"
             findings.append(unread.finding(change, why))
-    versions = sorted(c.entry.new_id for c in changes if c.entry)
     for said in dict.fromkeys(other):
         found = _could_not_fully_run(said)
         ident = unread.fingerprint("", "\0".join([found.message, *versions])) if versions else ""
@@ -434,6 +451,7 @@ def scan(
         before = _Before(config, live, Path(folder))
         old_scan = functools.partial(_run, config, run=run, required=required, folder=Path(folder))
         caused, uncompared = _caused(_results(report), before, old_scan)
+        versions = sorted(c.entry.new_id for c in changes if c.entry)
         rest = [c for c in live if c.path not in unreadable]
-        gave_up = [] if stopped else _not_read(rest, data, report, before)
+        gave_up = [] if stopped else _not_read(rest, data, report, before, versions)
     return _findings(caused, config) + named + gave_up + stopped + uncompared

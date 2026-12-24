@@ -35,7 +35,7 @@ semgrep_configs = [".clerk/semgrep/rules.yml"]
 In CI, a scan that did not run or did not finish fails the job, whatever `fail_on` and `ci_fail_on` say. That means Semgrep is missing, cannot start, times out, exits with an error (which is what happens when the rules cannot be fetched) or prints no report. Anywhere else, the push hook's `scan` step included, the same problem is a warning, which fails `clerk scan` only where `fail_on = "warn"`. Two other results:
 
 - **A scan that finished but lists errors**, such as a file Semgrep could not read, warns. In CI that fails where `ci_fail_on` or `fail_on` is `"warn"`. A person can [accept it](handle-a-wrong-finding.md#a-file-the-security-scan-cannot-read).
-- **A change with nothing to scan** passes, with or without Semgrep: only deleted files, pictures or renamed documents. A change that only deletes lines of code is scanned, as that can make a flaw too.
+- **A change with nothing to scan** passes in CI, with or without Semgrep: only deleted files, pictures or renamed documents. A change that only deletes lines of code is scanned, as that can make a flaw too.
 
 This is a change in behaviour. A CI job of your own that runs `clerk scan` without Semgrep now fails until the job installs it (`pip install semgrep`). The pipelines `clerk init --ci` writes already do.
 
