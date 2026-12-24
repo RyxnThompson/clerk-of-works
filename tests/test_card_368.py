@@ -540,9 +540,9 @@ class CardTests(unittest.TestCase):
         self.assertEqual(sorted(reasons), given, f"{line}: the reasons")
         self.assertEqual([], said.posted, f"{line}: nothing is posted")
 
-    def record(self, world: World, role: str = "engineer") -> dict:
+    def record(self, world: World, role: str = "engineer", line: str = "N2") -> dict:
         """What a start leaves on the issue, put there for the next run to find."""
-        one = self.assert_starts("N2, a start to work from", self.start(world, role))
+        one = self.assert_starts(f"{line}, a start to work from", self.start(world, role))
         listed = world.data["comments"][str(ISSUE)]
         one = one | {
             "id": 6000 + len(listed),
@@ -910,7 +910,7 @@ class CardTests(unittest.TestCase):
     def test_n7_a_running_build_stops_when_its_card_is_no_longer_the_one(self):
         def still(change=lambda world, record: None) -> Said:
             world = World()
-            record = self.record(world)
+            record = self.record(world, line="N7")
             change(world, record)
             return self.run_it(world, "still", str(record["id"]))
 
@@ -937,7 +937,7 @@ class CardTests(unittest.TestCase):
                 self.assert_says("N7", STOP, still(change))
         with self.subTest("unreadable"):
             world = World()
-            number = self.record(world)["id"]
+            number = self.record(world, line="N7")["id"]
             world.data["fail"] = [f"issues/{ISSUE}?[]#1"]
             self.assert_says("N7", COULD_NOT, self.run_it(world, "still", str(number)))
 
@@ -977,8 +977,8 @@ class CardTests(unittest.TestCase):
 
         def begun(minutes: int) -> tuple[World, dict]:
             world = World(merged=_now(minutes))
-            record = self.record(world)
-            self.record(world, "reviewer")
+            record = self.record(world, line="N8")
+            self.record(world, "reviewer", line="N8")
             return world, record
 
         tell(begun(60)[0], NOTHING)
