@@ -295,12 +295,29 @@ class MutationTests(CopyCase):
         said = self.step("mutation")
         self.assertEqual(said[0], "Not noticed by the changed test files; other tests may notice:")
         self.assertRegex(said[1], r"^src/app.py:2 .*tests still pass when `>` to `<=` here")
-        self.assertEqual(said[-2:], [self.foot(1), "mutation: pass"])
+        self.assertEqual(said[-2:], [self.foot(1), "mutation: ran: 1 of 1 not noticed"])
+        self.assertRegex(self.row("mutation"), r"\| ran: 1 of 1 not noticed \| \d+ s \|$")
+        self.assertIn("**mutation**: ran: 1 of 1 not noticed\n", self.call(*TEXT)[1])
+        with mock.patch.object(evidence_steps, "MUTATE", ("-c", "raise SystemExit(1)")):
+            self.assertEqual(self.step("mutation"), said)  # kept, and not run again
+        branch = evidence.find_branch(self.repo.root)
+        old = evidence._record("pass", 1, evidence_steps.Outcome(True, "clerk mutate", "x"))
+        evidence._keep(branch, "mutation", old)
+        self.assertIn("| did not run |", self.row("mutation"))
+        self.assertEqual(self.step("mutation"), said)
 
     def test_every_change_noticed(self):
         self.save(app=APP, test_a=CHECKED)
         said = self.step("mutation")
         self.assertEqual((said[0], said[-2]), ("clerk: every mutant was caught", self.foot(1)))
+        self.assertEqual(said[-1], "mutation: ran: 0 of 1 not noticed")
+
+    def test_mutants_that_survived_or_are_on_untested_lines_are_not_noticed(self):
+        self.save(app=APP, test_a=CHECKED)
+        counts = "10 selected, 7 tested (4 killed, 1 survived, 2 timed out), 3 on untested lines"
+        said = f"print('clerk: {counts}')"
+        with mock.patch.object(evidence_steps, "MUTATE", ("-c", said)):
+            self.assertEqual(self.step("mutation")[-1], "mutation: ran: 4 of 10 not noticed")
 
     def test_only_the_changed_test_files_run(self):
         self.repo.stage("tests/test_red.py", HEAD + method("red", "self.fail()"))

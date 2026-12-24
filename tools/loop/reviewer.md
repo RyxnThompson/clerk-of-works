@@ -67,7 +67,7 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
    - The first line prints `<pr-folder>`. Every command you run there is written `(cd <pr-folder> && …)`, so that you stay in your own checkout. If set-up fails because of the pull request, that is a blocking finding.
    - Never commit, push or run `mise run hooks` there: the folder shares git's hooks, and a commit there runs the pull request's launcher.
    - A new round gets a new folder. Remove the old one with `git worktree remove --force <pr-folder>`, and the last one when the loop ends, however it ends.
-   - Check the claims, don't trust them. Run these, then `compare`, and only then experiment. Each goes in its own call, in the foreground, with the tool timeout set to 600000 ms (`coverage` can take over 5 minutes). If one fails or runs out of time, run it once more, then report it.
+   - Check the claims, don't trust them. Run these, then `compare`, and only then experiment. Each goes in its own call, one after the other. `coverage` can take longer than a call in the foreground may last: run it in the background, with the tool timeout set to 7200000 ms, and do nothing else until it has ended. Run the others in the foreground, with 600000 ms. Each step has its own time limit (`--help` lists them), and one that runs out of time is never a pass. If one fails or runs out of time, run it once more, then report it.
 
    ```sh
    (cd <folder> && python3 -m tools.loop.evidence lint --checkout <pr-folder>)
@@ -150,7 +150,7 @@ false-blocks: <rule: what it blocked: why false; or none>
 
 ## How to wait
 
-- Run the command in the foreground with the tool timeout set to 600000 ms. Never run it in the background, and never wait by ending your turn. Do no other work while waiting.
+- Run `tools.loop.wait` in the foreground with the tool timeout set to 600000 ms. Never run it in the background, and never wait for it by ending your turn. Do no other work while waiting.
 - Before every call, type `<until>` out as a new UTC time at most 8 minutes ahead, such as `2026-12-22T14:08`. Never work it out inside the command with `date`: the text then never changes, and Clerk blocks it as a repeat. A past time reads once and returns.
 - If the repository name is refused, add `--repo RyxnThompson/clerk-of-works`. If `gh` is missing, make the same reads with your GitHub tool, with a 60-second sleep between them.
 

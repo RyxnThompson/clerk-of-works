@@ -119,6 +119,7 @@
 !/scripts/*.py
 
 !/tools/
+!/tools/run_tests.py
 !/tools/agent_review/
 !/tools/agent_review/*.py
 !/tools/agent_review/*.md

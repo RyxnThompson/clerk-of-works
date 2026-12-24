@@ -26,7 +26,6 @@ from tools.loop import evidence_steps as steps
 
 from clerk_of_works import git
 
-LIMIT = 540  # seconds for a step, so that it ends before a tool call does
 CACHES = {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
 CODE = ("src", "tests", "tools", "evals")
 NOTES = "?? .clerk/state/"  # `clerk task` writes notes here for every engineer; no test reads them
@@ -40,10 +39,13 @@ FIELDS = (
 )  # fmt: skip
 GIVEN = ("issue", "pr", "round", "brief")
 REFUSED, INTERRUPTED = 2, 130
+PASSED = ("pass", "ran")  # "ran": the step has no verdict of its own, so it says what it found
 NOT_PROOF = "This was measured on the author's machine and is not proof."
+LONG = " and ".join(f"{s} for {name}" for name, s in steps.LIMITS.items() if s > steps.SHORT)
 HELP = f"""\
-Commit first. Run the steps one at a time, each in its own call, then `text`. Together they take
-longer than the 10 minutes a tool call may last; each one is stopped after {LIMIT} seconds.
+Commit first. Run the steps one at a time, each in its own call, then `text`. A step is stopped
+when its time is up: {steps.SHORT} seconds, but {LONG}.
+Those take longer than the 10 minutes a call in the foreground may last: run them in the background.
 A step that passed is not run again for the same commit and merge base, except catches.
 A step exits 0 only if it passed, and `text` only if every step did.
 `compare` runs no step: it says whether a pull request's block matches what was kept."""
@@ -90,7 +92,8 @@ def _keep(branch: steps.Branch, name: str, record: dict) -> dict:
 def _kept(branch: steps.Branch, name: str) -> dict:
     with contextlib.suppress(OSError, ValueError, RecursionError):  # JSON nested too deeply
         record = json.loads(_file(branch, name).read_text(encoding="utf-8"))
-        if _well_formed(record):
+        # An older version called mutants that nothing noticed a plain pass: run that again.
+        if _well_formed(record) and (name, _said(record)) != ("mutation", "pass"):
             return record
     return _record("did not run")
 
@@ -102,14 +105,15 @@ def _well_formed(record: object) -> bool:
         return False
     if any(type(record.get(key)) is not type(value) for key, value in shape.items()):
         return False
-    return record["passed"] == (record["result"] == "pass") and all(
+    return record["passed"] == (record["result"] in PASSED) and all(
         isinstance(value, str) for value in record["facts"].values()
     )
 
 
 def _record(result: str, seconds: float = 0, outcome: steps.Outcome | None = None) -> dict:
     outcome = outcome or steps.Outcome(False, "", "")
-    return {"result": result, "seconds": round(seconds), **asdict(outcome)}
+    kept = {name: value for name, value in asdict(outcome).items() if name != "ran_only"}
+    return {"result": result, "seconds": round(seconds), **kept}
 
 
 # endregion
@@ -124,7 +128,7 @@ def run_step(branch: steps.Branch, name: str, limit: float) -> dict:
     _keep(branch, name, _record("interrupted"))  # stands if this process is stopped
     started = time.monotonic()
     outcome = _measure(replace(branch, deadline=started + limit), name)
-    result = "pass" if outcome.passed else "FAIL"
+    result = PASSED[outcome.ran_only] if outcome.passed else "FAIL"
     return _keep(branch, name, _record(result, time.monotonic() - started, outcome))
 
 
@@ -187,7 +191,7 @@ def write_text(branch: steps.Branch, given: dict[str, str]) -> tuple[str, bool]:
 def _table(records: dict[str, dict]) -> str:
     rows = ["| Step | Command | Result | Time |", "| --- | --- | --- | --- |"]
     for name, record in records.items():
-        ran = record["result"] in ("pass", "FAIL")
+        ran = record["result"] in (*PASSED, "FAIL")
         cells = (name, record["command"], _said(record), f"{record['seconds']} s" if ran else "")
         rows.append(f"| {' | '.join(_cell(cell) for cell in cells)} |")
     return "\n".join(rows)
@@ -264,7 +268,8 @@ def _parser() -> argparse.ArgumentParser:
     calls = parser.add_subparsers(dest="call", required=True, metavar="step")
     for name in steps.STEPS:
         step = calls.add_parser(name, parents=[shared], help=f"run and keep the {name} step")
-        step.add_argument("--limit", type=float, default=LIMIT, help="seconds, default %(default)s")
+        limit = steps.LIMITS[name]
+        step.add_argument("--limit", type=float, default=limit, help="seconds, default %(default)s")
     text = calls.add_parser("text", parents=[shared], help="write the text from what was kept")
     for name in ("issue", "round"):
         text.add_argument(f"--{name}", type=_whole, required=True)
