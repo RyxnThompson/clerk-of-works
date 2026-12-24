@@ -454,6 +454,17 @@ class TwoScansTests(unittest.TestCase):
             self._scan(before, after, report, None)[0][1].message,
         )
 
+    def test_only_the_second_scan_names_a_rule_file_in_full(self):
+        repo = self.enterContext(TempRepo())
+        repo.write("own.yml", "rules: []\n")
+        repo.write(str(CONFIG_PATH), '[security]\nsemgrep_configs = ["own.yml", "p/x"]\n')
+        config = load(repo.root)
+        own = str((repo.root / "own.yml").resolve())
+        for args, rules in (((), "own.yml"), ((False,), "own.yml"), ((True,), own)):
+            with self.subTest(args):
+                cmd = security.command(config, ["a.py"], *args)
+                self.assertEqual(cmd[-6:], ["--config", rules, "--config", "p/x", "--", "a.py"])
+
     def test_each_old_flaw_answers_for_one(self):
         files = {"a.py": b"a\nb\n"}, {"a.py": b"c\nb\n"}
         one = _result("a.py", 2)

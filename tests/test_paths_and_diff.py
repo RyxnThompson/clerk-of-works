@@ -86,6 +86,9 @@ class HunkTests(unittest.TestCase):
         repo = self.enterContext(TempRepo())
         with self.assertRaises(git.GitError):
             git.hunks(repo.root, repo.root / "gone", repo.root / "gone-too")
+        for names in (("README.md", "gone"), ("gone", "README.md")):
+            with self.subTest(names), self.assertRaisesRegex(git.GitError, "is not there"):
+                git.hunks(repo.root, *(repo.root / name for name in names))
 
 
 class GitTimeoutTests(unittest.TestCase):
