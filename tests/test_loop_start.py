@@ -80,6 +80,22 @@ class AskTests(unittest.TestCase):
         four = self.ask(card.World(), *("--option", "x") * 4, "--post")[2][0]["comment"]["body"]
         self.assertIn("options: a, b, c, d\n", four)
 
+    def test_a_part_left_out_is_refused_and_named(self):
+        whole = ["ask", str(card.ISSUE), *self.ASKS]
+        for name, words in {
+            "--question": whole[:2] + whole[4:] + [*self.TWO],
+            "--advice": whole[:4] + whole[6:] + [*self.TWO],
+            "--if-no-answer": [*whole[:6], *self.TWO],
+            "--option": whole,
+            "{ask,answer}": [],
+        }.items():
+            errors = io.StringIO()
+            with self.subTest(name), contextlib.redirect_stderr(errors):
+                with self.assertRaises(SystemExit) as stopped:
+                    self.run_it(card.World(), *words)
+                self.assertEqual(2, stopped.exception.code)
+                self.assertIn(f"the following arguments are required: {name}\n", errors.getvalue())
+
     def test_an_empty_part_is_not_asked(self):
         code, said, posted = self.ask(card.World(), "--option", " ", "--option", "Wait", "--post")
         self.assertEqual((6, []), (code, posted))
