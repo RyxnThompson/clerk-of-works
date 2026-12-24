@@ -74,4 +74,10 @@ Background reading on how the clerk works and why it was built that way.
 
     How this repository uses the clerk to build itself.
 
+-   :lucide-signature:{ .lg .middle } **[Who decides each gate](who-decides.md)**
+
+    ---
+
+    Who is accountable for a plan, a merge and a release here, and what the record of it shows.
+
 </div>

@@ -5,6 +5,8 @@ the look for isolation are the card's own. Nothing here leaves an audit hook or 
 
 import argparse
 import collections
+import contextlib
+import io
 import json
 import os
 import py_compile
@@ -22,7 +24,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from clerk_of_works import git, judge, judge_inside, judge_read, judge_run
+from clerk_of_works import cli, git, judge, judge_inside, judge_read, judge_run
 from tests import test_card_360 as card
 
 MARK = "    @unittest.expectedFailure\n"
@@ -199,6 +201,21 @@ class AnswerTests(Asks):
         for first, asked in cases.items():
             with self.subTest(first):
                 self.assertEqual((6, [f"could not judge: {first}"]), self.ask(small, **asked))
+
+    def test_tests_that_load_the_build_are_not_judged_and_the_file_is_named(self):
+        small = card.Small(self, {card.TESTS: "import tools.double\n"})
+        first = f"could not judge: {card.TESTS} imports tools.double (line 1). "
+        said = [first + self.about(small), judge.NOT_THE_BUILD]
+        self.assertEqual((6, said), self.ask(small))
+
+    def test_the_approved_commit_and_the_test_file_must_be_given(self):
+        for given, missing in (("--tests", "--approved"), ("--approved", "--tests")):
+            said = io.StringIO()
+            with self.subTest(missing), contextlib.redirect_stderr(said):
+                with self.assertRaises(SystemExit) as ended:
+                    cli.main(["judge", given, "x"])
+                self.assertEqual(2, ended.exception.code)
+                self.assertIn(f"required: {missing}\n", said.getvalue())
 
     def test_no_time_at_all_is_no_answer(self):
         said = self.ask(card.Small(self), limit=0)

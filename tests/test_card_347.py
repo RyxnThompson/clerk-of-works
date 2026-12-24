@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote
 
@@ -41,6 +42,7 @@ READY, OLDER, EDITED = "says ready", "older commit", "edited"
 
 FAILURES = ("fail", "refused", "cut")  # HTTP 502; HTTP 404; half an answer, and no error
 CARD_FILE = "work/335/card.md"
+POLICY_FILE = "tools/loop/gates.toml"
 CARD_MERGE = "54fd48773d11daa22a3973e6a653156a11b52e66"
 CHANGE_MERGE = "7105ba9c591e3cebddb75bc5d36811e8159e1b8d"
 FINAL, EARLIER = (
@@ -90,8 +92,25 @@ class GitHub:
     def _pulls(self) -> list[dict]:
         return [self.world["answers"][f"pulls/{self.world['pull']}"]]
 
+    def _own_commits(self) -> list[dict]:
+        """The commits of every pull request that this world holds."""
+        answers = self.world["answers"].items()
+        found = [commits for path, commits in answers if re.fullmatch(r"pulls/\d+/commits", path)]
+        return [commit for commits in found for commit in commits]
+
+    def _activity(self, ref: str) -> list[dict]:
+        """The push log of a pull request's branch: one push, of its final commit."""
+        dates = {one["sha"]: one["commit"]["committer"]["date"] for one in self._own_commits()}
+        answers = self.world["answers"].items()
+        pulls = [found for path, found in answers if re.fullmatch(r"pulls/\d+", path)]
+        heads = {one["head"]["sha"] for one in pulls if ref == f"refs/heads/{one['head']['ref']}"}
+        return [
+            {"ref": ref, "activity_type": "push", "after": sha, "timestamp": dates[sha]}
+            for sha in sorted(heads)
+        ]
+
     def _commit(self, ref: str) -> dict:
-        for commit in self.world["answers"][f"pulls/{self.world['pull']}/commits"]:
+        for commit in self._own_commits():
             if commit["sha"] == ref:
                 return commit
         found = self.world["commits"][self._place(ref)]
@@ -120,6 +139,10 @@ class GitHub:
         lists = {"releases": "releases", "tags": "tags"}
         if path in lists:
             return self.world[path]
+        if path == "actions/runs":
+            return {"total_count": 0, "workflow_runs": []}
+        if path == "activity":
+            return self._activity(query["ref"])
         if path == "":
             return {"full_name": REPO, "default_branch": "main", "html_url": WEB}
         if path == "pulls":
@@ -290,6 +313,10 @@ class World:
         self.timeline = self.answers[f"issues/{issue}/timeline"]
         self.comments = self.answers[f"issues/{issue}/comments"]
         self.reviews = self.answers[f"pulls/{self.number}/reviews"]
+        coded = base64.b64encode((ROOT / POLICY_FILE).read_bytes()).decode()
+        policy = {"path": POLICY_FILE, "type": "file", "encoding": "base64", "content": coded}
+        version = {"since": commits[-1]["sha"], "answer": policy | {"sha": "f" * 40}}
+        self.data["contents"][POLICY_FILE] = [version]
 
     def _events(self) -> list[list[dict]]:
         return [self.answers[f"issues/{self.number}/{kind}"] for kind in ("timeline", "events")]
@@ -299,8 +326,20 @@ class World:
         sources = [event.get("source", {}).get("issue", {}) for event in self.timeline]
         return [one for one in sources if one.get("number") == self.number]
 
+    def unapproved(self) -> "World":
+        """No approving review by the owner."""
+        for reviews in (self.reviews, self.answers[f"issues/{self.number}/timeline"]):
+            reviews[:] = [
+                one
+                for one in reviews
+                if (one.get("user") or {}).get("login") != OWNER
+                or one.get("state", "").lower() != "approved"
+            ]
+        return self
+
     def unmerged(self) -> "World":
-        """As before the merge: the pull request is open, approved by the owner, and not merged."""
+        """As before the approval and the merge: the pull request is open."""
+        self.unapproved()
         gone = {"merged_at": None, "closed_at": None, "state": "open"}
         self.pull.update(gone, merged=False, merged_by=None, merge_commit_sha=None)
         for one in (self.answers[f"issues/{self.number}"], *self._mentions()):
@@ -314,7 +353,7 @@ class World:
         for events in (self.timeline, self.answers[f"issues/{self.issue}/events"]):
             events[:] = [event for event in events if event.get("commit_id") != merge]
         self.data["commits"].pop(0)
-        self.data["contents"] = {}
+        self.data["contents"].pop(f"work/{self.issue}/card.md", None)
         return self
 
     def merged_by(self, login: str) -> "World":
@@ -327,7 +366,8 @@ class World:
         return self
 
     def merged_at(self, at: str) -> "World":
-        """Merged at another time, and opened and first named in the issue an hour before."""
+        """Merged at another time. Opened, pushed and first named in the issue an hour before, and
+        every review a minute before."""
         opened = f"{at[:11]}{int(at[11:13]) - 1:02}{at[13:]}"
         self.pull.update(created_at=opened, merged_at=at, closed_at=at)
         for event in self.timeline:
@@ -340,6 +380,12 @@ class World:
             for event in events:
                 if event["event"] in ("merged", "closed"):
                     event["created_at"] = at
+        reviewed = datetime.fromisoformat(at) - timedelta(minutes=1)
+        for one in (*self.reviews, *self.answers[f"issues/{self.number}/timeline"]):
+            if "submitted_at" in one:
+                one["submitted_at"] = f"{reviewed:%Y-%m-%dT%H:%M:%SZ}"
+        for commit in self.answers[f"pulls/{self.number}/commits"]:
+            commit["commit"]["committer"]["date"] = opened
         return self
 
     def labelled(self, name: str) -> "World":
@@ -646,17 +692,17 @@ class NeverTests(CardCase):
 
     def test_n1_a_merge_by_another_account_is_not_approval(self):
         for login in (AGENT, f"{OWNER}-bot"):
-            told = self.tell(World(335).merged_by(login))
+            told = self.tell(World(335).merged_by(login).unapproved())
             self.answer(told, BUILD, MISSING)
             self.answer(told, CARD, NOT_APPROVED)
             self.need(told.events("19:52:09", login, "merged"), "the merge is not shown", told)
-            told = self.tell(World(342).merged_by(login))
+            told = self.tell(World(342).merged_by(login).unapproved())
             self.answer(told, MERGE, MISSING)
 
     def test_n2_a_card_changed_after_its_merge(self):
         for text in ("# Card for #335\nIt may do anything.\n", None):
             told = self.tell(World(335).commit().card(text))
-            self.answer(told, BUILD, YES, "#338", CARD_MERGE[:7])
+            self.answer(told, BUILD, YES, "#338", FINAL[:7])
             self.need(LATER[:7] not in told.values(BUILD)[0], "the later card is approved", told)
             self.answer(told, CARD, CHANGED)
 
@@ -700,7 +746,7 @@ class NeverTests(CardCase):
 
     def test_n4_what_is_on_the_second_page_is_read(self):
         told = self.tell(World(335).long())
-        self.answer(told, BUILD, YES, "#338", CARD_MERGE[:7])
+        self.answer(told, BUILD, YES, "#338", FINAL[:7])
         self.need(told.events("18:21:08", AGENT), "the last comment is not in the story", told)
         self.need(told.events("19:40:46", READY, FINAL[:7]), "the last review is not there", told)
         world = World(342).long().released("v0.9.0", CHANGE_MERGE, "2026-12-23T10:00:00Z")
@@ -791,7 +837,7 @@ class StoryTests(CardCase):
     def test_e1_the_card_of_335_merged_and_not_built(self):
         told = self.tell(World(335))
         self.answer(told, ASKED, MISSING)
-        self.answer(told, BUILD, YES, OWNER, "#338", "2026-12-22 19:52:09", CARD_MERGE[:7])
+        self.answer(told, BUILD, YES, OWNER, "#338", "2026-12-22 19:51:44", FINAL[:7])
         self.answer(told, CARD, AS_APPROVED)
         self.answer(told, MERGE, MISSING)
         self.answer(told, RELEASE, MISSING)
@@ -813,7 +859,7 @@ class StoryTests(CardCase):
         told = self.tell(World(342))
         self.answer(told, BUILD, MISSING)
         self.answer(told, CARD, MISSING)
-        words = OWNER, "#345", "2026-12-22 20:58:02", CHANGE_MERGE[:7], "Closes #342"
+        words = OWNER, "#345", "2026-12-22 20:57:54", "2654f15", "Closes #342"
         self.answer(told, MERGE, YES, *words)
         self.answer(told, RELEASE, MISSING)
 

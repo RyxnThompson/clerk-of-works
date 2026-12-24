@@ -156,7 +156,7 @@ jobs:
       - name: Diff coverage
         if: github.event_name == 'pull_request'
         run: |
-          mise exec -- coverage run -m unittest discover -s tests -t .
+          mise exec -- python tools/run_tests.py --coverage
           mise exec -- coverage xml
           mise exec -- "${CLERK:-clerk}" coverage --base "origin/$BASE_REF"
 
