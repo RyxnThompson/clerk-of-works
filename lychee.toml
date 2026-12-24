@@ -21,4 +21,6 @@ exclude = [
   '^https://www\.security\.gov\.uk/',
   # Answers CI runners with 403 Forbidden since 2026-12-20, though the page exists.
   '^https://developer\.nvidia\.com/blog/',
+    # The publisher's site has answered 502 since 2026-12-24, though the paper exists. See #390.
+  '^https://doi\.org/10\.1007/s10664-011-9171-y$',
 ]
