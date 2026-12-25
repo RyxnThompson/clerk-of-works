@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from typing import NamedTuple
 
 from tools.main_check.settings import Trouble
 
@@ -23,6 +24,12 @@ CALL_SECONDS = 30
 MOST_PAGES = 200
 COMMIT = re.compile(r"[0-9a-f]{40}")
 _TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+
+
+class Pull(NamedTuple):
+    number: int
+    author: str
+    first: str  # the first line of its description
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -94,14 +101,15 @@ class GitHub:
             return items
         raise Trouble(f"GitHub's list for {path} does not end")
 
-    def pulls(self, commit: str, branch: str) -> list[tuple[int, str]]:
-        """The open pull requests of this commit into `branch`: each one's number and author."""
+    def pulls(self, commit: str, branch: str) -> list[Pull]:
+        """The open pull requests of this commit into `branch`."""
         found = []
         for pull in self._list("pulls", f"state=open&base={urllib.parse.quote(branch, safe='')}&"):
             with _shape("a pull request"):
                 where = (pull["state"], pull["base"]["ref"], pull["head"]["sha"])
                 if where == ("open", branch, commit):
-                    found.append((int(pull["number"]), _login(pull)))
+                    first = re.split(r"\r\n?|\n", pull.get("body") or "")[0]
+                    found.append(Pull(int(pull["number"]), _login(pull), first))
         return found
 
     def verdicts(self, number: int) -> list[tuple[str, str, str, str]]:
@@ -126,6 +134,17 @@ class GitHub:
                 if (its_app, check["name"], check["head_sha"]) == (app, name, commit):
                     found.append((int(check["id"]), check))
         return [check for _, check in sorted(found, key=lambda pair: pair[0])]
+
+    def began(self, main: str, run: str) -> str:
+        """When the first job of this run began. A run by hand has its jobs on main's commit."""
+        times = []
+        for job in self._list(f"commits/{main}/check-runs", "filter=all&", "check_runs"):
+            with _shape("a job"):
+                if f"/actions/runs/{run}/" in str(job["details_url"]):
+                    times.append(_time(job["started_at"]))
+        if not times:
+            raise Trouble("GitHub does not say when this run began")
+        return min(times)
 
     def post(self, check: dict) -> None:
         with _shape("the check that was posted"):
