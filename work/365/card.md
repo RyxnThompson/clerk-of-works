@@ -51,7 +51,7 @@ Size counts source, settings and documents, never tests. My throwaway version wa
 - **A reviewer who ran every step** may meet a block that says `ci` or `carried`. What passed here is worth more, so both match. What failed here never does.
 - **Different is different:** a block that says `pass` where this side left it to CI, or names another commit under `carried:` than this side did.
 ### The other files
-- **`carry.toml`** holds every name, and `SETTINGS` in the card's tests is all of it: what is carried, the files that define the CI (`defining`), and under `[ci]` the checks that show each gate. On another platform only this file changes. `.gitignore` needs a line for it, or git leaves it out.
+- **`carry.toml`** holds every name, and `SETTINGS` in the card's tests is all of it: what is carried, the files that define the CI (`defining`), and under `[ci]` the checks that show each gate. They are the ones that main requires, so `test (3.14)` and `test (3.15)`, which run too, are not among them. On another platform only this file changes. `.gitignore` needs a line for it, or git leaves it out.
 - **`engineer.md`,** wherever main is brought in after every step has run once (steps 10 and 14): on the last commit, task notes included, and before the steps, run `(cd <folder> && python3 -m tools.loop.evidence carry --checkout <path> --from <full commit>)`, in a block of its own. Then do every step as today, whatever it said. Never use it in a fix round.
 ### Known, and how
 - **7 of 10:** I ran my version on the ten rounds, each from the newest commit on which every step would have run. In two (#424, #421) both sides had changed `engineer.md`; #422 changes `tools/run_tests.py`. In the seven, the long steps took 340 to 721 seconds, 521 on average.
