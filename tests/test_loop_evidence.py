@@ -579,11 +579,15 @@ class TokensTest(unittest.TestCase):
 
     def test_the_limit_is_for_all_calls_together(self):
         self.session(self.answer())
-        self.hub.took = 15
-        started = self.hub.now
-        self.assertEqual(self.call(), "not recorded: could not write to GitHub\n")
-        self.assertEqual(self.hub.now - started, timedelta(seconds=60))
-        self.assertEqual(self.hub.writes, ["POST issues/5/comments"], "the record comes first")
+        # Three reads, then a write that ends on the limit, and one that the limit cuts short.
+        for took, writes in ((15, ["POST issues/5/comments"]), (17, [])):
+            with self.subTest(took=took):
+                self.hub.comments.clear()
+                self.hub.writes.clear()
+                self.hub.took, started = took, self.hub.now
+                self.assertEqual(self.call(), "not recorded: could not write to GitHub\n")
+                self.assertEqual(self.hub.now - started, timedelta(seconds=60))
+                self.assertEqual(self.hub.writes, writes, "the record comes first")
 
     def test_two_copies_of_a_record_are_both_rewritten_and_count_once(self):
         self.session(self.answer())
