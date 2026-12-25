@@ -109,7 +109,7 @@ def listed(text: str, block: str) -> list[str] | None:
     if odd or any(map(_can_hide, lines)):
         return None
     blocks: list[list[str]] = []
-    fence, ours = "", False
+    fence, ours, stray = "", False, False
     for line in lines:
         ticks = line[: len(line) - len(line.lstrip("`"))]
         if fence and line == ticks and len(ticks) >= len(fence):
@@ -120,8 +120,10 @@ def listed(text: str, block: str) -> list[str] | None:
             fence, ours = ticks, line == ticks + block
             if ours:
                 blocks.append([])
+        elif not fence and line.startswith("files:"):
+            stray = True  # a list, but in no block
     if not blocks:
-        return []
+        return None if stray else []
     found = [line for line in blocks[0] if line.startswith("files:")]
     if len(blocks) > 1 or (fence and ours) or len(found) != 1:
         return None

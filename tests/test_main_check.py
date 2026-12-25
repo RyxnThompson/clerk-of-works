@@ -746,6 +746,8 @@ class MainCheckTests(unittest.TestCase):
             "a later fence left open": (f"{good}```text\nx\n", ["src/a.py"]),
             "a shorter end is none": (f"````text\n```\n{good}````\n", []),
             "a name with more after it": (good.replace("\nfiles", " x\nfiles"), []),
+            "a list and no block": ("# T\n\nfiles: src/a.py\n", None),
+            "a list in another fence, and no block": ("```text\nfiles: src/a.py\n```\n", []),
             "front matter": (f'---\na: "\n{good}"\na: 1\n---\n', None),
             "a mark in the middle": (f"x\ufeff\n{good}", None),
         }
