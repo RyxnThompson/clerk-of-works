@@ -945,7 +945,9 @@ def _hook(args: argparse.Namespace, root: Path) -> int:
 
 
 def _print(lines: list[str]) -> int:
-    print("\n".join(lines))
+    # A terminal that cannot show a letter gets its number: failing here would lose the exit code.
+    takes = getattr(sys.stdout, "encoding", None) or "utf-8"
+    print("\n".join(lines).encode(takes, "backslashreplace").decode(takes))
     return 0
 
 

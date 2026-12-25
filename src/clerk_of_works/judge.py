@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -35,7 +36,8 @@ NOT_SHOWN = (
     "data and answers only that; (2) one that forges what its test's temporary folder holds, or "
     "puts a link there as the test uses it; (3) a test that already passed before the build, which "
     "shows nothing; (4) an approved test that runs the build's text in a disguised way; (5) one "
-    "that leaves the check to a program, started where this command cannot see it, whose modules a "
+    "that leaves the check to a program this command does not see as the tests' own, such as text "
+    "for `python -c`, a script on standard input or one that another tool starts, whose modules a "
     "build can replace; (6) a build that can write to your git folder and move the base. Try cases "
     "of your own. Judge only on a machine you can throw away, never where your own files are."
 )
@@ -234,7 +236,7 @@ def run(case: Case, place: dict, files: dict[str, str]) -> dict[str, dict[str, s
     news, the tests and why. "late" is there if the time ran out first."""
     work = place["work"]
     asked = {"place": place, "folders": case.lay_all(work), "read": list(files.values())}
-    asked |= {"module": case.tests[:-3].replace("/", ".")}
+    asked |= {"module": case.tests[:-3].replace("/", "."), "above": os.getpid()}
     Path(asked_for := f"{work}/asked.json").write_text(json.dumps(asked))
     tree = asked["folders"][0]
     env = {"PATH": os.environ.get("PATH", os.defpath), "LANG": os.environ.get("LANG", "C.UTF-8")}
@@ -299,6 +301,48 @@ def decide(case: Case, heard: dict[str, dict[str, str]], more: list[str]) -> Ans
     return Answer(PASSES, first, *more, NOT_SHOWN)
 
 
+def use_folder(use):
+    """What `use` gives back for a new folder, which is gone afterwards, also when Clerk is told to
+    end by SIGTERM or Ctrl+C. One that comes while the folder is made or removed waits for that."""
+    asked, within = [], False
+
+    def leave(sig, _=None):
+        nonlocal within
+        asked.append(sig)
+        if within:
+            within = False
+            end(sig)
+
+    def end(sig):
+        raise KeyboardInterrupt if sig == signal.SIGINT else SystemExit(128 + sig)
+
+    here = threading.current_thread() is threading.main_thread()
+    own = (signal.SIG_DFL, signal.default_int_handler)
+    sigs = [x for x in (signal.SIGTERM, signal.SIGINT) if here and signal.getsignal(x) in own]
+    before = {sig: signal.signal(sig, leave) for sig in sigs}
+    held = tempfile.TemporaryDirectory(prefix="clerk-judge-", ignore_cleanup_errors=True)
+    try:
+        try:
+            within = True
+            if asked:
+                end(asked[0])
+            given = use(os.path.realpath(held.name))
+        finally:
+            within = False
+    finally:
+        until = time.monotonic() + 5
+        held.cleanup()
+        # A program that is just ending can still write there.
+        while os.path.exists(held.name) and time.monotonic() < until:
+            time.sleep(0.05)
+            held.cleanup()
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
+    if asked:
+        end(asked[0])
+    return given
+
+
 def judge(root: Path, args) -> Answer:
     if args.limit < 1:
         raise Answer(COULD_NOT_JUDGE, f"--limit is {args.limit}, and must be 1 second or more.")
@@ -310,14 +354,16 @@ def judge(root: Path, args) -> Answer:
     files, problem = read(case.tests, set(case.old), lambda f: case.read(case.old[f]))
     if problem:
         raise case.unjudged(problem, NOT_THE_BUILD)
-    with tempfile.TemporaryDirectory(prefix="clerk-judge-", ignore_cleanup_errors=True) as folder:
-        work = os.path.realpath(folder)
+
+    def judge_in(work: str) -> tuple[dict, dict]:
         for name in ("new", "tree", "home", "own", "tmp/0"):
             os.makedirs(f"{work}/{name}")
         shutil.copy(Path(judge_run.__file__).with_name("judge_inside.py"), f"{work}/own")
         place = find_place(case, work)
         isolate(case, place, args.allow_sudo)
-        heard = run(case, place, files)
+        return place, run(case, place, files)
+
+    place, heard = use_folder(judge_in)
     more = case.tell_not_used({case.top, *files})
     return decide(case, heard, [*more, *([WITH_SUDO] if "-n" in place["way"] else [])])
 
