@@ -139,6 +139,7 @@
 !/tools/loop_guard/config.toml
 !/tools/loop_guard/loop-guard.yml
 !/tools/loop_guard/loop-guard-main.yml
+!/tools/loop_guard/loop-turn.yml
 !/tools/main_check/
 !/tools/main_check/*.py
 !/tools/main_check/README.md

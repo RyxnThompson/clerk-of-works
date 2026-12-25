@@ -63,4 +63,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ matrix.pull }}
+          # Show whose turn it is. All three workflows of the guard say so, or none.
+          LOOP_TURN: "on"
         run: python3 -m tools.loop_guard.cli

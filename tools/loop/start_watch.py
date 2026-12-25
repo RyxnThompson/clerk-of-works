@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from tools.loop import ask, story, wait
 from tools.loop.ask import Desk, when
 from tools.loop.start import NOT_READ, ROLES, START_LINE, Card
-from tools.loop_guard import rules
+from tools.loop_guard import rules, turn
 
 WEEK, QUIET = timedelta(days=7), timedelta(hours=4)
 NEVER, LOST = "nothing started", "no pull request"
@@ -129,10 +129,22 @@ def _kinds(card: Card, comments: list[dict], pulls: list[dict]) -> list[Kind]:
             found.append((STOPPED, str(one["id"]), words))
     ready = card.desk.config.labels["ready"]
     for pull in builds:
-        if pull["state"] == "open" and any(label["name"] == ready for label in pull["labels"]):
+        labels = [label["name"] for label in pull["labels"]] if pull["state"] == "open" else []
+        if ready in labels and not _is_told(card.desk, pull["number"]):
             words = f"{pull['html_url']} is ready for you to read and merge."
             found.append((TURN, f"{pull['number']} {pull['head']['sha']}", words))
     return found
+
+
+def _is_told(desk: Desk, number: int) -> bool:
+    """Whether the guard shows on the pull request that it is the owner's turn. It told them."""
+    bodies = [
+        one["body"] or ""
+        for one in desk.comments(number)
+        if (one["user"] or {}).get("login") == desk.config.comment_author
+    ]
+    lines = [body.splitlines() for body in bodies if body.startswith(rules.MARKER)]
+    return any(line.startswith(turn.HIS) for body in lines for line in body)
 
 
 def _why(card: Card, missing: str) -> str:
