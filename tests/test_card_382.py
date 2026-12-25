@@ -293,7 +293,6 @@ class StandInTests(unittest.TestCase):
         comes_true(lambda: child.said.exists() or child.poll() is not None, LONG * 5)
         return child.said.read_text(encoding="utf-8") if child.said.exists() else ""
 
-    @until_built
     def test_e1_a_call_starts_no_python_and_the_command_is_still_a_program(self):
         started = self.place / "started"
         python = self.place / "python"
@@ -577,7 +576,6 @@ class SameTests(unittest.TestCase):
 class BudgetTests(unittest.TestCase):
     """This one runs on Windows too."""
 
-    @until_built
     def test_n5_a_file_over_the_budget_is_named_and_fails_nothing(self):
         self.assertEqual(90, getattr(run_tests, "BUDGET", None), "N5: the budget, in seconds")
         with tempfile.TemporaryDirectory() as made:
