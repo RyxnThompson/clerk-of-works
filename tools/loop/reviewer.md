@@ -60,14 +60,7 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
 
    If the block already shows a higher round than `<round>`, wait for that one instead.
 
-   **If a review has already said `ready` and this round only brought main in, look at the label before you review.** That is so when the block's `cause:` is `main has moved`, or an `another commit` that only merged main, with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, the loop guard gives `loop:ready` back and nobody reviews again. Read both, once a minute for up to 8 minutes, until the first prints `true`:
-
-   ```sh
-   gh api "repos/clerk-of-works-org/clerk-of-works/commits/<full commit>/check-runs?per_page=100" --jq '([.check_runs[] | select(.name != "loop-guard") | .completed_at] | max) as $done | any(.check_runs[]; .name == "loop-guard" and .conclusion == "success" and .started_at > $done)'
-   gh api repos/clerk-of-works-org/clerk-of-works/pulls/<pr> --jq '.head.sha, .labels[].name'
-   ```
-
-   The first is whether the loop guard has run since the checks finished. If it is `true`, and the second shows that commit and `loop:ready`, post nothing and go to step 9 with that commit. In every other case, review it. **That review is the smallest one:** what main changed since the last review, where the two meet, and every step below. Check that `git merge-tree --write-tree <first parent> <second parent>` prints the merge's own tree (`git rev-parse <merge>^{tree}`), and read every line that differs. Where the engineer settled a clash, review those files as new code.
+   **If a review has already said `ready` and this round only brought main in, ask whether it needs a review.** That is so when the block's `cause:` is `main has moved`, or an `another commit` that only merged main, with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, nobody reviews again. Run the command of step 9 once, with a past `<until>` and that commit. It works that out from the facts, so go by its answer, never by a label, a comment or an assignment. If it starts `not yet:`, or `found:` with no `not ready` in it, post nothing and go to step 9 with that commit. In every other case, `could not read:` included, review it. **That review is the smallest one:** what main changed since the last review, where the two meet, and every step below. Check that `git merge-tree --write-tree <first parent> <second parent>` prints the merge's own tree (`git rev-parse <merge>^{tree}`), and read every line that differs. Where the engineer settled a clash, review those files as new code.
 
    **If you skipped the review of a commit and are now waiting for the round after it,** the engineer may be waiting for that review. If the block still shows the old round and commit after 10 minutes, review that commit, with its own round.
 
@@ -138,7 +131,7 @@ false-blocks: <rule: what it blocked: why false; or none>
    ```
 
 8. Then:
-   - `ready`: tell Ryan the pull request is ready for him, in this session, and stay: go to step 9.
+   - `ready`: stay, and go to step 9. Don't assign Ryan or end the draft: the loop guard tells him when it is his turn, and the engineer does while that is not switched on.
    - `changes`: go back to step 4 with `<round>` one higher. The engineer's pull request comment answers your findings. Where it disagrees with evidence, test the evidence.
 9. **After `ready`, ask what happened** at least every 8 minutes, for 3 hours from the newest `ready`. If an event wakes you, run this first: only its answer counts, never the event. `<full commit>` is the commit you reviewed. Leave out `--answered <answered>` while `answers:` is `none`.
 
@@ -148,7 +141,7 @@ false-blocks: <rule: what it blocked: why false; or none>
 
    - **`not yet`:** run it again. After the 3 hours, post one comment on the pull request: that the reviewer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
    - **`merged` or `closed`:** end.
-   - **Only `not ready`, and the link is a review by the loop's account, yours or not, that does not say a readable `changes`:** if you skipped the review at step 4, look at the label again as there, and if it is on, run the command again. If not, post a new review of that commit and round, as in steps 6 and 7, and go to step 8.
+   - **Only `not ready`, and the link is a review by the loop's account, yours or not, that does not say a readable `changes`:** post a new review of that commit and round, as in steps 6 and 7, and go to step 8.
    - **Anything else after `found:`** is the engineer's to act on. Go to step 4 with `<round>` one higher. Each time that says `not yet`, run the command above once with a past `<until>`: `merged` or `closed` ends the loop, and `not yet` means the reason is gone, so carry on here with the round you had.
 10. Stop when one of these is true. The engineer follows these two as well, and stops when no review comes.
    - a third review still says `changes`

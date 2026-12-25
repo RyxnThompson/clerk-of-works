@@ -20,6 +20,10 @@ class Unreadable(Exception):
     """Main, or how the commits compare, could not be read."""
 
 
+class Absent(Unreadable):
+    """It was read, and there is no such thing: an answer, and trying again gives no other."""
+
+
 class History:
     """One main, and the commits compared with it. Nothing is asked for twice, a read that
     failed included: `get` has tried it often enough."""
@@ -35,6 +39,9 @@ class History:
         self._branch = branch
         self._newest = newest  # when the caller has read it already
         self._answers: dict[str, dict | Unreadable] = {}
+        # Whether a read failed. Some answers here are then "no", which is safe for a label, but a
+        # caller that must not mistake it for a real "no" has to look.
+        self.failed = False
         self.clashes = clashes  # whether main can be brought in without a clash; None: not known
 
     def _read(self, path: str) -> dict:
@@ -45,14 +52,16 @@ class History:
                 self._answers[path] = error
         answer = self._answers[path]
         if isinstance(answer, Unreadable):
+            self.failed = self.failed or not isinstance(answer, Absent)
             raise answer
         return answer
 
     def newest(self) -> str:
         """Main's newest commit."""
         if not self._newest:
-            answer = self._read(f"git/ref/heads/{urllib.parse.quote(self._branch)}")
-            self._newest = _commit_in(answer, "object")
+            self._newest = self._commit(
+                f"git/ref/heads/{urllib.parse.quote(self._branch)}", "object"
+            )
         return self._newest
 
     def merge_base(self, one: str, other: str) -> str:
@@ -60,7 +69,7 @@ class History:
         # An id may come from a review's text, and it becomes part of an address.
         if not (_COMMIT.fullmatch(one) and _COMMIT.fullmatch(other)):
             raise Unreadable("not a commit id")
-        return _commit_in(self._read(f"compare/{one}...{other}?per_page=1"), "merge_base_commit")
+        return self._commit(f"compare/{one}...{other}?per_page=1", "merge_base_commit")
 
     def main_held_by(self, commit: str) -> str:
         """The newest commit of main that this commit holds."""
@@ -106,14 +115,17 @@ class History:
             entries = [entry for entry in answer["tree"] if entry["type"] != "tree"]
             return {entry["path"]: (entry["mode"], entry["sha"]) for entry in entries}
         except (KeyError, TypeError) as error:
+            self.failed = True
             raise Unreadable("the list of files has an unexpected shape") from error
 
-
-def _commit_in(answer: dict, key: str) -> str:
-    try:
-        commit = answer[key]["sha"]
-        if _FULL.fullmatch(commit):
-            return commit
-    except (KeyError, TypeError) as error:
-        raise Unreadable("an answer has an unexpected shape") from error
-    raise Unreadable("an answer names no full commit id")
+    def _commit(self, path: str, key: str) -> str:
+        """The commit that one read names."""
+        answer = self._read(path)
+        try:
+            commit = answer[key]["sha"]
+            if _FULL.fullmatch(commit):
+                return commit
+        except (KeyError, TypeError):
+            pass
+        self.failed = True
+        raise Unreadable("an answer names no full commit id")

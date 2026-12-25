@@ -1,0 +1,79 @@
+# Draft, does nothing here. A person must copy to `.github/workflows/loop-turn.yml` to turn it on.
+#
+# Shows whose turn it is on every open pull request, with no agent left running: it runs the loop
+# guard when the checks or main-check end, and by the clock. It does what loop-guard-main.yml does,
+# and also tells the owner of a loop that went quiet.
+#
+# main-check starts on `loop-guard` by name, so this one must keep another name, or the two would
+# start each other for ever. Nothing may start on this one either: GitHub ends a chain of
+# workflows after three.
+name: loop-turn
+
+on:
+  # Risky when a job runs the change. Here none does: each runs the default branch's guard.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [ci, main-check]
+    types: [completed]
+  schedule:
+    - cron: "13,43 * * * *" # what no event says, such as a loop that went quiet
+  workflow_dispatch:
+
+# Nothing by default. Each job asks for what it needs.
+permissions: {}
+
+jobs:
+  open:
+    # main-check is skipped after most runs that wake it, and says nothing new then.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # the list of open pull requests
+      contents: read # the guard's own code
+    outputs:
+      pulls: ${{ steps.open.outputs.pulls }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      # Only whole numbers are printed.
+      - name: List the open pull requests
+        id: open
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pulls="$(python3 -m tools.loop_guard.cli --open)"
+          echo "pulls=$pulls" >> "$GITHUB_OUTPUT"
+
+  loop-guard:
+    needs: open
+    if: needs.open.outputs.pulls != '[]'
+    strategy:
+      fail-fast: false # one that cannot be read does not stop the others
+      matrix:
+        pull: ${{ fromJSON(needs.open.outputs.pulls) }}
+    # The same group as in loop-guard.yml, so one run at a time for each pull request, whatever
+    # started it, and two runs cannot both post a comment.
+    concurrency:
+      group: loop-guard-${{ matrix.pull }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # labels, comments and the assignment, on a pull request
+      issues: write # creates a label the first time it is used
+      contents: read # the guard's own code, main's newest commit, and the files of a commit
+      checks: read # whether CI is green
+    steps:
+      # The guard from the default branch. No pull request code runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Check the loop
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ matrix.pull }}
+          LOOP_TURN: "stuck"
+        run: python3 -m tools.loop_guard.cli
