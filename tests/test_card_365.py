@@ -1,146 +1,273 @@
-"""The card for issue #365 (work/365/card.md), as tests. The card is a trial and builds nothing, so
-all of these pass today and none is marked. They keep the trial away from main, and they hold that
-today's `main-check` lets nothing through a queue.
+"""The card for issue #365 (work/365/card.md), as tests. Each marked test fails today because
+`tools.loop.evidence` has no `carry`; the marks come off in the pull request that builds it.
 
-`main-check` runs as its own process, over a small repository in a temporary folder and a stand-in
-for GitHub on this machine, both from the tests of #364. Nothing reaches the network, so all of it
-runs on Windows too."""
+The command runs over a small repository in a temporary folder. Its steps are stand-ins that count
+their runs, and so is what the platform answers. Nothing reaches the network, so all of it runs on
+Windows too."""
 
-import json
-import re
+import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from tests import test_card_364 as base
+from tools.loop import evidence_steps, wait
+from tools.loop_guard import rules
 
-ROOT = Path(__file__).resolve().parents[1]
-TRIAL = "queue-trial"
+from tests import test_loop_evidence_compare as base
+from tests.test_loop_evidence import TEXT
 
-
-def block(language: str) -> str:
-    """The card's one block in this language, as a person pastes it."""
-    text = (ROOT / "work" / "365" / "card.md").read_text(encoding="utf-8")
-    found = re.findall(rf"(?ms)^```{language}\n(.*?)^```$", text)
-    if len(found) != 1:
-        raise AssertionError(f"the card holds {len(found)} {language} blocks, not one")
-    return found[0]
-
-
-class TrialTests(unittest.TestCase):
-    def rule(self, kind: str) -> dict:
-        found = [one for one in json.loads(block("json"))["rules"] if one["type"] == kind]
-        self.assertEqual(1, len(found), f"one {kind} rule")
-        return found[0]["parameters"]
-
-    def test_n1_the_ruleset_names_the_trial_branch_and_no_other(self):
-        rules = json.loads(block("json"))
-        only = {"ref_name": {"include": [f"refs/heads/{TRIAL}"], "exclude": []}}
-        self.assertEqual(only, rules["conditions"], "N1: which branches the ruleset is for")
-        self.assertEqual(("branch", TRIAL), (rules["target"], rules["name"]), "N1: its name")
-        self.assertEqual("active", rules["enforcement"], "N1: a rule that is off shows nothing")
-        self.assertEqual([], rules["bypass_actors"], "N1: nobody goes round it")
-
-    def test_n1_the_workflow_starts_only_for_the_trial_branch(self):
-        starts = re.findall(r"(?m)^on: (.*)$", block("yaml"))
-        wanted = f"{{pull_request: {{branches: [{TRIAL}]}}, merge_group: {{branches: [{TRIAL}]}}}}"
-        self.assertEqual([wanted], starts, "N1: what starts it")
-
-    def test_n1_the_queue_asks_every_change_to_pass_and_lands_one_at_a_time(self):
-        queue = self.rule("merge_queue")
-        wanted = {"merge_method": "SQUASH", "grouping_strategy": "ALLGREEN"}
-        wanted |= {"min_entries_to_merge": 1, "max_entries_to_merge": 1}
-        self.assertEqual(wanted, {name: queue[name] for name in wanted}, "N1: the queue's settings")
-        self.assertGreaterEqual(queue["max_entries_to_build"], 2, "N1: 0 stops the queue")
-        # The workflow waits up to 15 minutes in the queue. One that takes longer has failed.
-        self.assertGreater(queue["check_response_timeout_minutes"], 25, "N1: time to answer")
-
-    def test_n1_the_trial_asks_for_an_approval_as_main_does(self):
-        asked = self.rule("pull_request")
-        for name in ("dismiss_stale_reviews_on_push", "require_code_owner_review"):
-            self.assertIs(True, asked[name], f"N1: {name}")
-        self.assertIs(True, asked["require_last_push_approval"], "N1: the last push is approved")
-        self.assertEqual(1, asked["required_approving_review_count"], "N1: one approval")
-        self.assertEqual(["squash"], asked["allowed_merge_methods"], "N1: squash only")
-
-    def test_n1_the_required_check_is_the_job_that_the_workflow_runs(self):
-        checks = self.rule("required_status_checks")
-        names = [one["context"] for one in checks["required_status_checks"]]
-        jobs = re.findall(r"(?m)^  (\S+):$", block("yaml").partition("\njobs:\n")[2])
-        self.assertEqual(jobs, names, "N1: or the queue waits for a check that never comes")
-        self.assertIs(False, checks["strict_required_status_checks_policy"], "N1: no rounds")
-
-    def test_n3_the_workflow_can_only_read_and_keeps_no_sign_in(self):
-        text = block("yaml")
-        allowed = re.findall(r"(?m)^ *permissions: (.*)$", text)
-        self.assertEqual(["{contents: read, pull-requests: read}"], allowed, "N3: permissions")
-        self.assertNotIn("write", text, "N3: no right to write anywhere")
-        self.assertNotIn("secrets", text, "N3: no secret")
-        self.assertIn("persist-credentials: false", text, "N3: git keeps no token")
-        used = re.findall(r"uses: (\S+)", text)
-        self.assertEqual(1, len(used), "N3: one action")
-        ours = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        self.assertIn(f"uses: {used[0]} ", ours, "N3: the one that ci.yml already pins")
-
-    def test_n3_nothing_of_a_pull_request_is_pasted_into_a_command(self):
-        for command in re.findall(r"(?ms)run: \|\n(.*?)(?=^      - |\Z)", block("yaml")):
-            self.assertNotIn("${{", command, "N3: values reach the shell as variables")
-
-    def test_n1_the_trials_check_fails_on_the_clash_and_only_there(self):
-        """Or a change that must be thrown out lands, and Ryan is told the wrong thing."""
-        text = block("yaml")
-        for word in ("if:", "continue-on-error"):
-            self.assertIsNone(re.search(rf"(?m)^ *-? *{word}", text), f"N1: {word} hides a failure")
-        last = text.rpartition("run: |\n")[2]
-        lines = [line.strip() for line in last.strip().splitlines()]
-        wanted = ["wait=240", "if [ -e trial/six ]; then wait=900; fi"]
-        wanted += ['if [ "$GITHUB_EVENT_NAME" = merge_group ]; then sleep "$wait"; fi']
-        wanted += ["if [ -e trial/one ] && [ -e trial/two ]; then exit 1; fi"]
-        self.assertEqual(wanted, lines, "N1: the last step")
-
-    def test_n1_an_agent_may_queue_on_the_trial_branch_only(self):
-        text = (ROOT / "work" / "365" / "card.md").read_text(encoding="utf-8")
-        leave = f"**Merging this card is Ryan's leave for T5 and T6, on `{TRIAL}` only.**"
-        self.assertEqual(1, text.count(leave), "N1: what an agent may do")
+until_built = unittest.expectedFailure
+LOOP = Path(__file__).resolve().parents[1] / "tools" / "loop"
+STEPS = ("lint", "check-branch", "evals", "coverage", "base", "mutation", "size", "catches")
+LEFT = "test=ci lint=pass check-branch=pass evals=pass coverage=ci"
+FOUND = "1 of 3 not noticed"  # what the stand-in for the mutation step finds
+OURS, THEIRS = "src/app.py", "src/theirs.py"  # changed by the branch, and by main
+MAIN = "refs/remotes/origin/main"
+DEFINES = (".github/workflows/any.yml", ".mise/config.toml", "pyproject.toml")
 
 
-class QueueCommitTests(base.CardTests):
-    """What today's `main-check` says of a commit that a queue makes from approved work."""
-
-    def setUp(self) -> None:
+class CarryTests(base.CompareCase):
+    def setUp(self):
         super().setUp()
-        self.first = self.repo.change({"src/a.py": "b"})
-        self.second = self.repo.change({"src/new.py": "c"})
+        self.mutated, self.fine, self.checks = 0, True, []
+        change = mock.patch.dict(evidence_steps.STEPS, mutation=self.mutation)
+        change.start()
+        self.addCleanup(change.stop)
+        self.repo.git("checkout", "-q", "-B", "work")
 
-    def queued(self) -> tuple[str, base.GitHub]:
-        """Both changes, one commit each on main. Each pull request is approved and has a pass."""
-        one = self.repo.change({"src/a.py": "b"}, message="first (#7)")
-        both = self.repo.change({"src/new.py": "c"}, parent=one, message="second (#8)")
-        github = base.GitHub(self, self.first)
-        github.pulls.append(github.pulls[0] | {"number": 8, "head": {"sha": self.second}})
-        github.reviews = [base.review("APPROVED", self.first)]
-        return both, github
+    def mutation(self, _):
+        self.mutated += 1
+        return evidence_steps.Outcome(self.fine, "mutate", "out", FOUND, ran_only=True)
 
-    def test_n2_a_queues_commit_gets_no_check_so_the_queue_waits(self):
-        commit, github = self.queued()
-        for options in ((), ("--earlier",)):
-            with self.subTest(options=options):
-                said = self.run_it(commit, github, *options)
-                self.assert_nothing_posted("N2", base.NOTHING, said, github)
+    def read(self, path):
+        """What the platform says: the pull request, or the checks on its newest commit."""
+        if "/check-runs" not in path:
+            return self.answer
+        if isinstance(self.checks, Exception):
+            raise self.checks
+        mine = self.checks if f"commits/{self.head()}/" in path else []
+        return {"total_count": len(mine), "check_runs": mine}
 
-    def test_n2_a_person_who_starts_it_by_hand_gets_no_pass_either(self):
-        commit, github = self.queued()
-        said = self.run_it(commit, github, GITHUB_ACTOR=base.PERSON, **base.BY_HAND)
-        self.assert_nothing_posted("N2", base.NOTHING, said, github)
+    # --- what happens to the branch ---
 
-    def test_n2_the_change_itself_is_still_judged(self):
-        """So that the two above cannot pass because nothing is ever judged."""
-        github = base.GitHub(self, self.first)
-        self.assert_answer("N2", base.PASSES, self.run_it(self.first, github), github, self.first)
+    def save(self, path, text, message="change"):
+        self.repo.stage(path, text)
+        self.repo.git("commit", "-q", "-m", message)
 
+    def main_moves(self, path=THEIRS, text="y = 1\n"):
+        """Main gets a commit of its own, and the branch does not have it yet."""
+        self.repo.git("checkout", "-q", "--detach", MAIN)
+        self.save(path, text)
+        self.repo.git("update-ref", MAIN, "HEAD")
+        self.repo.git("checkout", "-q", "work")
 
-# Its own tests belong to #364, and would run a second time here.
-for _name in [name for name in dir(base.CardTests) if name.startswith("test_")]:
-    setattr(QueueCommitTests, _name, None)
+    def bring_in(self, *options):
+        self.repo.git("merge", "-q", "--no-edit", *options, MAIN)
+
+    def handed_over(self):
+        """The commit that was handed over, with every step measured on it."""
+        self.measure(*STEPS)
+        return self.head()
+
+    # --- what is asked ---
+
+    def carry(self, line, source):
+        try:
+            return self.call("carry", "--from", source)
+        except SystemExit:
+            return self.fail(f"{line}: the command does not take `carry --from <commit>`")
+
+    def assert_refused(self, line, source, *words):
+        """Nothing is carried, and both long steps then run as usual."""
+        code, out, err = self.carry(line, source)
+        self.assertEqual((2, ""), (code, out), f"{line}: refused, and nothing on standard output")
+        self.assertTrue(err.startswith("evidence: refused: nothing is carried"), f"{line}: {err}")
+        for word in words:
+            self.assertIn(word, err, f"{line}: why")
+        for step in ("coverage", "mutation"):
+            self.assertIn("| did not run |", self.row(step), f"{line}: {step}")
+        before = self.runs(), self.mutated
+        self.measure("coverage", "mutation")
+        self.assertEqual((before[0] + 1, before[1] + 1), (self.runs(), self.mutated), line)
+
+    def block(self):
+        return rules.blocks_in(self.call(*TEXT)[1], "loop-report")[0]
+
+    def described(self, **changed):
+        """The pull request's description, with the block that `text` writes."""
+        return base.described(self.block() | {"head": self.head()} | changed)
+
+    def settings(self, line):
+        file = LOOP / "carry.toml"
+        self.assertTrue(file.is_file(), f"{line}: tools/loop/carry.toml holds every name")
+        return tomllib.loads(file.read_text(encoding="utf-8"))
+
+    # --- the card ---
+
+    @until_built
+    def test_e1_a_round_that_only_brought_main_in_runs_neither_long_step_again(self):
+        source = self.handed_over()
+        self.main_moves()
+        self.bring_in()
+        code, out, _ = self.carry("E1", source)
+        wanted = f"ci: coverage, test\ncarried: mutation from {source}\n"
+        self.assertEqual((0, wanted), (code, out), "E1: what it says")
+        before = self.runs(), self.mutated
+        self.measure("coverage", "mutation")
+        self.assertEqual(before, (self.runs(), self.mutated), "E1: neither runs again")
+        self.measure("lint", "check-branch", "evals", "base", "size", "catches")
+        self.assertGreater(self.runs(), before[0], "E1: the short steps do run")
+        self.assertIn(source, self.row("mutation"), "E1: the text names the commit")
+        self.assertIn(FOUND, self.row("mutation"), "E1: and what was found there")
+        fields = self.block()
+        self.assertEqual(LEFT, fields["gates"], "E1: the gates")
+        self.assertEqual(f"mutation from {source}", fields["carried"], "E1: the field")
+
+    @until_built
+    def test_n1_a_round_that_did_anything_else_runs_everything(self):
+        source = self.handed_over()
+        start = self.head(MAIN)
+
+        def another_commit():
+            self.main_moves()
+            self.bring_in()
+            self.save("src/more.py", "z = 1\n")
+
+        def a_merge_that_changes_a_line():
+            self.main_moves()
+            self.bring_in("--no-commit")
+            self.save(THEIRS, "y = 2\n")
+
+        def the_same_file():
+            self.main_moves(OURS, "x = 1\n")  # alike on both sides, so git sees no clash
+            self.bring_in()
+
+        def rebased():
+            self.main_moves()
+            self.repo.git("rebase", "-q", MAIN)
+
+        def main_not_moved():
+            self.commit()
+
+        every = (another_commit, a_merge_that_changes_a_line, the_same_file, rebased)
+        for case in (*every, main_not_moved):
+            with self.subTest(case.__name__):
+                self.repo.git("update-ref", MAIN, start)
+                self.repo.git("checkout", "-q", "-B", "work", source)
+                case()
+                self.assert_refused(f"N1 {case.__name__}", source)
+
+    @until_built
+    def test_n2_a_step_that_did_not_pass_before_is_not_carried(self):
+        for case in ("nothing measured", "only coverage", "mutation failed"):
+            with self.subTest(case):
+                self.commit(case)
+                self.fine = case != "mutation failed"
+                if case != "nothing measured":
+                    self.measure("coverage")
+                if case == "mutation failed":
+                    self.measure("mutation")
+                source, self.fine = self.head(), True
+                self.main_moves(text=f"# {case}\n")
+                self.bring_in()
+                self.assert_refused(f"N2 {case}", source, source)
+
+    @until_built
+    def test_n2_a_commit_that_cannot_be_read_is_no_reason_to_carry(self):
+        self.handed_over()
+        self.main_moves()
+        self.bring_in()
+        self.assert_refused("N2", base.OTHER)
+
+    @until_built
+    def test_n3_a_branch_that_changes_its_own_ci_runs_everything(self):
+        for path in DEFINES:
+            with self.subTest(path):
+                self.repo.git("checkout", "-q", "-B", "work", MAIN)
+                self.save(path, "# mine\n")
+                source = self.handed_over()
+                self.main_moves(text=f"# {path}\n")
+                self.bring_in()
+                self.assert_refused("N3", source, path)
+
+    @until_built
+    def test_n4_what_is_left_to_ci_counts_only_once_ci_passed_it_on_this_commit(self):
+        source = self.handed_over()
+        self.main_moves()
+        self.bring_in()
+        self.assertEqual(0, self.carry("N4", source)[0], "N4: carried")
+        self.measure(*STEPS)
+        shown_by = self.settings("N4")["ci"]
+        body = self.described()
+
+        def look(ends, *more):
+            """`compare`, with every check that the settings name, passed unless told otherwise."""
+            self.pull(body)
+            names = {name for names in shown_by.values() for name in names}
+            ends = [(name, ends.get(name, "success")) for name in sorted(names)] + list(more)
+            self.checks = [{"name": name, "status": "completed", "conclusion": end}
+                           for name, end in ends if end != "gone"]  # fmt: skip
+            code, out, _ = self.call("compare", "--pull", "6")
+            return code, dict(line.split(": ", 1) for line in out.splitlines())
+
+        code, said = look({})
+        self.assertEqual(0, code, f"N4: every check passed: {said}")
+        self.assertTrue(said["carried"].startswith("matches"), "N4: the field is compared")
+        for gate in ("test", "coverage"):
+            name = shown_by[gate][0]
+            for end in (None, "failure", "skipped", "neutral", "cancelled", "gone"):
+                with self.subTest(gate=gate, end=end):
+                    code, said = look({name: end})
+                    self.assertEqual(1, code, f"N4: {name} ended {end}")
+                    self.assertFalse(said[gate].startswith("matches"), f"N4: {said[gate]}")
+                    self.assertIn(name, said[gate], "N4: it names the check")
+            self.assertEqual(1, look({}, (name, "failure"))[0], f"N4: one of two {name} failed")
+        self.checks = wait.ReadError("no answer")
+        self.assertEqual(2, self.call("compare", "--pull", "6")[0], "N4: checks not readable")
+
+    @until_built
+    def test_n5_a_carried_result_is_always_from_where_it_was_measured(self):
+        source = self.handed_over()
+        self.main_moves()
+        self.bring_in()
+        self.assertEqual(0, self.carry("N5", source)[0], "N5: the first catch-up")
+        between = self.head()
+        self.main_moves("src/again.py")
+        self.bring_in()
+        self.assert_refused("N5", between, source)
+
+    @until_built
+    def test_e2_a_second_catch_up_carries_from_the_same_commit(self):
+        source = self.handed_over()
+        for name in ("one", "two"):
+            self.main_moves(f"src/{name}.py")
+            self.bring_in()
+            self.assertEqual(0, self.carry("E2", source)[0], f"E2: catch-up {name}")
+            self.assertEqual(f"mutation from {source}", self.block()["carried"], "E2: from where")
+
+    @until_built
+    def test_n6_the_code_names_no_platform_and_the_engineer_is_told_of_the_command(self):
+        settings = self.settings("N6")
+        text = "\n".join(file.read_text(encoding="utf-8") for file in LOOP.glob("evidence*.py"))
+        names = {name for names in settings["ci"].values() for name in names}
+        # A name of one word may be an ordinary word in the code too.
+        for name in (".github", *(name for name in names if " " in name)):
+            self.assertFalse(name in text, f"N6: {name} belongs in the settings")
+        told = (LOOP / "engineer.md").read_text(encoding="utf-8")
+        self.assertIn("tools.loop.evidence carry --checkout <path> --from", told, "N6: step 14")
+
+    @until_built
+    def test_s1_a_reviewer_who_ran_every_step_can_still_compare(self):
+        self.handed_over()
+        self.pull(self.described(gates=LEFT, carried=f"mutation from {base.OTHER}"))
+        code, out, _ = self.call("compare", "--pull", "6")
+        self.assertEqual(0, code, f"S1: what ran here is worth more: {out}")
+
+    def test_s2_a_round_that_carries_nothing_is_written_as_today(self):
+        self.handed_over()
+        fields = self.block()
+        self.assertEqual(base.GATES, fields["gates"], "S2: the gates")
+        self.assertNotIn("carried", fields, "S2: no new field")
 
 
 if __name__ == "__main__":
