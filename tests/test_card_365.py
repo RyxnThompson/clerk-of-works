@@ -19,6 +19,8 @@ from tests.test_loop_evidence import TEXT
 until_built = unittest.expectedFailure
 LOOP = Path(__file__).resolve().parents[1] / "tools" / "loop"
 STEPS = ("lint", "check-branch", "evals", "coverage", "base", "mutation", "size", "catches")
+REVIEWER = STEPS[:5]  # what reviewer.md has a reviewer run
+SHOWN = "matches: only main was added since; the result itself was not measured here"
 LEFT = "test=ci lint=pass check-branch=pass evals=pass coverage=ci"
 FOUND = "1 of 3 not noticed"  # what the stand-in for the mutation step finds
 OURS, THEIRS = "src/app.py", "src/theirs.py"  # changed by the branch, and by main
@@ -111,6 +113,14 @@ class CarryTests(base.CompareCase):
         """The pull request's description, with the block that `text` writes."""
         return base.described(self.block() | {"head": self.head()} | changed)
 
+    def claimed(self, source):
+        """What `compare` says of a block whose mutation result is from this commit."""
+        self.pull(self.described(gates=LEFT, carried=f"mutation from {source}"))
+        code, out, _ = self.call("compare", "--pull", "6")
+        said = dict(line.split(": ", 1) for line in out.splitlines())
+        self.assertIn("carried", said, "S1: `compare` checks the field")
+        return code, said
+
     def settings(self, line):
         file = LOOP / "carry.toml"
         self.assertTrue(file.is_file(), f"{line}: tools/loop/carry.toml holds every name")
@@ -126,6 +136,7 @@ class CarryTests(base.CompareCase):
         code, out, _ = self.carry("E1", source)
         wanted = f"ci: coverage, test\ncarried: mutation from {source}\n"
         self.assertEqual((0, wanted), (code, out), "E1: what it says")
+        self.assertEqual((0, wanted), self.carry("E1", source)[:2], "E1: and again, if asked twice")
         before = self.runs(), self.mutated
         self.measure("coverage", "mutation")
         self.assertEqual(before, (self.runs(), self.mutated), "E1: neither runs again")
@@ -136,6 +147,7 @@ class CarryTests(base.CompareCase):
         fields = self.block()
         self.assertEqual(LEFT, fields["gates"], "E1: the gates")
         self.assertEqual(f"mutation from {source}", fields["carried"], "E1: the field")
+        self.assertEqual(0, self.call(*TEXT)[0], "E1: the text is whole")
 
     @until_built
     def test_n1_a_round_that_did_anything_else_runs_everything(self):
@@ -219,6 +231,8 @@ class CarryTests(base.CompareCase):
                 self.main_moves(text=f"# {change.__name__} {path}\n")
                 self.bring_in()
                 self.assert_refused("N3", source, path)
+                said = self.claimed(source)[1]["carried"]
+                self.assertFalse(said.startswith("matches"), f"N3: a reviewer sees it too: {said}")
 
     @until_built
     def test_n4_what_is_left_to_ci_counts_only_once_ci_passed_it_on_this_commit(self):
@@ -245,15 +259,15 @@ class CarryTests(base.CompareCase):
         self.assertTrue(said["carried"].startswith("matches"), "N4: the field is compared")
         named = [(gate, name) for gate in ("test", "coverage") for name in shown_by[gate]]
         for gate, name in named:
-            for end in (None, "failure", "skipped", "neutral", "cancelled", "gone"):
+            for end in (None, "failure", "skipped", "neutral", "cancelled", "timed_out", "gone"):
                 with self.subTest(gate=gate, name=name, end=end):
                     code, said = look({name: end})
                     self.assertEqual(1, code, f"N4: {name} ended {end}")
                     self.assertFalse(said[gate].startswith("matches"), f"N4: {said[gate]}")
                     self.assertIn(name, said[gate], "N4: it names the check")
             self.assertEqual(1, look({}, (name, "failure"))[0], f"N4: one of two {name} failed")
-        untrue = {"gates": LEFT.replace("=ci", "=pass"), "carried": f"mutation from {base.OTHER}"}
-        for field, value in untrue.items():
+        others = (("gates", LEFT.replace("=ci", "=pass")), ("carried", None))
+        for field, value in (*others, ("carried", f"mutation from {base.OTHER}")):
             body = self.described(**{field: value})
             self.assertEqual(1, look({})[0], f"N4: the block may not say {field}: {value}")
         self.checks = wait.ReadError("no answer")
@@ -288,25 +302,37 @@ class CarryTests(base.CompareCase):
         # A name of one word may be an ordinary word in the code too.
         for name in (".github", *(name for name in names if " " in name)):
             self.assertFalse(name in text, f"N6: {name} belongs in the settings")
+        self.assertEqual(1, text.count("check-runs"), "N6: one place asks for a commit's checks")
         told = (LOOP / "engineer.md").read_text(encoding="utf-8")
         self.assertIn(
             "tools.loop.evidence carry --checkout <path> --from <full commit>)", told, "N6: step 14"
         )
 
     @until_built
-    def test_s1_a_reviewer_who_ran_every_step_can_still_compare(self):
-        self.handed_over()
-        self.pull(self.described(gates=LEFT, carried=f"mutation from {base.OTHER}"))
-        code, out, _ = self.call("compare", "--pull", "6")
-        self.assertEqual(0, code, f"S1: what ran here is worth more: {out}")
+    def test_s1_a_reviewer_who_carried_nothing_can_check_the_claim(self):
+        start = self.head()
+        self.commit()
+        source = self.head()
+        self.main_moves()
+        self.bring_in()
+        for steps in (REVIEWER, STEPS):  # a reviewer runs no mutation, but may
+            self.measure(*steps)
+            code, said = self.claimed(source)
+            self.assertEqual((0, SHOWN), (code, said["carried"]), f"S1: true, after {steps}")
+            for false in (base.OTHER, self.head(), self.head(MAIN)):
+                code, said = self.claimed(false)
+                self.assertEqual(1, code, f"S1: untrue, after {steps}: {said}")
+                self.assertFalse(said["carried"].startswith("matches"), f"S1: {said}")
+        self.save("src/more.py", "z = 1\n")
+        self.measure(*REVIEWER)
+        for false in (source, start):
+            self.assertEqual(1, self.claimed(false)[0], "S1: more than main was added")
         self.commit()
         self.stand_in("sys.exit(1)")
         self.measure(*STEPS)
-        self.pull(self.described(gates=LEFT))
-        out = self.call("compare", "--pull", "6")[1]
-        said = dict(line.split(": ", 1) for line in out.splitlines())
+        said = self.claimed(source)[1]
         for gate in ("test", "coverage"):
-            self.assertFalse(said[gate].startswith("matches"), f"S1: {gate} failed here: {out}")
+            self.assertFalse(said[gate].startswith("matches"), f"S1: {gate} failed here: {said}")
 
     def test_s2_a_round_that_carries_nothing_is_written_as_today(self):
         self.handed_over()
