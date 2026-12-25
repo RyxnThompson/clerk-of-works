@@ -20,7 +20,6 @@ from clerk_of_works import caught, cli, git, security
 from clerk_of_works.config import CONFIG_PATH, load
 from tests.helpers import TempRepo
 
-until_built = unittest.expectedFailure
 real = unittest.skipIf(shutil.which("semgrep") is None, "Semgrep is not installed")
 
 # The fixed words on the card. A test reads no others.
@@ -145,7 +144,6 @@ class Card(unittest.TestCase):
 class FlawsTests(Card):
     """N1 and N2: which flaw belongs to a change."""
 
-    @until_built
     def test_n1_a_flaw_over_several_lines(self):
         old = 'r = eval(\n    "1"\n)\n'
         flawed = "r = eval(\n    a\n    + b\n)\n"  # a flaw before, and the change edits inside it
@@ -160,7 +158,6 @@ class FlawsTests(Card):
         places = ("end.py:2", "middle.py:1", "inside.py:1", "cut.py:2")
         self._finds("N1", self._change(before, after), *places)
 
-    @until_built
     def test_n1_a_flaw_made_elsewhere_in_the_file(self):
         before = {
             "deleted.py": "check(v)\nrun(v)\n",
@@ -178,7 +175,6 @@ class FlawsTests(Card):
         places = ("deleted.py:1", "edited.py:3", "moved.py:3", "swapped.py:7")
         self._finds("N1", self._change(before, after), *places)
 
-    @until_built
     def test_n1_a_file_the_scanner_did_not_read_before(self):
         text = "#!/usr/bin/env python3\n" + FLAW
         old = "z = 1\n" * 9
@@ -216,7 +212,6 @@ class FlawsTests(Card):
 class ReadingTests(Card):
     """N3, N4 and N7, with the real scanner."""
 
-    @until_built
     def test_n3_a_file_that_was_not_read_is_named(self):
         warned = {
             "a.pyw": FLAW,
@@ -246,7 +241,6 @@ class ReadingTests(Card):
             self._names("N3", said, "a.sql", "notice")
             self.assertEqual(said[0], 0, "N3")
 
-    @until_built
     def test_n4_a_person_can_accept_a_file_that_cannot_be_read(self):
         repo = self._repo({}, config=WARNINGS_FAIL)
         self._write(repo, {"a.py": UNPARSED})
@@ -278,7 +272,6 @@ class ReadingTests(Card):
         self.assertIn("a.py:1 [accepted] security-scan", said[1], "N4")
         self._finds("N4", said, "a.py:2")
 
-    @until_built
     def test_n4_old_lines_that_cannot_be_read_only_give_a_notice(self):
         after = {"a.py": UNPARSED + "z = 1\n"}
         said = self._change({"a.py": UNPARSED}, after, config=WARNINGS_FAIL)
@@ -290,7 +283,6 @@ class ReadingTests(Card):
         self._names("N3", said, "a.py", "warn")
         self.assertEqual(said[0], 1, f"N3: {said[1]}")
 
-    @until_built
     def test_n7_a_link_or_a_submodule_does_not_stop_the_scan(self):
         repo = self._repo({})
         head = repo.git("rev-parse", "HEAD").strip()
@@ -317,14 +309,12 @@ class StandInTests(Card):
         changes = git.collect(repo.root, "base", "main")
         return security.scan(load(repo.root), changes, run=_stand_in(*reports), required=True)
 
-    @until_built
     def test_n1_an_old_version_that_cannot_be_scanned_is_not_a_pass(self):
         report = {"results": [_result("a.py", 2)], "errors": []}
         found = self._scan({"a.py": "a\nb\n"}, {"a.py": "c\nb\n"}, report, None)
         said = [(f.rule, f.severity) for f in found if NOT_FINISHED in f.message]
         self.assertEqual(said, [("security-scan", "block")], "N1")
 
-    @until_built
     def test_n3_every_file_the_scanner_gave_up_on_is_named(self):
         whole = {"type": "Other syntax error", "message": "Other syntax error", "path": "b.py"}
         errors = [_unparsed("a.py", 2), whole, {"message": "a rule timed out"}]
@@ -341,7 +331,6 @@ class StandInTests(Card):
         said = [(f.path, f.severity, f"{f.rule}: {f.message}"[: len(NOT_READ)]) for f in found]
         self.assertEqual(said, [("b.js", "notice", NOT_READ)], "N3")
 
-    @until_built
     def test_n3_lines_that_were_not_read_and_who_can_cure_them(self):
         kept = "a\n" * 9
         repo = self._repo({".gitattributes": "hidden.py binary\n", "hidden.py": kept})
@@ -398,7 +387,6 @@ class SettingTests(Card):
         self.enterContext(mock.patch.dict(os.environ, {"PATH": path}))
         return repo
 
-    @until_built
     def test_n5_a_warning_fails_ci_where_the_project_says_so(self):
         code, out = _clerk(self._warned(WARNINGS_FAIL), "scan", "--base", "main")
         self.assertEqual((code, "a.py:1 [warn] security-issue" in out), (1, True), f"N5: {out}")

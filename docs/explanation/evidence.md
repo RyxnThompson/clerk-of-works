@@ -173,3 +173,21 @@ The measurement, research and reproducible script are recorded here so
 future reviews can build on evidence rather than assumption. The remaining
 step from #105 is to measure the acted-on rate for high-firing checks
 (duplication, untested-change).
+
+## Secrets without quotes: December 2026 (#134)
+
+A password with no quotes in a YAML or settings file was not caught. The hard part is telling a secret from its name, such as `my-app-db-credentials`. These ways were tried on 20 made-up secrets of the usual shapes and 40 honest lines:
+
+| Way tried, without quotes                      | Caught, of 20 | Blocked wrongly, of 40 |
+| ---------------------------------------------- | ------------- | ---------------------- |
+| The test for quoted values                     | 19            | 35                     |
+| The same, less a list of known references      | 16            | 14                     |
+| A letter and a digit                           | 14            | 12                     |
+| More randomness                                | 10            | 22                     |
+| **Not only words and short numbers (chosen)**  | **16**        | **0**                  |
+
+The chosen way was tuned on these lines, so they flatter it. On a fresh reviewer's lines a trial version first caught 22 of 25 and wrongly blocked 2 of 43.
+
+**What it costs.** In 36,471 settings files from 123 public packages, the trial version blocked 132 (132 / 36,471 = 3.6 in 1,000), nearly all passwords in test data. The rules before it block 647 (17.7 in 1,000). The 3.6 is for values without quotes only, not for URLs, private keys or files forbidden by name.
+
+**What it gives up.** A pass phrase without quotes looks the same as a name, so it gets through, as it did before. Warning about both would fire on about 6 files in 1,000, nearly all names.

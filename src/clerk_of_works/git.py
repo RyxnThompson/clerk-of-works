@@ -502,9 +502,10 @@ class GitTimeout(GitError):
     pass
 
 
-def _plumb(root: Path, *args: str, data: bytes | None = None) -> bytes:
+def _plumb(root: Path, *args: str, data: bytes | None = None, highest: int = 0) -> bytes:
     """Output of a git command the inventory depends on. Any failure is an error, never
-    empty output. GIT_INDEX_FILE stays: `git commit <path>` commits a temporary index."""
+    empty output: an exit code over ``highest``, as some commands answer with a 1.
+    GIT_INDEX_FILE stays: `git commit <path>` commits a temporary index."""
     env = {name: value for name, value in os.environ.items() if name not in _DIFF_VARIABLES}
     # Optional locks: looking into a submodule must not refresh the index it has.
     env.update(_REAL_OBJECTS, GIT_OPTIONAL_LOCKS="0")
@@ -514,7 +515,7 @@ def _plumb(root: Path, *args: str, data: bytes | None = None) -> bytes:
         )
     except subprocess.TimeoutExpired:
         raise GitTimeout(f"git {args[0]} timed out after {_TIMEOUT}s") from None
-    if proc.returncode != 0:
+    if not 0 <= proc.returncode <= highest:
         lines = proc.stderr.decode("utf-8", "replace").strip().splitlines()
         # A filter's own output comes first; what git says about it is the reason.
         said = [line for line in lines if line.startswith(("fatal:", "error:"))] or lines
@@ -719,6 +720,22 @@ def _compare(root: Path, pair: _Pair) -> FileChange:
     if len(parsed) != 1:
         raise GitError("git diff printed a patch that cannot be read")
     return parsed[0]
+
+
+Hunk = tuple[int, int, int, int]
+_HUNK_SIZES = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
+
+
+def hunks(root: Path, old: Path, new: Path) -> list[Hunk]:
+    """Where two files differ, whatever git thinks they hold: (first old line, how many,
+    first new line, how many). With none on a side, its line is the one before the gap.
+    Line ends do not count: a working folder can have others than git stores."""
+    if not (old.is_file() and new.is_file()):  # git answers 1 then, as for a difference
+        raise GitError("a file to compare is not there")
+    same = ("--no-index", "--ignore-cr-at-eol")
+    out = _plumb(root, "diff", *_PINNED, *same, "--", str(old), str(new), highest=1)
+    found = _HUNK_SIZES.findall(out)
+    return [(int(a), int(b or 1), int(c), int(d or 1)) for a, b, c, d in found]
 
 
 def _object_ids(entry: Entry) -> list[str]:
