@@ -263,7 +263,7 @@ class ClaimTests(CarryCase):
             "first": [failed, *good],
             "last": [*good, failed],
             "running": [*good, running],
-            "second page": [*others, *good, failed],
+            "second page": [*good, *others, failed],
         }
         wanted = (1, "NOT PASSED by CI on this commit: clerk")
         for case, self.checks in cases.items():
@@ -328,6 +328,8 @@ class RuleTests(CarryCase):
 
         def run(root, *words, **options):
             if "ls-tree" in words:
+                if not options.get("check", True):
+                    return ""  # as git.run does then
                 raise evidence_carry.git.GitError("broken")
             return real(root, *words, **options)
 
