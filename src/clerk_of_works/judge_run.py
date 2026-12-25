@@ -15,6 +15,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,9 @@ SHELL, IS_PYTHON = re.compile(r"(ba|da|k|z)?sh"), re.compile(r"python[\d.]*")
 # Python's words, joined by NUL: options but for -I and -c, then a module or a script, and the rest.
 PYTHON_RUNS = r"(?s)(?:--c[^\0]+s\0[^\0]*\0|--[^\0]+\0|-[^-\0ImcWX]*(?:[WX]\0?[^\0]*)?\0)*"
 PYTHON_RUNS += r"(?:-[^-\0ImcWX]*m\0?([^\0]*)|(?:--\0|(?!-))([^\0]+))(.*)"
+# Options of `env` that take a value, and what can stand in a shell before a command.
+ENV_TAKES = re.compile(r"(?s)-[i0v]*([uCa])(.*)|--([uca])[^=]*(=.*)?")
+BEFORE = re.compile(r"|[{!]|\w+=.*|if|then|elif|else|while|until|do|time|command|builtin", re.S)
 CANNOT = ("preexec_fn", "pass_fds", "user", "group", "extra_groups", "umask")
 PASSED_ON = ("bufsize", "universal_newlines", "encoding", "errors", "text", "pipesize")
 
@@ -86,21 +90,47 @@ exec setpriv {user} --no-new-privs --bounding-set=-all --inh-caps=-all -- env -i
     return [*place["way"], *NEW, "/bin/sh", "-c", "\n".join(steps), "sh", *env, *inside]
 
 
+def go_to(folders: list[str], to: str) -> list[str]:
+    """`folders`, and each one that `to` leads to from there."""
+    found = (os.path.realpath(os.path.join(folder, to)) for folder in folders)
+    return list(dict.fromkeys([*folders, *filter(os.path.isdir, found)]))
+
+
+def find_env_folder(words: list[str]) -> str:
+    """The folder that `env` goes to, given these words, or ""."""
+    to, left = "", iter(words)
+    for word in left:
+        if word and word[0] != "-" and "=" not in word:
+            break
+        if takes := ENV_TAKES.fullmatch(word):
+            value = takes[2] or (takes[4] or "")[1:] or next(left, "")
+            to = value if (takes[1] or takes[3]) in "Cc" else to
+    return to
+
+
 def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
     """The file or folder in `tests` that this command runs as a program without `python -I`, or "".
-    A path starts at one of `folders`. What a shell works out for itself is not seen."""
-    runs = words[:1]
+    A path starts at one of `folders`, or where the command goes from there. What a shell works out
+    for itself is not seen."""
+    runs = list(itertools.dropwhile(BEFORE.fullmatch, words))[:1]
     for at, word in enumerate(words):
         left, name = words[at + 1 :], os.path.basename(word)
-        ends_at = os.path.basename(os.path.realpath(os.path.join(folders[0], word)))
+        ends_at = [os.path.basename(os.path.realpath(os.path.join(x, word))) for x in folders]
         ran = re.match(PYTHON_RUNS, "\0".join(left))
-        if SHELL.fullmatch(name):
-            text = [x for option, x in itertools.pairwise(left) if re.fullmatch(r"-\w*c", option)]
-            for command in re.split(r"[;&|()<>\n]", text[0]) if text else ():
-                said = [x for x in re.split(r"[\s'\"]+", command) if x != "exec" and "=" not in x]
-                runs.append(find_own_program([x for x in said if x], folders, tests))
-            runs = [*runs, *[x for x in left if x[:1] not in ("-", "+")][: not text]]
-        elif ran and any(map(IS_PYTHON.fullmatch, (name, ends_at))):
+        if word.startswith("PYTHONPATH="):
+            for path in word.split("=", 1)[1].split(":"):
+                folders = go_to(folders, path)
+        elif SHELL.fullmatch(name):
+            at_c = next((n for n, x in enumerate(left) if re.fullmatch(r"-\w*c", x)), len(left))
+            text = [x for x in left[at_c:] if x[:1] not in ("-", "+")][:1]
+            runs += [x for x in left[:at_c] if x[:1] not in ("-", "+")][:1]
+            for command in re.split(r"[;&|()<>\n]", text[0].replace("\\\n", " ")) if text else ():
+                said = [x for x in re.split(r"[\s'\"]+", command) if x and x != "exec"]
+                first, *more = [*itertools.dropwhile(BEFORE.fullmatch, said), ""]
+                for to in [x for x in more if x[:1] not in ("-", "")][: first in ("cd", "pushd")]:
+                    folders = go_to(folders, to)
+                runs.append(find_own_program(said, folders, tests))
+        elif ran and any(map(IS_PYTHON.fullmatch, (name, *ends_at))):
             module, script, more = ran.groups(default="")
             # Python's own modules are given what to run: `unittest tests.x.Card` runs tests/x.py.
             more = more.split("\0") if module.split(".")[0] in sys.stdlib_module_names else []
@@ -108,9 +138,12 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
             ends = (".py", "/__init__.py", "/__main__.py")
             runs += [script, *more, *("/".join(x) + end for x in parts if x for end in ends)]
         elif name in ("env", "timeout", "nice", "nohup", "setsid"):
-            runs += [x for x in left if "/" in x and "=" not in x][:1]
-            cut = r"[\s'\"=]+|^-\w*S"  # `env -S` has a whole command in one word
-            runs += [find_own_program(re.split(cut, x), folders, tests) for x in left if " " in x]
+            cut = r"[\s'\"]+|^-\w*S|^--s[^=]*="  # `env -S` has a whole command in one word
+            apart = [re.split(cut, x) if " " in x else [x] for x in left]
+            to = find_env_folder([*itertools.chain(*apart)]) if name == "env" else ""
+            folders = go_to(folders, to) if to else folders
+            runs += [x for x in left if "/" in x and "=" not in x and x[0] != "-" and x != to][:1]
+            runs += [find_own_program(x, folders, tests) for x in apart if len(x) > 1]
     paths = (os.path.realpath(os.path.join(top, x)) for x in filter(None, runs) for top in folders)
     return next((p for p in paths if Path(p).is_relative_to(tests) and os.path.exists(p)), "")
 
@@ -118,11 +151,12 @@ def find_own_program(words: list[str], folders: list[str], tests: str) -> str:
 def find_children(pid: int) -> list[int]:
     """The programs below `pid` that have not ended, nearest first."""
     below: dict[int, list[int]] = {}
-    for entry in Path("/proc").glob("[0-9]*/stat"):
+    for one in filter(str.isdecimal, os.listdir("/proc")):  # `glob` fails if one ends meanwhile
         with contextlib.suppress(OSError):
-            state, above = entry.read_text(errors="replace").rsplit(")", 1)[1].split()[:2]
+            stat = Path(f"/proc/{one}/stat").read_text(errors="replace")
+            state, above = stat.rsplit(")", 1)[1].split()[:2]
             if state != "Z":
-                below.setdefault(int(above), []).append(int(entry.parent.name))
+                below.setdefault(int(above), []).append(int(one))
     found = [pid]
     for one in found:
         found += sorted(below.get(one, []))
@@ -149,18 +183,30 @@ def end_children(pid: int) -> None:
         time.sleep(0.02)
 
 
-def open_line(said: str) -> int:
-    """Where judge_inside, given the new folder `said`, will say how its program started."""
+def open_line(said: str) -> socket.socket:
+    """Where judge_inside, given the new folder `said`, will say how its program started. A socket,
+    because no program can hold this end of it: when this process has gone, the other end knows."""
     os.makedirs(said)
-    os.mkfifo(f"{said}/status", 0o600)
-    return os.open(f"{said}/status", os.O_RDONLY | os.O_NONBLOCK)
+    line = socket.socket(socket.AF_UNIX)
+    folder = os.open(said, os.O_PATH)
+    try:
+        line.bind(f"/proc/self/fd/{folder}/status")  # a socket's own path must be short
+    finally:
+        os.close(folder)
+    line.listen()
+    line.setblocking(False)
+    return line
 
 
-def hear(line: int) -> list[str]:
-    """The whole lines that were said on `line`, which is then closed."""
-    with open(line, "rb") as said:
-        heard = (said.read() or b"").decode(errors="replace").split("\n")[:-1]
-    return heard or ["setting up failed"]
+def hear(line: socket.socket) -> list[str]:
+    """The whole lines that were said on `line`, which is then closed. Only who came first is heard:
+    judge_inside, which starts its program after that."""
+    heard = b""
+    with line, contextlib.suppress(OSError), line.accept()[0] as first:
+        first.setblocking(False)
+        while more := first.recv(4096):
+            heard += more
+    return heard.decode(errors="replace").split("\n")[:-1] or ["setting up failed"]
 
 
 class Judge:
@@ -251,7 +297,7 @@ class Isolated(REAL):
     """`subprocess.Popen`, for a program that must not reach this process."""
 
     judge: Judge
-    line = -1
+    line = None
 
     def __init__(self, *args, **options):
         asked = PARAMETERS.bind(*args, **options).arguments
@@ -311,10 +357,10 @@ class Isolated(REAL):
     @property
     def returncode(self) -> int | None:
         """The program's own exit code, by what judge_inside said of it."""
-        if self.code is None or self.line < 0:
+        if self.code is None or self.line is None:
             return self.code
         first, *more = hear(self.line)
-        self.line = -1
+        self.line = None
         if first != "started" and not self.signalled:
             words = self.args if isinstance(self.args, (str, bytes)) else next(iter(self.args))
             self.judge.say("stopped", why=f"starts {words}, which was not isolated: {first}")
@@ -418,6 +464,8 @@ def run(asked: dict, say) -> None:
 
 def main(file: str, line: int) -> None:
     asked = json.loads(Path(file).read_text())
+    if asked.get("above", os.getppid()) != os.getppid():
+        return  # Clerk was killed before this process was set to end with it
     os.set_inheritable(line, False)
     lock = threading.Lock()
 
