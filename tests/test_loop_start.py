@@ -619,6 +619,21 @@ class StartTests(card.CardTests):
         build["state"] = "closed"
         self.tell(world)
 
+    def test_card_410_not_told_twice_where_the_guard_says_it_is_his_turn(self):
+        line = "<!-- loop-guard -->\n<!-- loop-turn told x -->\n{} do it (1234567)."
+        his, not_his = line.format("**Your turn:**"), line.format("**Not your turn:**")
+        for who, body, told in (
+            (BOT, his, ()),
+            (BOT, not_his, (TURN,)),
+            (BOT, "**Your turn:** not the guard's comment", (TURN,)),
+            (AGENT, his, (TURN,)),
+        ):
+            with self.subTest(who=who, body=body):
+                world, record = self.begun(60)
+                world.build(record["html_url"], labels=("loop:ready",))
+                world.comment(who, body, on=BUILD_PULL)
+                self.tell(world, *told)
+
     def test_n8_each_stop_once(self):
         world, _ = self.begun(60)
         world.comment(AGENT, "LOOP STOPPED: one", world.at(90))
