@@ -111,7 +111,6 @@ class CardTests(unittest.TestCase):
 
     # --- must never happen ---------------------------------------------------------------------
 
-    @until_built
     def test_n1_a_file_outside_the_card_waits_and_is_named_however_it_changed(self):
         door = {"docs/doors/new.md": "b"}  # on the card, so never named
         cases = {
@@ -141,7 +140,6 @@ class CardTests(unittest.TestCase):
                 self.assert_first("N1", outside(many), check)
                 self.assert_outside("N1", check, *paths)
 
-    @until_built
     def test_n1_only_an_approval_from_after_the_file_was_named_clears_it(self):
         commit = self.repo.change({"src/b.py": "b"})
         github = self.pull(commit)
@@ -158,7 +156,6 @@ class CardTests(unittest.TestCase):
             failed = base.jobs(suite="failure")
             self.look("N1", REFUSED, self.pull(commit), JOBS=failed)
 
-    @until_built
     def test_n2_the_list_is_mains_and_never_the_changes(self):
         path = f"plans/{RIGHT}/plan.md"
         wider = {path: plan(f"{KEPT}, src/b.py, plans/{RIGHT}/")}
@@ -173,7 +170,6 @@ class CardTests(unittest.TestCase):
             check = self.look("N2", PASSES, self.pull(self.repo.change({"src/b.py": "b"})))
             self.assert_first("N2", names_all(RIGHT), check)
 
-    @until_built
     def test_n3_the_card_that_was_compared_is_shown_even_when_it_is_the_wrong_one(self):
         commit = self.repo.change({"src/a.py": "b", "src/b.py": "b", "docs/doors/c.md": "b"})
         check = self.look("N3", PASSES, self.pull(commit, f"Refs #{WIDE} (the build)"))
@@ -189,7 +185,6 @@ class CardTests(unittest.TestCase):
             line = f"Compared with card #{RIGHT}, as main has it: `{TITLE}`"
             self.assertIn(line, check["output"]["summary"].splitlines(), "N3")
 
-    @until_built
     def test_n3_another_card_named_later_waits_and_needs_a_new_approval(self):
         commit = self.repo.change({"src/b.py": "b"})
         person = {"GITHUB_ACTOR": PERSON, "GITHUB_TRIGGERING_ACTOR": PERSON}
@@ -217,7 +212,6 @@ class CardTests(unittest.TestCase):
                     check = self.look("N3", PASSES, github, "--earlier")
                     self.assertIn(f"{PERSON} decided on the card", check["output"]["title"], "N3")
 
-    @until_built
     def test_n3_a_decision_counts_only_for_the_card_that_was_on_show(self):
         commit = self.repo.change({"src/b.py": "b"})
         person = {"GITHUB_ACTOR": PERSON, "GITHUB_TRIGGERING_ACTOR": PERSON}
@@ -252,7 +246,6 @@ class CardTests(unittest.TestCase):
             github.reviews = [base.review("APPROVED", commit, at=LATER)]
             self.look("N3", PASSES, github, "--earlier")
 
-    @until_built
     def test_n3_one_commit_in_two_pull_requests_is_held_to_both_cards(self):
         commit = self.repo.change({"src/b.py": "b"})
         for who, first in ((base.AGENT, f"Refs #{WIDE} (the build)"), (PERSON, "Mine")):
@@ -274,7 +267,6 @@ class CardTests(unittest.TestCase):
             github.pulls.pop()
             self.assert_first("N5", names_all(RIGHT), self.look("N5", PASSES, github, "--earlier"))
 
-    @until_built
     def test_n4_no_card_to_compare_with_waits_and_says_why(self):
         good = plan(KEPT)
         lists = ("", "src/a.py,", "**", "src/*.py", "/src/a.py", "src/../lock.toml", "./src/a.py")
@@ -329,7 +321,6 @@ class CardTests(unittest.TestCase):
                 github = self.pull(self.repo.change({"src/a.py": "b"}), FIRST if text else name)
                 self.assert_first("N4", f"{NO_CARD} ({why})", self.look("N4", WAITING, github))
 
-    @until_built
     def test_n4_what_could_not_be_read_is_never_nothing_outside(self):
         path = f"plans/{RIGHT}/plan.md"
         with self.subTest("the earlier checks"):
@@ -352,7 +343,6 @@ class CardTests(unittest.TestCase):
             file.unlink()
             self.look("N4", COULD_NOT, self.pull(commit))
 
-    @until_built
     def test_n5_a_build_that_keeps_to_its_card_passes_with_nothing_extra(self):
         files = {"src/a.py": None, "docs/doors/deep/b.md": "b", f"checks/plan_{RIGHT}.py": "b"}
         first = self.repo.change(files)
@@ -371,7 +361,6 @@ class CardTests(unittest.TestCase):
             check = self.look("N5", WAITING, self.pull(commit, f"Refs #{WIDE}"))
             self.assert_first("N5", f"{names_all(WIDE)}; {base.CHECKS}", check)
 
-    @until_built
     def test_n5_a_planning_pull_request_or_a_persons_own_waits_for_nothing(self):
         path = f"plans/{RIGHT}/plan.md"
         new = {"plans/12/plan.md": plan("src/a.py"), "checks/plan_12.py": "b"}
