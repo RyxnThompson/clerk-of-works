@@ -170,6 +170,23 @@ class GuardTests(unittest.TestCase):
         self.assertEqual((story.said[0], story.world["writes"]), (1, []))
         self.assertTrue(story.look().assigned)
 
+    def test_one_of_the_two_looks_at_main_failing_is_enough(self):
+        """The label's rule reads the files of 4 commits, then the turn's rule reads them again."""
+
+        class Fails(card.GitHub):
+            asked, failing = 0, range(0)
+
+            def fails(self, method, path):
+                Fails.asked += path.startswith("git/trees")
+                return path.startswith("git/trees") and Fails.asked in self.failing
+
+        for name, failing in (("the first", range(1, 4)), ("the second", range(5, 8))):
+            with self.subTest(name):
+                story = ready().main_moves().push(main=True).ci().main_check(WAITS)
+                Fails.asked, Fails.failing = 0, failing
+                story.git = Fails
+                self.assertEqual((story.look().said[0], story.world["writes"]), (1, []))
+
     def test_a_question_and_its_answer_tell_him_again_of_the_same_version(self):
         asked = "**A question**\n\n```loop-question\noptions: a, b\nwords: 1\n```\n"
         story = ready().look().comment(card.AGENT, asked).look()
@@ -191,9 +208,8 @@ class GuardTests(unittest.TestCase):
         story.world["checks"][-2:] = reversed(story.world["checks"][-2:])
         with mock.patch.object(card.GitHub, "read", _all_checks(card.GitHub.read)):
             self.assertTrue(story.look().assigned)
-            running = story.world["checks"][-1] | {"status": "in_progress", "id": 99}
-            story.world["checks"].append(running | {"output": {"title": None}})
-            self.assertTrue(story.look().assigned)
+            story.check(card.DECIDER["check"], None, card.DECIDER["app"])  # one still runs
+            self.assertEqual((story.look().said[0], story.assigned), (0, True))
 
     def test_what_counts_as_news(self):
         def check(key):
