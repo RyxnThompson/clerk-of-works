@@ -12,7 +12,7 @@ One check on every pull request into main, `main-check`, that the pull request c
 | --- | --- | --- | --- |
 | `passes:` | 0 | success | Both jobs passed, and nothing needs a person or a person has decided. |
 | `refused:` | 3 | failure | A job failed. An approval does not change that. |
-| `waiting for a person:` | 4 | action required | The change touches what defines the checks, Clerk's code or an existing test, claims an accepted finding, has a comment that can hide a finding, or is outside its card. |
+| `waiting for a person:` | 4 | action required | The change touches what defines the checks, Clerk's code or an existing test, claims an accepted finding, has a comment that can hide a finding, or its card needs you (below). |
 | `could not judge:` | 6 | failure | A job did not run to its end, something could not be read, main is not in the branch, or there are too many files or lines to name in one check. |
 | `nothing posted:` | 0 | nothing | No check was due. |
 
@@ -63,7 +63,7 @@ The settings: `card` is where a card is, with `{issue}` for the number; `own` is
 - **Look behind a folder.** `docs/how-to/` allows all in it, and the summary says how many. A whole top folder, such as `tools/`, or a pattern makes the list unusable.
 - **See a tag in the middle of a card's line,** such as `text <details>`, which may fold the list away from a reader.
 
-A first tick counts before any file or card was named. A later one counts only for the card that the check before it showed.
+A first tick counts before any file or card was named. A later one counts only for the card on show when you started that run.
 
 For the owner, after this is merged:
 

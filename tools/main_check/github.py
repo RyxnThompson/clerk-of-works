@@ -29,7 +29,7 @@ _TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 class Pull(NamedTuple):
     number: int
     author: str
-    body: object  # the description as GitHub gives it: text, or None. Only cards.py reads it
+    first: str  # the first line of its description
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -108,7 +108,8 @@ class GitHub:
             with _shape("a pull request"):
                 where = (pull["state"], pull["base"]["ref"], pull["head"]["sha"])
                 if where == ("open", branch, commit):
-                    found.append(Pull(int(pull["number"]), _login(pull), pull.get("body")))
+                    first = re.split(r"\r\n?|\n", pull.get("body") or "")[0]
+                    found.append(Pull(int(pull["number"]), _login(pull), first))
         return found
 
     def verdicts(self, number: int) -> list[tuple[str, str, str, str]]:
@@ -133,6 +134,17 @@ class GitHub:
                 if (its_app, check["name"], check["head_sha"]) == (app, name, commit):
                     found.append((int(check["id"]), check))
         return [check for _, check in sorted(found, key=lambda pair: pair[0])]
+
+    def began(self, main: str, run: str) -> str:
+        """When the first job of this run began. A run by hand has its jobs on main's commit."""
+        times = []
+        for job in self._list(f"commits/{main}/check-runs", "filter=all&", "check_runs"):
+            with _shape("a job"):
+                if f"/actions/runs/{run}/" in str(job["details_url"]):
+                    times.append(_time(job["started_at"]))
+        if not times:
+            raise Trouble("GitHub does not say when this run began")
+        return min(times)
 
     def post(self, check: dict) -> None:
         with _shape("the check that was posted"):

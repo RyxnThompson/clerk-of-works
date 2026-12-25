@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 from tools.main_check.change import Change, File, quoted
 from tools.main_check.github import Pull
-from tools.main_check.settings import ISSUE, Cards, Settings, Trouble, matches
+from tools.main_check.settings import ISSUE, Cards, Settings, matches
 
 NO_CARD = "no card"  # what is recorded when there was none to compare with
 _NUMBER = "[1-9][0-9]{0,8}"
@@ -34,7 +34,7 @@ def compare(settings: Settings, cards: Cards, change: Change, pull: Pull) -> Com
     if pull.author in settings.people:
         return Compared(lines=("Not compared with a card: a person who decides opened it.",))
     files = change.files()
-    return _planning(cards, change, files) or _build(cards, change, files, pull.body)
+    return _planning(cards, change, files) or _build(cards, change, files, pull.first)
 
 
 def _planning(cards: Cards, change: Change, files: list[File]) -> Compared | None:
@@ -61,11 +61,9 @@ def _planning(cards: Cards, change: Change, files: list[File]) -> Compared | Non
     return Compared(words, tuple(f"- new on the list: {quoted(entry)}" for entry in new))
 
 
-def _build(cards: Cards, change: Change, files: list[File], body: object) -> Compared:
+def _build(cards: Cards, change: Change, files: list[File], first: str) -> Compared:
     """Any other change is held to the card that its description's first line names."""
-    if not isinstance(body, str | None):
-        raise Trouble("GitHub gave a pull request a description that is no text")
-    issues = set(_NAMED.findall(re.split(r"\r\n?|\n", body or "")[0]))
+    issues = set(_NAMED.findall(first))
     if len(issues) != 1:
         return _none(f"the first line names {'more than one' if issues else 'none'}")
     name = f"#{issues.copy().pop()}"
@@ -106,7 +104,9 @@ def listed(text: str, block: str) -> list[str] | None:
     """The files a card names. None if its list cannot be used, and empty if it has no list."""
     text = text.replace("\r\n", "\n")
     lines = text.split("\n")  # and nowhere else, as GitHub has it: never `splitlines`
-    if "\r" in text or "\ufeff" in text or any(map(_can_hide, lines)):
+    # GitHub shows what stands between two lines of `---` at the top as a table of its values.
+    odd = "\r" in text or "\ufeff" in text or text.startswith("---")
+    if odd or any(map(_can_hide, lines)):
         return None
     blocks: list[list[str]] = []
     fence, ours = "", False

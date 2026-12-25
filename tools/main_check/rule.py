@@ -143,7 +143,14 @@ class Rule:
             commit = self._change.commit
             self._checks = self._github.own_checks(commit, settings.check, settings.app)
         records = [record for check in self._checks if (record := self._read(check))]
-        if records and not self._covers(records[-1]):
+        run = self._env.get("GITHUB_RUN_ID")  # GitHub always gives it
+        given = records
+        if run and self._ticked and self._cards and not self._earlier:
+            # The jobs take long. A tick is for the card on show when they began, not since.
+            began = self._github.began(self._change.main, run)
+            before = [check for check in self._checks if finished(check) < began]
+            given = [record for check in before if (record := self._read(check))]
+        if given and not self._covers(given[-1]):
             self._ticked = ""
         words = [one.words for one in each if one.words]
         others = [record.cards for record in records if self._is_other(record)]

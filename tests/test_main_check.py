@@ -640,6 +640,8 @@ class MainCheckTests(unittest.TestCase):
             "Closes #90abc": named,
             "Refs _#90": named,
             "Refs #90, not #9000000000": named,
+            "Refs #90\u0663": named,
+            "Refs #900000000": "no card to compare with (#900000000 has none)",
             "Refs #90\r#80": named,
             "Refs x#90": "no card to compare with (the first line names none)",
             "Refs &#90;": "no card to compare with (the first line names none)",
@@ -653,7 +655,7 @@ class MainCheckTests(unittest.TestCase):
                 said = self.look(hub, commit)
                 self.assert_said(f"waiting for a person: {words}", said, hub)
         hub.pulls[0]["body"], hub.posted[:] = ["Refs #90"], []
-        why = "could not judge: GitHub gave a pull request a description that is no text"
+        why = "could not judge: GitHub's answer for a pull request has an unexpected shape"
         self.assert_said(why, self.look(hub, commit), hub)
 
     def test_a_tick_needs_the_card_to_have_been_on_show(self):
@@ -680,6 +682,82 @@ class MainCheckTests(unittest.TestCase):
             code, title = self.again(hub, commit, "--earlier")
             self.assertEqual(4, code)
             self.assertIn("CARD CHANGED (#80 before, #90 now)", title)
+
+    def test_a_tick_is_for_the_card_on_show_when_its_run_began(self):
+        # Checks at :10 and :11 seconds, and a job of the ticked run that began in between or after.
+        usual = card.GitHub.answer
+        jobs: list[dict] = []
+
+        def answer(hub, method, path, query, body):
+            if method == "GET" and path == f"commits/{self.repo.main}/check-runs":
+                return 200, {"total_count": len(jobs), "check_runs": jobs}
+            return usual(hub, method, path, query, body)
+
+        def job(at: str, run: int = 77) -> dict:
+            return {"details_url": f"https://x/actions/runs/{run}/job/1", "started_at": at}
+
+        early, late = "2026-01-01T10:00:11Z", "2026-01-01T10:00:12Z"
+        cases = {
+            "the card changed while it ran": ([job(late), job(early)], 4),
+            "it began once the new card was on show": ([job(late), job(early, 7)], 0),
+            "GitHub does not say": ([job(early, 770)], 6),
+        }
+        for name, (found, code) in cases.items():
+            with self.subTest(name), mock.patch.object(card.GitHub, "answer", answer):
+                commit, hub = self.with_cards({"src/b.py": "b"})
+                self.again(hub, commit)
+                hub.pulls[0]["body"] = "Refs #80"
+                self.again(hub, commit, "--earlier")
+                jobs[:] = found
+                said = self.again(hub, commit, GITHUB_RUN_ID="77", **self.TICK)
+                self.assertEqual(code, said[0], said[1])
+
+    def test_a_tick_needs_the_newest_check_and_not_any_to_show_the_card(self):
+        commit, hub = self.with_cards({"src/b.py": "b"})
+        for first in ("Refs #90", "Refs #80", "The build"):
+            hub.pulls[0]["body"] = first
+            self.again(hub, commit)
+        hub.pulls[0]["body"] = "Refs #90"
+        code, title = self.again(hub, commit, **self.TICK)
+        self.assertEqual(4, code)
+        self.assertIn("CARD CHANGED (no card before, #90 now); OUTSIDE", title)
+
+    def test_every_folder_and_every_new_entry_has_its_line(self):
+        self.with_cards({})
+        path = "plans/90/plan.md"
+        text = planned.plan("src/a.py, docs/a/, docs/b/, docs/a/x", "a`b")
+        commit = self.repo.change({path: text})
+        one = change.Change(self.repo.root, self.repo.main, commit)
+        own = settings.load(self.settings)
+        said = cards.compare(own, own.cards, one, github.Pull(7, AGENT, ""))
+        new = [f"- new on the list: `{x}`" for x in ("docs/a/", "docs/b/", "docs/a/x")]
+        self.assertEqual(new, [*said.lines])
+        files = {"docs/a/x": "b", "docs/a/y": "b", "docs/b/x": "b"}
+        two = change.Change(self.repo.root, commit, self.repo.change(files, parent=commit))
+        said = cards.compare(own, own.cards, two, github.Pull(7, AGENT, "Refs #90"))
+        wanted = ["Compared with card #90, as main has it: `a\\x60b`"]
+        wanted += [f"- on card #90 by its folder `docs/{x}/`: 1 file" for x in "ab"]
+        self.assertEqual(wanted, [*said.lines])
+
+    def test_a_list_is_read_as_a_reader_sees_it_or_not_at_all(self):
+        good = f"```{planned.BLOCK}\nfiles: src/a.py\n```\n"
+        cases = {
+            "a longer end": (good.replace("\n```\n", "\n`````\n"), ["src/a.py"]),
+            "a later fence left open": (f"{good}```text\nx\n", ["src/a.py"]),
+            "a shorter end is none": (f"````text\n```\n{good}````\n", []),
+            "a name with more after it": (good.replace("\nfiles", " x\nfiles"), []),
+            "front matter": (f'---\na: "\n{good}"\na: 1\n---\n', None),
+            "a mark in the middle": (f"x\ufeff\n{good}", None),
+        }
+        for mark in ("+", "*", "-", "1.", "12)", ">", "\t", "\xa0", "> 1. -\t"):
+            cases[f"a comment after {mark!a}"] = (f"{mark} <!--\n{good}", None)
+        for space in (" ", "\t", "\xa0", "\x0c", "\u2003"):
+            cases[f"a fence with {space!a} after it"] = (f"```text{space}\n```\n{good}", None)
+        for entry in ("a\\b", "a]b", "a[b", "docs/", "docs/a//", "docs/../a"):
+            cases[entry] = (good.replace("src/a.py", entry), None)
+        for name, (text, wanted) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(wanted, cards.listed(text, planned.BLOCK))
 
     def test_an_approval_of_a_check_that_showed_no_card_does_not_decide_on_one(self):
         # A person's own pull request waits for its files. Then an agent opens one of that commit.
