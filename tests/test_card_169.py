@@ -15,8 +15,6 @@ from clerk_of_works.checks.secrets import scan_line
 from clerk_of_works.findings import mask
 from tests.helpers import FAKE_AWS_KEY, TempRepo
 
-until_built = unittest.expectedFailure
-
 LIMIT = 15
 CHILD = """
 import json, sys
@@ -141,11 +139,9 @@ class Card169(unittest.TestCase):
                 plain = re.sub(r"\\.|\[(?:\\.|[^\]\\])*\]", "c", pattern)  # no escapes, no sets
                 self.assertNotRegex(plain, r"[*+?}]\+|\(\?>", "N1: a possessive pattern")
 
-    @until_built
     def test_n2_a_long_line_is_scanned_in_time(self):
         self.in_time("scan", {name: (line, None) for name, line in LONG.items()}, "N2")
 
-    @until_built
     def test_n2_a_commit_with_a_long_line_ends(self):
         command = [sys.executable, "-m", "clerk_of_works", "check", "--staged"]
         with TempRepo() as repo:
@@ -160,7 +156,6 @@ class Card169(unittest.TestCase):
         self.assertIn(f"held.txt:1 [block] secrets: possible {PASSWORD}", said, "N2")
         self.assertNotIn("clean.txt", said, "N2")
 
-    @until_built
     def test_n3_a_long_line_is_scanned_to_its_end(self):
         cases = {
             "after two million letters": ("A" * 2_000_000 + f" {FAKE_AWS_KEY}", AWS),
@@ -172,7 +167,6 @@ class Card169(unittest.TestCase):
         }
         self.in_time("scan", cases, "N3")
 
-    @until_built
     def test_n4_a_long_line_is_masked_in_time(self):
         cases = {name: (line, line) for name, line in LONG.items()}
         end = f"{LONG['a letter and a dot']} https{LOGIN}"
