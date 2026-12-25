@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, replace
 
 # The severity of a finding that was accepted and stays in the report (see accept.apply).
@@ -20,7 +21,46 @@ CLAIMED = "claimed as accepted by "
 # The rule for a changed path that could not be inspected (see checks.not_checked).
 NOT_CHECKED = "not-checked"
 MASK = "***"
-_URL_USER = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s?#'\"<>]*@", re.I)
+
+
+class OncePerStretch:
+    """A pattern tried once in each unbroken stretch of the characters it can begin with.
+
+    ``re`` tries a pattern again at every letter of a long stretch and reads to the end
+    of it each time, so the time grows with the square of the length. ``run`` is the set
+    that the pattern's beginning can stretch over, and ``start`` is what it can begin
+    with. What must follow the beginning is never in ``run``, so if the first start in a
+    stretch fails, every later one there would fail too: the matches are the same.
+    """
+
+    def __init__(self, pattern: str, run: str, start: str, flags: int = 0) -> None:
+        self._pattern = re.compile(pattern, flags)
+        # No possessive or atomic groups: early versions of Python 3.11 miss matches with them.
+        self._place = re.compile(rf"(?<!{run}){run}*?(?={start})", flags)
+
+    def finditer(self, text: str) -> Iterator[re.Match[str]]:
+        at = 0
+        while place := self._place.search(text, at):
+            # Matching in the whole text, so the pattern still sees what stands before.
+            match = self._pattern.match(text, place.end())
+            if match:
+                yield match
+            at = match.end() if match else place.end() + 1
+
+    def search(self, text: str) -> re.Match[str] | None:
+        return next(self.finditer(text), None)
+
+    def sub(self, template: str, text: str) -> str:
+        parts, at = [], 0
+        for match in self.finditer(text):
+            parts += [text[at : match.start()], match.expand(template)]
+            at = match.end()
+        return "".join([*parts, text[at:]])
+
+
+# What the scheme of a URL can stretch over and begin with, for OncePerStretch with re.I.
+URL_RUN, URL_START = r"[a-z0-9+.-]", r"\b[a-z]"
+_URL_USER = OncePerStretch(r"\b([a-z][a-z0-9+.-]*://)[^/\s?#'\"<>]*@", URL_RUN, URL_START, re.I)
 
 
 def _printable(text: str) -> str:
