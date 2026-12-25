@@ -42,6 +42,7 @@ nav = [
       "how-to/handle-a-wrong-finding.md",
       "how-to/show-findings-in-ci.md",
       "how-to/record-what-the-work-took.md",
+      "how-to/judge-a-build.md",
       "how-to/pilot-the-clerk.md",
     ] },
     { "Contributing" = [
