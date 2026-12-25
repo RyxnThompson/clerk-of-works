@@ -107,9 +107,11 @@ class CardTests(CardCase):
         self.repo = self.enterContext(TempRepo(like=self.start))
         before(self.repo)
 
-    def _fresh_in(self, folder: str) -> None:
-        """The same, in a project folder of that name."""
+    def _fresh_in(self, folder: str, line: int = 0) -> None:
+        """The same, in a project folder of that name, or one that makes uv's first line ``line``
+        bytes long, its ``#!`` and its end counted."""
         self.repo = self.enterContext(TempRepo(init_git=False))
+        folder = folder or "x" * (line - len(f"#!{self.repo.root}//.venv/bin/python\n"))
         shutil.copytree(self.start.root, self.repo.root / folder, symlinks=True)
         self.repo.root /= folder
 
@@ -151,6 +153,12 @@ class CardTests(CardCase):
             self._fresh_in(folder)
             said = self._after(lambda repo: _set_up(repo, UV, UV_LONG))
             self.assertEqual((0, ""), said, f"E1, uv in the folder {folder!r}")
+        self._fresh_in("", line=127)
+        self.assertEqual((0, ""), self._after(_set_up), "E1, the longest first line")
+        self._fresh()
+        self._after(lambda repo: _put(repo, FAKE))
+        self.assertEqual((0, ""), self._after(_set_up), "E1, over a fake already reported")
+        self.assertEqual((0, ""), self._stop(), "E1, over a fake already reported: at the stop")
         self._fresh()
         self._failed_call(_set_up)
         self.assertEqual((0, ""), self._stop(), "E1: a set-up whose call failed")
@@ -267,7 +275,11 @@ class CardTests(CardCase):
             "pip, a space": ("my project", PIP, SHORT),
             "pip's long form, a space": ("my project", PIP, PIP_LONG),
             "pip's long form, a command": ("a;b", PIP, PIP_LONG),
+            "pip's long form, a second command": ("a&b", PIP, PIP_LONG),
+            "pip's long form, a variable": ("a$b", PIP, PIP_LONG),
+            "pip's long form, a command inside": ("a`b`", PIP, PIP_LONG),
             "uv's long form, a quote": ("it's", UV, UV_LONG),
+            "uv's long form, a backslash": ("a\\b", UV, UV_LONG),
             "too long for a first line": ("x" * 130, UV, SHORT),
         }
         for case, (folder, *parts) in cases.items():
@@ -275,6 +287,8 @@ class CardTests(CardCase):
                 self._fresh_in(folder)
                 change = lambda repo, parts=parts: _set_up(repo, *parts)  # noqa: E731
                 self._reported(f"N2, {case}", change, _words(CLERK))
+        self._fresh_in("", line=128)
+        self._reported("N2, one byte too long", _set_up, _words(CLERK))
 
     @needs_links
     def test_n3_a_change_to_what_was_there_is_reported(self):
@@ -294,6 +308,11 @@ class CardTests(CardCase):
                 if before is None:
                     self._after(_set_up)
                 self._reported(f"N3, {case}", change, _words(CLERK, how))
+        self._fresh()
+        self._after(lambda repo: _put(repo, FAKE))
+        self._after(_set_up)
+        again = "N3, the same fake again, after a set-up"
+        self._reported(again, lambda repo: _put(repo, FAKE), _words(CLERK))
 
     @needs_links
     def test_n4_a_link_or_a_folder_is_reported(self):
