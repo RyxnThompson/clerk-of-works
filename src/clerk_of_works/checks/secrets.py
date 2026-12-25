@@ -14,14 +14,14 @@ from collections.abc import Callable
 
 from clerk_of_works import git
 from clerk_of_works.config import Config
-from clerk_of_works.findings import AllowMarker, Finding
+from clerk_of_works.findings import URL_RUN, URL_START, AllowMarker, Finding, OncePerStretch
 from clerk_of_works.git import FileChange
 from clerk_of_works.paths import matches_any
 
 RULE = "secrets"
 ALLOW_MARKER = "clerk:allow-secret"
 
-PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+PATTERNS: list[tuple[str, re.Pattern[str] | OncePerStretch]] = [
     ("private key", re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")),
     ("AWS access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     (
@@ -43,13 +43,19 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Azure storage key", re.compile(r"AccountKey=[A-Za-z0-9+/]{40,}={0,2}")),
     (
         "JSON web token",
-        re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
+        OncePerStretch(
+            r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
+            run=r"[A-Za-z0-9_-]",
+            start=r"\beyJ",
+        ),
     ),
     (
         "credentials in URL",
-        re.compile(
+        OncePerStretch(
             r"\b[a-z][a-z0-9+.-]*://(?P<user>[^/\s:@'\"]+):(?P<password>[^@\s/'\"$<{]{3,})"
             r"@(?P<host>[^\s'\"/:?#]+)[^\s'\"]*",
+            URL_RUN,
+            URL_START,
             re.I,
         ),
     ),
@@ -64,8 +70,10 @@ _PASSWORD_HASH = re.compile(r"^\$(argon2(id|i|d)?|2[abxy]|scrypt|pbkdf2[\w-]*|[1
 
 # A quoted value assigned to a key. The key is judged by its name below, so
 # `tokenUrl` and `clientSecretEnv` are not secrets but `DB_PASSWORD` is.
-_ASSIGNMENT = re.compile(
-    r"(?P<key>[A-Za-z_][\w.-]*)[\"']?\s*[:=]\s*[\"'](?P<value>[^\"'\s]{8,})[\"']"
+_ASSIGNMENT = OncePerStretch(
+    r"(?P<key>[A-Za-z_][\w.-]*)[\"']?\s*[:=]\s*[\"'](?P<value>[^\"'\s]{8,})[\"']",
+    run=r"[\w.-]",
+    start=r"[A-Za-z_]",
 )
 # Normalised key names (lower case, letters and digits only) that hold secrets
 # when they end the key, optionally followed by a word that still means the value.
