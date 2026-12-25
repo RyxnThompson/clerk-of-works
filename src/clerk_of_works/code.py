@@ -52,7 +52,8 @@ _CONTROL = _words(
     "fixed unsafe checked unchecked when match loop select defer go with until unless "
     "elseif return new typeof sizeof await yield throw guard"
 )
-_BODY_FOLLOWS = re.compile(r"(=>|->|\)|\bfunction\b[^(]*\([^()]*\)[^{]*)\s*$")
+_SIGNS = re.compile(r"\bfunction\b|[(){}\[\];]")  # all that tells where a block starts or ends
+_RUST_CHARACTER = re.compile(r"'(\\u\{[0-9a-fA-F]+\}|\\.|[^\\'\n])'")
 # Ruby <<~SQL and PHP <<<EOT heredocs. Upper-case names only, so `list << item` stays code.
 _HEREDOC = re.compile(r"<<(?:<\s*|[~-]?)([\"']?)([A-Z_][A-Z0-9_]*)\1")
 _REGEX_AFTER = _words("return typeof case in of yield await void delete throw else do")
@@ -62,6 +63,8 @@ _NAMED_ARROW = re.compile(
     r"^(?:export\s+)?(?:default\s+)?(?:const|let|var|readonly|private|public|protected|static|\s)*"
     r"(\w+)\s*(?::[^=]*)?=\s*(?:async\s*)?(\([^()]*\)|\w+)\s*(?::\s*[^=]+)?=>$"
 )
+# The parameters of an arrow function: what stands right before the arrow or before a `: type`.
+_ARROW_PARAMETERS = re.compile(r"(\([^()]*\)|(?<!\w)\w+)\s*(:(?=[\s\S])|\Z)")
 # Between a parameter list and its `{` there can be a return type, `throws`, `where` or
 # modifiers, but never brackets, braces, a semicolon or `=`. A character class keeps the
 # check linear on any input.
@@ -121,10 +124,11 @@ def mask(path: str, text: str) -> list[str]:
     if path.lower().endswith(".py"):
         return _mask_python(text)
     lang = _Lang(Path(path.lower()).suffix)
+    places = _Places(text, lang.suffix == ".rs")
     out = list(text)
     i, previous = 0, "\n"  # previous: last code character, to tell a regex from division
     while i < len(text):
-        found = _literal_at(text, i, lang, previous)
+        found = _literal_at(places, i, lang, previous)
         if found is None:
             if not text[i].isspace() or (text[i] == "\n" and previous in "{};"):
                 previous = text[i]
@@ -136,6 +140,78 @@ def mask(path: str, text: str) -> list[str]:
                 out[k] = filler
         previous, i = "_", max(stop, i + 1)
     return "".join(out).split("\n")
+
+
+class _Places:
+    """What was found out about places in one text. Where a hole in a string or a regex ends
+    depends only on the place where it starts, not on how the reader came there, so no place is
+    looked at again for the same question and the time grows in step with the text."""
+
+    def __init__(self, text: str, rust: bool) -> None:
+        self.text = text
+        self.rust = rust
+        self.first = self.last = -1  # the part of a line that `holes` is about
+        self.holes: list[int] = []
+        self.no_regex = bytearray(len(text))  # 1: tried outside a [class], 2: tried inside one
+
+    def hole_end(self, start: int) -> int:
+        """The end of a ${...} or #{...} hole in a string, which can hold strings itself.
+        Cautious: if the hole does not close on its line, or holds something that is not a
+        plain string (a regex with a stray quote, say), it is read as ordinary string text."""
+        if not self.first <= start <= self.last:
+            stop = self.text.find("\n", start)
+            self.first, self.last = start, len(self.text) if stop < 0 else stop
+            self.holes = self._hole_ends(self.text[start : self.last])
+        end = self.holes[start - self.first]
+        return self.first + end if end else start
+
+    def _hole_ends(self, line: str) -> list[int]:
+        """For each place in the line, where a hole ends if the place is code in it, or 0 if it
+        does not end. Read from the end back, so all that a place leads to is known. Place 0 is
+        filled in last: until then, going on from an end that is 0 gives 0 again."""
+        size = len(line)
+        # The same for a place that is text in a "string" or in a 'string'.
+        holes, doubles, singles = ([0] * (size + 2) for _ in range(3))
+        for k in range(size - 1, -1, -1):
+            c, after = line[k], k + 1
+            hole, double, single = holes[after], doubles[after], singles[after]
+            if c == "\\":
+                double, single = doubles[k + 2], singles[k + 2]
+            elif c == "{":
+                hole = holes[hole]
+            elif c == "}":
+                hole = after
+            elif c == '"':
+                hole, double = holes[double], after
+            elif c == "'":
+                if self.rust:
+                    match = _RUST_CHARACTER.match(line, k)
+                    single = match.end() if match else 0
+                hole, single = holes[single], after
+            elif c in "$#" and line[after : k + 2] == "{":
+                double = doubles[holes[k + 2] or k + 2]
+            holes[k], doubles[k], singles[k] = hole, double, single
+        return holes
+
+    def regex_end(self, start: int) -> int:
+        """Where the regex that starts here ends, or the place after its slash if it does not
+        end. Stops at a place tried before: after a regex that ends, the reader never comes
+        back inside it, so such a place led to no end."""
+        text, tried = self.text, self.no_regex
+        j, state = start + 1, 1
+        while j < len(text) and text[j] != "\n" and not tried[j] & state:
+            tried[j] |= state
+            if text[j] == "\\":
+                j += 2
+                continue
+            if text[j] == "[":
+                state = 2
+            elif text[j] == "]":
+                state = 1
+            elif text[j] == "/" and state == 1:
+                return j + 1
+            j += 1
+        return start + 1  # not a regex after all, just a slash
 
 
 @dataclass(frozen=True)
@@ -168,8 +244,9 @@ class _Lang:
         return self.suffix in (*_JS, ".rb")
 
 
-def _literal_at(text: str, i: int, lang: _Lang, previous: str) -> tuple[int, str] | None:
+def _literal_at(places: _Places, i: int, lang: _Lang, previous: str) -> tuple[int, str] | None:
     """(end, filler) for a comment or string starting at ``i``, else None."""
+    text = places.text
     c, pair = text[i], text[i : i + 2]
     if (lang.slashes and pair == "//") or (lang.hashes and c == "#" and pair != "#["):
         stop = text.find("\n", i)
@@ -191,10 +268,10 @@ def _literal_at(text: str, i: int, lang: _Lang, previous: str) -> tuple[int, str
     if lang.suffix == ".cs" and text.startswith('@"', i):
         return _verbatim_end(text, i + 2), "_"
     if c in "\"'`":
-        stop = _string_end(text, i, lang.suffix == ".rs", lang.suffix == ".go")
+        stop = _string_end(places, i, lang.suffix == ".go")
         return None if stop is None else (stop, "_")  # None: a Rust lifetime such as 'a
     if lang.regexes and c == "/" and _regex_can_start(text, i, previous):
-        stop = _regex_end(text, i)
+        stop = places.regex_end(i)
         return (stop, "_") if stop > i + 1 else None
     return None
 
@@ -209,7 +286,7 @@ def read_masked(root: Path, path: str) -> list[str] | None:
 
 
 def _mask_python(text: str) -> list[str]:
-    lines = text.split("\n")
+    lines = [list(line) for line in text.split("\n")]
     try:
         for token in tokenize.generate_tokens(io.StringIO(text).readline):
             if token.type in (tokenize.COMMENT, tokenize.STRING) or token.type == _FSTRING_MIDDLE:
@@ -218,11 +295,11 @@ def _mask_python(text: str) -> list[str]:
                 while row <= end_row:
                     line = lines[row - 1]
                     stop = end_col if row == end_row else len(line)
-                    lines[row - 1] = line[:col] + filler * (stop - col) + line[stop:]
+                    line[col:stop] = filler * (stop - col)
                     row, col = row + 1, 0
     except (tokenize.TokenError, IndentationError, SyntaxError):
         pass  # unfinished code: keep what was masked so far
-    return lines
+    return ["".join(line) for line in lines]
 
 
 def _regex_can_start(text: str, i: int, previous: str) -> bool:
@@ -234,11 +311,11 @@ def _regex_can_start(text: str, i: int, previous: str) -> bool:
     return bool(word) and word.group(1) in _REGEX_AFTER
 
 
-def _string_end(text: str, start: int, rust: bool, go: bool) -> int | None:
-    quote = text[start]
-    if rust and quote == "'":
-        match = re.match(r"'(\\u\{[0-9a-fA-F]+\}|\\.|[^\\'\n])'", text[start:])
-        return start + match.end() if match else None
+def _string_end(places: _Places, start: int, go: bool) -> int | None:
+    text, quote = places.text, places.text[start]
+    if places.rust and quote == "'":
+        match = _RUST_CHARACTER.match(text, start)
+        return match.end() if match else None
     j, n = start + 1, len(text)
     escapes = not (go and quote == "`")
     while j < n and text[j] != quote:
@@ -246,32 +323,12 @@ def _string_end(text: str, start: int, rust: bool, go: bool) -> int | None:
             j += 2
             continue
         if quote != "'" and text[j] in "$#" and text[j + 1 : j + 2] == "{":
-            j = _interpolation_end(text, j + 2, rust, go)  # "${join(", ", x)}"
+            j = places.hole_end(j + 2)  # "${join(", ", x)}"
             continue
         if text[j] == "\n" and quote != "`":
             return j  # unterminated: stop at the end of the line
         j += 1
     return j + 1
-
-
-def _interpolation_end(text: str, start: int, rust: bool, go: bool) -> int:
-    """The end of a ${...} or #{...} hole in a string, which can hold strings itself.
-    Cautious: if the hole does not close on its line, or holds something that is not a
-    plain string (a regex with a stray quote, say), it is read as ordinary string text."""
-    depth, k = 1, start
-    while k < len(text) and text[k] != "\n":
-        c = text[k]
-        if c in "\"'":
-            end = _string_end(text, k, rust, go)
-            if end is None or end > len(text) or text[end - 1] != c or "\n" in text[k:end]:
-                return start
-            k = end
-            continue
-        depth += {"{": 1, "}": -1}.get(c, 0)
-        k += 1
-        if depth == 0:
-            return k
-    return start
 
 
 def _verbatim_end(text: str, j: int) -> int:
@@ -284,29 +341,34 @@ def _verbatim_end(text: str, j: int) -> int:
     return j
 
 
-def _regex_end(text: str, start: int) -> int:
-    j, n, in_class = start + 1, len(text), False
-    while j < n and text[j] != "\n":
-        if text[j] == "\\":
-            j += 2
-            continue
-        if text[j] == "[":
-            in_class = True
-        elif text[j] == "]":
-            in_class = False
-        elif text[j] == "/" and not in_class:
-            return j + 1
-        j += 1
-    return start + 1  # not a regex after all, just a slash
-
-
 # --- brace languages ------------------------------------------------------------
 
 
 @dataclass
 class _Block:
-    kind: str  # "function", "control" or "other"
-    function: Function | None = None
+    function: Function | None = None  # the function whose body it is
+    owner: Function | None = None  # the function it is in or whose body it is
+    controls: int = 0  # control blocks open inside the owner, with this one
+
+
+@dataclass
+class _Header:
+    """The text since the last block or statement, and what `function ... (...)` it holds."""
+
+    start: int
+    word: bool = False  # a `function` with no `(` after it yet
+    opened: bool = False  # the `(` after it, with no other bracket since
+    whole: bool = False  # all of it, with no `{` since
+
+    def read(self, sign: str) -> None:
+        if sign == "function":
+            self.word = True
+        elif sign == "(":
+            self.opened, self.word = self.word, False
+        elif sign == ")":
+            self.whole, self.opened = self.whole or self.opened, False
+        elif sign == "{":
+            self.whole = False
 
 
 class _BraceReader:
@@ -317,6 +379,7 @@ class _BraceReader:
         self.starts = [0]
         for line in lines[:-1]:
             self.starts.append(self.starts[-1] + len(line) + 1)
+        self.measured: dict[int, tuple[bool, int]] = {}  # many functions can share a line
 
     def line_of(self, index: int) -> int:
         return bisect.bisect_right(self.starts, index)
@@ -325,8 +388,10 @@ class _BraceReader:
         found: list[Function] = []
         stack: list[_Block] = []
         depths: list[int] = []  # bracket depth outside each open block
-        boundary = depth = literal = 0
-        for i, c in enumerate(self.text):
+        header = _Header(0)
+        depth = literal = 0
+        for match in _SIGNS.finditer(self.text):
+            i, c = match.start(), match.group()
             if literal and c in "{}":
                 literal += 1 if c == "{" else -1  # inside an object literal in brackets
             elif c in "([":
@@ -334,52 +399,62 @@ class _BraceReader:
             elif c in ")]":
                 depth = max(depth - 1, 0)
             elif c == ";" and depth == 0 and self.suffix != ".go":  # Go: `if x := f(); ok {`
-                boundary = i + 1
-            elif c == "{" and depth and not _BODY_FOLLOWS.search(self.text[boundary:i]):
+                header = _Header(i + 1)
+            elif c == "{" and depth and not self._body_follows(header, i):
                 literal = 1  # `f(opts = { a: 1 })` or `call({ key })`: data, not a block
             elif c == "{":
-                self._push(self.text[boundary:i], boundary, stack, found)
+                self._push(self.text[header.start : i], header.start, stack, found)
                 depths.append(depth)
-                boundary, depth = i + 1, 0
+                header, depth = _Header(i + 1), 0
             elif c == "}" and stack:
                 self._close(stack.pop(), i)
-                boundary, depth = i + 1, depths.pop()
+                header, depth = _Header(i + 1), depths.pop()
+            header.read(c)
         for function in found:
             self._measure(function)
         return found
+
+    def _body_follows(self, header: _Header, end: int) -> bool:
+        while end > header.start and self.text[end - 1].isspace():
+            end -= 1
+        return header.whole or self.text.endswith(("=>", "->", ")"), header.start, end)
 
     def _close(self, block: _Block, at: int) -> None:
         if block.function is not None:
             block.function.end = self.line_of(at)
 
     def _push(self, header: str, at: int, stack: list[_Block], found: list[Function]) -> None:
-        block = self._open(header, at, stack)
+        block = self._open(header, at, stack[-1] if stack else _Block())
         if block.function is not None:
             found.append(block.function)
         stack.append(block)
 
-    def _open(self, header: str, at: int, stack: list[_Block]) -> _Block:
+    def _open(self, header: str, at: int, outer: _Block) -> _Block:
         kind, name, params = classify(header, self.suffix)
-        owner = next((b.function for b in reversed(stack) if b.function is not None), None)
-        if kind == "control" and owner is not None:
-            controls = 0
-            for block in reversed(stack):
-                if block.function is owner:
-                    break
-                controls += block.kind == "control"
-            owner.nesting = max(owner.nesting, controls + 1)
-        if kind != "function" or owner is not None or _inside_function(stack):
-            return _Block(kind if kind != "function" else "other")
+        if kind == "control":
+            if outer.owner is not None:
+                outer.owner.nesting = max(outer.owner.nesting, outer.controls + 1)
+            return _Block(None, outer.owner, outer.controls + 1)
+        if kind != "function" or outer.owner is not None:
+            return _Block(None, outer.owner, outer.controls)
         start = self.line_of(at + _header_start(header, name))
-        return _Block("function", Function(name or "", start, start, count_parameters(params)))
+        function = Function(name or "", start, start, count_parameters(params))
+        return _Block(function, function)
 
     def _measure(self, function: Function) -> None:
-        body = self.lines[function.start - 1 : function.end]
-        function.code_lines = sum(1 for line in body if re.search(r"\w", line))
-        decisions = sum(len(_DECISIONS.findall(line)) for line in body)
+        for number in range(function.start - 1, function.end):
+            if number not in self.measured:
+                self.measured[number] = self._measure_line(self.lines[number])
+            has_code, decisions = self.measured[number]
+            function.code_lines += has_code
+            function.complexity += decisions
+
+    def _measure_line(self, line: str) -> tuple[bool, int]:
+        """Whether the line holds code, and its decision points."""
+        decisions = len(_DECISIONS.findall(line))
         if self.suffix == ".rs":
-            decisions += sum(line.count("=>") for line in body)
-        function.complexity = 1 + decisions
+            decisions += line.count("=>")
+        return bool(re.search(r"\w", line)), decisions
 
 
 def _header_start(header: str, name: str | None) -> int:
@@ -395,24 +470,19 @@ def _header_start(header: str, name: str | None) -> int:
     return line_start + len(stripped[line_start:]) - len(stripped[line_start:].lstrip())
 
 
-def _inside_function(stack: list[_Block]) -> bool:
-    return any(b.kind == "function" for b in stack)
-
-
 def classify(header: str, suffix: str) -> tuple[str, str | None, str]:
     """("function", name, parameter text), ("control", None, "") or ("other", None, "")
     for the text before a ``{``."""
-    h = _LEADING_ATTRIBUTES.sub("", header).strip()
+    h = _LEADING_ATTRIBUTES.sub("", _short_blanks(header)).strip()
     if not h:
         return "other", None, ""
-    if re.search(r"(=>|->)\s*$", h):
+    if h.endswith(("=>", "->")):
         if suffix == ".rs":
             return "other", None, ""  # a match arm: the match is the control block
         named = _NAMED_ARROW.match(h)
         if named:
             return "function", named.group(1), named.group(2).strip("()")
-        params = re.search(r"(\([^()]*\)|\w+)\s*(?::\s*[^=]+)?(=>|->)\s*$", h)
-        return "function", None, params.group(1).strip("()") if params else ""
+        return "function", None, _arrow_parameters(h[:-2])
     h = re.sub(r"^[\w\s,:<>?()]*->\s*(?=\S)", "", h)  # Kotlin and Swift lambda parameters
     keyword = _KEYWORD.get(suffix) or ("function" if suffix in _JS else None)
     found = _keyword_function(h, keyword, suffix) if keyword else None
@@ -422,6 +492,21 @@ def classify(header: str, suffix: str) -> tuple[str, str | None, str]:
     if first and first.group(0) in _CONTROL:
         return "control", None, ""
     return ("other", None, "") if suffix in _KEYWORD else _c_style(h)
+
+
+def _short_blanks(header: str) -> str:
+    """Each run of blanks as one, or two if it holds a line end: `$` also matches before a last
+    line end, so a line end alone could be read differently. Long runs are slow to search."""
+    return re.sub(r"\s{2,}", lambda run: "\n " if "\n" in run.group() else " ", header)
+
+
+def _arrow_parameters(before: str) -> str:
+    """The first `(...)` or word that the arrow follows, or a `: type` with no `=` in it."""
+    equals = before.rfind("=")
+    for found in _ARROW_PARAMETERS.finditer(before):
+        if found.start(2) > equals:
+            return found.group(1).strip("()")
+    return ""
 
 
 def _keyword_function(h: str, keyword: str, suffix: str) -> tuple[str, str | None, str] | None:
@@ -462,7 +547,7 @@ def _c_style(h: str) -> tuple[str, str | None, str]:
     if opening is None:
         return "other", None, ""
     before = re.sub(r"<[^<>]*>\s*$", "", h[:opening].rstrip())
-    name = re.search(r"(\w+)\s*$", before)
+    name = re.search(r"(?<!\w)(\w+)\s*$", before)
     if (
         not name
         or name.group(1) in _CONTROL
@@ -515,8 +600,8 @@ def count_parameters(text: str) -> int:
         else:
             current += c
     parts.append(current)
-    receivers = re.compile(r"^\s*(&\s*(mut\s+)?)?(self|this)\b|^\s*(void)?\s*$")
-    return sum(1 for p in parts if not receivers.match(p))
+    receivers = re.compile(r"(&\s*(mut\s+)?)?(self|this)\b|(void)?$")
+    return sum(1 for p in parts if not receivers.match(p.strip()))
 
 
 # --- Ruby -----------------------------------------------------------------------
@@ -547,15 +632,16 @@ def _ruby(lines: list[str]) -> list[Function]:
 def _ruby_end(lines: list[str], start: int) -> tuple[int, int]:
     """The line of the `end` matching the def at ``start``, and the deepest nesting."""
     open_blocks: list[bool] = []  # True for a control block
-    deepest = 0
+    controls = deepest = 0
     for k in range(start, len(lines)):
         line = lines[k]
         for control in _ruby_openers(line):
             open_blocks.append(control)
-            deepest = max(deepest, sum(open_blocks))
+            controls += control
+            deepest = max(deepest, controls)
         for _ in re.finditer(r"\bend\b", line):
             if open_blocks:
-                open_blocks.pop()
+                controls -= open_blocks.pop()
             if not open_blocks:
                 return k + 1, deepest
     return len(lines), deepest
@@ -664,13 +750,11 @@ def _python_code_lines(node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[int]
 # --- private definitions ----------------------------------------------------------
 
 _JS_PRIVATE = (
-    r"^(?:async\s+)?function\s*\*?\s*(\w+)",
+    r"^(?:async\s+)?function\s*(?:\*\s*)?(\w+)",
     r"^(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?(?:function\b|\([^()]*\)[^=]*=>|\w+\s*=>)",
     r"^class\s+(\w+)",
 )
-_MODIFIER_PRIVATE = (
-    r"^\s*(?:[\w@]+\s+)*?(?:private|fileprivate)\s+(?:[\w<>\[\],.?]+\s+)*?(\w+)\s*[(<]",
-)
+_MODIFIER_PRIVATE = (r"^(?:private|fileprivate)\s+(?:[\w<>\[\],.?]+\s+)*?(\w+)\s*[(<]",)
 _PRIVATE_PATTERNS: dict[tuple[str, ...], tuple[str, ...]] = {
     _JS: _JS_PRIVATE,
     (".go",): (r"^func\s+([a-z_]\w*)\s*[\[(]", r"^type\s+([a-z_]\w*)\s+(?:struct|interface)\b"),
@@ -679,6 +763,8 @@ _PRIVATE_PATTERNS: dict[tuple[str, ...], tuple[str, ...]] = {
     (".rs",): (r"^(?:async\s+|const\s+|unsafe\s+)*fn\s+(\w+)", r"^(?:struct|enum)\s+(\w+)"),
     (".c", ".cc", ".cpp", ".cxx"): (r"^static\s+(?:[\w*]+\s+)+\**(\w+)\s*\(",),
 }
+_MODIFIERS = re.compile(r"\s*(?:[\w@]+\s+)*")
+_PRIVATE_WORD = re.compile(r"(?<!\S)(?:private|fileprivate)\s")
 _ALWAYS_USED = re.compile(r"^(main|init|constructor|new|[Tt]est\w*|_?_\w+__)$")
 
 
@@ -696,12 +782,22 @@ def private_definitions(path: str, text: str) -> list[tuple[str, int]]:
     )
     found = []
     for number, line in enumerate(lines, start=1):
+        if patterns is _MODIFIER_PRIVATE:
+            line = _from_private(line)
         for pattern in patterns:
             match = re.match(pattern, line)
             if match and not _ALWAYS_USED.match(match.group(1)) and not _annotated(lines, number):
                 found.append((match.group(1), number))
                 break
     return found
+
+
+def _from_private(line: str) -> str:
+    """The line from the first `private` that can be the one of a definition: among the words it
+    starts with, the first after the last that holds an `@`. "" if there is none."""
+    words = _MODIFIERS.match(line).end()
+    word = _PRIVATE_WORD.search(line, line.rfind("@", 0, words) + 1, words)
+    return line[word.start() :] if word else ""
 
 
 def _annotated(lines: list[str], number: int) -> bool:

@@ -15,7 +15,6 @@ import unittest
 from clerk_of_works import code
 from tests.helpers import TempRepo
 
-until_built = unittest.expectedFailure
 SHORT_LIMIT, LIMIT = 10, 25  # a version in step with the length needs about 1 and 5
 CHILD = """
 import json, sys
@@ -241,19 +240,15 @@ class Card427(unittest.TestCase):
             with self.subTest(suffix):
                 self.assertEqual(fingerprint(suffix), wanted, f"N1: some {suffix} text differs")
 
-    @until_built
     def test_n2_a_short_line_is_read_in_time(self):
         self.in_time(SHORT, SHORT_LIMIT, "N2")
 
-    @until_built
     def test_n2_long_strings_are_read_in_time(self):
         self.in_time(LONG_STRINGS, LIMIT, "N2")
 
-    @until_built
     def test_n2_long_blocks_are_read_in_time(self):
         self.in_time(LONG_BLOCKS, LIMIT, "N2")
 
-    @until_built
     def test_n2_deep_holes_do_not_crash(self):
         cases = {}
         for path, hole in (("a.js", "${"), ("a.tf", "${"), ("a.rb", "#{")):
@@ -261,7 +256,6 @@ class Card427(unittest.TestCase):
             cases[f"holes that close, {DEEP} deep, {path}"] = (path, line, "_" * len(line), [])
         self.in_time(cases, SHORT_LIMIT, "N2")
 
-    @until_built
     def test_n3_a_commit_ends_and_the_next_line_is_checked(self):
         command = [sys.executable, "-m", "clerk_of_works", "check", "--staged"]
         with TempRepo() as repo:
