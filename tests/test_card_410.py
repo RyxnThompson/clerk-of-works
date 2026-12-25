@@ -81,6 +81,7 @@ class GitHub:
             f"pulls/{PULL}/reviews": world["reviews"],
             f"issues/{PULL}/comments": world["comments"],
             f"issues/{PULL}/timeline": [],
+            f"issues/{ISSUE}/comments": [],
         }
         if path in lists:
             size, page = int(query.get("per_page", 30)), int(query.get("page", 1))
@@ -103,7 +104,9 @@ class GitHub:
             mine = self.holds(one)
             base = next(sha for sha in self.holds(other) if sha in mine)
             ahead = len(set(self.holds(other)) - set(mine))
-            return {"merge_base_commit": {"sha": base}, "ahead_by": ahead}
+            lacked = [sha for sha in reversed(self.holds(other)) if sha not in mine]
+            commits = [self.read(f"commits/{sha}", {}) for sha in lacked]  # the oldest first
+            return {"merge_base_commit": {"sha": base}, "ahead_by": ahead, "commits": commits}
         if found := re.fullmatch(r"git/trees/(\w+)", path):
             tree = [{"path": name, "mode": "100644", "type": "blob", "sha": text}
                     for name, text in world["trees"][found[1]].items()]  # fmt: skip
@@ -147,6 +150,12 @@ class GitHub:
         """Whether this request is one that the test wants to fail."""
         return any(f"{method} {path}".startswith(one) for one in self.world["fail"])
 
+    def gh(self, command, **_):
+        """`gh api <path>`, which only the sessions' tools use, and here only to read."""
+        path, _, query = command[2].removeprefix(f"repos/{REPO}/").partition("?")
+        answer = json.dumps(self.read(path, dict(parse_qsl(query)))).encode()
+        return subprocess.CompletedProcess(command, 0, answer, b"")
+
     def open(self, request, *_, **__):
         if isinstance(request, str):
             request = urllib.request.Request(request)
@@ -181,10 +190,11 @@ def pretend(file, arguments):
     world = json.loads(Path(file).read_text(encoding="utf-8"))
     urllib.request.urlopen = GitHub(world).open
     time.sleep = lambda _: None
+    subprocess.run = GitHub(world).gh
     sys.path.insert(0, str(ROOT))
-    sys.argv = ["cli", *arguments]
+    sys.argv = arguments
     try:
-        runpy.run_module("tools.loop_guard.cli", run_name="__main__")
+        runpy.run_module(arguments[0], run_name="__main__")
     finally:
         Path(file).write_text(json.dumps(world), encoding="utf-8")
 
@@ -304,18 +314,28 @@ class Story:
         return self
 
     def look(self, shown="on"):
+        """One look by the guard."""
+        self.run(shown, "tools.loop_guard.cli", "--repository", REPO, "--pull", str(PULL))
+        return self
+
+    def after(self):
+        """What a session is told when it asks what happened after `ready`."""
+        given = f"after --issue {ISSUE} --since 2020-01-01T00:00 --until 2020-01-01T00:00"
+        given += f" --pull {PULL} --commit {self.head}"
+        self.run("", "tools.loop.wait", *given.split())
+        return self.printed
+
+    def run(self, shown, *arguments):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder, "world.json")
             file.write_text(json.dumps(self.world), encoding="utf-8")
-            command = [sys.executable, __file__, str(file), "--repository", REPO]
-            command += ["--pull", str(PULL)]
+            command = [sys.executable, __file__, str(file), *arguments]
             env = os.environ | {"LOOP_TURN": shown, "GITHUB_TOKEN": ""}
             done = subprocess.run(
                 command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=60
             )
             self.world = json.loads(file.read_text(encoding="utf-8"))
-        self.said = done.returncode, done.stderr[-600:]
-        return self
+        self.said, self.printed = (done.returncode, done.stderr[-600:]), done.stdout
 
     def look_with(self, *fail):
         """One look in which these requests fail, as when GitHub is down for a moment."""
@@ -360,6 +380,14 @@ class CardTests(unittest.TestCase):
         self.assertTrue(story.lines[0].startswith(starts), (line, story.lines))
         self.assertTrue(story.lines[0].endswith(f"({story.head[:7]})."), (line, story.lines))
         self.assertIn(words, story.lines[0], line)
+        # Nothing but what is so: a line that named everything would be no help.
+        kinds = {HIS: (AGAIN, READING), NOT_HIS: (REVIEW, CHECK, MAIN, ANSWER)}
+        said = [one for one in kinds.get(starts, (DECISION, QUESTION)) if one in story.lines[0]]
+        self.assertLessEqual(len(said), 1, f"N7, {line}: {story.lines}")
+        if his:
+            self.assertIn(MERGE, story.lines[0], f"N7, {line}")
+        if words == MERGE:
+            self.assertEqual(said, [], f"N7, {line}: he approved, and it counts")
 
     def heard(self, story, times, line):
         self.assertEqual(len(story.world["notices"]), times, f"{line}: {story.world['notices']}")
@@ -472,7 +500,7 @@ class CardTests(unittest.TestCase):
                 self.shows(story.look("stuck"), True, f"N2, {last} last")
                 self.heard(story, 1, f"N2, {last} last")
         with self.subTest("nothing needs a person"):
-            self.shows(all_true(PASSES).look(), True, "N2, passes", MERGE)
+            self.shows(all_true(PASSES).look(), True, "N2, passes", AGAIN)
         with self.subTest("only main was added to a reviewed version"):
             story = all_true().look().main_moves().look().push(main=True).ci().look()
             self.shows(story, False, "N2, only main", ANSWER)
@@ -573,7 +601,11 @@ class CardTests(unittest.TestCase):
             story = Story().ci().review().older(6).look("stuck")
             story.main_check(WAITS).look("stuck").main_moves().older(6).look("stuck")
             self.assertEqual(story.world["notices"], ["named", "assigned", "named"], "N5: again")
-        with self.subTest("a review or main's newest commit is news"):
+        with self.subTest("main keeps moving and nobody is left"):
+            story = all_true().look().older(1).main_moves().older(3).main_moves().older(3)
+            story.main_moves().look("stuck")
+            self.assertEqual(story.world["notices"], ["assigned", "named"], "N5: main moves on")
+        with self.subTest("a review or a first commit of main is news"):
             for story in (Story().ci().main_check(WAITS).older(6).review("changes"),
                           all_true().look().older(6).main_moves()):  # fmt: skip
                 before = len(story.world["notices"])
@@ -597,7 +629,13 @@ class CardTests(unittest.TestCase):
         self.assertTrue(story.lines[0].startswith(NEEDED), f"N7, a question: {story.lines}")
         self.assertIn(QUESTION, story.lines[0], "N7, a question")
         self.shows(story.comment(OWNER, "Answer: a").look(), False, "N7, answered")
-        first = story.world["comments"][0]["body"].splitlines()
+        story = Story().ci().review().comment(AGENT, asked).main_check(WAITS).look()
+        self.assertFalse(story.label, "N7: his answer may still change the version")
+        self.assertTrue(story.lines[0].startswith(NEEDED), f"N7, a question: {story.lines}")
+        self.shows(story.comment(OWNER, "Answer: a").look(), True, "N7, answered, and his turn")
+        self.heard(story, 1, "N7, answered, and his turn")
+        guards = [one for one in story.world["comments"] if one["user"]["login"] == BOT]
+        first = guards[0]["body"].splitlines()
         self.assertEqual(first[0], MARKER, "N7: the guard's own comment")
         over = all_true()
         over.world["pull"]["state"] = "closed"
@@ -606,7 +644,7 @@ class CardTests(unittest.TestCase):
         self.assertEqual((mine.assigned, mine.lines), (False, []), "N7: his own pull request")
 
     @NOT_BUILT
-    def test_n4_the_sessions_leave_every_sign_to_the_guard(self):
+    def test_n3_the_sessions_go_by_the_facts_and_set_no_sign(self):
         engineer, reviewer = (
             (ROOT / "tools/loop" / name).read_text(encoding="utf-8")
             for name in ("engineer.md", "reviewer.md")
@@ -618,7 +656,12 @@ class CardTests(unittest.TestCase):
             self.assertFalse("ready_for_review" in text, f"N4: {name} ends a draft")
             old = "`ready`, assign him"
             self.assertFalse(old in text, f"N4: {name} assigns him at `ready`")
-            self.assertTrue(NOT_HIS in text, f"N4: {name} does not wait for the line")
+            for sign in (".labels[].name", "look at the label"):
+                self.assertFalse(sign in text, f"N3: {name} skips a review because of a sign")
+        story = all_true().main_moves().push(main=True).ci().main_check(WAITS)
+        self.assertIn("not yet:", story.after(), "N3: the facts say that no review is needed")
+        story = all_true().push().ci().main_check(WAITS)
+        self.assertIn("not ready", story.after(), "N3: the facts say that it needs a review")
 
 
 if __name__ == "__main__":
