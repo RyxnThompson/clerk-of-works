@@ -27,6 +27,7 @@ WINDOWS = sys.platform == "win32"
 STOP_WAIT = 5  # seconds a test process has to clean up once it is interrupted
 POLL = 0.05
 TOOL_LIMIT = 300  # seconds for coverage to join the files' results
+BUDGET = 90  # seconds for one file, others beside it; over it the run names the file, no more
 FINDING = "finding the tests"
 COUNTS = ("failures", "errors", "skipped", "expected failures", "unexpected successes")
 INTERRUPTED = 130
@@ -305,10 +306,13 @@ def _report(files: list[str], done: dict, coverage: bool) -> tuple[list[str], st
             sys.stdout.write(f"===== {name}: {problems[name]}\n{log.rstrip()}\n\n")
     if coverage and not problems and (why := _combine([done[name][0] for name in files])):
         problems["coverage"] = why
-    slowest = sorted(files, key=lambda name: -done[name][1])[:3]
+    slowest = sorted(files, key=lambda name: -done[name][1])
+    times = [f"{name} {done[name][1]:.0f} s" for name in slowest]
+    over = [time for name, time in zip(slowest, times, strict=True) if done[name][1] > BUDGET]
     lines = [f"not OK: {name}: {why}" for name, why in problems.items()]
+    lines += [f"Over the budget of {BUDGET} s for one file: {', '.join(over)}"] if over else []
     lines += [
-        "Slowest: " + ", ".join(f"{name} {done[name][1]:.0f} s" for name in slowest),
+        "Slowest: " + ", ".join(times[:3]),
         f"Tests that `discover` finds: {sum(expected.values())}, in files: {len(expected)}. "
         f"Files run: {len(files)}.",
         f"Ran {ran} tests",
