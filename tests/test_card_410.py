@@ -392,7 +392,6 @@ class CardTests(unittest.TestCase):
     def heard(self, story, times, line):
         self.assertEqual(len(story.world["notices"]), times, f"{line}: {story.world['notices']}")
 
-    @NOT_BUILT
     def test_n1_told_only_when_all_of_it_is_true_of_this_version(self):
         def on_the_version_before(story):
             return story.ci().review().main_check(WAITS).push().ci().review()
@@ -415,7 +414,6 @@ class CardTests(unittest.TestCase):
                 self.shows(story.look(), False, f"N1, {name}", words)
                 self.heard(story, 0, f"N1, {name}")
 
-    @NOT_BUILT
     def test_n1_every_sign_is_taken_back_when_it_stops_being_true(self):
         for name, change, words in (
             ("a new commit", lambda story: story.push(), REVIEW),
@@ -431,7 +429,6 @@ class CardTests(unittest.TestCase):
                 self.shows(change(story).look(), False, f"N1, {name}", words)
                 self.heard(story, 1, f"N1, {name}: taking back is silent")
 
-    @NOT_BUILT
     def test_n2_a_run_cut_short_never_loses_the_notice_or_leaves_it_wrong(self):
         comment, assign = "issues/comments/", f"issues/{PULL}/assignees"
         for name, fail in (
@@ -461,7 +458,6 @@ class CardTests(unittest.TestCase):
                 self.assertEqual(story.world["writes"], before["writes"], f"N4, {read}")
                 self.heard(story.look(), 1, f"N4, {read} failed once")
 
-    @NOT_BUILT
     def test_e1_to_e5_the_five_cases_in_their_order(self):
         with self.subTest("E1 and E2: #402 at 17:07 and #403 at 18:01, just opened"):
             for story in (Story(), Story().ci(None)):
@@ -482,7 +478,6 @@ class CardTests(unittest.TestCase):
             self.shows(story, True, "E5, approved", MERGE)
             self.heard(story, 1, "E5, approved")
 
-    @NOT_BUILT
     def test_n2_his_turn_is_shown_whatever_comes_last(self):
         steps = {
             "checks": Story.ci,
@@ -507,7 +502,6 @@ class CardTests(unittest.TestCase):
             self.shows(story.main_check(WAITS).look(), True, "N2, only main")
             self.heard(story, 2, "N2, a new version is a new notice")
 
-    @NOT_BUILT
     def test_n6_a_workflow_looks_when_it_should_and_starts_no_circle(self):
         self.assertTrue(DRAFT.is_file(), "N2: there is no tools/loop_guard/loop-turn.yml")
         text = DRAFT.read_text(encoding="utf-8")
@@ -532,7 +526,6 @@ class CardTests(unittest.TestCase):
             heard = re.search(r"^ +workflows: \[(.*)\]", text, re.M)[1].split(", ")
             self.assertNotIn(name, heard, f"N6: {file} would run after every {name}")
 
-    @NOT_BUILT
     def test_n3_a_sign_is_all_it_ever_writes(self):
         self.assertTrue(DRAFT.is_file(), "N3: there is no tools/loop_guard/loop-turn.yml")
         text = DRAFT.read_text(encoding="utf-8")
@@ -554,7 +547,6 @@ class CardTests(unittest.TestCase):
                 for sign in ("loop:", "assignee", 'draft"', "loop-turn", "your turn"):
                     self.assertFalse(sign in text, f"N3: {file.name} reads {sign}")
 
-    @NOT_BUILT
     def test_n4_he_hears_once_for_each_version(self):
         story = all_true().look()
         self.heard(story, 1, "N4: told")
@@ -578,7 +570,6 @@ class CardTests(unittest.TestCase):
             story.world["pull"]["assignees"] = [{"login": OWNER}]
             self.heard(story.main_check(WAITS).look(), 1, "N4: GitHub is silent on a second one")
 
-    @NOT_BUILT
     def test_n5_a_loop_that_went_quiet_is_told_once(self):
         flat = Story().ci().review("changes").push().ci().review("changes").push()
         flat.ci().review().main_check(WAITS)
@@ -617,7 +608,6 @@ class CardTests(unittest.TestCase):
         with self.subTest("his turn is not stuck, however long he takes"):
             self.heard(all_true().look().older(30).look("stuck"), 1, "N5: he may take his time")
 
-    @NOT_BUILT
     def test_n7_the_line_says_what_to_do_and_a_question_keeps_him(self):
         early = Story().ci().owner("APPROVED").review().main_check(WAITS).look()
         self.shows(early, True, "N7, approved before main-check asked", AGAIN)
@@ -643,7 +633,6 @@ class CardTests(unittest.TestCase):
         mine = Story(OWNER).ci().main_check(WAITS).look()
         self.assertEqual((mine.assigned, mine.lines), (False, []), "N7: his own pull request")
 
-    @NOT_BUILT
     def test_n3_the_sessions_go_by_the_facts_and_set_no_sign(self):
         engineer, reviewer = (
             (ROOT / "tools/loop" / name).read_text(encoding="utf-8")

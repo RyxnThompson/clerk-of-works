@@ -323,6 +323,8 @@ def _only_main_was_added(
         if not rules.is_ready(given, config, History(get, newest=newest)):
             return False
         checks = reader.get_all(f"commits/{over.commit}/check-runs", "check_runs")
+        # It can wait for the owner, and whether a review is needed does not wait for them.
+        checks = [one for one in checks if not guard.is_decider(one)]
         return guard.ci_green(checks, config.own_check, config.required_checks)
     except (ReadError, KeyError, TypeError, ValueError, AttributeError):
         return False
