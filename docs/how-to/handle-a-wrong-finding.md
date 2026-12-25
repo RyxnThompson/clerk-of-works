@@ -42,6 +42,16 @@ Your next commit skips that one finding, and records it as a `Clerk-Accepted` tr
 
 This works for every rule except the red lines (secrets, forbidden files, protected paths and hook bypasses, and any rule a pack you use makes a red line) and the three below. It is for people: `clerk` refuses it in an agent's shell, so run it from your own terminal. An agent can still get the trailer into a commit through a file, so check the accepted findings listed in the pull request before you approve it. [Why exceptions work this way](../explanation/exceptions.md) explains the limits.
 
+## A file the security scan cannot read
+
+`clerk scan` warns of a changed file that Semgrep could not read. Where warnings fail, the line ends in an `id`. Follow its fix first: rename the file, save it as UTF-8 or rewrite the lines. If that is not possible, for example with Python newer than Semgrep can parse, read the file for flaws yourself, then accept that version of it with Semgrep installed:
+
+```sh
+clerk accept 3f9a2c1b7e --reason "valid Python 3.13, read by hand"
+```
+
+The next commit records it, and `clerk scan --base` then shows the finding as `[accepted]`. It ends when the file is edited. A finding that names no file ends with the next change to any file. This never works for a flaw (`security-issue`) or for a scan that did not run. For a false alarm, use Semgrep's `# nosemgrep` comment with a reason.
+
 ## A change to the config, CI or agent rules
 
 `protected-change` and `policy-change` fail nothing, so there is nothing to accept: a person reviews the change and merges it. `unchecked-commit` can fail a check. Install the hooks (`clerk init`) and make the commit again. An acceptance of any of the three is [only shown as a claim](../explanation/exceptions.md#a-claim-changes-nothing).

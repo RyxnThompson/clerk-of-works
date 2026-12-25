@@ -36,7 +36,13 @@ Dependency checks read manifests in the diff (package.json, requirements files, 
 
 ## Security analysis
 
-`clerk scan` runs Semgrep (OWASP rules by default, telemetry off) rather than a scanner of our own, and turns its results into findings on the lines a change adds, so existing issues never block new work and `--all` audits everything. High-severity results block. A scan that cannot run, or that stops before it finishes, is reported with the reason, beside any findings it did return. In CI that fails the job, whatever the config says; on a person's or agent's own machine it is a warning.
+`clerk scan` runs Semgrep (OWASP rules by default, telemetry off) rather than a scanner of our own, and turns its results into findings on what a change caused, so existing issues never block new work and `--all` audits everything. High-severity results block. A scan that cannot run, or that stops before it finishes, is reported with the reason, beside any findings it did return. In CI that fails the job, whatever the config says; on a person's or agent's own machine it is a warning.
+
+**Which flaws belong to a change.** One with a new line anywhere in it, or with a line taken out of it. For any other flaw in a changed file, the clerk scans the old version of the file too, under its old name. The flaw is old only if that scan finds the same one at the lines it came from. So a flaw made by deleting a check, or by an edit elsewhere in the file, is reported, and a moved one is not.
+
+**Which files were read.** Semgrep passes over some files without a word, so the clerk names each changed file that could hold code and was not read (`security-scan: not read: ...`), and then never says that no issues were found. It is a warning where someone can cure it: a wrong ending, a script that is not executable, an encoding other than UTF-8, or edited lines that Semgrep cannot parse. It is a notice, which fails nothing, for a link, a submodule, a kind of file Semgrep has no language for, or lines it cannot parse that the change did not edit. Text, settings and pictures are not named, unless Semgrep fails on one: then that is a notice.
+
+**What it does not say.** Code under an ending Semgrep does not know gets only the notice. A language that the loaded rules say little about counts as read. An old flaw that a change to another file made worse is not reported.
 
 It is a separate command, not part of `clerk check`, because it needs an external tool and takes seconds rather than milliseconds. The pipeline templates run both.
 
