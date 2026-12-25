@@ -7,16 +7,20 @@ from __future__ import annotations
 
 RULES: dict[str, dict[str, str]] = {
     "secrets": {
-        "what": "A line looks like a password, token, key or credentials in a URL.",
+        "what": "A line looks like a password, token, key or credentials in a URL. In YAML, "
+        "settings files, Dockerfiles and shell scripts a value counts without quotes too.",
         "why": "Anything committed to git stays in its history. A leaked secret has to be "
         "treated as compromised, even if you delete it later.",
         "fix": "Remove it and load it from a secret manager or environment variable instead. "
-        "If it was real, rotate it now. For a genuine false positive, add the comment "
-        "`clerk:allow-secret` to that line.",
+        "If it was real, rotate it now. For a genuine false positive in YAML, a script or code, "
+        "a person adds the comment `clerk:allow-secret` to that line. Elsewhere a comment can "
+        "become part of the value: reword a sample (`change-me`), or a person lists the file in "
+        "[paths] secrets_allow, which turns the secret check off for all of it.",
     },
     "forbidden-files": {
-        "what": "A file type that usually holds secrets or state, such as .env, a private key "
-        "or Terraform state.",
+        "what": "A file type that usually holds secrets or state, such as .env, a private key, "
+        "Terraform state, or a login file (.netrc, .pypirc, .pgpass, .git-credentials, "
+        ".htpasswd, kubeconfig, *.ppk, *.kdbx, and those of AWS and Docker).",
         "why": "These files are a common source of leaked credentials and should never be in git.",
         "fix": "Unstage it, add it to .gitignore, and commit a .env.example with placeholder "
         "values instead.",

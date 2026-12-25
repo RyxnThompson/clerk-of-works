@@ -96,7 +96,6 @@ def url(password: str, host: str = "db.internal", rest: str = "/app") -> str:
 
 
 class Caught(unittest.TestCase):
-    @until_built
     def test_e1_a_value_without_quotes_in_each_kind_of_settings_file(self):
         cases = {
             "config/app.yml": f"  db_password: {LIVE}",
@@ -132,7 +131,6 @@ class Caught(unittest.TestCase):
         missed = [path for path, line in cases.items() if found(path, line) != [(1, PASSWORD)]]
         self.assertEqual(missed, [], "E1: a password without quotes was missed in these files")
 
-    @until_built
     def test_e1_the_usual_shapes_of_a_secret(self):
         missed = [
             f"{shape} in {path}"
@@ -142,7 +140,6 @@ class Caught(unittest.TestCase):
         ]
         self.assertEqual(missed, [], "E1: these shapes were missed")
 
-    @until_built
     def test_e1_the_names_of_keys(self):
         cases = {
             "DB_PASS": ("prod.env", f"DB_PASS={LIVE}", PASSWORD),
@@ -157,7 +154,6 @@ class Caught(unittest.TestCase):
         ]
         self.assertEqual(missed, [], "E1: a secret under these keys was missed")
 
-    @until_built
     def test_e2_a_sample_word_beside_the_password_of_a_url_does_not_clear_it(self):
         cases = {
             "test in the path": url(LIVE, rest="/app_test"),
@@ -174,7 +170,6 @@ class Caught(unittest.TestCase):
         ]
         self.assertEqual(missed, [], "E2: a real password in these URLs was missed")
 
-    @until_built
     def test_e3_a_pgp_or_putty_private_key_in_any_file(self):
         cases = {"PGP": PGP, "PuTTY": PUTTY}
         missed = [
@@ -190,7 +185,6 @@ class Caught(unittest.TestCase):
             missed += [] if marker.kinds == (kind,) else [f"{kind}, in the list of allow comments"]
         self.assertEqual(missed, [], "E3: these private keys were missed")
 
-    @until_built
     def test_e4_files_that_only_hold_logins_are_forbidden_by_name(self):
         names = (".netrc", "_netrc", ".pypirc", ".pgpass", ".git-credentials", ".htpasswd")
         names += ("kubeconfig", "me.ppk", "team.kdbx", ".aws/credentials", ".docker/config.json")
@@ -199,7 +193,6 @@ class Caught(unittest.TestCase):
         missed = [path for path in paths if not files.is_forbidden(path, cfg)]
         self.assertEqual(missed, [], "E4: these files were not forbidden")
 
-    @until_built
     def test_e5_a_commit_is_stopped_and_no_value_is_shown(self):
         with TempRepo() as repo:
             repo.stage("deploy/app.yml", f"db:\n  user: app\n  password: {SEASON}\n")

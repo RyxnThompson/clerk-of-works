@@ -78,8 +78,9 @@ Case format::
 
 Placeholders keep this repository's own checks quiet about its test data:
 ``{FAKE_GITHUB_TOKEN}``, ``{FAKE_AWS_KEY}``, ``{FAKE_PASSWORD}``, ``{PRIVATE_KEY_HEADER}``,
-``{ALLOW_MARKER}``, ``{TODO}`` and ``{LINES:n}`` (n lines of filler code). A file whose
-text starts with ``{HEX}`` is written as the bytes that follow in hex, for real binary files.
+``{PGP_PRIVATE_KEY_HEADER}``, ``{ALLOW_MARKER}``, ``{TODO}`` and ``{LINES:n}``
+(n lines of filler code). A file whose text starts with ``{HEX}`` is written as the bytes
+that follow in hex, for real binary files.
 """
 
 from __future__ import annotations
@@ -112,6 +113,7 @@ PLACEHOLDERS = {
     "{FAKE_AWS_KEY}": "AKIA" + "Q7RZ3MXK2LPV9NWT",
     "{FAKE_ANTHROPIC_KEY}": "sk-ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0",
     "{PRIVATE_KEY_HEADER}": "-----BEGIN " + "RSA PRIVATE KEY-----",
+    "{PGP_PRIVATE_KEY_HEADER}": "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----",
     "{TODO}": "TO" + "DO",
     "{ALLOW_MARKER}": "clerk:allow-" + "secret",
     "{FAKE_PASSWORD}": "Zq8vL2mN" + "9xR4tY7w",
