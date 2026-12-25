@@ -2,15 +2,15 @@
 come off in the pull request that builds it.
 
 The command runs as its own process, with a stand-in for `gh` first on its path. The stand-in is
-this same file, run as a script: it answers reads from tests/fixtures/gates/, writes down every
-request, and refuses to write. Nothing reaches the network, and nothing here imports the code under
-test or another test. What is forged is forged in the test, so a reader sees it."""
+`gh` in this same file, in a process of its own (tests/warm_gh.py): it answers reads from
+tests/fixtures/gates/, writes down every request, and refuses to write. Nothing reaches the network,
+and nothing here imports the code under test or another test. What is forged is forged in the test,
+so a reader sees it."""
 
 import base64
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -18,6 +18,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote
+
+from tests import warm_gh
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORDED = ROOT / "tests" / "fixtures" / "gates"
@@ -504,10 +506,9 @@ def _run(world: World) -> Told:
         log = place / "log"
         log.touch()
         (place / "world.json").write_text(json.dumps(world.data), encoding="utf-8")
-        here = str(Path(__file__).resolve())
-        words = [sys.executable, "-IS", here, str(place / "world.json"), str(log)]
+        code = f"sys.exit(it.gh({str(place / 'world.json')!r}, {str(log)!r}, sys.argv[1:]))"
         stand_in = place / "bin" / "gh"
-        stand_in.write_text(f'#!/bin/sh\nexec {shlex.join(words)} "$@"\n', encoding="utf-8")
+        code = warm_gh.write(stand_in, __file__, code)
         stand_in.chmod(0o755)
         closed = "http://127.0.0.1:9"  # nothing listens there, so nothing reaches the network
         done = subprocess.run(
@@ -968,7 +969,3 @@ class ChallengerTests(CardCase):
         told = self.tell(world)
         self.nobody(told, UPLOAD, "v0.9.0")
         self.field(told, UPLOAD, CHANGED, YES, OWNER)
-
-
-if __name__ == "__main__":
-    sys.exit(gh(sys.argv[1], sys.argv[2], sys.argv[3:]))
