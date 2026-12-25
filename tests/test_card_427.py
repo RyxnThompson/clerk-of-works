@@ -55,6 +55,12 @@ SHORT = {
         [],
     ),
     "blanks after func": ("a.go", *same("func" + " " * 1_000 + "] {}")),
+    "tabs and line ends after func": (
+        "a.go",
+        "func" + " \t" * 500 + "\n" * 500 + "] {}",
+        "func" + " \t" * 500,
+        [],
+    ),
 }
 LONG_STRINGS = {
     "holes that never close": ("a.js", 'x = "' + "${" * 50_000, "x = _" + "__" * 50_000, []),
@@ -121,6 +127,8 @@ FUNCTIONS = {
     ("a.js", "function a() {} function b(c) { if (c) {} }"): [("a", 0, 0, 2), ("b", 1, 1, 2)],
     ("a.js", "f((a, b): c = d => {})"): [("", 1, 0, 1)],
     ("a.ts", "function a(this: B, c) {}"): [("a", 1, 0, 1)],
+    ("a.js", "f(a : => {})"): [("", 1, 0, 1)],
+    ("a.js", "f(function (a) function {}"): [("", 1, 0, 1)],
     ("a.kt", "fun a(b: C)\n  d {}"): [],
     ("a.java", "x = new A\n    <T>(b) {}"): [("A", 1, 0, 1)],
     ("a.java", "x = new A\n<T>(b) {}"): [],
@@ -133,6 +141,7 @@ FUNCTIONS = {
 PRIVATE = {
     ("a.java", "@A private B<C> private d (E e) {"): [("B", 1)],
     ("a.java", "private @A private int b(int c) {"): [("b", 1)],
+    ("a.java", "private void a(@B C c) {"): [("a", 1)],
     ("a.js", "function  *  a() {}\nasync function b() {}"): [("a", 1), ("b", 2)],
 }
 
