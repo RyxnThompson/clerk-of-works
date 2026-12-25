@@ -23,7 +23,21 @@ LEFT = "test=ci lint=pass check-branch=pass evals=pass coverage=ci"
 FOUND = "1 of 3 not noticed"  # what the stand-in for the mutation step finds
 OURS, THEIRS = "src/app.py", "src/theirs.py"  # changed by the branch, and by main
 MAIN = "refs/remotes/origin/main"
-DEFINES = (".github/workflows/any.yml", ".mise/config.toml", "pyproject.toml")
+DEFINES = (".github/workflows/any.yml", ".mise/config.toml", "mise.local.toml", "pyproject.toml",
+           ".coveragerc", "tools/run_tests.py")  # fmt: skip
+SETTINGS = {
+    "carried": ["mutation"],
+    "defining": [
+        *(".github/**", ".mise/**", "mise/**", ".config/mise/**", ".config/mise.toml"),
+        *("mise.toml", ".mise.toml", "mise.*.toml", ".mise.*.toml"),
+        *(".tool-versions", ".python-version", "pyproject.toml", "uv.lock", "uv.toml"),
+        *(".coveragerc", "setup.cfg", "tox.ini", "tools/run_tests.py"),
+    ],
+    "ci": {
+        "test": ["test (3.11)", "test (3.12)", "test (3.13)", "windows"],
+        "coverage": ["clerk"],
+    },
+}
 
 
 class CarryTests(base.CompareCase):
@@ -64,9 +78,9 @@ class CarryTests(base.CompareCase):
     def bring_in(self, *options):
         self.repo.git("merge", "-q", "--no-edit", *options, MAIN)
 
-    def handed_over(self):
-        """The commit that was handed over, with every step measured on it."""
-        self.measure(*STEPS)
+    def handed_over(self, *steps):
+        """The commit that was handed over, with every step measured on it, or only these."""
+        self.measure(*(steps or STEPS))
         return self.head()
 
     # --- what is asked ---
@@ -159,15 +173,22 @@ class CarryTests(base.CompareCase):
 
     @until_built
     def test_n2_a_step_that_did_not_pass_before_is_not_carried(self):
-        for case in ("nothing measured", "only coverage", "mutation failed"):
+        measured = {
+            "nothing": (),
+            "only coverage": ("coverage",),
+            "only mutation": ("mutation",),
+            "coverage failed": ("coverage", "mutation"),
+            "mutation failed": ("coverage", "mutation"),
+        }
+        for case, steps in measured.items():
             with self.subTest(case):
                 self.commit(case)
                 self.fine = case != "mutation failed"
-                if case != "nothing measured":
-                    self.measure("coverage")
-                if case == "mutation failed":
-                    self.measure("mutation")
+                self.stand_in("sys.exit(1)" if case == "coverage failed" else base.SUITE)
+                for step in steps:
+                    self.measure(step)
                 source, self.fine = self.head(), True
+                self.stand_in(base.SUITE)
                 self.main_moves(text=f"# {case}\n")
                 self.bring_in()
                 self.assert_refused(f"N2 {case}", source, source)
@@ -181,12 +202,21 @@ class CarryTests(base.CompareCase):
 
     @until_built
     def test_n3_a_branch_that_changes_its_own_ci_runs_everything(self):
-        for path in DEFINES:
-            with self.subTest(path):
-                self.repo.git("checkout", "-q", "-B", "work", MAIN)
-                self.save(path, "# mine\n")
-                source = self.handed_over()
-                self.main_moves(text=f"# {path}\n")
+        def moved_away(path):
+            self.main_moves(path, "# main's\n")
+            self.repo.git("checkout", "-q", "-B", "work", MAIN)
+            self.repo.git("mv", path, "src/kept.yml")
+            self.repo.git("commit", "-q", "-m", "moved")
+
+        def changed(path):
+            self.repo.git("checkout", "-q", "-B", "work", MAIN)
+            self.save(path, "# mine\n")
+
+        for path, change in (*((path, changed) for path in DEFINES), (DEFINES[0], moved_away)):
+            with self.subTest(path, change=change.__name__):
+                change(path)
+                source = self.handed_over("coverage", "mutation")
+                self.main_moves(text=f"# {change.__name__} {path}\n")
                 self.bring_in()
                 self.assert_refused("N3", source, path)
 
@@ -213,15 +243,19 @@ class CarryTests(base.CompareCase):
         code, said = look({})
         self.assertEqual(0, code, f"N4: every check passed: {said}")
         self.assertTrue(said["carried"].startswith("matches"), "N4: the field is compared")
-        for gate in ("test", "coverage"):
-            name = shown_by[gate][0]
+        named = [(gate, name) for gate in ("test", "coverage") for name in shown_by[gate]]
+        for gate, name in named:
             for end in (None, "failure", "skipped", "neutral", "cancelled", "gone"):
-                with self.subTest(gate=gate, end=end):
+                with self.subTest(gate=gate, name=name, end=end):
                     code, said = look({name: end})
                     self.assertEqual(1, code, f"N4: {name} ended {end}")
                     self.assertFalse(said[gate].startswith("matches"), f"N4: {said[gate]}")
                     self.assertIn(name, said[gate], "N4: it names the check")
             self.assertEqual(1, look({}, (name, "failure"))[0], f"N4: one of two {name} failed")
+        untrue = {"gates": LEFT.replace("=ci", "=pass"), "carried": f"mutation from {base.OTHER}"}
+        for field, value in untrue.items():
+            body = self.described(**{field: value})
+            self.assertEqual(1, look({})[0], f"N4: the block may not say {field}: {value}")
         self.checks = wait.ReadError("no answer")
         self.assertEqual(2, self.call("compare", "--pull", "6")[0], "N4: checks not readable")
 
@@ -248,13 +282,16 @@ class CarryTests(base.CompareCase):
     @until_built
     def test_n6_the_code_names_no_platform_and_the_engineer_is_told_of_the_command(self):
         settings = self.settings("N6")
+        self.assertEqual(SETTINGS, settings, "N6: every name, as the card lists them")
         text = "\n".join(file.read_text(encoding="utf-8") for file in LOOP.glob("evidence*.py"))
         names = {name for names in settings["ci"].values() for name in names}
         # A name of one word may be an ordinary word in the code too.
         for name in (".github", *(name for name in names if " " in name)):
             self.assertFalse(name in text, f"N6: {name} belongs in the settings")
         told = (LOOP / "engineer.md").read_text(encoding="utf-8")
-        self.assertIn("tools.loop.evidence carry --checkout <path> --from", told, "N6: step 14")
+        self.assertIn(
+            "tools.loop.evidence carry --checkout <path> --from <full commit>)", told, "N6: step 14"
+        )
 
     @until_built
     def test_s1_a_reviewer_who_ran_every_step_can_still_compare(self):
@@ -262,6 +299,14 @@ class CarryTests(base.CompareCase):
         self.pull(self.described(gates=LEFT, carried=f"mutation from {base.OTHER}"))
         code, out, _ = self.call("compare", "--pull", "6")
         self.assertEqual(0, code, f"S1: what ran here is worth more: {out}")
+        self.commit()
+        self.stand_in("sys.exit(1)")
+        self.measure(*STEPS)
+        self.pull(self.described(gates=LEFT))
+        out = self.call("compare", "--pull", "6")[1]
+        said = dict(line.split(": ", 1) for line in out.splitlines())
+        for gate in ("test", "coverage"):
+            self.assertFalse(said[gate].startswith("matches"), f"S1: {gate} failed here: {out}")
 
     def test_s2_a_round_that_carries_nothing_is_written_as_today(self):
         self.handed_over()
