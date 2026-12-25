@@ -6,15 +6,17 @@ import json
 import os
 import re
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from tools.main_check import change, cli, github, rule, settings
+from tools.main_check import cards, change, cli, github, rule, settings
 from tools.main_check.settings import Trouble
 
 from tests import test_card_364 as card
+from tests import test_card_398 as planned
 
 FOLDER = card.ROOT / "tools" / "main_check"
 PERSON, SECOND, AGENT = card.PERSON, card.SECOND, card.AGENT
@@ -565,6 +567,181 @@ class MainCheckTests(unittest.TestCase):
                 with self.subTest(ascii(before), mark=ascii(mark)):
                     self.assertEqual(wanted, change._counts_below(before + mark))
 
+    # --- the card of a build (issue #398) ------------------------------------------------------
+
+    def with_cards(self, files: dict, first: str = "Refs #90") -> tuple[str, card.GitHub]:
+        """A pull request that names a card, in a project that has cards 80 and 90."""
+        self.settings.write_text(card.SETTINGS + planned.CARDS, encoding="utf-8")
+        plans = {"plans/90/plan.md": planned.plan("src/a.py, docs/doors/")}
+        plans["plans/80/plan.md"] = planned.plan("src/a.py, src/b.py", "# A wall")
+        self.repo.main = self.repo.change(plans)
+        commit = self.repo.change(files)
+        hub = card.GitHub(self, commit)
+        hub.pulls[0]["body"] = first
+        return commit, hub
+
+    def again(self, hub: card.GitHub, commit: str, *options: str, **env: str) -> tuple[int, str]:
+        """One more look: its exit code and title. GitHub keeps each check, a second apart."""
+        hub.posted.clear()
+        code, lines = self.look(hub, commit, *options, **env)
+        facts = {"id": 50 + len(hub.checks), "app": {"id": card.OWN_APP}}
+        at = f"2026-01-01T10:00:{10 + len(hub.checks)}Z"
+        hub.checks += [check | facts | {"completed_at": at} for check in hub.posted]
+        return code, lines[0]
+
+    TICK = card.BY_HAND | {"GITHUB_ACTOR": PERSON, "GITHUB_TRIGGERING_ACTOR": PERSON}
+
+    def test_the_whole_answer_for_a_file_outside_the_card(self):
+        files = {"src/b.py": "b", "ci/build.yml": "b", "docs/doors/a": "b", "docs/doors/b": "b"}
+        commit, hub = self.with_cards(files)
+        code, lines = self.look(hub, commit)
+        words = "OUTSIDE CARD #90 (2 files); what defines the checks"
+        about = [
+            f"Compared with card #90, as main has it: `{planned.TITLE}`",
+            "- outside card #90: `ci/build.yml` (changed)",
+            "- outside card #90: `src/b.py` (added)",
+            "- on card #90 by its folder `docs/doors/`: 2 files",
+            "- what defines the checks: `ci/build.yml` (changed)",
+        ]
+        self.assertEqual((4, f"waiting for a person: {words}", about), (code, lines[0], lines[2:]))
+        record = f"jobs passed at {self.repo.main}, compared with #90"
+        self.assertEqual(record, hub.posted[0]["external_id"])
+        hub.checks = [self.earlier(commit, external_id=record)]
+        hub.reviews = [card.review("APPROVED", commit)]
+        hub.posted.clear()
+        _, lines = self.look(hub, commit, "--earlier")
+        both = f"the jobs passed, and {PERSON} decided on the card, what defines the checks"
+        self.assertEqual(f"passes: {words.partition(';')[0]}; {both}", lines[0])
+        self.assertEqual([f"Decided by {PERSON}:", *about], lines[2:])
+
+    def test_a_kind_decided_beside_a_card_that_was_kept_does_not_say_that_the_card_was(self):
+        commit, hub = self.with_cards({"src/a.py": f"# {card.LONG}"})
+        code, lines = self.look(hub, commit, **self.TICK)
+        words = f"the jobs passed, and {PERSON} decided on {change.HIDES}"
+        self.assertEqual((0, f"passes: card #90 names every file; {words}"), (code, lines[0]))
+        self.assertEqual(f"Decided by {PERSON}:", lines[3])
+
+    def test_a_line_of_a_card_ends_only_where_github_ends_it(self):
+        block = [planned.BLOCK, "files: src/a.py"]
+        for end in ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+            with self.subTest(ascii(end)):
+                text = end.join(["See below. <!--", f"```{block[0]}", block[1], "```", "-->"])
+                self.assertEqual([], cards.listed(text, planned.BLOCK))
+
+    def test_a_card_that_could_hide_its_list_is_found_in_a_moment(self):
+        for text in (" " * 200_000, "1" * 200_000, "1. " * 70_000, "`" * 200_000, "- " * 99_999):
+            started = time.monotonic()
+            self.assertEqual([], cards.listed(text + "x", planned.BLOCK))
+            self.assertLess(time.monotonic() - started, 5)
+
+    def test_what_the_first_line_names(self):
+        named = "OUTSIDE CARD #90 (1 file)"
+        cases = {
+            "Closes #90abc": named,
+            "Refs _#90": named,
+            "Refs #90, not #9000000000": named,
+            "Refs #90\r#80": named,
+            "Refs x#90": "no card to compare with (the first line names none)",
+            "Refs &#90;": "no card to compare with (the first line names none)",
+            "Refs #090": "no card to compare with (the first line names none)",
+            "Refs #80 #90": "no card to compare with (the first line names more than one)",
+        }
+        commit, hub = self.with_cards({"src/c.py": "b"})
+        for first, words in cases.items():
+            with self.subTest(first):
+                hub.pulls[0]["body"], hub.posted[:] = first, []
+                said = self.look(hub, commit)
+                self.assert_said(f"waiting for a person: {words}", said, hub)
+        hub.pulls[0]["body"], hub.posted[:] = ["Refs #90"], []
+        why = "could not judge: GitHub gave a pull request a description that is no text"
+        self.assert_said(why, self.look(hub, commit), hub)
+
+    def test_a_tick_needs_the_card_to_have_been_on_show(self):
+        with self.subTest("a check that could not judge showed no card"):
+            commit, hub = self.with_cards({"src/b.py": "b"})
+            with mock.patch.object(rule, "LONGEST", 20):
+                code, title = self.again(hub, commit, **self.TICK)
+            why = "what is to be said of the card is longer than a check can hold"
+            self.assertEqual((6, f"could not judge: {why}"), (code, title))
+            passed = f"jobs passed at {self.repo.main}"
+            self.assertEqual(passed, hub.checks[0]["external_id"])
+            self.assertEqual(4, self.again(hub, commit, **self.TICK)[0])
+            self.assertEqual(0, self.again(hub, commit, **self.TICK)[0])
+            ticked = f"{passed}, compared with #90, ticked by {PERSON}"
+            self.assertEqual(ticked, hub.checks[2]["external_id"])
+        with self.subTest("a tick for one card is gone for good once another was compared"):
+            hub.pulls[0]["body"] = "Refs #80"
+            wanted = "CARD CHANGED (#90 before, #80 now); card #80 names every file"
+            said = self.again(hub, commit, "--earlier")
+            self.assertEqual((4, f"waiting for a person: {wanted}"), said)
+            hub.pulls[0]["body"] = "Refs #90"
+            code, title = self.again(hub, commit, "--earlier")
+            self.assertEqual(4, code)
+            self.assertIn("CARD CHANGED (#80 before, #90 now)", title)
+
+    def test_an_approval_of_a_check_that_showed_no_card_does_not_decide_on_one(self):
+        # A person's own pull request waits for its files. Then an agent opens one of that commit.
+        commit, hub = self.with_cards({"ci/build.yml": "b"})
+        hub.pulls[0]["user"] = {"login": PERSON}
+        said = self.again(hub, commit)
+        self.assertEqual((4, "waiting for a person: what defines the checks"), said)
+        self.assertEqual(f"jobs passed at {self.repo.main}", hub.checks[0]["external_id"])
+        hub.pulls[0]["user"] = {"login": AGENT}
+        hub.reviews = [card.review("APPROVED", commit, at="2026-01-01T10:00:30Z")]
+        code, title = self.again(hub, commit, "--earlier")
+        self.assertEqual(4, code)
+        self.assertIn(": OUTSIDE CARD #90 (1 file); ", title)
+
+    def test_an_approval_in_the_second_of_another_cards_check_does_not_count(self):
+        commit, hub = self.with_cards({"src/b.py": "b"})
+        self.again(hub, commit)
+        hub.pulls[0]["body"] = "Refs #80"
+        self.again(hub, commit)
+        hub.pulls[0]["body"] = "Refs #90"
+        hub.reviews = [card.review("APPROVED", commit, at=hub.checks[1]["completed_at"])]
+        self.assertEqual(4, self.again(hub, commit, "--earlier")[0])
+        # From before the other card was shown, it was given for this one.
+        hub.reviews = [card.review("APPROVED", commit, at="2026-01-01T10:00:10Z")]
+        self.assertEqual(4, self.again(hub, commit, "--earlier")[0])
+        hub.checks[1]["completed_at"] = "2026-01-01T10:00:12Z"
+        hub.reviews = [card.review("APPROVED", commit, at="2026-01-01T10:00:11Z")]
+        self.assertEqual(0, self.again(hub, commit, "--earlier")[0])
+
+    def test_two_pull_requests_say_first_what_waits_and_closing_one_keeps_the_decision(self):
+        commit, hub = self.with_cards({"src/b.py": "b"}, "Refs #80")
+        hub.pulls += [hub.pulls[0] | {"number": 8, "body": "Refs #90"}]
+        hub.pulls += [hub.pulls[0] | {"number": 9, "body": "Refs #80 again"}]
+        words = "OUTSIDE CARD #90 (1 file); card #80 names every file"
+        self.assertEqual((4, f"waiting for a person: {words}"), self.again(hub, commit))
+        both = f"jobs passed at {self.repo.main}, compared with #80 and #90"
+        self.assertEqual(both, hub.checks[0]["external_id"])
+        self.assertEqual(0, self.again(hub, commit, **self.TICK)[0])
+        del hub.pulls[0], hub.pulls[1]
+        code, title = self.again(hub, commit, "--earlier")
+        decided = f"the jobs passed, and {PERSON} decided on the card"
+        self.assertEqual((0, f"passes: OUTSIDE CARD #90 (1 file); {decided}"), (code, title))
+
+    def test_a_person_needs_no_look_at_the_earlier_checks_and_no_card(self):
+        commit, hub = self.with_cards({"src/b.py": "b"})
+        hub.pulls[0]["user"], hub.broken = {"login": PERSON}, {"commits/": "502"}
+        code, lines = self.look(hub, commit)
+        self.assertEqual((0, "Not compared with a card"), (code, lines[-1].partition(":")[0]))
+
+    def test_a_card_that_is_a_folder_or_a_link_is_a_trouble(self):
+        path = "plans/90/plan.md"
+        self.with_cards({})
+        start = self.repo.main
+        cases = {
+            "a folder": {"files": {f"{path}/x": "b"}},
+            "a link": {"files": {path: "b"}, "mode": "120000"},
+            "a submodule": {"files": {path: "b"}, "mode": "160000"},
+        }
+        for name, how in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(Trouble, "no ordinary file"):
+                parent = self.repo.change({path: None}, parent=start)
+                commit = self.repo.change(how["files"], parent, how.get("mode", "100644"))
+                change.Change(self.repo.root, start, commit).text(commit, path)
+
     # --- what git says -------------------------------------------------------------------------
 
     def test_a_submodule_that_asks_to_be_ignored_is_still_named(self):
@@ -660,6 +837,30 @@ class SettingsTests(unittest.TestCase):
                 "the setting `check` is empty or of the wrong kind"
             ),
             good.replace("Finding-Accepted", "a,b"): "a name in `claims` is no trailer's name",
+        }
+        for text, why in cases.items():
+            with self.subTest(why, text=text), self.assertRaises(Trouble) as caught:
+                self.load(text)
+            self.assertEqual(why, str(caught.exception))
+
+    def test_the_table_of_cards(self):
+        good = card.SETTINGS + planned.CARDS
+        self.assertIsNone(self.load(card.SETTINGS).cards)
+        self.assertEqual(planned.BLOCK, self.load(good).cards.block)
+        block = f'block = "{planned.BLOCK}"'
+        names = "the settings of `cards` lack a name, or hold one that is not known"
+        cases = {
+            good.replace(block, ""): names,
+            good + "more = 1": names,
+            card.SETTINGS + "[cards]": names,
+            good.replace(block, 'block = ""'): "the setting `block` is empty or of the wrong kind",
+            good.replace('own = ["', 'own = ["", "'): (
+                "the setting `own` is empty or of the wrong kind"
+            ),
+            good.replace('card = "plans/{issue}', 'card = "plans/{Issue}'): (
+                "the setting `card` does not hold `{issue}`"
+            ),
+            "cards = 1\n" + card.SETTINGS: "the setting `cards` is empty or of the wrong kind",
         }
         for text, why in cases.items():
             with self.subTest(why, text=text), self.assertRaises(Trouble) as caught:

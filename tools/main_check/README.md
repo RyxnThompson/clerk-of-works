@@ -1,10 +1,10 @@
 # Main check
 
-One check on every pull request into main, `main-check`, that the pull request cannot alter or imitate. Main's own workflow makes it and a GitHub App of its own reports it. It never approves, merges or edits anything. The first card, `git show 51f30a4:work/364/card.md`, holds the rule and its order. The second, `work/364/card.md`, adds the comments that can hide a finding.
+One check on every pull request into main, `main-check`, that the pull request cannot alter or imitate. Main's own workflow makes it and a GitHub App of its own reports it. It never approves, merges or edits anything. The first card, `git show 51f30a4:work/364/card.md`, holds the rule and its order. The second, `work/364/card.md`, adds the comments that can hide a finding, and `work/398/card.md` what is said of a build and its card.
 
 **It does nothing until a person does the set-up below.**
 
-`config.toml` holds every name: the check, the app, who decides, which files need a person. `rule.py` is the rule, in the first card's order; `change.py` asks git and `github.py` asks GitHub. `main-check.yml` is a draft workflow, which a person copies to `.github/workflows/`.
+`config.toml` holds every name: the check, the app, who decides, which files need a person. `rule.py` is the rule, in the first card's order; `change.py` asks git, `github.py` asks GitHub and `cards.py` reads a card. `main-check.yml` is a draft workflow, which a person copies to `.github/workflows/`.
 
 ## What it says
 
@@ -12,7 +12,7 @@ One check on every pull request into main, `main-check`, that the pull request c
 | --- | --- | --- | --- |
 | `passes:` | 0 | success | Both jobs passed, and nothing needs a person or a person has decided. |
 | `refused:` | 3 | failure | A job failed. An approval does not change that. |
-| `waiting for a person:` | 4 | action required | The change touches what defines the checks, Clerk's code or an existing test, claims an accepted finding, or has a comment that can hide a finding. |
+| `waiting for a person:` | 4 | action required | The change touches what defines the checks, Clerk's code or an existing test, claims an accepted finding, has a comment that can hide a finding, or is outside its card. |
 | `could not judge:` | 6 | failure | A job did not run to its end, something could not be read, main is not in the branch, or there are too many files or lines to name in one check. |
 | `nothing posted:` | 0 | nothing | No check was due. |
 
@@ -38,6 +38,46 @@ Taking one out does not wait. Nor does other work in its file, unless the file h
 - What only warns: a rule below ERROR, a line the scanner cannot read, a file it gives up on.
 - A secret that looks like a sample, with `test` or `example` in it.
 - Clerk's `swallowed-error` rule and a few like it accept a comment that gives a reason. That is by design.
+
+## A build and its card
+
+Only for a project with cards, and off until `config.toml` has a table `[cards]`. A card is an approved plan, and its list names the files its build may change. The check compares each agent's pull request with the card it names, as main has it. The title then starts with this:
+
+| Words | Meaning | Waits |
+| --- | --- | --- |
+| `card #368 names every file` | It kept to its card | No |
+| `OUTSIDE CARD #368 (2 files)` | The summary names them first | Yes |
+| `CARD CHANGED (#368 before, #341 now)` | The same commit was compared with another card before | Yes |
+| `no card to compare with (…)` | It names none or two, or that card has no list that can be used | Yes |
+| `only the card of #398` | A planning pull request. `whose list grew`: the summary has each new entry. `whose list cannot be used`: a build from it will wait | No |
+
+**Is that number the one you expect?** The build names its card, in the first line of its description. The summary gives the card's heading.
+
+The settings: `card` is where a card is, with `{issue}` for the number; `own` is all that a planning pull request may hold; `block` is the name of the fenced block whose `files:` line is the list. An entry is an exact path, or a folder that ends in `/`.
+
+**What this cannot do:**
+
+- **Stop a build that names a wrong card which happens to list its files.** You see only the number and heading.
+- **Notice an edited description at once.** It looks again at each review, so also when you approve. Let it finish before you merge.
+- **Judge what is inside a file.**
+- **Look behind a folder.** `docs/how-to/` allows all in it, and the summary says how many. A whole top folder, such as `tools/`, or a pattern makes the list unusable.
+- **Judge a pull request you opened,** even if an agent pushes to it. The summary says that it was not compared.
+- **See a tag in the middle of a card's line,** such as `text <details>`, which may fold the list away from a reader.
+
+A first tick counts before any file or card was named. A later one counts only for the card that the check before it showed.
+
+For the owner, after this is merged:
+
+1. **Turn it on,** in one pull request of yours. Add these lines at the end of `config.toml`, and run `main-check` by hand on it, with the tick. *Undo:* revert it.
+
+   ```toml
+   [cards]
+   card = "work/{issue}/card.md"
+   own = ["work/{issue}/card.md", "tests/test_card_{issue}.py"]
+   block = "loop-build"
+   ```
+
+2. **Try it.** Ask an agent for two pull requests whose first line is `Refs #398 (a trial)`. One adds a line to `.clerk/state/398/progress.md`: `passes: card #398 names every file; …`. The other also changes a word in the main `README.md`: `waiting for a person: OUTSIDE CARD #398 (1 file)`. Then have it change that first line to `Refs #368`, and review it with a comment: `CARD CHANGED (#398 before, #368 now)`. *Undo:* close both unmerged and delete their branches. If you see anything else, do step 1's undo and tell the planner.
 
 ## What to believe
 

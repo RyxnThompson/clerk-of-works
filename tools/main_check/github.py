@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from typing import NamedTuple
 
 from tools.main_check.settings import Trouble
 
@@ -23,6 +24,12 @@ CALL_SECONDS = 30
 MOST_PAGES = 200
 COMMIT = re.compile(r"[0-9a-f]{40}")
 _TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+
+
+class Pull(NamedTuple):
+    number: int
+    author: str
+    body: object  # the description as GitHub gives it: text, or None. Only cards.py reads it
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -94,14 +101,14 @@ class GitHub:
             return items
         raise Trouble(f"GitHub's list for {path} does not end")
 
-    def pulls(self, commit: str, branch: str) -> list[tuple[int, str]]:
-        """The open pull requests of this commit into `branch`: each one's number and author."""
+    def pulls(self, commit: str, branch: str) -> list[Pull]:
+        """The open pull requests of this commit into `branch`."""
         found = []
         for pull in self._list("pulls", f"state=open&base={urllib.parse.quote(branch, safe='')}&"):
             with _shape("a pull request"):
                 where = (pull["state"], pull["base"]["ref"], pull["head"]["sha"])
                 if where == ("open", branch, commit):
-                    found.append((int(pull["number"]), _login(pull)))
+                    found.append(Pull(int(pull["number"]), _login(pull), pull.get("body")))
         return found
 
     def verdicts(self, number: int) -> list[tuple[str, str, str, str]]:

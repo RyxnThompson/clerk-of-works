@@ -1,13 +1,16 @@
 """The rule: four answers, or none due. The order of the steps is the first card's, which
-`git show 51f30a4:work/364/card.md` prints. The second card, there now, adds a kind to step 5."""
+`git show 51f30a4:work/364/card.md` prints. The second card, there now, adds a kind to step 5, and
+work/398/card.md what is said of cards."""
 
 import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import NamedTuple
 
+from tools.main_check.cards import NO_CARD, Compared, compare
 from tools.main_check.change import Change, quoted
-from tools.main_check.github import GitHub, finished
+from tools.main_check.github import GitHub, Pull, finished
 from tools.main_check.settings import Settings, Trouble
 
 PASSES, REFUSED = "passes:", "refused:"
@@ -31,6 +34,13 @@ class Answer:
         return f"{self.kind} {self.words}"
 
 
+class Record(NamedTuple):
+    """What a check of ours says of the run that made it, beside that the jobs passed."""
+
+    cards: frozenset[str] = frozenset()  # those that were compared
+    ticked: str = ""  # by whom
+
+
 class Rule:
     """One look at one commit. After `answer`, `due` says whether a check is to be posted, even
     for an answer that could not be reached, and `record` is what that check records."""
@@ -51,7 +61,12 @@ class Rule:
         self._checks: list[dict] = []  # our own on this commit
         self._passed = f"jobs passed at {change.main}"
         self.due = not earlier
-        self.record = "" if earlier or self._jobs() else self._passed + self._tick()
+        self._cards: frozenset[str] = frozenset()  # those compared now
+        self._ticked = "" if earlier else self._tick()
+        self.record = ""
+        if not earlier and not self._jobs():
+            # With cards, a tick is recorded only once it is known which card it was for.
+            self.record = self._passed if settings.cards else self._recorded()
 
     def answer(self) -> Answer:
         pulls = self._github.pulls(self._change.commit, self._settings.branch)
@@ -67,7 +82,10 @@ class Rule:
         if not self._change.holds_main():
             words = "the change does not hold the commit of main this run started from"
             return Answer(COULD_NOT, words, ("Bring main into the branch, and push.",))
-        return self._decide(self._change.to_decide(self._settings), pulls)
+        answer = self._decide(self._change.to_decide(self._settings), pulls)
+        # Only now: a check that could not judge has shown no card, so it records none.
+        self.record = self._recorded()
+        return answer
 
     # --- the jobs --------------------------------------------------------------------------------
 
@@ -91,40 +109,95 @@ class Rule:
         """Whether the newest of our checks here records that the jobs passed at this main."""
         commit, settings = self._change.commit, self._settings
         self._checks = self._github.own_checks(commit, settings.check, settings.app)
-        newest = self._checks[-1].get("external_id") if self._checks else None
-        self.due = self._records_a_pass(newest)
-        self.record = str(newest) if self.due else ""
+        newest = self._read(self._checks[-1]) if self._checks else None
+        self.due = newest is not None
+        if newest:
+            self.record, self._ticked = str(self._checks[-1]["external_id"]), newest.ticked
         return self.due
 
-    def _records_a_pass(self, record: object) -> bool:
-        form = re.escape(self._passed) + r"(, ticked by \S+)?"
-        return isinstance(record, str) and re.fullmatch(form, record) is not None
+    def _recorded(self) -> str:
+        cards = f", compared with {_and(self._cards)}" if self._cards else ""
+        return self._passed + cards + (f", ticked by {self._ticked}" if self._ticked else "")
+
+    def _read(self, check: dict) -> Record | None:
+        """What this check records, or None if not that the jobs passed at this main."""
+        one = f"(?:#[0-9]+|{NO_CARD})"
+        form = rf"(?:, compared with ({one}(?: and {one})*))?(?:, ticked by (\S+))?"
+        record = check.get("external_id")
+        whole = re.escape(self._passed) + form
+        found = re.fullmatch(whole, record) if isinstance(record, str) else None
+        if not found:
+            return None
+        return Record(frozenset(found[1].split(" and ") if found[1] else ()), found[2] or "")
+
+    # --- the cards -------------------------------------------------------------------------------
+
+    def _compare(self, pulls: list[Pull]) -> Compared:
+        """What is said of all these pull requests and their cards. A tick is kept only
+        if it was given for the same cards."""
+        settings = self._settings
+        if not settings.cards:
+            return Compared()
+        each = [compare(settings, settings.cards, self._change, pull) for pull in pulls]
+        each = sorted(dict.fromkeys(each), key=lambda one: not one.waits)
+        self._cards = frozenset(one.card for one in each if one.card)
+        if self._cards and not self._earlier:
+            commit = self._change.commit
+            self._checks = self._github.own_checks(commit, settings.check, settings.app)
+        records = [record for check in self._checks if (record := self._read(check))]
+        if records and not self._covers(records[-1]):
+            self._ticked = ""
+        words = [one.words for one in each if one.words]
+        others = [record.cards for record in records if self._is_other(record)]
+        if others:
+            changed = f"CARD CHANGED ({_and(others[-1])} before, {_and(self._cards)} now)"
+            words.insert(0, changed)
+        lines = tuple(line for one in each for line in one.lines)
+        waits = bool(others) or any(one.waits for one in each)
+        return Compared("; ".join(dict.fromkeys(words)), lines, waits)
+
+    def _covers(self, record: Record) -> bool:
+        """Whether every card compared now was on show then. Closing one of two pull requests
+        leaves fewer cards, so that is no change."""
+        return self._cards <= record.cards
+
+    def _is_other(self, record: Record) -> bool:
+        return bool(record.cards) and not self._covers(record)
 
     # --- a person's decision ---------------------------------------------------------------------
 
-    def _decide(self, changes: dict[str, list[str]], pulls: list[tuple[int, str]]) -> Answer:
+    def _decide(self, changes: dict[str, list[str]], pulls: list[Pull]) -> Answer:
+        card = self._compare(pulls)
         fakes = "; ".join(f"`{name}` can fake a pass" for name in self._settings.runs)
         shown = [
             f"Not shown: that the tests are honest. The change's own code runs in them: {fakes}."
         ]
-        if not changes:
-            return Answer(PASSES, "the jobs passed, and nothing here needs a person", tuple(shown))
         listed = [line for kind, items in changes.items() for line in _listed(kind, items)]
-        if sum(len(line) + 1 for line in listed) > LONGEST:
+        if _length(listed) > LONGEST:
             raise Trouble("there are more files for a person to decide on than a check can name")
+        if _length([*card.lines, *listed]) > LONGEST:
+            raise Trouble("what is to be said of the card is longer than a check can hold")
+        first = f"{card.words}; " if card.words else ""
+        if not changes and not card.waits:
+            words = f"{first}the jobs passed, and nothing here needs a person"
+            return Answer(PASSES, words, (*shown, *card.lines))
         who = self._ticked_by() or self._approved_by(pulls)
         if who:
-            words = f"the jobs passed, and {who} decided on {', '.join(changes)}"
-            return Answer(PASSES, words, (*shown, f"Decided by {who}:", *listed))
+            kinds = ", ".join([*["the card"] * card.waits, *changes])
+            words = f"{first}the jobs passed, and {who} decided on {kinds}"
+            lines = [*card.lines, *listed]
+            lines.insert(0 if card.waits else len(card.lines), f"Decided by {who}:")
+            return Answer(PASSES, words, (*shown, *lines))
         how = (
             f"One of {', '.join(self._settings.people)} decides. Read the files below, then approve"
             " the pull request; an approval from before this check does not count. For your own"
             " pull request, start this workflow by hand with the box ticked."
         )
-        return Answer(WAITING, ", ".join(changes), (how, *listed))
+        words = "; ".join(part for part in (card.words, ", ".join(changes)) if part)
+        return Answer(WAITING, words, (how, *card.lines, *listed))
 
     def _tick(self) -> str:
-        """What a full run records when a listed person started it by hand and ticked the box."""
+        """The listed person who started this run by hand and ticked the box, if one did."""
         env = self._env
         by_hand = (env.get("GITHUB_EVENT_NAME"), env.get("DECIDED")) == (
             "workflow_dispatch",
@@ -133,20 +206,18 @@ class Rule:
         who = env.get("GITHUB_ACTOR", "")
         # The second is whoever ran it last: a run started again keeps the first one's tick.
         same = who == env.get("GITHUB_TRIGGERING_ACTOR", "")
-        return f", ticked by {who}" if by_hand and same and who in self._settings.people else ""
+        return who if by_hand and same and who in self._settings.people else ""
 
     def _ticked_by(self) -> str:
         """The person whose tick the record holds, now or from the run it was made in."""
-        who = self.record.removeprefix(self._passed).removeprefix(", ticked by ")
-        return who if who in self._settings.people else ""
+        return self._ticked if self._ticked in self._settings.people else ""
 
-    def _approved_by(self, pulls: list[tuple[int, str]]) -> str:
-        """Who approved this commit after we first named its files, if no listed person objects."""
+    def _approved_by(self, pulls: list[Pull]) -> str:
+        """Who approved this commit after we named its files, if no listed person objects."""
         if not self._earlier:
             return ""
-        named = self._first_named()
         approved = ""
-        for number, author in pulls:
+        for number, author, _ in pulls:
             newest: dict[str, tuple[str, str, str]] = {}
             verdicts = self._github.verdicts(number)
             for who, *verdict in sorted(verdicts, key=lambda one: one[3]):
@@ -156,17 +227,31 @@ class Rule:
                 if state == "CHANGES_REQUESTED":
                     return ""
                 right = state == "APPROVED" and commit == self._change.commit and who != author
-                if right and named and at > named:
+                if right and self._was_shown(at):
                     approved = who
         return approved
 
-    def _first_named(self) -> str:
-        """When a check of ours first said that this commit, at this main, awaits a person."""
-        for check in self._checks:
-            waited = check.get("conclusion") == AWAITED
-            if waited and self._records_a_pass(check.get("external_id")):
-                return finished(check)
-        return ""
+    def _was_shown(self, at: str) -> bool:
+        """Whether, going back from this time, a check of ours that awaited a person for this
+        commit, main and card comes before any that compared another card."""
+        for check in reversed(self._checks):
+            record = self._read(check)
+            if record is None or finished(check) > at:
+                continue
+            if self._is_other(record):
+                return False
+            waited = check.get("conclusion") == AWAITED and self._covers(record)
+            if waited and finished(check) < at:
+                return True
+        return False
+
+
+def _and(cards: frozenset[str]) -> str:
+    return " and ".join(sorted(cards))
+
+
+def _length(lines: list[str]) -> int:
+    return sum(len(line) + 1 for line in lines)
 
 
 def _listed(kind: str, items: list[str]) -> list[str]:
