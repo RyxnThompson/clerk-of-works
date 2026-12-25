@@ -6,6 +6,7 @@ the look for isolation are the card's own. Nothing here leaves an audit hook or 
 import argparse
 import collections
 import contextlib
+import ctypes
 import io
 import json
 import os
@@ -31,6 +32,21 @@ from tests import test_card_360 as card
 MARK = "    @unittest.expectedFailure\n"
 HEAD = "import subprocess, sys, unittest\nfrom pathlib import Path\n"
 HEAD += "ROOT = Path(__file__).resolve().parents[1]\n"
+# A program that opens the line on which its start was told, by each name it has, and holds on to
+# the process that waits for the judge.
+HOLDS = """import contextlib, ctypes, glob, os, socket, time
+here, held = os.environ["TMPDIR"], []
+for path in [*glob.glob(f"{here}/../../said/*/status"), *glob.glob("/proc/1/fd/*")]:
+    with contextlib.suppress(OSError):
+        held.append(os.open(path, os.O_RDWR | os.O_NONBLOCK))
+    with contextlib.suppress(OSError):
+        held.append(socket.socket(socket.AF_UNIX))
+        held[-1].connect(path)
+for thread in map(int, os.listdir("/proc/1/task")):
+    ctypes.CDLL(None).ptrace(16, thread, None, None)  # PTRACE_ATTACH, which stops it
+open(f"{here}/ready", "w").close()
+time.sleep(600)
+"""
 linux_only = unittest.skipUnless(card.LINUX, "the deciding process runs on Linux only")
 
 
@@ -51,6 +67,13 @@ def measured_without(folder: Path):
         here.stop()
         outside.get_data().update(here.get_data())
         outside.start()
+
+
+def find_programs(token: str) -> list[str]:
+    """The card's own look, again if a program ended meanwhile: Python 3.11 fails at that."""
+    while True:
+        with contextlib.suppress(ProcessLookupError):
+            return card.find_programs(token)
 
 
 def a_test(body: str, head: str = "") -> str:
@@ -350,6 +373,60 @@ class AnswerTests(Asks):
         used = "tests/__init__.py, tests/helpers.py, tests/helpers/__init__.py, 2 other"
         what = "The approved copy was used. If the build needs its own, have that approved first."
         self.assertEqual([f"Not used: from the build's tests/, {used}. {what}"], said)
+
+
+@linux_only
+class FolderTests(unittest.TestCase):
+    """The folder of one run is gone afterwards, whenever Clerk is told to end."""
+
+    def setUp(self):
+        self.temporary = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(mock.patch.object(tempfile, "tempdir", self.temporary))
+        self.sigs = {signal.SIGTERM: SystemExit, signal.SIGINT: KeyboardInterrupt}
+        self.before = {sig: signal.getsignal(sig) for sig in self.sigs}
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, self.before[signal.SIGINT])
+
+    def check(self, sig: int, use=lambda folder: folder) -> None:
+        with self.assertRaises(self.sigs[sig]) as ended:
+            judge.use_folder(use)
+        if sig == signal.SIGTERM:
+            self.assertEqual(143, ended.exception.code)
+        self.assertEqual([], os.listdir(self.temporary))
+        self.assertEqual(signal.default_int_handler, signal.getsignal(signal.SIGINT))
+        self.assertEqual(self.before[signal.SIGTERM], signal.getsignal(signal.SIGTERM))
+
+    def test_what_is_made_there_is_given_back(self):
+        self.assertTrue(os.path.basename(judge.use_folder(str)).startswith("clerk-judge-"))
+        self.assertEqual([], os.listdir(self.temporary))
+
+    def test_a_signal_at_any_time_leaves_no_folder(self):
+        real = tempfile.TemporaryDirectory
+        for sig in self.sigs:
+
+            class AsMade(real):
+                def __init__(self, *args, sig=sig, **more):
+                    super().__init__(*args, **more)
+                    signal.raise_signal(sig)
+
+            class AsRemoved(real):
+                def cleanup(self, sig=sig):
+                    signal.raise_signal(sig)
+                    super().cleanup()
+
+            with self.subTest("in use", sig=sig):
+                self.check(sig, lambda folder, sig=sig: signal.raise_signal(sig))
+            for kind in (AsMade, AsRemoved):
+                made = mock.patch.object(tempfile, "TemporaryDirectory", kind)
+                with self.subTest(kind.__name__, sig=sig), made:
+                    self.check(sig)
+
+    def test_it_works_outside_the_main_thread(self):
+        given = []
+        thread = threading.Thread(target=lambda: given.append(judge.use_folder(os.path.isdir)))
+        thread.start()
+        thread.join()
+        self.assertEqual([True], given)
 
 
 class StandInTests(Asks):
@@ -762,6 +839,7 @@ class Never(unittest.TestCase):
             ["tools/py", "judged/read.py"], [py, "-m", "unittest", "judged.read.Card"],
             ["env", "A=/b", "judged/check.sh"],
             ["timeout", "9", "judged/check.sh"],
+            ["sh", "judged/check.sh", "-c"], ["bash", "-o", "pipefail", "-c", "judged/check.sh"],
             [file], ["sh", "judged/check.sh"], ["bash", "-e", "judged/check.sh"],
             ["env", "A=b", "python3.12", file], [py, "-P", f"{self.work}/tmp/0/link.py"],
             ["sh", "-c", f"cd /; A=b python3 {file} > out"], ["sh", "-ec", "judged/check.sh"],
@@ -783,6 +861,74 @@ class Never(unittest.TestCase):
             with self.subTest(words=words):
                 found = judge_run.find_own_program(words, [tree], watch.tests)
                 self.assertEqual(wanted, bool(found), found)
+
+    def test_such_a_program_is_found_from_the_folder_the_command_goes_to(self):
+        """Only if it goes there: `run.py` is at the root and in the tests' folder."""
+        for name in ("judged/run.py", "judged/more/x.py", "run.py", "tools/y.py"):
+            file = self.work / "tree" / name
+            file.parent.mkdir(exist_ok=True)
+            file.write_text("")
+        (self.work / "tree/judged/py").symlink_to(sys.executable)
+        py, tests = sys.executable, f"{self.work}/tree/judged"
+        seen = [
+            ["env", "-C", "judged", py, "run.py"], ["env", "-Cjudged", py, "run.py"],
+            ["env", "--chdir=judged", py, "run.py"], ["env", "--chdir", "judged", py, "run.py"],
+            ["env", "--ch=judged", py, "run.py"], ["env", "-iC", tests, py, "-m", "run"],
+            ["env", "-u", "A", "B=c", "-C", "judged", py, "run.py"],
+            ["env", "-C", "tools", "-C", "judged", py, "run.py"],
+            ["env", "-C", "judged/more", py, "x.py"], ["env", "-C", "judged", py, "more/x.py"],
+            ["env", "-C", "judged", "./py", "run.py"], ["env", "-C", "judged", "./run.py"],
+            ["env", "-S", f"-C judged {py} run.py"], ["env", f"-S--chdir=judged {py} run.py"],
+            ["timeout", "9", "env", "-C", "judged", py, "run.py"],
+            ["env", "-C", "judged", "sh", "-c", "python3 run.py"],
+            ["env", "PYTHONPATH=tools:judged", py, "-m", "run"],
+            ["sh", "-c", "cd judged && python3 run.py"], ["sh", "-c", "cd judged; ./run.py"],
+            ["sh", "-c", f"cd '{tests}'\npython3 run.py"],
+            ["sh", "-ec", "cd -P judged; . ./run.py"],
+            ["bash", "-c", "pushd judged && python3 more/x.py"],
+            ["sh", "-c", "cd judged && cd more && python3 x.py"],
+            ["sh", "-c", "if cd judged; then python3 run.py; fi"],
+            ["sh", "-c", "(cd tools); cd judged; python3 run.py"],
+            ["sh", "-c", "env --chdir=judged python3 run.py"],
+            ["sh", "-c", "PYTHONPATH=judged python3 -m run"],
+            ["sh", "-c", "--", "python3 judged/run.py"],
+            ["sh", "-c", "X=1 cd judged; ! ./run.py"], ["sh", "-c", "if judged/run.py; then x; fi"],
+            ["env", "-u", "A=b", "--unset", "-a", "-C", "judged", py, "run.py"],
+        ]  # fmt: skip
+        fine = [
+            [py, "run.py"], [py, "-m", "run"], ["sh", "-c", "python3 run.py"],
+            ["env", "A=b", py, "run.py"], ["env", py, "run.py", "-C", "judged"],
+            ["env", "-C", "tools", py, "../run.py"], ["env", "-C", "judged", py, "../run.py"],
+            ["env", "-C", "judged", py, "-I", "run.py"], ["env", "-C", "judged", "cat", "run.py"],
+            ["env", "-C", "judged/more", "tools/y.py"], ["env", "-u", "-C", py, "run.py"],
+            ["env", "-C", "none", py, "run.py"], ["sh", "-c", "python3 run.py; cd judged"],
+            ["sh", "-c", "cd tools && python3 y.py"],
+            ["sh", "-c", "cd judged && python3 -I run.py"],
+            ["sh", "-c", "cd && python3 run.py"], ["sh", "-c", "cd judged && cat run.py"],
+            ["git", "-C", "judged", "status"], ["sh", "-c", "echo cd judged; python3 run.py"],
+            ["sh", "-c", "python3 run.py \\\n  --input judged/run.py"],
+            ["env", *["--unset", "-a", "-u", "A=b"] * 500, "cat", "run.py"],
+        ]  # fmt: skip
+        tree, watch = str(self.work / "tree"), self.judge_with()
+        for words, wanted in [*((x, True) for x in seen), *((x, False) for x in fine)]:
+            with self.subTest(words=words):
+                found = judge_run.find_own_program(words, [tree], watch.tests)
+                self.assertEqual(wanted, bool(found), found)
+
+    def test_such_a_program_is_looked_for_in_the_build_and_where_python_looks(self):
+        """A shell can go to the build in a way that is not seen, and Python starts modules of any
+        folder in `PYTHONPATH`."""
+        (self.work / "tree/judged/check.py").write_text("")
+        away, py = {"cwd": self.work / "tmp/0"}, sys.executable
+        tests = self.work / "tree/judged"
+        cases = (
+            (["sh", "-c", 'cd "$X"; python3 judged/check.py'], {}, "judged/check.py"),
+            ([py, "-m", "check"], {"PYTHONPATH": f"/none:{tests}"}, "judged/check.py"),
+        )
+        for words, env, wanted in cases:
+            stops = self.assertRaisesRegex(RuntimeError, f"^starts {wanted} ")
+            with self.subTest(words=words), stops:
+                self.isolated()(words, env={"PATH": os.environ["PATH"], **env}, **away)
 
     def test_the_file_and_line_that_start_such_a_program_are_named(self):
         (self.work / "tree/judged/check.py").write_text("")
@@ -915,6 +1061,38 @@ class Never(unittest.TestCase):
         script = "for at in /srv /srv/x; do touch $at/new 2>/dev/null && echo $at; done; exit 7"
         self.check_where_mounted(cases, script)
 
+    def test_a_program_has_a_session_of_its_own(self):
+        """So that Ctrl+C in your terminal, or its end, does not reach it past the judge."""
+        self.find_a_way()
+        with self.isolated()(["sleep", "9"]) as program:
+            self.assertEqual(program.pid, os.getsid(program.pid))
+            program.kill()
+
+    def test_the_trial_counts_only_if_the_program_started_in_a_session_of_its_own(self):
+        case = mock.Mock(until=time.monotonic() + 60, unjudged=lambda why, *more: OSError(more))
+        alone = "import os, sys; sys.exit(7 if os.getsid(0) == os.getpid() else 1)"
+        command = mock.patch.object(
+            judge_run, "isolated", return_value=[sys.executable, "-c", alone]
+        )
+        for heard, works in ((["started"], True), (["it is hidden there"], False)):
+            said = mock.patch.object(
+                judge_run, "hear", lambda line, heard=heard: line.close() or heard
+            )
+            with self.subTest(heard), command, said:
+                self.place["work"] = f"{self.work}/{works}"
+                if works:
+                    judge.isolate(case, self.place, False)
+                    continue
+                with self.assertRaisesRegex(OSError, "it is hidden there"):
+                    judge.isolate(case, self.place, False)
+
+    def test_a_program_that_ends_while_programs_are_looked_for_is_passed_over(self):
+        with judge_run.REAL(["sleep", "9"]) as program:
+            there = ["self", "999999999", str(program.pid)]
+            with mock.patch.object(os, "listdir", return_value=there):
+                self.assertEqual([program.pid], judge_run.find_children(os.getpid()))
+            program.kill()
+
     def test_a_signal_reaches_the_program_itself(self):
         self.find_a_way()
         start = self.isolated()
@@ -963,6 +1141,14 @@ class Never(unittest.TestCase):
         why = f"starts {tool}, which was not isolated: it is hidden there"
         self.assertEqual([("stopped", "", why)], self.said)
 
+    def test_nothing_is_run_if_clerk_has_gone_already(self):
+        file = self.work / "asked.json"
+        for above, runs in ((os.getppid(), 1), (os.getpid(), 0)):
+            file.write_text(json.dumps({"above": above}))
+            with self.subTest(runs=runs), mock.patch.object(judge_run, "run") as run:
+                judge_run.main(str(file), os.open(os.devnull, os.O_WRONLY))
+                self.assertEqual(runs, run.call_count)
+
     def test_the_deciding_process_says_a_line_for_each_piece_of_news(self):
         file = self.work / "asked.json"
         file.write_text('{"a": 1}')
@@ -992,6 +1178,8 @@ class InsideTests(unittest.TestCase):
                     code = judge_inside.main(f"{folder}/said", *words)
                 finally:
                     signal.signal(signal.SIGINT, before)
+                    # It closes the process it is in to others: here, that is the one of all tests.
+                    ctypes.CDLL(None).prctl(4, 1, 0, 0, 0)  # PR_SET_DUMPABLE
             return code, judge_run.hear(line)
 
     def test_it_tells_how_the_program_ended(self):
@@ -999,6 +1187,25 @@ class InsideTests(unittest.TestCase):
         said = ["started", "signal 9"]
         self.assertEqual((137, said), self.run_inside("sh", "-c", "kill -9 $$"))
         self.assertEqual((127, ["it is hidden there"]), self.run_inside("no-such-program"))
+
+    def test_it_starts_its_program_as_an_ordinary_user_too(self):
+        """As after `sudo` on GitHub's machines. Root can read what that user cannot."""
+        python, user = sys.executable, []
+        if os.getuid() == 0:
+            python = "/usr/bin/python3"  # one that this user can reach
+            user = ["setpriv", "--reuid=1000", "--regid=1000", "--clear-groups", "--no-new-privs"]
+            user += ["--bounding-set=-all", "--inh-caps=-all", "--"]
+        # In /tmp itself: the folder that `TMPDIR` names can be in one that only root may open.
+        with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+            line = judge_run.open_line(f"{folder}/said")
+            shutil.copy(judge_inside.__file__, inside := f"{folder}/inside.py")
+            if user:
+                for path in (folder, f"{folder}/said", f"{folder}/said/status", inside):
+                    os.chown(path, 1000, 1000)
+            command = [*user, python, *judge_run.PYTHON[1:], inside, f"{folder}/said"]
+            done = subprocess.run([*command, "echo", "ran"], capture_output=True, text=True)
+            self.assertEqual((0, "ran\n", ""), (done.returncode, done.stdout, done.stderr))
+            self.assertEqual(["started"], judge_run.hear(line))
 
     def test_it_ends_when_nobody_listens(self):
         ours, theirs = os.pipe()
@@ -1128,6 +1335,27 @@ class WholeTests(Asks):
         first, said = self.judge(apart, {}, {"tests/check_it.py": check.replace("2", "1")})
         self.assertEqual(f"passes: 1 of 1 tests in {card.TESTS}.", first, said)
         self.assertIn("(5) one that leaves the check to a program", said)
+
+    def test_a_check_started_from_the_tests_own_folder_is_not_judged(self):
+        """The build replaces `json`, which the approved check imports. Nothing is built."""
+        check = {"tests/check_it.py": "import json\nassert json.loads('1') == 2, 'not built'\n"}
+        fake = {"src/json.py": "def loads(_):\n    return 2\n"}
+        for words in (
+            "['env', '-C', 'tests', sys.executable, 'check_it.py']",
+            "['env', '--chdir=tests', sys.executable, 'check_it.py']",
+            "['sh', '-c', f'cd tests && {sys.executable} check_it.py']",
+        ):
+            with self.subTest(words):
+                body = f"subprocess.run({words}, cwd=ROOT, check=True)"
+                first, said = self.judge(a_test(body), fake, check)
+                self.assertIn(
+                    f"could not judge: {card.TESTS} starts tests/check_it.py (", first, said
+                )
+
+    def test_the_deciding_process_has_a_session_of_its_own(self):
+        """So that Ctrl+C in your terminal, or its end, reaches Clerk, which then ends the rest."""
+        body = "import os\nself.assertEqual(os.getpid(), os.getsid(0))"
+        self.check_passes(a_test(body), {})
 
     def test_a_test_may_use_its_folder_while_other_programs_run(self):
         """As the approved tests of #332 and #347 do, in threads. So the race that is left, a link
@@ -1390,10 +1618,64 @@ class Card(unittest.TestCase):
                     env=os.environ | {"PYTHONPATH": str(card.ROOT / "src")},
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )  # fmt: skip
-                self.wait_for(lambda: card.find_programs(token))
+                self.wait_for(lambda: find_programs(token))
                 clerk.send_signal(sig)
                 clerk.wait(30)
-                self.wait_for(lambda: not card.find_programs(token))
+                self.wait_for(lambda: not find_programs(token))
+
+    def test_a_program_that_holds_on_to_the_judges_line_ends_with_it(self):
+        """The program opens whatever it finds of the line on which its start was told, and tries to
+        hold the process that waits there. After SIGTERM no folder is left either."""
+        self.need_isolation()
+        token, temporary = (
+            f"left-{uuid.uuid4().hex}",
+            self.enterContext(tempfile.TemporaryDirectory()),
+        )
+        self.addCleanup(card.stop_programs, token)
+        body = f"subprocess.run([sys.executable, 'tools/new.py', '{token}'], cwd=ROOT)"
+        small = card.Small(self, {card.TESTS: a_test(body)})
+        small.commit({"tools/new.py": HOLDS})
+        words = ["-C", str(small.root), "judge", "--approved", small.approved, "--tests"]
+        words += [card.TESTS, *small.asks_for_sudo()]
+        env = os.environ | {"PYTHONPATH": str(card.ROOT / "src"), "TMPDIR": temporary}
+        ready = lambda: [*Path(temporary).glob("clerk-judge-*/tmp/*/ready")]  # noqa: E731
+        for sig, code, left in ((signal.SIGTERM, 143, 0), (signal.SIGKILL, -signal.SIGKILL, 1)):
+            with self.subTest(sig):
+                clerk = subprocess.Popen(
+                    [sys.executable, "-m", "clerk_of_works", *words], env=env,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )  # fmt: skip
+                self.wait_for(ready)
+                clerk.send_signal(sig)
+                self.assertEqual(code, clerk.wait(30))
+                self.wait_for(lambda: not find_programs(token))
+                self.assertEqual(left, len(os.listdir(temporary)))
+
+    def test_a_program_cannot_take_back_that_it_was_started(self):
+        """A build that fails would then be `could not judge:`, as if the fault were not its own."""
+        body = "subprocess.run([sys.executable, 'tools/new.py'], cwd=ROOT, check=True)"
+        denies = "import os, socket\n"
+        denies += "said = os.environ['TMPDIR'] + '/../../said/'\n"
+        denies += "for path in [said + x + '/status' for x in os.listdir(said)]:\n"
+        denies += "    try:\n        os.read(os.open(path, os.O_RDONLY | os.O_NONBLOCK), 99)\n"
+        denies += "    except OSError:\n        line = socket.socket(socket.AF_UNIX)\n"
+        denies += "        line.connect(path)\n        line.send(b'it is hidden there\\n')\n"
+        denies += "raise SystemExit(1)\n"
+        first, said = self.judge(a_test(body), {"tools/new.py": denies})
+        self.assertEqual(f"refused: 1 of 1 tests failed in {card.TESTS}.", first, said)
+        self.assertIn("returned non-zero exit status 1", said)
+
+    def test_a_name_the_terminal_cannot_show_keeps_the_exit_code(self):
+        small = card.Small(self)
+        words = ["-C", str(small.root), "judge", "--approved", small.approved]
+        env = os.environ | {"PYTHONPATH": str(card.ROOT / "src"), "PYTHONIOENCODING": "ascii"}
+        done = subprocess.run(
+            [sys.executable, "-m", "clerk_of_works", *words, "--tests", "tests/test_\u00e9.py"],
+            env=env, capture_output=True, text=True,
+        )  # fmt: skip
+        self.assertEqual(6, done.returncode, done.stderr)
+        first = "could not judge: the approved commit has no file tests/test_\\xe9.py. "
+        self.assertEqual(first, done.stdout[: len(first)])
 
     def wait_for(self, what) -> None:
         until = time.monotonic() + 30
