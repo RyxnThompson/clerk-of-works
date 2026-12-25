@@ -1,21 +1,29 @@
 """Tests for the loop's evidence command: what it refuses, runs again, keeps and writes."""
 
+import argparse
+import hashlib
 import io
 import json
+import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from tools.loop import evidence, evidence_steps
+from tools.loop import evidence, evidence_steps, tokens
 from tools.loop_guard import rules
 
 from tests.helpers import TempRepo
 
+ROOT = Path(__file__).resolve().parents[1]
+REAL_RUN = subprocess.run
 BRIEF = "https://github.com/o/r/issues/5#issuecomment-9"
 TEXT = ("text", "--issue", "5", "--pr", "6", "--round", "1", "--brief", BRIEF)
 SUITE = 'sys.stderr.write("noise\\nRan 7 tests in 0.1s\\n\\nOK (skipped=1)\\n")'
@@ -316,6 +324,7 @@ class TextTests(EvidenceCase):
         self.assertEqual(len(blocks), 1)
         known = {"issue": "5", "pr": "6", "round": "1", "brief": BRIEF, "head": "pending"}
         known |= {"role": "engineer", "base": self.head("HEAD~1"), "measured": self.head()}
+        known["tokens"] = "in the tokens comment"
         known["gates"] = (
             "test=<fill in> lint=pass check-branch=<fill in> evals=<fill in> coverage=<fill in>"
         )
@@ -326,7 +335,7 @@ class TextTests(EvidenceCase):
             unknown,
             ["cause", "answers", "model-start", "model", "session", "guard", "started",
              "finished", "fails-on-main", "catches", "acted-on", "false-blocks", "decisions",
-             "escalate", "follow-ups", "tokens"],
+             "escalate", "follow-ups"],
         )  # fmt: skip
 
     def test_a_step_that_passed_and_printed_nothing_has_its_section(self):
@@ -411,6 +420,340 @@ class CountingTests(EvidenceCase):
         text = self.call(*TEXT)[1]
         self.assertIn("\ncatches: commit/complexity/block=1, edit/complexity/block=1\n", text)
         self.assertIn(" `catches` holds only what Clerk logged on this machine, not in CI.\n", text)
+
+
+class Hub:
+    """A made-up GitHub, in place of `subprocess.run` for `gh api`."""
+
+    def __init__(self):
+        self.comments: list[dict] = []
+        self.reviews: list[dict] = []
+        self.writes: list[str] = []
+        self.took = 0  # seconds that each call takes on the made-up clock
+        self.now = datetime(2026, 12, 24, 22, 1, 30, tzinfo=UTC)
+
+    def add(self, number, body, by="ryxn-agent"):
+        made = 100 + len(self.comments)
+        one = {"id": made, "number": number, "body": body, "user": {"login": by}}
+        self.comments.append(one | {"created_at": "2026-12-24T12:00:00Z"})
+        return made
+
+    def on(self, number):
+        return [one["body"] for one in self.comments if one["number"] == number]
+
+    def run(self, words, timeout, **given):
+        if self.took > timeout:
+            self.now += timedelta(seconds=timeout)
+            raise subprocess.TimeoutExpired(words, timeout)
+        self.now += timedelta(seconds=self.took)
+        path = next(word for word in words if word.startswith("repos/")).split("/", 3)[3]
+        if "--method" in words:
+            self.writes.append(f"{words[3]} {path}")
+            return self.answer(self.write(path, json.loads(given["input"])["body"]))
+        path = path.partition("?")[0]
+        if path.endswith("/reviews"):
+            return self.answer(self.reviews)
+        if path.startswith("pulls/"):
+            return self.answer({"created_at": "2026-12-24T12:00:00Z"})
+        number = int(path.split("/")[1])
+        return self.answer([one for one in self.comments if one["number"] == number])
+
+    def write(self, path, body):
+        if path.startswith("issues/comments/"):
+            one = next(one for one in self.comments if one["id"] == int(path.split("/")[2]))
+            one["body"] = body
+            return {"id": one["id"]}
+        return {"id": self.add(int(path.split("/")[1]), body)}
+
+    @staticmethod
+    def answer(data):
+        return subprocess.CompletedProcess([], 0, json.dumps(data).encode(), b"")
+
+
+class TokensTest(unittest.TestCase):
+    """What the card's tests (test_card_372.py) leave open, in this process and on every system."""
+
+    SESSION = "1a950dde-ff1f-5d47-a610-41e409056836"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.projects = Path(folder.name) / "projects"
+        self.hub = Hub()
+        given = {"CLAUDE_CONFIG_DIR": folder.name, "CLAUDE_CODE_SESSION_ID": self.SESSION}
+        clock = mock.Mock(wraps=datetime)
+        clock.now.side_effect = lambda zone: self.hub.now
+        for change in (
+            mock.patch.dict(os.environ, given),
+            mock.patch.object(subprocess, "run", self.hub.run),
+            mock.patch.object(tokens, "datetime", clock),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def session(self, *lines, folder="-one", name=""):
+        file = self.projects / folder / f"{name or self.SESSION}.jsonl"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        text = "".join(f"{one if isinstance(one, str) else json.dumps(one)}\n" for one in lines)
+        file.write_text(text, encoding="utf-8")
+
+    @staticmethod
+    def answer(name="m1", numbers=(1, 20, 300, 4), at="2026-12-24T11:00:30Z", model=None):
+        keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        usage = dict(zip((*keys, "output_tokens"), numbers, strict=True))
+        message = {"id": name, "model": model or "claude-opus-5-6", "usage": usage}
+        return {"type": "assistant", "timestamp": at, "message": message}
+
+    def call(self, phase="build", pull=6, *more, post=True):
+        words = ["--issue", "5", "--pull", str(pull), "--phase", phase, *more]
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = tokens.main([*words, *(["--post"] if post else [])])
+        self.assertEqual((code, err.getvalue()), (0, ""))
+        return out.getvalue()
+
+    def test_the_whole_record_and_table(self):
+        self.session(self.answer(numbers=(1000, 20, 300, 4)))
+        link = "https://github.com/clerk-of-works-org/clerk-of-works/issues/5#issuecomment-100"
+        self.assertEqual(self.call(), f"recorded: {link}\n")
+        session = hashlib.sha256(self.SESSION.encode()).hexdigest()[:12]
+        record = (
+            "<!-- loop-tokens -->\nTokens, self-reported: this session counted itself. "
+            "It is not a bill.\n\n"
+            f"```loop-tokens\nissue: 5\npull: 6\nphase: build\nsession: {session}\n"
+            "from: 2026-12-24T11:00Z\nas-of: 2026-12-24T22:01Z\ncomplete: yes\n"
+            "claude-opus-5-6: input=1000 cache-write=20 cache-read=300 output=4\n```"
+        )
+        self.assertEqual(self.hub.on(5), [record])
+        missing = "not recorded | not recorded | not recorded | not recorded | not recorded"
+        table = (
+            "<!-- loop-tokens-table -->\n**Tokens for each phase**\n\n"
+            "| Phase | Model | Input | Cache write | Cache read | Output | As of (UTC) |\n"
+            "| --- | --- | --- | --- | --- | --- | --- |\n"
+            f"| Plan | not recorded | {missing} |\n"
+            f"| Plan review | not recorded | {missing} |\n"
+            "| Build | claude-opus-5-6 | 1,000 | 20 | 300 | 4 | 24 Dec 22:01 |\n"
+            f"| Build review | not recorded | {missing} |\n\n{tokens.ABOUT_TABLE}"
+        )
+        self.assertEqual(self.hub.on(6), [table])
+        self.call()
+        again = ["PATCH issues/comments/100", "PATCH issues/comments/101"]
+        self.assertEqual(self.hub.writes[2:], again)
+
+    def test_only_a_whole_record_in_the_exact_form_is_read(self):
+        self.session(self.answer())
+        self.call()
+        (good,) = self.hub.on(5)
+        listed = ["claude-opus-5-6"]
+        self.assertEqual(tokens.parse(good, 5, listed).models, {listed[0]: (1, 20, 300, 4)})
+        self.assertIsNotNone(tokens.parse(good.replace("\n", "\r\n"), 5, listed))
+        self.assertIsNone(tokens.parse(good, 7, listed), "another issue's")
+        self.assertIsNone(tokens.parse(good, 5, []), "a model that is not listed")
+        for old, new in (
+            ("input=1 ", "input=01 "),
+            ("input=1 ", ""),
+            ("input=1 ", "input=x "),
+            ("input=1 ", "input=-1 "),
+            ("input=1 ", f"input={10**15} "),
+            (
+                "input=1 cache-write=20 cache-read=300 output=4",
+                "input=0 cache-write=0 cache-read=0 output=0",
+            ),
+            ("output=4", "output=4 output=5"),
+            ("pull: 6\n", ""),
+            ("phase: build", "phase: deploy"),
+            ("11:00Z", "11:00"),
+            ("from: 2026-12-24T11:00Z", "from: none"),
+            ("complete: yes", "complete: none"),
+            ("complete: yes", "complete: maybe"),
+            ("session: ", "session: x"),
+            ("issue: 5\npull: 6", "pull: 6\nissue: 5"),
+            ("\n```", "\n```\n```loop-tokens\n```"),
+            ("```loop-tokens", "```text"),
+        ):
+            with self.subTest(old=old, new=new):
+                self.assertIn(old, good)
+                self.assertIsNone(tokens.parse(good.replace(old, new), 5, listed))
+        session = hashlib.sha256(self.SESSION.encode()).hexdigest()[:12]
+        self.assertIsNone(tokens.parse(good.replace(session, "none"), 5, listed), "no session")
+
+    def test_the_limit_is_for_all_calls_together(self):
+        self.session(self.answer())
+        # Three reads, then a write that ends on the limit, and one that the limit cuts short.
+        for took, writes in ((15, ["POST issues/5/comments"]), (17, [])):
+            with self.subTest(took=took):
+                self.hub.comments.clear()
+                self.hub.writes.clear()
+                self.hub.took, started = took, self.hub.now
+                self.assertEqual(self.call(), "not recorded: could not write to GitHub\n")
+                self.assertEqual(self.hub.now - started, timedelta(seconds=60))
+                self.assertEqual(self.hub.writes, writes, "the record comes first")
+
+    def test_two_copies_of_a_record_are_both_rewritten_and_count_once(self):
+        self.session(self.answer())
+        self.call()
+        self.hub.add(5, self.hub.on(5)[0])
+        self.session(self.answer(), self.answer("m2"))
+        self.call()
+        first, second = self.hub.on(5)
+        self.assertEqual(first, second)
+        self.assertIn("input=2 cache-write=40 cache-read=600 output=8", first)
+        self.assertIn(
+            "| Build | claude-opus-5-6 | 2 | 40 | 600 | 8 | 24 Dec 22:01 |", self.hub.on(6)[0]
+        )
+
+    def test_what_cannot_be_counted_is_a_gap(self):
+        first_odd = self.answer("m2")
+        steps = [{"type": "advisor_message"}, {"type": "message"}]
+        first_odd["message"]["usage"]["iterations"] = steps
+        no_message = self.answer() | {"message": None}
+        cases = {
+            "a time with no zone": self.answer("m2", at="2026-12-24T11:00:30"),
+            "a number no answer has": self.answer("m2", (10**12, 1, 1, 1)),
+            "an id that is a list": self.answer(["m2"]),
+            "no message": no_message,
+            "the first step is odd": first_odd,
+            "a line that is a list": [1],
+            "bytes that are a number": "5",
+        }
+        for name, line in cases.items():
+            with self.subTest(name):
+                self.hub.comments.clear()
+                self.session(self.answer(), line)
+                self.call()
+                self.assertIn("complete: part\nclaude-opus-5-6: input=", self.hub.on(5)[0])
+
+    def test_a_session_in_two_project_folders_is_one(self):
+        self.session(self.answer())
+        self.session(self.answer(), self.answer("m2"), "", folder="-two")
+        self.call()
+        self.assertIn("complete: yes\nclaude-opus-5-6: input=2 ", self.hub.on(5)[0])
+
+    def test_sub_agents_count_at_any_depth_and_no_other_session_does(self):
+        self.session(self.answer())
+        inside = f"-one/{self.SESSION}/subagents"
+        self.session(self.answer("m2"), folder=inside, name="agent-a")
+        self.session(self.answer("m3"), folder=f"{inside}/deeper", name="agent-b")
+        self.session(self.answer("m4"), name=self.SESSION.replace("1", "2"))
+        self.call()
+        self.assertIn("complete: yes\nclaude-opus-5-6: input=3 ", self.hub.on(5)[0])
+
+    def test_a_review_phase_begins_with_the_loops_first_review(self):
+        self.session(self.answer(at="2026-12-24T13:00:00Z"))
+        self.call("build-review")
+        self.assertIn("complete: yes", self.hub.on(5)[0], "no review yet")
+        self.hub.reviews = [{"state": "PENDING"}]
+        body = "```loop-review\nverdict: ready\n```"
+        at = {"submitted_at": "2026-12-24T12:59:00Z", "commit_id": "a", "state": "COMMENTED"}
+        self.hub.reviews.append(at | {"user": {"login": "ryxn-agent"}, "body": body})
+        self.call("build-review")
+        self.assertIn("complete: part", self.hub.on(5)[0])
+
+    def test_a_setting_that_names_no_model_never_names_another(self):
+        self.session(self.answer(model="<synthetic>"), self.answer("m2", model="x" * 101))
+        file = Path(tokens.__file__).with_name("tokens.toml")
+        settings = file.read_text(encoding="utf-8").replace('"claude-opus-5-5",', '"claude next",')
+        with mock.patch.object(Path, "read_text", lambda *_, **__: settings):
+            options = argparse.Namespace(issue=5, pull=6, phase="build")
+            record, why = tokens.count(tomllib.loads(settings), options, self.hub.now)
+        self.assertEqual((list(record.models), why), (["unknown-model"], ""))
+
+    def test_whatever_goes_wrong_it_says_so_in_its_own_words(self):
+        self.session(self.answer())
+        self.assertEqual(self.call("deploy"), "not recorded: wrong arguments\n")
+        self.assertEqual(self.call("build", 6, "--repo", "x"), "not recorded: wrong arguments\n")
+        for fault in (RuntimeError("words"), KeyboardInterrupt()):
+            with mock.patch.object(tokens, "count", side_effect=fault):
+                self.assertEqual(self.call(), "not recorded: something went wrong\n")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": ""}):
+            self.assertEqual(self.call(), "not recorded: no session\n")
+        self.assertIn("session: none\nfrom: none\n", self.hub.on(5)[0])
+
+    def test_a_folder_that_cannot_be_opened_is_a_gap(self):
+        """Made up, as the tests may run as root, who can open every folder."""
+        self.session(self.answer())
+        self.session(self.answer("m2"), folder="-other")
+        inside = self.projects / "-one" / self.SESSION / "subagents"
+        inside.mkdir(parents=True)
+        whole = os.scandir
+        for shut in ("-other", "subagents"):
+
+            def look(folder, shut=shut):
+                if Path(folder).name == shut:
+                    raise PermissionError
+                return whole(folder)
+
+            with self.subTest(shut), mock.patch.object(os, "scandir", look):
+                self.hub.comments.clear()
+                self.call()
+                self.assertIn("complete: part\nclaude-opus-5-6: ", self.hub.on(5)[0])
+
+    @unittest.skipIf(os.name == "nt", "a link needs Developer Mode on Windows")
+    def test_a_link_that_is_not_followed_is_a_gap(self):
+        self.session(self.answer())
+        inside = self.projects / "-one" / self.SESSION
+        inside.mkdir()
+        for name in ("folder", "agent-a.jsonl"):
+            with self.subTest(name):
+                self.hub.comments.clear()
+                (inside / name).symlink_to("nowhere")
+                self.call()
+                (inside / name).unlink()
+                self.assertIn("complete: part", self.hub.on(5)[0])
+
+    def test_one_answer_takes_its_earliest_time(self):
+        late, early = self.answer(at="2026-12-24T11:30:00Z"), self.answer()
+        self.session(late, early)
+        self.call()
+        self.assertIn("from: 2026-12-24T11:00Z\n", self.hub.on(5)[0])
+        self.assertIn("complete: yes\nclaude-opus-5-6: input=1 ", self.hub.on(5)[0])
+
+    def test_a_newer_count_moves_the_time_on(self):
+        self.session(self.answer())
+        self.call()
+        self.hub.now += timedelta(hours=3)
+        self.call()
+        self.assertIn("as-of: 2026-12-25T01:01Z", self.hub.on(5)[0])
+        self.assertIn("| 25 Dec 01:01 |", self.hub.on(6)[0])
+
+    def test_a_second_session_with_no_numbers_is_a_gap(self):
+        self.session(self.answer())
+        self.call()
+        with mock.patch.dict(
+            os.environ, {"CLAUDE_CODE_SESSION_ID": self.SESSION.replace("1", "2")}
+        ):
+            self.assertEqual(self.call(), "not recorded: no numbers\n")
+        self.assertIn("| 1 | 20 | 300 | 4 | 24 Dec 22:01; part not recorded |", self.hub.on(6)[0])
+
+    def test_a_table_names_every_card_and_all_else_a_session_did(self):
+        self.session(self.answer())
+        for phase, pull in (("plan-review", 3), ("build", 4), ("build", 6)):
+            self.call(phase, pull)
+        rows = [line for line in self.hub.on(6)[0].splitlines() if line.startswith("| ")][2:]
+        ends = [(line.split(" | ")[0][2:], line.rsplit(" | ", 1)[1]) for line in rows]
+        self.assertEqual(
+            ends,
+            [
+                ("Plan (#3)", "not recorded |"),
+                ("Plan review (#3)", "24 Dec 22:01; includes #4; includes #6 |"),
+                ("Build", "24 Dec 22:01; includes #3; includes #4 |"),
+                ("Build review", "not recorded |"),
+            ],
+        )
+
+    def test_a_shortened_option_never_writes(self):
+        self.session(self.answer())
+        said = self.call("build", 6, "--pos", post=False)
+        self.assertEqual((said, self.hub.comments), ("not recorded: wrong arguments\n", []))
+
+    @unittest.skipIf(os.name == "nt", "there is no /dev/full on Windows")
+    def test_an_output_that_cannot_be_written_stops_nothing(self):
+        words = [sys.executable, "-m", "tools.loop.tokens"]
+        for end in (">/dev/full", ">&-"):
+            with self.subTest(end):
+                line = f"{shlex.join(words)} {end}"
+                done = REAL_RUN(["sh", "-c", line], cwd=ROOT, capture_output=True, timeout=60)
+                self.assertEqual((done.returncode, done.stderr), (0, b""))
 
 
 if __name__ == "__main__":
