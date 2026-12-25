@@ -127,6 +127,27 @@ class VerdictTests(SuiteCase):
         self.assertEqual(sum(line.startswith("Ran ") for line in err), 1)
         self.assertEqual(sum(line.startswith(("OK", "FAILED")) for line in err), 1)
 
+    def test_every_file_over_the_budget_is_named_and_the_verdict_stays(self):
+        names = [f"tests/test_{letter}.py" for letter in "abcd"]
+        for name in "abc":
+            self.save(f"test_{name}", GOOD)
+        for body, verdict in (("pass", "OK"), ("self.fail()", "FAILED (failures=1)")):
+            self.save("test_d", HEAD + method("d", body))
+            for budget, over in ((90, 0), (0, 1)):
+                with (
+                    self.subTest(verdict, budget=budget),
+                    mock.patch.object(run_tests, "BUDGET", budget),
+                ):
+                    code, _, err = self.call()
+                    self.assertEqual((int(verdict != "OK"), verdict), (code, err[-1]))
+                    said = [line for line in err if line.startswith("Over the budget")]
+                    self.assertEqual(over, len(said))
+                    for line in said:
+                        head, _, files = line.partition(": ")
+                        self.assertEqual("Over the budget of 0 s for one file", head)
+                        named = [re.sub(r" \d+ s$", "", one) for one in files.split(", ")]
+                        self.assertEqual(names, sorted(named))
+
     def test_a_suite_with_no_files_is_not_ok(self):
         why = "`discover` gave no list of tests (exit code 0)"
         self.assert_not_ok(run_tests.FINDING, why)

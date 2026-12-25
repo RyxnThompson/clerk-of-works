@@ -2,10 +2,11 @@
 is no `tools.loop.start`; the marks come off in the pull request that builds it.
 
 The command runs as its own process, with a stand-in for `gh` first on its path. The stand-in is
-this same file, in a process of its own: it answers reads from a small made-up GitHub, writes down
-every request, and keeps what is posted. Nothing reaches the network, and nothing here imports the
-code under test or another test. The world is PR #377 as GitHub recorded it, with `Start: when
-merged` added to its card. What is forged is forged in the test, so a reader sees it."""
+`gh` in this same file, in a process of its own (tests/warm_gh.py): it answers reads from a small
+made-up GitHub, writes down every request, and keeps what is posted. Nothing reaches the network,
+and nothing here imports the code under test or another test. The world is PR #377 as GitHub
+recorded it, with `Start: when merged` added to its card. What is forged is forged in the test, so a
+reader sees it."""
 
 import base64
 import copy
@@ -13,7 +14,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -24,6 +24,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import parse_qsl, unquote
+
+from tests import warm_gh
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "clerk-of-works-org/clerk-of-works"
@@ -506,12 +508,9 @@ class CardTests(unittest.TestCase):
         self.addCleanup(made.cleanup)
         folder = Path(made.name)
         (folder / "world.json").write_text(json.dumps(world.data), encoding="utf-8")
-        # Imported and not run, so that Python compiles it once for the hundreds of calls.
-        here = Path(__file__)
-        code = f"import sys; sys.path.insert(0, {str(here.parent)!r}); import {here.stem} as it; "
-        code += f"sys.exit(it.gh(it.Path({str(folder)!r}), sys.argv[1:]))"
-        script = " ".join(map(shlex.quote, (sys.executable, "-I", "-S", "-c", code)))
-        (folder / "gh").write_text(f'#!/bin/sh\nexec {script} "$@"\n', encoding="utf-8")
+        # Imported once, by a Python that stays ready for the hundreds of calls.
+        code = f"sys.exit(it.gh(it.Path({str(folder)!r}), sys.argv[1:]))"
+        code = warm_gh.write(folder / "gh", __file__, code)
         (folder / "gh").chmod(0o755)
         return folder
 
