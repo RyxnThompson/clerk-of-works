@@ -213,7 +213,6 @@ class CardTest(unittest.TestCase):
 
     # --- the count -------------------------------------------------------------------------
 
-    @until_built
     @posix_only
     def test_count_four_numbers_for_each_model_and_each_answer_once(self):
         first = answer("m1", (2, 10, 100, 1))
@@ -233,7 +232,6 @@ class CardTest(unittest.TestCase):
                 cells = self.rows()["Build", OPUS]
                 self.assertEqual(cells[:4], ["5", "10", "300", "57"], "card, The table")
 
-    @until_built
     @posix_only
     def test_count_sub_agents_and_never_another_session(self):
         agents = {
@@ -251,7 +249,6 @@ class CardTest(unittest.TestCase):
 
     # --- N1: a missing number never reads as none, or as cheap ------------------------------
 
-    @until_built
     @posix_only
     def test_n1_no_number_says_not_recorded_and_never_nought(self):
         cases = {
@@ -272,7 +269,6 @@ class CardTest(unittest.TestCase):
                 wanted = {(phase, MISSING): [MISSING] * 5 for phase in phases}
                 self.assertEqual(self.rows(), wanted, "card N1")
 
-    @until_built
     @posix_only
     def test_n1_what_could_not_be_counted_says_part_not_recorded(self):
         odd = answer("m2")
@@ -323,7 +319,6 @@ class CardTest(unittest.TestCase):
             self.run_it()
             self.assertEqual(self.record()["complete"], "yes", "card, The count")
 
-    @until_built
     @posix_only
     def test_n1_a_second_session_never_replaces_the_first_and_looks_whole(self):
         self.session(answer("m1", (1, 20, 300, 4)))
@@ -362,7 +357,6 @@ class CardTest(unittest.TestCase):
                 self.run_it("build-review", session=TWO)
                 self.assertEqual(PART in self.rows()["Build review", OPUS][4], part, "card N1")
 
-    @until_built
     @posix_only
     def test_n1_the_same_session_never_goes_down(self):
         full = answer("m1", (10, 200, 3000, 40))
@@ -411,7 +405,6 @@ class CardTest(unittest.TestCase):
 
     # --- N2: only counts leave the machine ---------------------------------------------------
 
-    @until_built
     @posix_only
     def test_n2_no_text_from_the_files_comes_out(self):
         name = f"[{PRIVATE_TEXT}](https://example.invalid)|`x`"
@@ -443,7 +436,6 @@ class CardTest(unittest.TestCase):
 
     # --- N3: a failed count never stops a loop ------------------------------------------------
 
-    @until_built
     @posix_only
     def test_n3_every_failure_exits_0_and_writes_nothing_wrong(self):
         self.session(answer("m1"))
@@ -480,7 +472,6 @@ class CardTest(unittest.TestCase):
 
     # --- the record and the table --------------------------------------------------------------
 
-    @until_built
     @posix_only
     def test_table_shows_the_plan_and_counts_nothing_twice(self):
         for phase, name, model, pull in (
@@ -523,7 +514,6 @@ class CardTest(unittest.TestCase):
         self.run_it("plan-review", CARD, OTHER)
         self.assertIn("includes Plan", self.rows(CARD)["Plan review", OPUS][4], "card, The table")
 
-    @until_built
     @posix_only
     def test_table_takes_only_the_loops_records_and_says_when_one_is_unreadable(self):
         self.session(answer("m1"))
@@ -562,7 +552,6 @@ class CardTest(unittest.TestCase):
 
     # --- the role files, on every system --------------------------------------------------------
 
-    @until_built
     def test_role_files_count_in_a_call_they_already_make(self):
         roles = {"engineer": ("plan", "build"), "reviewer": ("plan-review", "build-review")}
         for role, phases in roles.items():

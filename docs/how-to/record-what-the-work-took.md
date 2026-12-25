@@ -30,6 +30,8 @@ Set `CLERK_MODEL` in the session itself, never once for a shared environment. A 
 
 Put in the pull request how many agent sessions it took, and the tokens or cost where the tool reports them.
 
+In this repository's own build loop, the agents don't type the tokens. Each session counts itself with `python3 -m tools.loop.tokens`, and one comment on the pull request shows a table with a row for each phase and model: plan, plan review, build and build review. Input, cache writes, cache reads and output stay apart, because most tokens are cache reads, which cost far less than the others. A phase that was not counted says `not recorded`, and a count with a gap says `part not recorded`. The numbers are each agent's own report, not a bill. Each session's own count is in a comment on the issue.
+
 ## Record what the clerk caught before CI
 
 CI keeps its own record, but blocks and warnings raised earlier, while the agent works, at commit and at push, would otherwise be lost. The clerk appends one line for each to `.clerk/local/caught.jsonl`: the rule, severity, file and line, layer, time and active task. The layer says where the clerk raised it:

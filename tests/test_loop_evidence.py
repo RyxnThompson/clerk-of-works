@@ -316,6 +316,7 @@ class TextTests(EvidenceCase):
         self.assertEqual(len(blocks), 1)
         known = {"issue": "5", "pr": "6", "round": "1", "brief": BRIEF, "head": "pending"}
         known |= {"role": "engineer", "base": self.head("HEAD~1"), "measured": self.head()}
+        known["tokens"] = "in the tokens comment"
         known["gates"] = (
             "test=<fill in> lint=pass check-branch=<fill in> evals=<fill in> coverage=<fill in>"
         )
@@ -326,7 +327,7 @@ class TextTests(EvidenceCase):
             unknown,
             ["cause", "answers", "model-start", "model", "session", "guard", "started",
              "finished", "fails-on-main", "catches", "acted-on", "false-blocks", "decisions",
-             "escalate", "follow-ups", "tokens"],
+             "escalate", "follow-ups"],
         )  # fmt: skip
 
     def test_a_step_that_passed_and_printed_nothing_has_its_section(self):

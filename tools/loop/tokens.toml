@@ -1,0 +1,21 @@
+# What tools/loop/tokens.py counts with. Names of products, models and accounts live here.
+
+repository = "clerk-of-works-org/clerk-of-works"
+
+# How long one count may use GitHub, reads and writes together, from when the command starts.
+seconds = 60
+
+# The only model names that are ever posted, spelled as they are shown. Any other model is shown
+# as unknown-model, with its numbers.
+models = [
+  "claude-fable-5-2",
+  "claude-haiku-5-5",
+  "claude-opus-5",
+  "claude-opus-5-5",
+  "claude-opus-5-6",
+  "claude-sonnet-5-6",
+]
+
+# One module of tools/loop for each agent tool whose sessions can be counted. The first that says
+# the session is its own is used.
+readers = ["tokens_claude_code"]

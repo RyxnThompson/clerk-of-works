@@ -214,6 +214,7 @@ def _block(branch: steps.Branch, records: dict[str, dict], given: dict[str, str]
     fields = dict.fromkeys(FIELDS, FILL)
     fields |= {"role": "engineer", "base": branch.base, "head": "pending", **given}
     fields["measured"] = branch.commit
+    fields["tokens"] = "in the tokens comment"  # tokens.py counts them
     fields["gates"] = " ".join(f"{name}={result}" for name, result in gates.items())
     fields |= {name: facts[name] for name in ("fails-on-main", "catches") if name in facts}
     lines = [f"{name}: {value}" for name, value in fields.items()]

@@ -110,7 +110,7 @@ false-blocks: <rule: what it blocked: why false; or none>
 decisions: <what you decided: why; or none>
 escalate: <none, or what needs a person and why>
 follow-ups: <count>
-tokens: <number, or unknown>
+tokens: in the tokens comment
 ```
 
 ## Part 2: the loop
@@ -192,6 +192,8 @@ tokens: <number, or unknown>
 - Run `tools.loop.wait` in the foreground with the tool timeout set to 600000 ms. Never run it in the background, and never wait for it by ending your turn. Do no other work while waiting.
 - Before every call, type `<until>` out as a new UTC time at most 8 minutes ahead, such as `2026-12-22T14:08`. Never work it out inside the command with `date`: the text then never changes, and Clerk blocks it as a repeat. A past time reads once and returns.
 - If the repository name is refused, add `--repo RyxnThompson/clerk-of-works`. If `gh` is missing, make the same reads with your GitHub tool, with a 60-second sleep between them.
+- **Count your tokens in the same call.** Once there is a pull request, put the count before every `tools.loop.wait`: `(cd <folder> && { python3 -m tools.loop.tokens --issue <n> --pull <pr> --phase build --post; python3 -m tools.loop.wait …; })`, with the wait's own arguments. The phase is `build`, or `plan` when the pull request holds a card and nothing built. Keep the `;` and the braces: a failed count then never stops the wait, and the exit code is the wait's.
+- The count writes one comment on the issue and one on the pull request. That is allowed where this file says to post nothing. If it says `not recorded`, carry on: never repeat it, and never make a call only for it. An event about a tokens comment is no reason to run anything.
 
 Exit codes:
 
