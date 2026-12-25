@@ -32,7 +32,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BROKEN = 70  # the exit code of a call that got no answer
 POLL = 0.05  # seconds between two looks at whether the ready Python still runs
 STOP_WAIT = 10  # seconds it has to clean up when the test process ends
-LEFT = (".life", ".done", ".ask", ".in", ".out", ".err")  # the files of one call
+# The files of one call. Its name is free again when the last of them is gone.
+LEFT = (".ask", ".in", ".out", ".err", ".done", ".life")
 
 # It works with nothing on the path, and never needs `rm`: the fork cleans up. A name can still
 # be taken by files of a killed call whose process number came round again: then it adds an x.
@@ -108,6 +109,7 @@ class Ready:
             )
 
     def end(self) -> None:
+        atexit.unregister(self.end)
         os.close(self.ours)
         with contextlib.suppress(subprocess.TimeoutExpired):
             self.process.wait(STOP_WAIT)
@@ -172,34 +174,36 @@ def _serve(folder: Path, runner: int, file: Path) -> None:
     it = importlib.import_module(file.stem)
     signal.signal(signal.SIGCHLD, signal.SIG_IGN)  # nobody waits for the forks
     calls = os.open(folder / "calls", os.O_RDWR)  # so that it stays open between calls
+    ends = os.pipe()  # nobody else keeps the second end, so the forks see this process end
     while True:
         readable, _, _ = select.select([calls, runner], [], [])
         if runner in readable:  # nothing is ever written there: it has closed
             let_go(folder)
             os.killpg(0, signal.SIGKILL)
         for name in os.read(calls, select.PIPE_BUF).decode().split():
-            _fork(folder / name, it)
+            _fork(folder / name, it, ends)
 
 
-def _fork(call: Path, it: object) -> None:
+def _fork(call: Path, it: object, ends: tuple[int, int]) -> None:
     # Opened before the fork: if that ends without an answer, the script's wait ends too.
     done = os.open(f"{call}.done", os.O_RDWR)
     life = os.open(f"{call}.life", os.O_RDONLY | os.O_NONBLOCK)
     if not os.fork():
         try:
-            _answer(call, it, done, life)
+            os.close(ends[1])
+            _answer(call, it, done, (life, ends[0]))
         finally:
             os._exit(1)
     os.close(done)
     os.close(life)
 
 
-def _answer(call: Path, it: object, done: int, life: int) -> None:
+def _answer(call: Path, it: object, done: int, lives: tuple[int, int]) -> None:
     signal.signal(signal.SIGCHLD, signal.SIG_DFL)
-    if select.select([life], [], [], 0)[0]:  # the caller ended before its turn came
-        _end_call(call, life)
-    os.set_blocking(life, True)
-    watch = threading.Thread(target=_end_call, args=(call, life), daemon=True)
+    with contextlib.suppress(BlockingIOError):  # it would wait, so the script is still there
+        os.read(lives[0], 1)
+        _end_call(call)  # the script ended before its turn came
+    watch = threading.Thread(target=_watch_call, args=(call, lives), daemon=True)
     watch.start()
     code, *words = Path(f"{call}.ask").read_bytes().split(b"\0")[:-1]
     given = Path(f"{call}.in")
@@ -217,9 +221,14 @@ def _answer(call: Path, it: object, done: int, life: int) -> None:
     watch.join()  # the script still has to read what was said
 
 
-def _end_call(call: Path, life: int) -> None:
-    """Once the script is gone, however it ended, its call ends too, and leaves no file."""
-    os.read(life, 1)  # nothing is ever written: it returns when the script has ended
+def _watch_call(call: Path, lives: tuple[int, int]) -> None:
+    """Once the script or the ready Python is gone, however it ended, the call ends too."""
+    select.select(lives, [], [])  # nothing is ever written: one of them has closed
+    _end_call(call)
+
+
+def _end_call(call: Path) -> None:
+    """End this fork, and leave no file."""
     for kind in LEFT:
         with contextlib.suppress(OSError):
             os.unlink(f"{call}{kind}")
