@@ -1,0 +1,10 @@
+description = "A PGP public key block is meant to be shared"
+expect = []
+
+[after]
+"release.asc" = """
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mQENBGV
+-----END PGP PUBLIC KEY BLOCK-----
+"""

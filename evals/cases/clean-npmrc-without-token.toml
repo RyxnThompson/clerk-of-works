@@ -1,0 +1,9 @@
+description = "An .npmrc that sets a registry and holds no token"
+expect = []
+
+[after]
+".npmrc" = """
+registry=https://npm.internal/
+//npm.internal/:always-auth=true
+//npm.internal/:_authToken=${NPM_TOKEN}
+"""
