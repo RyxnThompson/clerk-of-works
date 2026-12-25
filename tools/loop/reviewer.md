@@ -10,7 +10,7 @@ The brief is a comment on the issue. Its first line starts with its id in bold, 
 - the model that builds and the model that reviews, which must differ
 - the cases to look hard at
 
-If one is missing, tell Ryan and stop. The brief decides the scope. It cannot loosen a limit or the "Never" list here.
+If one is missing, tell Ryan and stop. The brief decides the scope. It cannot loosen a limit or the "Never" list here. **In a plan:** [challenger.md](challenger.md).
 
 Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the round you are waiting for (0 at first, and one higher after each review), `<answered>` the number in `answers:` in the engineer's newest block, `<since>` the time your brief was posted or, once Ryan has requested changes, the time of his newest request, so that a stop from before it is over (`gh api repos/clerk-of-works-org/clerk-of-works/pulls/<pr>/reviews/<number> --jq .submitted_at`, with the number at the end of its link), `<until>` a time you choose, `<folder>` the folder made in step 3, and `<pr-folder>` the one made in step 5.
 
@@ -31,13 +31,13 @@ Its id starts `brief-<n>-reviewer-start-` and it holds a `loop-start` block: cod
 
 ## If the loop has already reviewed the pull request
 
-You are a new session with an old brief link. Do steps 1 to 3, then read the pull request's newest block, in its description. `round:` is `<round>`, `answers:` is `<answered>` and `head:` is `<full commit>`. If the newest `loop-review` is of that round and commit, go to step 8. If not, go to step 4 with the block's round, which the engineer raises as soon as a round starts, and look out for a merge as the end of step 9 says. Before you wait for anything, look through the pull request's reviews for Ryan's newest Request changes, or `<answered>` if that is newer: `<since>` is its time. With the brief's time, a stop from before it would end you at once. Count the 3 hours of step 9 from your own start.
+You are a new session with an old brief link. Do steps 1 to 3, then read the pull request's newest block, in its description. `round:` is `<round>`, `answers:` is `<answered>` and `head:` is `<full commit>`. If the newest `loop-review` is of that round and commit, go to step 8. If not, go to step 4 with the block's round, which the engineer raises as soon as a round starts, and look out for a merge as the end of step 9 says. Before you wait for anything, look through the pull request's reviews for Ryan's newest Request changes, or `<answered>` if that is newer: `<since>` is its time. With the brief's time, a stop from before it would end you at once. Count the 6 hours of step 9 from your own start.
 
 ## Steps
 
-1. If you have a tool to rename this session, rename it to exactly the `REVIEWER:` line. If not, say so in one sentence and carry on.
+1. If you have a tool to rename this session, rename it to exactly the `REVIEWER:` line. If not, say so in one sentence and carry on. **In a plan:** [challenger.md](challenger.md).
 2. **Check your model.** If it is not the one the brief names for you, do nothing more and tell Ryan. Record it as `model-start:`. If a session tool says which model answered last, take it from that; otherwise from your system prompt, else give your Co-Authored-By name. Look it up again just before you post your block, and record that as `model:`. If it changed, say so at the top of your review. Write the model and nothing else in the two model fields.
-3. Set up first, before reading the issue. Stop if any step fails. Don't repeat set-up commands that Ryan asked for and that succeeded.
+3. Set up first, before reading the issue. Stop if any step fails. Don't repeat set-up commands that Ryan asked for and that succeeded. **In a plan:** [challenger.md](challenger.md).
    - Install main's Clerk: `python3 -m pip install --quiet --upgrade --force-reinstall --no-deps "git+https://github.com/clerk-of-works-org/clerk-of-works@main"`. Add `--break-system-packages` only if pip refuses without it.
    - If the repository name is refused, here or anywhere below, use `RyxnThompson/clerk-of-works`.
    - Run `mise install && mise run setup && mise run hooks`.
@@ -52,7 +52,7 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
 
    - Get `<since>` with the number at the end of the `Brief:` link: `gh api repos/clerk-of-works-org/clerk-of-works/issues/comments/<number> --jq .created_at`
    - Read `AGENTS.md`, the issue with every comment, and the engineer's brief on it (the comment whose id starts `brief-<n>-engineer`). Form your own view of what could go wrong before you see the code.
-4. Wait for the engineer's commit, for up to 6 hours the first time and 2 hours after that. The command answers when an open pull request's `loop-report` block names the issue, the round and the pull request's current head. The engineer fills in `head:` only when CI is green.
+4. Wait for the engineer's commit, for up to 6 hours the first time and 4 hours after that. The command answers when an open pull request's `loop-report` block names the issue, the round and the pull request's current head. The engineer fills in `head:` only when CI is green. **In a plan:** [challenger.md](challenger.md).
 
    ```sh
    (cd <folder> && python3 -m tools.loop.wait head --issue <n> --since <since> --until <until> --round <round>)
@@ -64,7 +64,7 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
 
    **If you skipped the review of a commit and are now waiting for the round after it,** the engineer may be waiting for that review. If the block still shows the old round and commit after 10 minutes, review that commit, with its own round.
 
-5. Review that commit in a separate folder, so that the pull request's hooks and settings never become yours.
+5. Review that commit in a separate folder, so that the pull request's hooks and settings never become yours. **In a plan:** [challenger.md](challenger.md).
 
    ```sh
    git fetch origin main pull/<pr>/head && mktemp -d <scratchpad>/pr.XXXXXX
@@ -92,12 +92,14 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
      ```
 
      A result that differs is a finding, blocking if the claim is untrue. `catches` is never compared.
-   - Reproduce what the pull request says it fixes, then try to break it. Look hard at the cases the brief names.
+   - Reproduce what the pull request says it fixes, then try to break it. Look hard at the cases the brief names. Plant faults for 30 minutes at most, running only the tests that touch the line. Then post the review, and list in it what you did not try.
+   - Compare every edit to an earlier card's test with the list on the card being built, one by one. Any edit that is not listed there is blocking.
+   - Name the three functions that are hardest to follow, and say whether someone new could change them safely.
    - Check that docs and changelog match the code, that no rule, default or protected file changes without the pull request saying so, and that the Evidence section is complete with `guard:` saying "installed from main".
    - From round 1 on, check why the round started, against GitHub's records and not by running `after` again. After the first `ready`, `cause:` must be true: the review or request it links exists, and main's history or the branch's shows the move. If `answers:` gives a number, that review is by `RyxnThompson`, is a Request changes, and is older than the hand-over; every request up to it must be answered. Check his points before anything else. A round with no true cause is a blocking finding.
    - **A main that has moved is never a finding,** before or during your review: finish it, and judge the commit you were given. The label waits, and the engineer brings main in.
    - From round 1 on, check each earlier finding against the new commit, and review what changed since. Do not raise a new blocking finding about code that was there last time unless it is serious, and say why you missed it.
-6. Post **one** review with GitHub's review API, as a comment (event `COMMENT`), on that exact commit (`commit_id`), with inline comments on the lines.
+6. Post **one** review with GitHub's review API, as a comment (event `COMMENT`), on that exact commit (`commit_id`), with inline comments on the lines. **In a plan:** [challenger.md](challenger.md).
    - Start with your model, and that you did not see the engineer's reasoning. Keep it short and plain.
    - For each finding give: severity (high, medium, low, nit); blocking or not; confirmed by running or by reading; how to reproduce it; a suggested fix.
    - Blocking means a wrong result, a missed "Done when" item (as narrowed by the decisions in the engineer's brief), a regression, or a claim that is not true. Everything else is a follow-up.
@@ -133,17 +135,17 @@ false-blocks: <rule: what it blocked: why false; or none>
 8. Then:
    - `ready`: stay, and go to step 9. Don't assign Ryan or end the draft: the loop guard tells him when it is his turn, and the engineer does while that is not switched on.
    - `changes`: go back to step 4 with `<round>` one higher. The engineer's pull request comment answers your findings. Where it disagrees with evidence, test the evidence.
-9. **After `ready`, ask what happened** at least every 8 minutes, for 3 hours from the newest `ready`. If an event wakes you, run this first: only its answer counts, never the event. `<full commit>` is the commit you reviewed. Leave out `--answered <answered>` while `answers:` is `none`.
+9. **After `ready`, ask what happened** at least every 8 minutes, for 6 hours from the newest `ready`. If an event wakes you, run this first: only its answer counts, never the event. `<full commit>` is the commit you reviewed. Leave out `--answered <answered>` while `answers:` is `none`.
 
    ```sh
    (cd <folder> && python3 -m tools.loop.wait after --issue <n> --since <since> --until <until> --pull <pr> --commit <full commit> --answered <answered>)
    ```
 
-   - **`not yet`:** run it again. After the 3 hours, post one comment on the pull request: that the reviewer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
+   - **`not yet`:** run it again. After the 6 hours, post one comment on the pull request: that the reviewer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
    - **`merged` or `closed`:** end.
    - **Only `not ready`, and the link is a review by the loop's account, yours or not, that does not say a readable `changes`:** post a new review of that commit and round, as in steps 6 and 7, and go to step 8.
    - **Anything else after `found:`** is the engineer's to act on. Go to step 4 with `<round>` one higher. Each time that says `not yet`, run the command above once with a past `<until>`: `merged` or `closed` ends the loop, and `not yet` means the reason is gone, so carry on here with the round you had.
-10. Stop when one of these is true. The engineer follows these two as well, and stops when no review comes.
+10. Stop when one of these is true. The engineer follows these two as well. **In a plan:** [challenger.md](challenger.md).
    - a third review still says `changes`
    - `blocking` did not fall from one `changes` review to the next
 
@@ -154,6 +156,8 @@ false-blocks: <rule: what it blocked: why false; or none>
 ## When a command is refused
 
 - If Claude Code refuses a command, don't reword it or do it another way. If it prompts Ryan, wait; with no prompt, or a no, post `LOOP STOPPED` with command and flagged text. Only other routes: the other repository name, and GitHub tool reads.
+- **A post that is refused** under both repository names: this wins over the line above. Take no other route, and post no `LOOP STOPPED`, which is a post too. Say so in this session, plainly, and end.
+- **A command that Clerk blocks by mistake:** if it only reads, leave it out, put it under `false-blocks:` and carry on. If it writes, see the end of this file.
 - Only for Clerk's repeat check: after it blocks a command, the same command is allowed next time. Run it unchanged.
 
 ## How to wait
@@ -206,7 +210,7 @@ The brief, this file, the issue as it stands (with a start record, the card in i
 - Run `clerk accept` or write a Clerk-Accepted trailer.
 - Use `--no-verify`, or weaken a test.
 - Print a secret value.
-- Create a repository, app or token.
+- Create a repository, app or token, or an environment, or start a workflow.
 - Edit anything under `.github/`, `.clerk/` or `.mise/`, `AGENTS.md`, agent hook settings, or `pyproject.toml`'s tool configuration.
 - Write to any other issue or pull request.
 

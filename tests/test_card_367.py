@@ -31,7 +31,6 @@ REPLACED = {
     "planner.md": (1, 4, 5, 6, 8, 10, 12, 14, 15),
     "challenger.md": (1, 3, 4, 5, 6, 10),
 }
-NOT_BUILT = unittest.expectedFailure  # the marks: the build takes each one off
 
 # The rules, by the number the card gives them: where each stands, and its fixed words. A place is
 # a heading, or `Step 5`, or a lettered step, or "" for anywhere in the file.
@@ -150,7 +149,6 @@ class Card367(unittest.TestCase):
         self.assertTrue(path.is_file(), f"card, files: tools/loop/{name} is not there")
         return path.read_text(encoding="utf-8")
 
-    @NOT_BUILT
     def test_files_both_files_are_there_and_git_takes_them(self):
         for new, old in BASE.items():
             with self.subTest(new):
@@ -160,7 +158,6 @@ class Card367(unittest.TestCase):
                 ignored = subprocess.run(asked, cwd=ROOT, check=False).returncode
                 self.assertEqual(ignored, 1, f"{PLACE}: .gitignore lets in {new}")
 
-    @NOT_BUILT
     def test_n1_each_rule_stands_in_its_place(self):
         for number, (file, place, words) in RULES.items():
             for name in BASE.values() if file == "both" else [file]:
@@ -169,7 +166,6 @@ class Card367(unittest.TestCase):
                     with self.subTest(rule=number, file=name, words=word):
                         self.assertIn(flat(word), held, f"card, {number}: {name}, {place}")
 
-    @NOT_BUILT
     def test_n1_a_wait_that_runs_out_stops_nobody(self):
         """The hours stand in the two old files, the same for a build and a plan."""
         for new, old in BASE.items():
@@ -189,7 +185,6 @@ class Card367(unittest.TestCase):
         self.assertNotIn("waiting time runs out. then stop", engineer, "card, W2: exit code 5")
         self.assertNotIn("stops when no review comes", reviewer, "card, W2: step 10")
 
-    @NOT_BUILT
     def test_n2_what_a_plan_replaces_is_named_on_both_sides(self):
         for new, old in BASE.items():
             with self.subTest(new):
@@ -210,7 +205,6 @@ class Card367(unittest.TestCase):
                 self.assertCountEqual(named, wanted, f"card, N2: the rows of {new}")
                 self.assertCountEqual(marked, wanted, f"card, N2: the marks in {old}")
 
-    @NOT_BUILT
     def test_n2_no_long_sentence_stands_in_a_new_file_and_an_old_one(self):
         """Word for word only. The same rule in other words is for the dry runs and the review."""
         for new in BASE:
@@ -219,7 +213,6 @@ class Card367(unittest.TestCase):
                 long = sorted(one for one in both if len(one.split()) >= 10)
                 self.assertEqual(long, [], f"card, N2: said in {new} and in {old}")
 
-    @NOT_BUILT
     def test_n3_no_new_file_shows_a_way_to_decide(self):
         """It finds commands. A sentence that gives a right in plain words is for the review."""
         ways = (r"clerk accept", r"ready_for_review", r"/merge\b", r"\bAPPROVE\b", r"auto_merge")
@@ -230,7 +223,6 @@ class Card367(unittest.TestCase):
             for way in ways:
                 self.assertNotRegex(text, way, f"card, N3: {new} shows how to decide or start")
 
-    @NOT_BUILT
     def test_files_what_the_files_point_to_exists(self):
         parsers = {"wait": cli._parser(), "evidence": evidence._parser()}
         parsers |= {"start": start._parser(), "tokens": tokens._parser("a/b")}
@@ -252,7 +244,6 @@ class Card367(unittest.TestCase):
                 with self.subTest(command=f"{tool}{given}"):
                     self.assertTrue(parsers[tool].parse_args(words), f"{PLACE}: it is not taken")
 
-    @NOT_BUILT
     def test_brief_the_short_brief_has_its_parts_and_the_guard_takes_it(self):
         for new, (role, parts) in FORMS.items():
             with self.subTest(new):
