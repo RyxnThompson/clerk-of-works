@@ -115,7 +115,7 @@ class GitHub:
         world["unknown"].append(path)
         raise LookupError(path)
 
-    def write(self, method, path, data):
+    def change(self, method, path, data):
         world, pull = self.world, self.world["pull"]
         world["writes"].append([method, path, data])
         names = {one["name"] for one in pull["labels"]}
@@ -159,7 +159,7 @@ class GitHub:
                 answer = self.read(path, dict(parse_qsl(address.query)))
             else:
                 data = json.loads(request.data or b"{}")
-                answer = self.write(request.get_method(), path, data)
+                answer = self.change(request.get_method(), path, data)
         except LookupError:
             raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None) from None
         made = io.BytesIO(json.dumps(answer).encode())
