@@ -2,8 +2,8 @@
 
 Each step is one call and keeps its result inside the repository's git folder. The text is put
 together from what was kept. It posts nothing. The steps themselves are in evidence_steps.py,
-`compare`, which reads a pull request, is in evidence_compare.py, and what may be kept from an
-earlier commit is in evidence_carry.py.
+and `compare`, which reads a pull request, is in evidence_compare.py.
+What `carry` may keep from an earlier commit is decided in evidence_carry.py.
 Run it with: python3 -m tools.loop.evidence --help
 """
 

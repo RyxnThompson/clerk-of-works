@@ -32,7 +32,8 @@ class CarryCase(base.CompareCase):
         if "/check-runs" not in path:
             return super().read(path)
         self.asked.append(path)
-        return {"check_runs": self.checks}
+        page = int(path.rpartition("page=")[2])
+        return {"check_runs": self.checks[(page - 1) * 100 : page * 100]}
 
     def catch_up(self, path="src/theirs.py"):
         """Main gets one commit, and the branch brings it in."""
@@ -90,6 +91,11 @@ class RefusalTests(CarryCase):
             "nothing carried": good.replace('["mutation"]', "[]"),
             "a gate with no check": good.replace('["clerk"]', "[]"),
             "no gate": good.partition("test = ")[0],
+            "ci is a word": good.partition("[ci]")[0] + 'ci = "x"\n',
+            "defining is a word": good.partition("defining")[0]
+            + 'defining = "uv.lock"\n[ci]\na = ["b"]\n',
+            "a number": good.replace('["mutation"]', "5"),
+            "a list of numbers": good.replace('["mutation"]', "[1]"),
         }
         for case, text in cases.items():
             with self.subTest(case), mock.patch.object(evidence_carry, "FILE", file):
@@ -242,6 +248,134 @@ class ClaimTests(CarryCase):
         code, said, _ = self.said(gates=LEFT, carried=f"mutation from {between}")
         self.assertEqual(1, code)
         self.assertIn(f"here mutation from {source}", said["carried"])
+
+    def test_a_check_counts_only_if_it_ended_well_each_time_on_every_page(self):
+        source = self.measured()
+        self.carry(source)
+        self.measure("lint", "check-branch", "evals", "base")
+        self.passing()
+        good, carried = self.checks, f"mutation from {source}"
+        self.assertEqual(0, self.said(gates=LEFT, carried=carried)[0])
+        failed = {"name": "clerk", "status": "completed", "conclusion": "failure"}
+        running = {"name": "clerk", "status": "in_progress", "conclusion": "success"}
+        others = [{"name": "other", "status": "completed", "conclusion": "success"}] * 100
+        cases = {
+            "first": [failed, *good],
+            "last": [*good, failed],
+            "running": [*good, running],
+            "second page": [*others, *good, failed],
+        }
+        wanted = (1, "NOT PASSED by CI on this commit: clerk")
+        for case, self.checks in cases.items():
+            with self.subTest(case):
+                code, said, _ = self.said(gates=LEFT, carried=carried)
+                self.assertEqual(wanted, (code, said["coverage"]))
+
+    def test_tests_that_passed_here_match_though_the_gate_failed(self):
+        source = self.measured()
+        self.stand_in(f"{base.SUITE}; sys.exit(3)")
+        self.measure()
+        code, said, _ = self.said(gates=LEFT, carried=f"mutation from {source}")
+        self.assertEqual((1, "matches"), (code, said["test"]))
+        self.assertTrue(said["coverage"].startswith("DIFFERENT"), said)
+
+    def test_an_interrupted_run_here_is_not_left_to_ci(self):
+        source = self.measured()
+        self.passing()
+        with mock.patch("clerk_of_works.gate.run_in_group", side_effect=KeyboardInterrupt):
+            self.call("coverage")
+        said = self.said(gates=LEFT, carried=f"mutation from {source}")[1]
+        self.assertTrue(said["coverage"].startswith("DIFFERENT"), said)
+
+
+class RuleTests(CarryCase):
+    """What the card's own cases leave open: careless versions that a sub-agent planted."""
+
+    def objection(self, source):
+        """The rule alone, as a submodule with no folder makes the checkout look changed."""
+        names = evidence_carry.settings()
+        return evidence_carry.objection(names, self.repo.root, source, self.head(), self.head(MAIN))
+
+    def link(self, path):
+        self.repo.git("update-index", "--add", "--cacheinfo", f"160000,{self.head()},{path}")
+
+    def test_a_submodule_cannot_hide_from_what_defines_the_checks(self):
+        text = '[submodule "m"]\n\tpath = mise\n\turl = ./m\n\tignore = all\n'
+        self.repo.stage(".gitmodules", text)
+        self.link("mise")
+        self.repo.git("commit", "-q", "-m", "submodule")
+        source = self.head()
+        self.catch_up()
+        self.assertIn("'mise'", self.objection(source))
+
+    def test_a_submodule_or_a_mode_that_changed_after_the_merge(self):
+        source = self.measured()
+        merged = self.head()
+        self.assertEqual("", self.objection(source))
+        changes = {
+            "submodule": lambda: self.link("part"),
+            "mode": lambda: self.repo.git("update-index", "--chmod=+x", "src/app.py"),
+        }
+        for case, change in changes.items():
+            with self.subTest(case):
+                self.repo.git("reset", "-q", "--hard", merged)
+                change()
+                self.repo.git("commit", "-q", "-m", "more")
+                self.assertIn("only main was added", self.objection(source))
+
+    def test_a_tree_that_git_cannot_list_is_not_an_empty_one(self):
+        source, real = self.measured(), evidence_carry.git.run
+
+        def run(root, *words, **options):
+            if "ls-tree" in words:
+                raise evidence_carry.git.GitError("broken")
+            return real(root, *words, **options)
+
+        with mock.patch.object(evidence_carry.git, "run", run):
+            self.refused(source, "git does not show")
+
+    def test_a_name_with_a_line_break_is_not_compared(self):
+        """`git.run` gives a carriage return as a line break, so two names could read alike."""
+        listed = "100644 blob " + "a" * 40 + "\tsrc/a\nb\0"
+        with (
+            mock.patch.object(evidence_carry.git, "run", return_value=listed),
+            self.assertRaisesRegex(Unreadable, "line break"),
+        ):
+            evidence_carry._tree(self.repo.root, "HEAD")
+
+    def test_every_commit_of_the_branch_is_looked_at(self):
+        self.repo.stage("uv.lock", "")
+        self.repo.git("commit", "-q", "-m", "first")
+        self.commit("second")
+        self.refused(self.measured(), "'uv.lock'")
+
+    def test_a_result_under_another_merge_base_does_not_count(self):
+        source = self.measured()
+        kept = next((self.repo.root / ".git" / "loop-evidence").glob(f"{source}-*"))
+        kept.rename(kept.with_name(f"{source}-{base.OTHER}"))
+        self.refused(source, "did not run")
+
+    def test_a_result_that_ran_here_is_replaced(self):
+        source = self.measured()
+        self.measure("coverage", "mutation")
+        self.assertEqual(0, self.carry(source)[0])
+        self.assertIn("| ci: ", self.row("coverage"))
+        self.assertIn("| carried: ", self.row("mutation"))
+
+    def test_task_notes_after_the_merge_do_not_matter(self):
+        source = self.measured()
+        self.repo.stage(".clerk/state/5/progress.md", "note\n")
+        self.repo.git("commit", "-q", "-m", "notes")
+        self.assertEqual(0, self.carry(source)[0])
+
+    def test_the_engineer_is_told_when_and_from_where(self):
+        text = (Path(evidence.__file__).parent / "engineer.md").read_text(encoding="utf-8")
+        for words in (
+            "in the same round, with `carry` from step 14 before its steps",
+            "the newest commit on which every step ran",
+            "Never use it in a fix round.",
+        ):
+            self.assertIn(words, text)
 
 
 if __name__ == "__main__":

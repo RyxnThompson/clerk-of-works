@@ -42,11 +42,13 @@ class Settings:
 def settings() -> Settings:
     try:
         found = Settings(**tomllib.loads(FILE.read_text(encoding="utf-8")))
-    except (OSError, ValueError, TypeError) as error:
+        lists = (found.carried, found.defining, *found.ci.values())
+    except (OSError, ValueError, TypeError, AttributeError) as error:
         raise CannotCarry(f"{FILE.name} could not be read ({type(error).__name__})") from None
-    # No check at all would count as "every check passed".
-    if not (found.carried and found.defining and found.ci and all(found.ci.values())):
-        raise CannotCarry(f"{FILE.name} holds an empty setting")
+    # No check at all would count as "every check passed", and a word is read letter by letter.
+    good = found.ci and all(isinstance(names, list) and names for names in lists)
+    if not good or not all(isinstance(name, str) and name for names in lists for name in names):
+        raise CannotCarry(f"{FILE.name} holds a setting that is empty or of the wrong kind")
     return found
 
 
@@ -60,8 +62,8 @@ def objection(names: Settings, root: Path, source: str, commit: str, base: str) 
         if not history.only_main_was_added(source, commit):
             return f"git does not show that only main was added since {source}, in other files"
         # Without renames, a moved file is here by both its names.
-        words = ("diff-tree", "-r", "-z", "--no-renames", "--name-only", base, commit)
-        changed = git.run(root, "--no-replace-objects", *words).split("\0")[:-1]
+        words = ("diff-tree", "-r", "-z", "--no-renames", "--ignore-submodules=none", "--name-only")
+        changed = git.run(root, "--no-replace-objects", *words, base, commit).split("\0")[:-1]
     except (Unreadable, git.GitError) as error:
         return f"git could not show what was added since {source}: {error}"
     # With the slash, a link that stands where such a folder would be counts too.
@@ -90,8 +92,8 @@ def _from_git(root: Path) -> Callable[[str], dict]:
 
 def _tree(root: Path, commit: str) -> list[dict[str, str]]:
     listed = git.run(root, "--no-replace-objects", "ls-tree", "-r", "-z", "--full-tree", commit)
-    if "\ufffd" in listed:
-        raise Unreadable("a file's name is not UTF-8")  # two such names could read alike
+    if "\ufffd" in listed or "\n" in listed:  # two such names could read alike
+        raise Unreadable("a file's name is not UTF-8, or holds a line break")
     found = []
     for line in listed.split("\0")[:-1]:
         about, _, path = line.partition("\t")

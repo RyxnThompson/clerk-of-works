@@ -61,7 +61,7 @@ def compare(reader: wait.Reader, pull: str, here: Measured) -> tuple[str, bool]:
     blocks = rules.blocks_in(body, "loop-report")
     if len(blocks) != 1:
         raise Refused(f"the description holds {len(blocks)} `loop-report` blocks, not one")
-    verdicts = _verdicts(blocks[0], head, here, reader)
+    verdicts = _verdicts(blocks[0], here, reader)
     lines = [f"{name}: {said}" for name, (said, _) in verdicts.items()]
     return "\n".join([*lines, NEVER]) + "\n", all(passed for _, passed in verdicts.values())
 
@@ -82,10 +82,8 @@ def _read(reader: wait.Reader, pull: str) -> tuple[str, str]:
     return head, body or ""
 
 
-def _verdicts(
-    block: rules.Fields, head: str, here: Measured, reader: wait.Reader
-) -> dict[str, Verdict]:
-    said = block.get("head", "")
+def _verdicts(block: rules.Fields, here: Measured, reader: wait.Reader) -> dict[str, Verdict]:
+    said, head = block.get("head", ""), here.commit
     current = rules.same_commit(said, head)
     return {
         "head": ("not set yet (pending)", True) if said == "pending" else _commit(said, head),
@@ -141,10 +139,10 @@ def _left_to_ci(gate: str, here: Measured, reader: wait.Reader) -> Verdict:
     if not checks:
         return UNREADABLE
     why = _plain(here.said["coverage" if gate == "test" else gate])
-    if here.gates[gate] == "fail" or why.startswith("FAIL"):
-        return f"DIFFERENT: the block leaves it to CI, here fail ({why})", False
     if here.gates[gate] == "pass":
         return MATCHES
+    if why.startswith(("FAIL", "interrupted")):
+        return f"DIFFERENT: the block leaves it to CI, here no pass ({why})", False
     passed = _passed_checks(reader, here.commit)
     if missing := [name for name in checks if not passed.get(name)]:
         return f"NOT PASSED by CI on this commit: {', '.join(missing)}", False
