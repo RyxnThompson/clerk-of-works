@@ -30,7 +30,9 @@ NOT_BUILT = unittest.expectedFailure  # the marks: the build takes each one off
 
 # The rules, by the number the card gives them: where each stands, and its fixed words. A place is
 # a heading, or `Step 5`, or a lettered step, or "" for anywhere in the file.
-START = ("`start: when merged`", "`merge: ryan`", "`loop-build`")
+PLACE = "card, One place for each rule"  # the card's headings, for what fails
+BRIEF = "card, The short brief"
+START = ("`work/<n>/card.md`", "`start: when merged`", "`merge: ryan`", "`loop-build`")
 START += ("`refs #<n> (the card; nothing is built)`",)
 RULES = {
     "P1": ("planner.md", "Step A", ("before you plan", "one comment on the issue")),
@@ -38,7 +40,11 @@ RULES = {
     "P3": ("planner.md", "Step C", ("at least three ways", "a decision for Ryan")),
     "P4": ("planner.md", "Step E", ("at most 10", "names its card line", "what no test shows")),
     "P5": ("planner.md", "Step F", ("throwaway version", "one false belief", "30 minutes")),
-    "P6": ("planner.md", "Step G", ("fresh sub-agent", "left out and why", "did not try")),
+    "P6": (
+        "planner.md",
+        "Step G",
+        ("fresh sub-agent", "left out and why", "did not try", "60 minutes"),
+    ),
     "P7": (
         "planner.md",
         "The card",
@@ -127,25 +133,27 @@ def places(text: str) -> dict[str, str]:
 
 
 def sentences(text: str) -> list[str]:
+    text = re.sub(r"\*\*In a plan:\*\* \[[^]]*\]\([^)]*\)\.?", "", text)
     parts = re.split(r"(?<=[.:?])\*{0,2}\s+|\n\s*\n|\n\s*(?:[-*|]|[0-9]+\.)\s", text)
-    return [one.strip(" *|") for one in map(flat, parts) if one.strip(" *|")]
+    found = [one.strip(" *|") for one in map(flat, parts)]
+    return [one for one in found if re.search("[a-z]", one)]
 
 
 class Card367(unittest.TestCase):
     def text(self, name: str) -> str:
         path = LOOP / name
-        self.assertTrue(path.is_file(), f"card, Files: tools/loop/{name} is not there")
+        self.assertTrue(path.is_file(), f"card, files: tools/loop/{name} is not there")
         return path.read_text(encoding="utf-8")
 
     @NOT_BUILT
-    def test_e1_both_files_are_there_and_git_takes_them(self):
+    def test_files_both_files_are_there_and_git_takes_them(self):
         for new, old in BASE.items():
             with self.subTest(new):
-                self.assertIn(f"]({old})", self.text(new), f"card, E1: {new} leads to {old}")
-                self.assertIn(f"]({new})", self.text(old), f"card, E1: {old} leads to {new}")
+                self.assertIn(f"]({old})", self.text(new), f"{PLACE}: {new} leads to {old}")
+                self.assertIn(f"]({new})", self.text(old), f"{PLACE}: {old} leads to {new}")
                 asked = ["git", "check-ignore", "-q", "--no-index", f"tools/loop/{new}"]
                 ignored = subprocess.run(asked, cwd=ROOT, check=False).returncode
-                self.assertEqual(ignored, 1, f"card, E1: .gitignore lets in {new}")
+                self.assertEqual(ignored, 1, f"{PLACE}: .gitignore lets in {new}")
 
     @NOT_BUILT
     def test_n1_each_rule_stands_in_its_place(self):
@@ -171,6 +179,7 @@ class Card367(unittest.TestCase):
                 self.assertIn(hours, held, f"card, W1: {old}, step {step}")
         engineer, reviewer = flat(self.text("engineer.md")), flat(self.text("reviewer.md"))
         held = flat(places(self.text("engineer.md"))["Step 15"])
+        self.assertIn("starts `@ryxnthompson`", held, "card, W2: how he hears of it")
         self.assertIn("never post a stop", held, "card, W2: step 15 leaves")
         self.assertNotIn("waiting time runs out. then stop", engineer, "card, W2: exit code 5")
         self.assertNotIn("stops when no review comes", reviewer, "card, W2: step 10")
@@ -185,6 +194,10 @@ class Card367(unittest.TestCase):
                 named = {(re.match(r"Step [0-9]+", row) or [row])[0] for row in rows}
                 mark = f"**In a plan:** [{new}]({new})"
                 marked = {place for place, line in innermost(self.text(old)) if mark in line}
+                for cells in re.findall(r"^\| (?!-)(.+) \|$", table.split("\n\n")[0], re.MULTILINE):
+                    said = flat(cells).partition(" | ")[2]
+                    whole = said.startswith("all of it") or "stays:" in said
+                    self.assertTrue(whole, f"card, N2: {new}, what stays of: {cells}")
                 self.assertTrue(named, f"card, N2: {new} has no table of what it replaces")
                 self.assertEqual(named, marked, f"card, N2: {new} and {old} name other places")
 
@@ -209,42 +222,42 @@ class Card367(unittest.TestCase):
                 self.assertNotRegex(text, way, f"card, N3: {new} shows how to decide or start")
 
     @NOT_BUILT
-    def test_e2_what_the_files_point_to_exists(self):
+    def test_files_what_the_files_point_to_exists(self):
         parsers = {"wait": cli._parser(), "evidence": evidence._parser()}
         parsers |= {"start": start._parser(), "tokens": tokens._parser("a/b")}
         for new, old in BASE.items():
             text, steps = self.text(new), places(self.text(old))
             for link in re.findall(r"\]\(([^)#]+)\)", text):
-                self.assertTrue((LOOP / link).is_file(), f"card, E2: {new} links to {link}")
+                self.assertTrue((LOOP / link).is_file(), f"{PLACE}: {new} links to {link}")
             for path in re.findall(r"`((?:tools|docs|src|tests)/[^`<>\s]+)`", text):
-                self.assertTrue((ROOT / path).exists(), f"card, E2: {new} names {path}")
+                self.assertTrue((ROOT / path).exists(), f"{PLACE}: {new} names {path}")
             for number in re.findall(r"\b[Ss]tep ([0-9]+)", text):
-                self.assertIn(f"Step {number}", steps, f"card, E2: {new}, a step of {old}")
+                self.assertIn(f"Step {number}", steps, f"{PLACE}: {new}, a step of {old}")
             for letter in re.findall(r"\b[Ss]teps? ([A-Z])\b", text):
-                self.assertIn(f"Step {letter}", places(text), f"card, E2: {new}, its own step")
+                self.assertIn(f"Step {letter}", places(text), f"{PLACE}: {new}, its own step")
             own = {place for place in places(text) if re.fullmatch("Step [A-Z]", place)}
             wanted = {f"Step {one}" for one in ("ABCDEFG" if new == "planner.md" else "ABCDE")}
-            self.assertEqual(own, wanted, f"card, E2: the steps of {new}")
+            self.assertEqual(own, wanted, f"{PLACE}: the steps of {new}")
             for tool, given in re.findall(r"tools\.loop\.(\w+)( [^`\n)]+)", text):
                 words = shlex.split(re.sub(r"<[^>]*>", "1", given))
                 with self.subTest(command=f"{tool}{given}"):
-                    self.assertTrue(parsers[tool].parse_args(words), "card, E2: it is not taken")
+                    self.assertTrue(parsers[tool].parse_args(words), f"{PLACE}: it is not taken")
 
     @NOT_BUILT
-    def test_e3_the_short_brief_has_its_parts_and_the_guard_takes_it(self):
+    def test_brief_the_short_brief_has_its_parts_and_the_guard_takes_it(self):
         for new, (role, parts) in FORMS.items():
             with self.subTest(new):
                 fences = re.findall(r"^```text\n(.*?)^```$", self.text(new), re.M | re.S)
-                self.assertEqual(len(fences), 1, f"card, E3: one form in {new}")
-                self.assertEqual(re.findall(r"^## (.+)$", fences[0], re.M), parts, "card, E3")
+                self.assertEqual(len(fences), 1, f"{BRIEF}: one form in {new}")
+                self.assertEqual(re.findall(r"^## (.+)$", fences[0], re.M), parts, f"{BRIEF}")
                 form = fences[0].replace("<n>", "367").replace("<date>", "20261225")
                 first, rest = form.replace("<time>", "1649").split("\n", 1)
                 taken = rules._BRIEF_ID.match(first)
-                self.assertTrue(taken, f"card, E3: the guard does not take the id in {new}")
-                self.assertEqual(taken[2], "367", "card, E3: the guard reads the issue's number")
-                self.assertIn(f"\n{role}: issue #367", f"\n{rest}", "card, E3: the role's line")
-                self.assertIn(f"\nInstructions: tools/loop/{new} on main\n", rest, "card, E3")
-                self.assertIn("\nModels: ", rest, "card, E3: both models")
+                self.assertTrue(taken, f"{BRIEF}: the guard does not take the id in {new}")
+                self.assertEqual(taken[2], "367", f"{BRIEF}: the guard reads the issue's number")
+                self.assertIn(f"\n{role}: issue #367", f"\n{rest}", f"{BRIEF}: the role's line")
+                self.assertIn(f"\nInstructions: tools/loop/{new} on main\n", rest, f"{BRIEF}")
+                self.assertIn("\nModels: ", rest, f"{BRIEF}: both models")
 
     def test_control_the_never_lists_stay(self):
         """What the two old files forbid today, they forbid after."""
