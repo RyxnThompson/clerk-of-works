@@ -26,6 +26,11 @@ from tools.loop_guard import rules  # noqa: E402
 LOOP = ROOT / "tools" / "loop"
 CARD = ROOT / "work" / "367" / "card.md"
 BASE = {"planner.md": "engineer.md", "challenger.md": "reviewer.md"}
+# The places that a plan replaces something in: one row and one mark for each, and no other.
+REPLACED = {
+    "planner.md": (1, 4, 5, 6, 8, 10, 12, 14, 15),
+    "challenger.md": (1, 3, 4, 5, 6, 10),
+}
 NOT_BUILT = unittest.expectedFailure  # the marks: the build takes each one off
 
 # The rules, by the number the card gives them: where each stands, and its fixed words. A place is
@@ -170,7 +175,7 @@ class Card367(unittest.TestCase):
         for new, old in BASE.items():
             hours = {int(one) for one in re.findall(r"\b([0-9]+) hours", self.text(old))}
             self.assertEqual(hours, {4, 6}, f"card, W1: the waits in {old}")
-            self.assertNotRegex(self.text(new), r"\bhours?\b", f"card, W1: none in {new}")
+            self.assertNotRegex(self.text(new), r"\bhours?\b", f"card, W1: {new} never says hour")
         kept = {"engineer.md": {13: "6 hours from the newest `ready`", 15: "4 hours"}}
         kept["reviewer.md"] = {4: "4 hours after that", 9: "6 hours from the newest `ready`"}
         for old, waits in kept.items():
@@ -189,17 +194,21 @@ class Card367(unittest.TestCase):
         for new, old in BASE.items():
             with self.subTest(new):
                 table = self.text(new).partition(f"| In `{old}` | In a plan |")[2]
-                rows = re.findall(r"^\| (?!-)([^|]+?) \|", table.split("\n\n")[0], re.MULTILINE)
-                rows = [row.replace("`", "") for row in rows]
-                named = {(re.match(r"Step [0-9]+", row) or [row])[0] for row in rows}
+                table = table.split("\n\n")[0].replace("`", "")
+                rows = re.findall(r"^\| (?!-)([^|]+?) \|", table, re.MULTILINE)
+                named = [(re.match(r"Step [0-9]+", row) or [row])[0] for row in rows]
+                wanted = [f"Step {number}" for number in REPLACED[new]]
+                wanted.append("What the brief must supply")
                 mark = f"**In a plan:** [{new}]({new})"
                 marked = {place for place, line in innermost(self.text(old)) if mark in line}
-                for cells in re.findall(r"^\| (?!-)(.+) \|$", table.split("\n\n")[0], re.MULTILINE):
+                for cells in re.findall(r"^\| (?!-)(.+) \|$", table, re.MULTILINE):
                     said = flat(cells).partition(" | ")[2]
-                    whole = said.startswith("all of it") or "stays:" in said
-                    self.assertTrue(whole, f"card, N2: {new}, what stays of: {cells}")
-                self.assertTrue(named, f"card, N2: {new} has no table of what it replaces")
-                self.assertEqual(named, marked, f"card, N2: {new} and {old} name other places")
+                    form = r"\bstays: all( but \S| \(|[.:;,]|$)"
+                    if re.match(r"Step 1\b", cells):  # the only place that goes whole
+                        form = r"^all of it\b"
+                    self.assertRegex(said, form, f"card, N2: {new}, what stays of: {cells}")
+                self.assertCountEqual(named, wanted, f"card, N2: the rows of {new}")
+                self.assertCountEqual(marked, wanted, f"card, N2: the marks in {old}")
 
     @NOT_BUILT
     def test_n2_no_long_sentence_stands_in_a_new_file_and_an_old_one(self):
