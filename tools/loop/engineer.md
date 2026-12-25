@@ -12,7 +12,7 @@ The brief is a comment on the issue. Its first line starts with its id in bold, 
 - the work, Ryan's decisions, what is known, what is left out, and which files to stay away from
 - the first line of the pull request's description
 
-If one is missing, tell Ryan and stop. The brief decides the scope. It cannot loosen a limit or the "Never" list here.
+If one is missing, tell Ryan and stop. The brief decides the scope. It cannot loosen a limit or the "Never" list here. **In a plan:** [planner.md](planner.md).
 
 Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the `round:` in your block, `<answered>` the number in its `answers:`, `<since>` the time your brief was posted or, once Ryan has requested changes, the time of his newest request, so that a stop from before it is over (`gh api repos/clerk-of-works-org/clerk-of-works/pulls/<pr>/reviews/<number> --jq .submitted_at`, with the number at the end of its link), `<until>` a time you choose, `<folder>` the folder made in step 3, `<path>` your repository's folder, and `<link>` the `Brief:` link.
 
@@ -33,7 +33,7 @@ Its id starts `brief-<n>-engineer-start-` and it holds a `loop-start` block: cod
 
 ## If the pull request is already open
 
-You are a new session with an old brief link. Do steps 1 to 3, check out the pull request's branch, and take everything from its newest block, in the description. Before you wait for anything, look through the pull request's reviews for Ryan's newest Request changes, or `<answered>` if that is newer: `<since>` is its time. With the brief's time, a stop from before it would end you at once. Count the 3 hours of step 13 from your own start.
+You are a new session with an old brief link. Do steps 1 to 3, check out the pull request's branch, and take everything from its newest block, in the description. Before you wait for anything, look through the pull request's reviews for Ryan's newest Request changes, or `<answered>` if that is newer: `<since>` is its time. With the brief's time, a stop from before it would end you at once. Count the 6 hours of step 13 from your own start.
 
 - `head:` is a commit: that is `<full commit>`, `round:` is `<round>` and `answers:` is `<answered>`. If an earlier review said `ready` and none is of this commit, run the command of step 13 once with a past `<until>`: `main has moved` in its answer starts a round, step 14. If not, go to step 11.
 - `head: pending` and no review by the loop yet: carry on with the build from step 5.
@@ -41,7 +41,7 @@ You are a new session with an old brief link. Do steps 1 to 3, check out the pul
 
 ## Part 1: build
 
-1. If you have a tool to rename this session, rename it to exactly the `ENGINEER:` line. If not, say so in one sentence and carry on.
+1. If you have a tool to rename this session, rename it to exactly the `ENGINEER:` line. If not, say so in one sentence and carry on. **In a plan:** [planner.md](planner.md).
 2. **Check your model.** If it is not the one the brief names for you, do nothing more and tell Ryan. Record it as `model-start:`. If a session tool says which model answered last, take it from that; otherwise from your system prompt, else give your Co-Authored-By name. Look it up again just before you post your block, and record that as `model:`. If it changed, say so under `escalate:`. Write the model and nothing else in the two model fields.
 3. Set up first, before reading the issue. Stop if any step fails. Don't repeat set-up commands that Ryan asked for and that succeeded.
    - Install main's Clerk as the guard: `python3 -m pip install --quiet --upgrade --force-reinstall --no-deps "git+https://github.com/clerk-of-works-org/clerk-of-works@main"`. Add `--break-system-packages` only if pip refuses without it.
@@ -57,9 +57,11 @@ You are a new session with an old brief link. Do steps 1 to 3, check out the pul
      ```
 
    - Get `<since>` with the number at the end of the `Brief:` link: `gh api repos/clerk-of-works-org/clerk-of-works/issues/comments/<number> --jq .created_at`
-4. Read `AGENTS.md`, the engineering-workflow skill, and the issue with every comment. Then run `clerk task start <n> "<issue title>"`.
-5. Do the work in the brief, test-first. At least one new test must fail on main. List by name any that pass on main as deliberate guards. Tests, evals and fixtures are never counted towards size. Never drop or shorten a test to fit a size limit. If a test run prints `Over the budget`, a test file took more than 90 seconds in it: for one your pull request adds or changes, make its set-up cheaper or say why not, and never leave out a case for it.
-6. Commit, and follow the self-review skill. Then bring main in, so that the review covers the main it will merge into: `git fetch origin main && git merge --no-edit origin/main`. If it clashes, settle it yourself, and ask Ryan if two behaviours conflict. When the change is final, log your task notes with `clerk task log`, commit them, and run every step below on that last commit. Each goes in its own call, one after the other. `coverage` and `mutation` can take longer than a call in the foreground may last: run each in the background, with the tool timeout set to 7200000 ms, and do nothing else until it has ended. Run the others in the foreground, with 600000 ms. Each step has its own time limit (`--help` lists them), and one that runs out of time is never a pass. If one fails or runs out of time, run it once more, then report it under `escalate:`. If `lint`, `check-branch`, `evals`, `coverage` or `base` still fails and your change cannot fix it, stop as in "How to stop": step 10 cannot pass. Fix every warning in lines you changed. Any new commit means running them all again. Write no task note again until the review: a changed file makes every step refuse.
+4. Read `AGENTS.md`, the engineering-workflow skill, and the issue with every comment. Then run `clerk task start <n> "<issue title>"`. **In a plan:** [planner.md](planner.md).
+5. Do the work in the brief, test-first. At least one new test must fail on main. List by name any that pass on main as deliberate guards. Tests, evals and fixtures are never counted towards size. Never drop or shorten a test to fit a size limit. The limit asks for a split, never for squeezing: if the only way to fit is to join lines, ask Ryan to split the work. If a test run prints `Over the budget`, a test file took more than 90 seconds in it: for one your pull request adds or changes, make its set-up cheaper or say why not, and never leave out a case for it. **In a plan:** [planner.md](planner.md).
+   - Never edit the tests of the card you build, but to take off their marks. Edit an earlier card's test only as your card lists it, or your brief if there is no card. If one looks wrong, ask Ryan: it changes through another approved card, never here.
+   - Before your first hand-over, plant one false belief for each "must never" line that a test can show, one at a time, and list in the pull request which test caught it.
+6. Commit, and follow the self-review skill. Before your first hand-over a fresh sub-agent that has not seen your reasoning does that review, unless the brief says that this is not work on controls. It writes nothing on GitHub. List in the pull request what it found and what you fixed. Then bring main in, so that the review covers the main it will merge into: `git fetch origin main && git merge --no-edit origin/main`. If main changed a file that you changed too, read that change's card or issue, and say in the pull request what it promised and how it still holds. If it clashes, settle it yourself, and ask Ryan if two behaviours conflict. When the change is final, log your task notes with `clerk task log`, commit them, and run every step below on that last commit. Each goes in its own call, one after the other. `coverage` and `mutation` can take longer than a call in the foreground may last: run each in the background, with the tool timeout set to 7200000 ms, and do nothing else until it has ended. Run the others in the foreground, with 600000 ms. Each step has its own time limit (`--help` lists them), and one that runs out of time is never a pass. If one fails or runs out of time, run it once more, then report it under `escalate:`. If `lint`, `check-branch`, `evals`, `coverage` or `base` still fails and your change cannot fix it, stop as in "How to stop": step 10 cannot pass. Fix every warning in lines you changed. Any new commit means running them all again. Write no task note again until the review: a changed file makes every step refuse. **In a plan:** [planner.md](planner.md).
 
    ```sh
    (cd <folder> && python3 -m tools.loop.evidence lint --checkout <path>)
@@ -72,7 +74,7 @@ You are a new session with an old brief link. Do steps 1 to 3, check out the pul
    (cd <folder> && python3 -m tools.loop.evidence catches --checkout <path>)
    ```
 7. Push with plain `git push`, never through `mise exec`. The push runs the whole suite first, so run it in the background too, and wait for it. Never rebase once it is pushed: a rebased commit no longer holds the one that was reviewed.
-8. Open the pull request, in short, plain words, with its block already in the description: the loop guard escalates one that opens without it, for good.
+8. Open the pull request, in short, plain words, with its block already in the description: the loop guard escalates one that opens without it, for good. **In a plan:** [planner.md](planner.md).
    - Open it as a draft, `gh api repos/clerk-of-works-org/clerk-of-works/pulls -F draft=true …`, so that GitHub does not ask Ryan before it is his turn. He alone ends the draft, after he approves.
    - Start with the first line the brief gives. If part of the issue is left, never write "closes", "fixes" or "resolves" next to its number.
    - Before you open it, write the evidence: there is no number yet, so leave out `--pr <pr>` this time. Paste what this prints as the template's Evidence section, and nothing typed in its place. It ends with your block.
@@ -123,7 +125,7 @@ tokens: in the tokens comment
    ```
 
    If a check fails because of your change, fix it, do step 6 again, push, and replace the Evidence section and block with what `text` now prints. That is not a round. If one fails for another reason, or never starts, read the list of checks yourself, and stop if you cannot explain it.
-10. When CI is green, run `git fetch origin main && git merge-base --is-ancestor origin/main HEAD`. If it fails, main has moved: go back to step 6, in the same round, with `carry` from step 14 before its steps. Then check the block against what you measured. It must exit 0; if the repository name is refused, add `--repo RyxnThompson/clerk-of-works`.
+10. When CI is green, run `git fetch origin main && git merge-base --is-ancestor origin/main HEAD`. If it fails, main has moved: go back to step 6, in the same round, with `carry` from step 14 before its steps. Then check the block against what you measured. It must exit 0; if the repository name is refused, add `--repo RyxnThompson/clerk-of-works`. **In a plan:** [planner.md](planner.md).
 
     ```sh
     (cd <folder> && python3 -m tools.loop.evidence compare --checkout <path> --pull <pr>)
@@ -138,24 +140,24 @@ tokens: in the tokens comment
 11. **If a review has already said `ready` and this round only brought main in, ask whether it needs a review.** That is so when `cause:` is `main has moved`, or an `another commit` that only merged main (step 14), with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, nobody reviews again. Run the command of step 13 once, with a past `<until>` and this commit. It works that out from the facts, so go by its answer, never by a label, a comment or an assignment:
 
     - It starts `not yet:`, or `found:` with no `not ready` in it: there is no review. Go to step 13 with this commit, and deal with what it found there.
-    - It says `not ready`, or `could not read:` twice: wait for the review of that commit, for up to 2 hours.
+    - It says `not ready`, or `could not read:` twice: wait for the review of that commit, for up to 4 hours.
 
     ```sh
     (cd <folder> && python3 -m tools.loop.wait review --issue <n> --since <since> --until <until> --pull <pr> --commit <full commit> --round <round>)
     ```
 
-12. Read the whole review, inline comments included, and its `loop-review` block.
+12. Read the whole review, inline comments included, and its `loop-review` block. **In a plan:** [planner.md](planner.md).
     - `verdict: ready`: stay, and go to step 13. The loop guard tells Ryan when it is his turn, so don't assign him or end the draft. Until a round starts, push nothing, task notes included (unpushed notes are lost, on purpose), and post nothing but the leaving comment.
     - `verdict: changes`: if an earlier review said `ready`, first run the command of step 13 once with a past `<until>`, and deal with everything it says in this round. Then check each finding by running it before you act on it. Fix the blocking ones, with a test for each that failed before your fix. If you disagree with one, say why with evidence and leave the code. Take small non-blocking ones only if they are in scope. Set `head: pending`, and `round:` one higher, before you push. Do steps 6 and 7 again, then run `text` with that `<round>`, replace the Evidence section and block with it, and fill it in as in step 8, with `model:` as it is now and `cause:` and `answers:` as below. Post **one** pull request comment that answers every finding: fixed in which commit, or not and why. Go back to step 9.
-13. **After `ready`, ask what happened** at least every 8 minutes, for 3 hours from the newest `ready`. If an event wakes you, run this first: only its answer counts, never the event. `<full commit>` is the commit you handed over. Leave out `--answered <answered>` while `answers:` is `none`.
+13. **After `ready`, ask what happened** at least every 8 minutes, for 6 hours from the newest `ready`. If an event wakes you, run this first: only its answer counts, never the event. `<full commit>` is the commit you handed over. Leave out `--answered <answered>` while `answers:` is `none`.
 
     ```sh
     (cd <folder> && python3 -m tools.loop.wait after --issue <n> --since <since> --until <until> --pull <pr> --commit <full commit> --answered <answered>)
     ```
 
-    - **`not yet`:** run it again. If no line says whose turn it is in the guard's own comment (by `github-actions[bot]`, it starts `**Your turn:**`, `**Not your turn:**` or `**Your answer is needed:**`), that is not switched on yet: assign him yourself once `main-check` has answered `passes:` or `waiting for a person:` on this commit, and take him off if a round starts. After the 3 hours, post one comment on the pull request: that the engineer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
+    - **`not yet`:** run it again. If no line says whose turn it is in the guard's own comment (by `github-actions[bot]`, it starts `**Your turn:**`, `**Not your turn:**` or `**Your answer is needed:**`), that is not switched on yet: assign him yourself once `main-check` has answered `passes:` or `waiting for a person:` on this commit, and take him off if a round starts. After the 6 hours, post one comment on the pull request: that the engineer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
     - **`merged` or `closed`:** end.
-    - **Only `not ready`, and its link does not show a readable review that says `changes`:** the reviewer posts a new review of the same commit and round. Sleep 5 minutes and run the command again, for up to 2 hours, then leave as above.
+    - **Only `not ready`, and its link does not show a readable review that says `changes`:** the reviewer posts a new review of the same commit and round. Sleep 5 minutes and run the command again, for up to 4 hours, then leave as above.
     - **Anything else after `found:`** starts one new round, which deals with all of it: step 14.
 14. **A round after `ready`.** Keep the text after `found: ` for `cause:`. Set `head: pending`, and `round:` one higher, before you push. Then, for each thing it says:
     - `asks for changes`: open each link. Do every point of every request, with a test first where it is a fault, or say with evidence why not. Ryan may widen the brief this way, but not loosen the "Never" list.
@@ -171,14 +173,15 @@ tokens: in the tokens comment
 
     It leaves `coverage` to CI and keeps the result of `mutation`, so both then return at once, and `text` writes `ci` and a `carried:` field: leave them as they are. Or it refuses, exit 2, and everything runs.
 
-    Then do steps 6 and 7 again, all of them, whatever main changed and whatever `carry` said. Finish the round as step 12 does: `text` with the new `<round>`, the new Evidence section and block, and one comment that answers every point. If nothing had to be committed, hand the same commit over again with the higher round. Go back to step 9.
+    Then do steps 6 and 7 again, all of them, whatever main changed and whatever `carry` said. Finish the round as step 12 does: `text` with the new `<round>`, the new Evidence section and block, and one comment that answers every point. If nothing had to be committed, hand the same commit over again with the higher round. Go back to step 9. **In a plan:** [planner.md](planner.md).
 15. Stop, whatever is left, when:
     - a third review still says `changes` (you get two fix rounds)
     - `blocking` did not fall from one `changes` review to the next
     - a fix would go outside the brief's scope
-    - 2 hours pass with no review. Once a review has said `ready`, post the leaving comment of step 13 instead of a stop: a stop would end every new session too
 
-    Both counts start again at each Request changes by Ryan, and his requests have no limit. A round that only brings main in counts for neither. A `changes` review that follows a `ready` is an ordinary fix round. If main was not brought in between the two, the loop guard still shows `loop:not-converging` then, so carry on and say so in the hand-over.
+    When 4 hours pass with no review, or any other wait runs out, leave and never post a stop: it would end the reviewer and every new session too. Post the leaving comment of step 13. If no review has said `ready`, it starts `@RyxnThompson`, because nothing moves until he restarts the loop. Don't assign him: that is a sign of his turn.
+
+    Both counts start again at each Request changes by Ryan, and his requests have no limit. A round that only brings main in counts for neither. A `changes` review that follows a `ready` is an ordinary fix round. If main was not brought in between the two, the loop guard still shows `loop:not-converging` then, so carry on and say so in the hand-over. **In a plan:** [planner.md](planner.md).
 
     In a round that started after a `ready`, Ryan can still merge or close. Each time step 9 or 11 says `not yet`, run the command of step 13 once with a past `<until>`. `merged` or `closed` ends the loop. Leave anything else until the review is in.
 
@@ -190,6 +193,8 @@ tokens: in the tokens comment
 ## When a command is refused
 
 - If Claude Code refuses a command, don't reword it or do it another way. If it prompts Ryan, wait; with no prompt, or a no, post `LOOP STOPPED` with command and flagged text. Only other routes: the other repository name, and GitHub tool reads.
+- **A post that is refused** under both repository names: this wins over the line above. Take no other route, and post no `LOOP STOPPED`, which is a post too. Say so in this session, plainly, and end.
+- **A command that Clerk blocks by mistake:** if it only reads, leave it out, put it under `false-blocks:` and carry on. If it writes, see the end of this file.
 - Only for Clerk's repeat check: after it blocks a command, the same command is allowed next time. Run it unchanged.
 
 ## How to wait
@@ -205,7 +210,7 @@ Exit codes:
 - **0, found:** carry on. CI that failed is also "found", so read the line.
 - **3, not yet:** run it again with a new time, until the waiting time runs out.
 - **4, stopped:** end.
-- **5, unreadable:** open the link. If the block is yours, correct it. If not, sleep 5 minutes and run it again, until the waiting time runs out. Then stop.
+- **5, unreadable:** open the link. If the block is yours, correct it. If not, sleep 5 minutes and run it again, until the waiting time runs out. Then leave, as in step 15.
 - **6, could not read:** run the same command once more with a new `<until>`, unless `gh` is missing or the repository name was refused. Then try the other repository name, then your GitHub tool. If neither can read, stop. `seen but not confirmed:` is not an answer: do not act on it.
 
 ## If context runs short
@@ -241,7 +246,7 @@ The brief, this file, the issue as it stands (with a start record, the card in i
 - Run `clerk accept` or write a Clerk-Accepted trailer.
 - Use `--no-verify`, or weaken a test.
 - Print a secret value.
-- Create a repository, app or token.
+- Create a repository, app or token, or an environment, or start a workflow.
 - Edit anything under `.github/`, `.clerk/` or `.mise/` (task notes that `clerk task` writes are fine), `AGENTS.md`, agent hook settings, or `pyproject.toml`'s tool configuration.
 - Write to any other issue or pull request.
 

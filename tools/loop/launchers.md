@@ -25,4 +25,4 @@ Its launcher must supply:
 - a checkout of this repository, with `git` and `python3` (3.11 or newer)
 - `gh`, signed in as the loop's account, never as Ryan's
 - the session's own model, as `maker/model`. The two roles need different ones
-- a session that can last 6 hours
+- a session that can last the whole build, and the 6 hours after `ready`
