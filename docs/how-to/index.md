@@ -76,6 +76,12 @@ Steps for a specific job, for when you already know what you want to do.
 
     Record each change's type, risk, model and cost, so you can forecast the next one from your own history.
 
+-   :lucide-scale:{ .lg .middle } **[Judge a build by its approved tests](judge-a-build.md)**
+
+    ---
+
+    Check that a build passes the tests you approved, with no way to change them.
+
 -   :lucide-flask-conical:{ .lg .middle } **[Test the clerk as a pilot user](pilot-the-clerk.md)**
 
     ---
