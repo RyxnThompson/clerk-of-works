@@ -54,7 +54,7 @@ class Change:
     def to_decide(self, settings: Settings) -> dict[str, list[str]]:
         """Each kind of change that needs a person, with its files or lines, quoted."""
         found: dict[str, list[str]] = {CHECKS: [], JUDGE: [], TESTS: [], CLAIMS: [], HIDES: []}
-        for file in self._files():
+        for file in self.files():
             how, path, *_ = file
             if matches(path, settings.defining):
                 found[CHECKS].append(f"{quoted(path)} ({how})")
@@ -67,7 +67,7 @@ class Change:
             found[CLAIMS] += [f"{quoted(name)}: {quoted(line)}" for line in self._trailers(name)]
         return {kind: items for kind, items in found.items() if items}
 
-    def _files(self) -> list[File]:
+    def files(self) -> list[File]:
         # No renames: a file that moves is one deleted and one added. The last option is against
         # a .gitmodules file, which can hide a submodule's change.
         options = ("-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=none")
@@ -83,6 +83,16 @@ class Change:
             same = was[:3] == now[:3]
             files.append(File(how, path, old if same else "", new if text else ""))
         return files
+
+    def text(self, commit: str, path: str) -> str | None:
+        """The text of a card in one of the two commits, or None when no such file is there."""
+        _, out = self._git("ls-tree", "-z", "--full-tree", commit, "--", path)
+        if not out:
+            return None
+        mode, _, blob = out.partition("\t")[0].split(" ")
+        if not mode.startswith("100"):
+            raise Trouble("a card is no ordinary file")
+        return self._git("cat-file", "blob", blob)[1]
 
     def _hiding(self, file: File) -> list[str]:
         """Each comment that can hide a finding on a new line of this file: its line, and whose."""
