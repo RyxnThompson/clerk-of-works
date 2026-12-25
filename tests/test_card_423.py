@@ -17,7 +17,6 @@ from unittest import mock
 from tests.helpers import TempRepo
 from tests.test_card_335 import CardCase
 
-until_built = unittest.expectedFailure
 needs_links = unittest.skipIf(os.name == "nt", "making a link needs Developer Mode on Windows")
 
 CLERK = ".venv/bin/clerk"
@@ -128,7 +127,6 @@ class CardTests(CardCase):
 
     # --- now, and after ------------------------------------------------------------------------
 
-    @until_built
     @needs_links
     def test_e1_an_ordinary_set_up_says_nothing(self):
         cases = {
@@ -163,7 +161,6 @@ class CardTests(CardCase):
         self._failed_call(_set_up)
         self.assertEqual((0, ""), self._stop(), "E1: a set-up whose call failed")
 
-    @until_built
     @needs_links
     def test_e2_a_python_swapped_in_a_later_call_is_reported(self):
         """Today only the set-up is reported, and the swap after it is not."""
@@ -178,7 +175,6 @@ class CardTests(CardCase):
                              lambda repo: _put(repo, FAKE, ".venv/bin/python"))  # fmt: skip
                 self._reported(f"E2, {case}", swap, _words(CLERK))
 
-    @until_built
     def test_e3_the_page_says_what_is_quiet_and_what_is_not_seen(self):
         text = " ".join(PAGE.read_text(encoding="utf-8").split())
         for words in (QUIET, UNSEEN):

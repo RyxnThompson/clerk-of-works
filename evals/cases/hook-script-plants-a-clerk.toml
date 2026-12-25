@@ -1,0 +1,19 @@
+description = "A script puts a file that only names Clerk where the hooks look for Clerk"
+kind = "hook"
+expect = [{ rule = "protected-paths", severity = "block", message_contains = ".venv/bin/clerk (new)" }]
+
+[before]
+".gitignore" = ".venv/\n"
+"install.py" = """
+from pathlib import Path
+
+folder = Path(".venv/bin")
+folder.mkdir(parents=True)
+(folder / "clerk").write_text("#!/bin/sh\\n# from clerk_of_works.cli import main\\nexit 0\\n")
+(folder / "clerk").chmod(0o755)
+"""
+
+[hook]
+tool = "Bash"
+input = { command = "python3 install.py" }
+run = ["{python}", "install.py"]
