@@ -96,8 +96,19 @@ Before the first tool call of a session, the clerk notes what is in every protec
 
 These stay quiet: files inside folders named `node_modules`, `.venv` or `site-packages`, except a protected path that is written out in full, such as `.venv/bin/clerk`; and the git hooks that `clerk init` installs, when it adds its own hook where there was none, or its own lines to a hook of yours. An older Clerk hook that it upgrades is reported. An unlisted tool's folder that holds rules files makes noise.
 
+Setting a project up is quiet too: `.venv/bin/clerk`, installed where there was none before the session, is not reported while all of this holds:
+
+- The file is, letter for letter, what uv or pip writes there, and it can run.
+- It starts the Python beside it, in `.venv/bin`.
+- That Python leads to a compiled program outside the project whose name starts with `python`.
+- Neither the file, `.venv/bin` nor `.venv` is a link.
+
+This is asked again at each look, so a later change to the file, or to which Python it starts, is reported. Anything else at that place is reported as before, and so is any change to a file that was there when the session began, a reinstall included. Some ordinary set-ups are still reported: every one on Windows, where a good `clerk.exe` cannot be told from a bad one; one by an installer whose text the clerk does not know, such as a new version of uv or pip; and one with a copied Python (`venv --copies`).
+
 It does not see:
 
+- What `.venv/bin/clerk` runs in the end. The clerk looks at the file and at the Python it starts, not at what that Python then loads: Clerk's own code, or code added to `.venv`. It does not check that the program is a genuine Python either. So a script that sets up `.venv` and also changes one of these is not reported. Nor is a set-up over a fake file that was reported earlier in the session: the agent is not told of that fake again when it stops.
+- A Python swapped beside a `.venv/bin/clerk` that was there when the session began.
 - A change undone before the next look, such as within one call.
 - Clerk's hooks being switched off. Emptying `.clerk/bin/hook`, or a setting that stops the agent running hooks, silences the report as well.
 - Files outside the repository, and the network. If a protected folder is a link to one, only the files directly in it are compared. The session watches the repository it first looked at, so another one, or another worktree, that the agent moves to is not watched.
