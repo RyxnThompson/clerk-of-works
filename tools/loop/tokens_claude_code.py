@@ -19,8 +19,6 @@ _NUMBERS = (
     "output_tokens",
 )
 _MOST = 10**12  # no answer has this many tokens, so a larger number is not a count
-# What a line raises that is broken, or has not the form that `_add` expects.
-_ODD = (ValueError, TypeError, AttributeError, OverflowError, RecursionError)
 
 
 def read(environment: Mapping[str, str]) -> tuple[str, list[tuple], bool] | None:
@@ -31,40 +29,59 @@ def read(environment: Mapping[str, str]) -> tuple[str, list[tuple], bool] | None
         return None
     home = environment.get("CLAUDE_CONFIG_DIR")
     projects = (Path(home) if home else Path.home() / ".claude") / "projects"
-    main = list(projects.glob(f"*/{session}.jsonl"))
+    main, agents, gaps = [], [], []
+    for project in _listed(projects, gaps):
+        for entry in _listed(project, gaps) if project.is_dir() else []:
+            if entry.name == f"{session}.jsonl":
+                main.append(entry)
+            elif entry.name == session:
+                agents += _within(entry, gaps)
+    if not main:
+        gaps.append("no main file")
     found: dict[str, tuple] = {}
-    gaps: list = [] if main else ["no main file"]
-    for file in [*main, *_of_sub_agents(projects, session, gaps)]:
+    for file in [*main, *agents]:
         for line in _lines(file, gaps):
             try:
                 _add(line, found)
-            except _ODD:
+            except (ValueError, TypeError, AttributeError, OverflowError, RecursionError):
                 gaps.append(file)
     return session, list(found.values()), not gaps
 
 
-def _of_sub_agents(projects: Path, session: str, gaps: list) -> Iterator[Path]:
-    for folder in projects.glob(f"*/{session}"):
-        for where, folders, files in os.walk(folder, onerror=gaps.append):
-            for name in sorted([*folders, *files]):
-                if name.endswith(".jsonl"):
-                    yield Path(where, name)
+def _listed(folder: str | Path | os.DirEntry, gaps: list) -> list[os.DirEntry]:
+    try:
+        with os.scandir(folder) as entries:
+            return sorted(entries, key=lambda entry: entry.name)
+    except OSError as error:
+        gaps.append(error)
+        return []
 
 
-def _lines(file: Path, gaps: list) -> list[bytes]:
+def _within(folder: os.DirEntry, gaps: list) -> Iterator[os.DirEntry]:
+    """Every session file of a sub-agent, at any depth."""
+    for entry in _listed(folder, gaps):
+        if entry.name.endswith(".jsonl"):
+            yield entry
+        elif entry.is_symlink():
+            gaps.append(entry)  # it could lead round in a circle
+        elif entry.is_dir():
+            yield from _within(entry, gaps)
+
+
+def _lines(file: os.DirEntry, gaps: list) -> list[bytes]:
     """The whole lines. What follows the last line break is still being written."""
     try:
         if not file.is_file():  # a pipe would never end
             raise OSError
-        return [line for line in file.read_bytes().split(b"\n")[:-1] if line.strip()]
+        return [line for line in Path(file).read_bytes().split(b"\n")[:-1] if line.strip()]
     except OSError:
         gaps.append(file)
         return []
 
 
 def _add(line: bytes, found: dict[str, tuple]) -> None:
-    """Add a line's answer, once for each id, with the highest of each number. Raises one of
-    `_ODD` if anything is left out."""
+    """Add a line's answer, once for each id, with the highest of each number. Raises if
+    anything is left out: a line of another form fails by itself, on the way."""
     entry = json.loads(line.decode("utf-8"))
     if entry.get("type") == "system" and entry.get("subtype") == "compact_boundary":
         raise ValueError("summarised: the call that did it is not in the file")

@@ -25,20 +25,11 @@ from tools.loop import cli, wait
 from tools.loop_guard import rules
 
 RECORD, TABLE = "<!-- loop-tokens -->", "<!-- loop-tokens-table -->"
-PHASES = {
-    "plan": "Plan",
-    "plan-review": "Plan review",
-    "build": "Build",
-    "build-review": "Build review",
-}
+PHASES = ("plan", "plan-review", "build", "build-review")
 KINDS = ("input", "cache-write", "cache-read", "output")
 UNKNOWN, MISSING, PART = "unknown-model", "not recorded", "part not recorded"
-NO_SESSION, NO_NUMBERS = "no session", "no numbers"
 NO_READ, NO_WRITE = "could not read GitHub", "could not write to GitHub"
-ABOUT_RECORD = (
-    "**Tokens, self-reported.** This session counted itself, on its own machine. Nothing outside "
-    "checks it, and it is not a bill."
-)
+ABOUT_RECORD = "Tokens, self-reported: this session counted itself. It is not a bill."
 ABOUT_TABLE = """\
 Each agent counted itself on its own machine, and nothing outside checks it. This is not a bill. \
 The numbers add up every request, so they are higher than the size a session shows. Small \
@@ -76,24 +67,25 @@ def count(settings: dict, options: argparse.Namespace, now: datetime) -> tuple[R
         if found is not None:
             break
     else:
-        return empty, NO_SESSION
+        return empty, "no session"
     session, answers, whole = found
     empty = replace(empty, session=hashlib.sha256(session.encode()).hexdigest()[:12])
     if not answers:
-        return empty, NO_NUMBERS
+        return empty, "no numbers"
     listed = {key: name for name in settings["models"] if (key := rules.model_of(name))}
     models: Models = {}
     for model, _, numbers in answers:
         # A name is text from the session's files: only the list's own spelling is used.
         short = isinstance(model, str) and len(model) <= 100
         name = listed.get(rules.model_of(model), UNKNOWN) if short else UNKNOWN
-        _put(models, name, numbers, int.__add__)
+        _join(models, {name: numbers}, int.__add__)
     start = min(at for _, at, _ in answers)
     return replace(empty, start=start, complete="yes" if whole else "part", models=models), ""
 
 
-def _put(models: Models, name: str, numbers: Numbers, join: Callable[[int, int], int]) -> None:
-    models[name] = tuple(map(join, models.get(name, (0,) * len(KINDS)), numbers))
+def _join(into: Models, more: Models, how: Callable[[int, int], int]) -> None:
+    for name, numbers in more.items():
+        into[name] = tuple(map(how, into.get(name, (0,) * len(KINDS)), numbers))
 
 
 def merge(old: Record, new: Record) -> Record:
@@ -102,22 +94,17 @@ def merge(old: Record, new: Record) -> Record:
         return old if old.models else new
     if not old.models:
         return new
-    models = {name: numbers for name, numbers in old.models.items() if name != UNKNOWN}
-    for name, numbers in new.models.items():
-        _put(models, name, numbers, max)
-    nothing = (0,) * len(KINDS)
-    fell = any(
-        before > after
-        for name, numbers in old.models.items()
-        for before, after in zip(numbers, new.models.get(name, nothing), strict=True)
-    )
+    highest = dict(old.models)
+    _join(highest, new.models, max)
+    fell = highest != new.models
     lost = fell or new.start > old.start or "part" in (old.complete, new.complete)
+    highest.pop(UNKNOWN, None)  # it may be on the list by now, so the newer count's stands
     return replace(
         new,
         start=min(old.start, new.start),
         as_of=max(old.as_of, new.as_of),
         complete="part" if lost else "yes",
-        models=models,
+        models=new.models | highest,
     )
 
 
@@ -172,28 +159,36 @@ def parse(body: str, issue: int, listed: list[str]) -> Record | None:
     known = known and re.fullmatch(r"none|[0-9a-f]{12}", record.session)
     whole = record.complete in (("yes", "part") if record.models else ("none",))
     whole = whole and bool(record.start) == bool(record.models)
+    whole = whole and not (record.models and record.session == "none")
     return record if same and known and whole and record.issue == issue else None
 
 
 def _numbers(text: str) -> Numbers:
-    return tuple(int(part.rpartition("=")[2]) for part in text.split(" "))
+    numbers = tuple(int(part.rpartition("=")[2]) for part in text.split(" "))
+    if not any(numbers) or not all(0 <= number < 10**15 for number in numbers):
+        raise ValueError("not a count")
+    return numbers
 
 
 def table(records: list[Record], pull: int, phase: str, unreadable: bool) -> str:
     """The comment for a pull request. A card's shows its plan, a build's also its cards' plans."""
-    plans, builds = list(PHASES)[:2], list(PHASES)[2:]
+    plans, builds = PHASES[:2], PHASES[2:]
     if phase in plans:
-        places = [(PHASES[one], pull, one) for one in plans]
+        places = [(_name(one), pull, one) for one in plans]
     else:
         cards = sorted({one.pull for one in records if one.phase in plans})
-        places = [(f"{PHASES[one]} (#{card})", card, one) for card in cards for one in plans]
-        places = places or [(PHASES[one], 0, one) for one in plans]
-        places += [(PHASES[one], pull, one) for one in builds]
+        places = [(f"{_name(one)} (#{card})", card, one) for card in cards for one in plans]
+        places = places or [(_name(one), 0, one) for one in plans]
+        places += [(_name(one), pull, one) for one in builds]
     lines = [HEADINGS, ("---",) * len(HEADINGS)]
     for label, number, one in places:
         lines += [(label, *cells) for cells in _rows(records, number, one, unreadable)]
     shown = "\n".join(f"| {' | '.join(line)} |" for line in lines)
     return f"{TABLE}\n**Tokens for each phase**\n\n{shown}\n\n{ABOUT_TABLE}"
+
+
+def _name(phase: str) -> str:
+    return phase.replace("-", " ").capitalize()
 
 
 def _rows(records: list[Record], pull: int, phase: str, unreadable: bool) -> list[tuple]:
@@ -205,12 +200,10 @@ def _rows(records: list[Record], pull: int, phase: str, unreadable: bool) -> lis
     # A session carried on under a new id may repeat the old answers, and starts when they do.
     starts: dict[datetime, Models] = {}
     for one in counted:
-        for name, numbers in one.models.items():
-            _put(starts.setdefault(one.start, {}), name, numbers, max)
+        _join(starts.setdefault(one.start, {}), one.models, max)
     total: Models = {}
     for models in starts.values():
-        for name, numbers in models.items():
-            _put(total, name, numbers, int.__add__)
+        _join(total, models, int.__add__)
     newest = max(one.as_of for one in counted)
     notes = [f"{newest.day} {newest:%b %H:%M}"]
     if unreadable or len(here) > 1 or any(one.complete == "part" for one in here):
@@ -228,7 +221,7 @@ def _also(records: list[Record], here: list[Record], pull: int, phase: str) -> l
     others = [one for one in records if one.session in sessions]
     pulls = sorted({one.pull for one in others} - {pull})
     phases = {one.phase for one in others if one.pull == pull} - {phase}
-    names = [name for one, name in PHASES.items() if one in phases]
+    names = [_name(one) for one in PHASES if one in phases]
     return [f"includes {one}" for one in (*(f"#{number}" for number in pulls), *names)]
 
 
@@ -269,16 +262,13 @@ def _key(record: Record) -> tuple:
 def _comments(
     reader: wait.Reader, number: int, agents: list[str], marker: str
 ) -> list[tuple[int, str]]:
-    """The loop's own comments that start with this marker: their ids and texts, oldest first."""
-    entries = [
-        (int(one["id"]), rules.comment_from_api(one))
-        for one in reader.get_all(f"issues/{number}/comments")
-    ]
-    return [
-        (made, entry.body)
-        for made, entry in sorted(entries, key=lambda pair: pair[0])
-        if entry.author in agents and entry.body.startswith(marker)
-    ]
+    """The loop's own comments that start with this marker: their ids and texts."""
+    found = []
+    for one in reader.get_all(f"issues/{number}/comments"):
+        entry = rules.comment_from_api(one)
+        if entry.author in agents and entry.body.startswith(marker):
+            found.append((int(one["id"]), entry.body))
+    return found
 
 
 def _began(reader: wait.Reader, record: Record, agents: list[str]) -> datetime | None:
@@ -326,10 +316,10 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _parser(repository: str) -> argparse.ArgumentParser:
-    parser = _Parser(prog="python3 -m tools.loop.tokens", description=__doc__.partition("\n")[0])
+    parser = _Parser(description=__doc__.partition("\n")[0], allow_abbrev=False)
     parser.add_argument("--issue", type=cli._whole, required=True, help="where the count is kept")
     parser.add_argument("--pull", type=cli._whole, required=True, help="where the table is shown")
-    parser.add_argument("--phase", choices=list(PHASES), required=True, help="this session's work")
+    parser.add_argument("--phase", choices=PHASES, required=True, help="this session's work")
     parser.add_argument("--repo", type=cli._repository, default=repository)
     parser.add_argument("--post", action="store_true", help="write it; without this, only show it")
     return parser
@@ -365,7 +355,11 @@ def main(arguments: list[str] | None = None) -> int:
         said = f"not recorded: {reason}"
     except (Exception, KeyboardInterrupt):  # whatever went wrong, the loop goes on
         said = "not recorded: something went wrong"
-    sys.stdout.write(f"{said}\n")
+    try:
+        sys.stdout.write(f"{said}\n")
+        sys.stdout.flush()
+    except (OSError, ValueError, AttributeError):  # it is full, closed or not there
+        sys.stdout = None  # so that Python does not try again as it ends
     return 0
 
 
