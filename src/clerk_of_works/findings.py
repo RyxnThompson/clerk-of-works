@@ -31,6 +31,7 @@ class OncePerStretch:
     that the pattern's beginning can stretch over, and ``start`` is what it can begin
     with. What must follow the beginning is never in ``run``, so if the first start in a
     stretch fails, every later one there would fail too: the matches are the same.
+    A match must not end inside a stretch: the rest of that stretch is not tried.
     """
 
     def __init__(self, pattern: str, run: str, start: str, flags: int = 0) -> None:
