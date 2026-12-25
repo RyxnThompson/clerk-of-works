@@ -37,6 +37,7 @@ LEFT = (".ask", ".in", ".out", ".err", ".done", ".life")
 
 # It works with nothing on the path, and never needs `rm`: the fork cleans up. A name can still
 # be taken by files of a killed call whose process number came round again: then it adds an x.
+# The last two `cat` let go of its life (9), or one that nobody reads would outlive the script's.
 SCRIPT = """#!/bin/sh
 broken() {{ echo "gh stand-in: its Python gave no answer" >&2; exit {broken}; }}
 call={folder}/$$
@@ -52,8 +53,8 @@ done
 printf '%s\\0' {code} "$@" >"$call.ask" || broken
 printf '%s\\n' "${{call##*/}}" >{folder}/calls || broken
 read -r code <"$call.done" || broken
-{cat} "$call.out" || broken
-{cat} "$call.err" >&2 || broken
+{cat} "$call.out" 9>&- || broken
+{cat} "$call.err" >&2 9>&- || broken
 exit "$code"
 """
 WRITE = 'printf %s "$1" >"$2"'
@@ -113,6 +114,7 @@ class Ready:
         os.close(self.ours)
         with contextlib.suppress(subprocess.TimeoutExpired):
             self.process.wait(STOP_WAIT)
+            self._clear()  # it may have ended before it could clean up
 
     def write(self, place: Path, code: str) -> None:
         self.check()
@@ -135,8 +137,8 @@ def write(place: Path, file: str, code: str) -> str:
     with _starting:  # several threads may make their first world at once
         if path not in _ready:
             _ready[path] = Ready(path)
-            # The next world would notice that it has ended: this is for the last one.
-            unittest.addModuleCleanup(_ready[path].check)
+        # The next world would notice that it has ended: this is for the last one of each module.
+        unittest.addModuleCleanup(_ready[path].check)
     _ready[path].write(place, code)
     return code
 
@@ -171,7 +173,12 @@ def let_go(folder: Path) -> None:
 def _serve(folder: Path, runner: int, file: Path) -> None:
     """Fork for each call, until the test process is gone. No threads here: it forks."""
     sys.path[:0] = [str(file.parent), str(ROOT), str(ROOT / "src")]
-    it = importlib.import_module(file.stem)
+    try:
+        it = importlib.import_module(file.stem)
+    except BaseException:
+        if select.select([runner], [], [], 0)[0]:  # nobody is left to do it
+            let_go(folder)
+        raise
     signal.signal(signal.SIGCHLD, signal.SIG_IGN)  # nobody waits for the forks
     calls = os.open(folder / "calls", os.O_RDWR)  # so that it stays open between calls
     ends = os.pipe()  # nobody else keeps the second end, so the forks see this process end
@@ -180,7 +187,7 @@ def _serve(folder: Path, runner: int, file: Path) -> None:
         if runner in readable:  # nothing is ever written there: it has closed
             let_go(folder)
             os.killpg(0, signal.SIGKILL)
-        for name in os.read(calls, select.PIPE_BUF).decode().split():
+        for name in os.read(calls, 1 << 20).decode().split():  # all of them, so none is cut
             _fork(folder / name, it, ends)
 
 

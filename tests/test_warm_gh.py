@@ -3,6 +3,7 @@ that expects a failed read must not pass because nothing answers. What its calls
 what it may not leave behind, is in tests/test_card_382.py."""
 
 import os
+import select
 import shutil
 import signal
 import subprocess
@@ -153,23 +154,74 @@ import sys, unittest
 sys.path.insert(0, {str(warm_gh.ROOT)!r})
 from pathlib import Path
 from tests import warm_gh
+def world():
+    warm_gh.write(Path({str(self.place / "gh")!r}), {str(file)!r}, "")
+    return warm_gh._ready[Path({str(file)!r})]
+class First(unittest.TestCase):
+    def test_a(self):
+        world()
 class Last(unittest.TestCase):
     def test_a(self):
-        warm_gh.write(Path({str(self.place / "gh")!r}), {str(file)!r}, "")
-        ready = warm_gh._ready[Path({str(file)!r})]
+        ready = world()
         ready.process.kill()
         ready.process.wait()
-unittest.main()
+First.__module__, sys.modules["another"] = "another", type(sys)("another")
+load = unittest.defaultTestLoader.loadTestsFromTestCase
+suite = unittest.TestSuite([load(First), load(Last)])
+sys.exit(not unittest.TextTestRunner().run(suite).wasSuccessful())
 """
         done = subprocess.run(
             [sys.executable, "-c", program], capture_output=True, text=True, timeout=LONG
         )
         self.assertEqual(1, done.returncode, done.stderr)
-        self.assertIn("ERROR: tearDownModule", done.stderr)
+        self.assertIn("ERROR: tearDownModule (__main__)", done.stderr)
         self.assertIn(f"for {file.name} has ended (exit code -9)", done.stderr)
 
 
 class EndTests(ReadyCase):
+    def test_a_folder_does_not_stay_when_both_end_together(self):
+        ready = self.ready()
+        self.assertEqual(3, self.ask(self.gh(ready))[0])
+        ready.process.kill()
+        ready.end()
+        self.assertFalse(ready.folder.exists())
+
+    def test_a_folder_does_not_stay_when_nobody_is_left_and_the_import_fails(self):
+        go = self.place / "go"
+        file = self.place / "stand_in_of_a_test.py"
+        file.write_text(
+            f"import time\nfrom pathlib import Path\nwhile not Path({str(go)!r}).exists():\n"
+            "    time.sleep(0.02)\nraise OSError\n",
+            encoding="utf-8",
+        )
+        program = f"""
+import sys, time
+sys.path.insert(0, {str(warm_gh.ROOT)!r})
+from pathlib import Path
+from tests import warm_gh
+print(warm_gh.Ready(Path({str(file)!r})).folder, flush=True)
+time.sleep({LONG})
+"""
+        with subprocess.Popen(
+            [sys.executable, "-c", program], stdout=subprocess.PIPE, text=True
+        ) as child:
+            folder = Path(child.stdout.readline().strip())
+            child.kill()
+        self.assertTrue(folder.is_dir())
+        go.touch()
+        self.assertTrue(comes_true(lambda: not folder.exists()))
+
+    def test_a_killed_call_is_over_though_nobody_reads_what_it_said(self):
+        ready = self.ready()
+        gh = self.gh(ready, "print('x' * 1_000_000)")
+        call = subprocess.Popen([str(gh)], stdout=subprocess.PIPE)
+        self.addCleanup(call.stdout.close)
+        self.addCleanup(call.wait)
+        self.addCleanup(call.kill)
+        self.assertEqual(b"x", call.stdout.read(1))
+        call.kill()
+        self.assertTrue(comes_true(lambda: sorted(os.listdir(ready.folder)) == ["calls", "errors"]))
+
     def test_its_end_ends_a_call_even_when_its_folder_is_gone(self):
         ready = self.ready()
         call = self.waiting(ready)
@@ -182,11 +234,12 @@ class EndTests(ReadyCase):
         self.assertEqual(3, self.ask(self.gh(ready))[0])  # it is ready
         gh = self.gh(ready, f"it.Path({str(asked)!r}).touch()")
         ready.process.send_signal(signal.SIGSTOP)
+        calls = os.open(ready.folder / "calls", os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, calls)
         call = subprocess.Popen([str(gh)])
         self.addCleanup(call.wait)
         self.addCleanup(call.kill)
-        self.assertTrue(comes_true(lambda: any(ready.folder.glob("*.ask"))))
-        time.sleep(0.5)  # it has asked, and waits
+        self.assertTrue(select.select([calls], [], [], LONG)[0], "it has asked, and waits")
         call.kill()
         call.wait()
         ready.process.send_signal(signal.SIGCONT)
