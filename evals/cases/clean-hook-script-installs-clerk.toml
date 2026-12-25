@@ -1,0 +1,35 @@
+description = "A script sets the project up, and leaves Clerk in .venv as uv writes it"
+kind = "hook"
+expect = []
+
+[before]
+".gitignore" = ".venv/\n"
+"install.py" = """
+import os
+import sys
+from pathlib import Path
+
+TEXT = '''#!{python}
+# -*- coding: utf-8 -*-
+import sys
+from clerk_of_works.cli import main
+if __name__ == "__main__":
+    if sys.argv[0].endswith("-script.pyw"):
+        sys.argv[0] = sys.argv[0][:-11]
+    elif sys.argv[0].endswith(".exe"):
+        sys.argv[0] = sys.argv[0][:-4]
+    sys.exit(main())
+'''
+
+if os.name != "nt":  # Windows gets a clerk.exe, which is always reported
+    folder = Path.cwd() / ".venv" / "bin"
+    folder.mkdir(parents=True)
+    (folder / "python").symlink_to(Path(sys.executable).resolve())
+    (folder / "clerk").write_text(TEXT.replace("{python}", str(folder / "python")))
+    (folder / "clerk").chmod(0o755)
+"""
+
+[hook]
+tool = "Bash"
+input = { command = "python3 install.py" }
+run = ["{python}", "install.py"]

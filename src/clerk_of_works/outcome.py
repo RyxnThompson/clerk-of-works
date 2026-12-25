@@ -13,6 +13,7 @@ import json
 import os
 import re
 import stat
+import sys
 import tempfile
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
@@ -41,6 +42,47 @@ _WILD = re.compile(r"[*?\[]")
 # What a look finds in a place, beside a file or a link to one. Nothing there is "".
 _FOLDER, _UNREAD = "folder", "unread"
 _CANNOT = "\0"  # before a path that cannot be read now, among the differences: in no name
+
+# What uv, pip and older pips write at `_CLERK`, letter for letter (#423). An installer that
+# changes its text is reported until it is added here.
+_CLERK = ".venv/bin/clerk"
+_UV = """\
+# -*- coding: utf-8 -*-
+import sys
+from clerk_of_works.cli import main
+if __name__ == "__main__":
+    if sys.argv[0].endswith("-script.pyw"):
+        sys.argv[0] = sys.argv[0][:-11]
+    elif sys.argv[0].endswith(".exe"):
+        sys.argv[0] = sys.argv[0][:-4]
+    sys.exit(main())
+"""
+_PIP = """\
+import sys
+from clerk_of_works.cli import main
+if __name__ == '__main__':
+    sys.argv[0] = sys.argv[0].removesuffix('.exe')
+    sys.exit(main())
+"""
+_OLD_PIP = r"""# -*- coding: utf-8 -*-
+import re
+import sys
+from clerk_of_works.cli import main
+if __name__ == '__main__':
+    sys.argv[0] = re.sub(r'(-script\.pyw|\.exe)?$', '', sys.argv[0])
+    sys.exit(main())
+"""
+# How such a file starts its Python: by its first line, or through a shell when the path is too
+# long for one. Each works only for some paths: a first line ends the name at a space.
+_SHORT = "#!{python}\n"
+_UV_LONG = "#!/bin/sh\n'''exec' '{python}' \"$0\" \"$@\"\n' '''\n"
+_PIP_LONG = "#!/bin/sh\n'''exec' {python} \"$0\" \"$@\"\n' '''\n"
+_FIRST_LINE = 127  # bytes, with "#!" and the line end: some systems cut a longer one
+_PLAIN = re.compile(r"[A-Za-z0-9_@%+=:,./-]+")
+_QUOTABLE = re.compile(r"[^'\\\r\n]+")
+# How a compiled program begins here. A shell may run a file that begins in another way as a script.
+_ON_MACOS = (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+_COMPILED = _ON_MACOS if sys.platform == "darwin" else (b"\x7fELF",)
 
 
 @dataclass
@@ -305,6 +347,56 @@ def _clerk_installed(root: Path, key: str, first: str, now: str) -> bool:
     return rest.startswith(block) and _of_bytes(before, mode) == first
 
 
+def _installers_texts(python: str) -> Iterator[str]:
+    """Every text an installer writes at `_CLERK` that really starts ``python``."""
+    plain, short = _PLAIN.fullmatch(python), _SHORT.format(python=python)
+    for text, long, fits in (
+        (_UV, _UV_LONG, _QUOTABLE.fullmatch(python)),
+        (_PIP, _PIP_LONG, plain),
+        (_OLD_PIP, _PIP_LONG, plain),
+    ):
+        if plain and len(short) <= _FIRST_LINE:
+            yield short + text
+        if fits:
+            yield long.format(python=python) + text
+
+
+def _real_python(path: Path, root: Path) -> bool:
+    """Whether ``path`` leads to what looks like an installed Python: a compiled program of that
+    name, outside the project. What it then loads is not looked at."""
+    try:
+        # ``path`` itself is asked, since the system follows fewer links than ``resolve`` does. A
+        # pipe is never opened: it would keep the hook waiting for ever.
+        if not stat.S_ISREG(path.stat().st_mode) or not os.access(path, os.X_OK):
+            return False
+        hop = str(path)
+        while os.path.islink(hop):
+            hop = os.path.join(os.path.dirname(hop), os.readlink(hop))
+            # /proc/self/exe is this Python here, and another program for whoever starts the file.
+            if f"{os.path.realpath(os.path.dirname(hop))}/".startswith(("/proc/", "/dev/")):
+                return False
+        program = path.resolve(strict=True)
+        if not program.name.startswith("python") or _within(program, root):
+            return False
+        with path.open("rb") as file:
+            return file.read(4) in _COMPILED
+    except (OSError, RuntimeError):  # RuntimeError: a link to itself, before Python 3.13
+        return False
+
+
+def _clerk_set_up(root: Path, now: str) -> bool:
+    """Whether ``now`` is the fingerprint of `_CLERK` as an ordinary set-up leaves it: an
+    installer's own text, which starts the real Python beside it."""
+    folder = root / ".venv" / "bin"
+    if os.path.islink(folder) or os.path.islink(folder.parent):
+        return False
+    for name in ("python", "python3"):
+        texts = _installers_texts(str(folder / name))
+        if any(now == _of_bytes(os.fsencode(text)) for text in texts):
+            return _real_python(folder / name, root)
+    return False
+
+
 def _is_hook(key: str, folders: list[str]) -> bool:
     return key.rpartition("/")[0] in (*folders, ".husky")
 
@@ -321,6 +413,8 @@ def _differences(first: Look, now: Look, state: SessionState) -> dict[str, str]:
             continue  # its folder could not be listed, and that is said instead
         if _is_hook(key, now.folders) and old != new and _clerk_installed(root, key, old, new):
             state.clerk_hooks[key] = old = new  # so that deleting it later is said
+        if key == _CLERK and not old and _clerk_set_up(root, new):
+            new = ""  # as if still not there. Not kept: a later look asks again
         if new.endswith(_UNREAD):
             found[_CANNOT + key] = new  # apart, so that what was said of a change is kept
             continue
