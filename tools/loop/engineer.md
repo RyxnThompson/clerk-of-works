@@ -22,7 +22,7 @@ Its id starts `brief-<n>-engineer-start-` and it holds a `loop-start` block: cod
 
 - The record and its card are the whole brief, so nothing is missing. The card replaces the issue's text, and comments are information. Take the models, size limits, first line and files from the block only.
 - Your session began on the card's branch. After set-up, make a new branch from `origin/main`. Change only the files that `files:` names, and your task notes.
-- Nobody is watching. Where this file says to tell Ryan and stop, or set-up fails, post `LOOP STOPPED: <reason>` on the issue. When a review says `ready`, assign him on the pull request, and take him off if a round starts.
+- Nobody is watching. Where this file says to tell Ryan and stop, or set-up fails, post `LOOP STOPPED: <reason>` on the issue. The guard assigns him when it is his turn; see step 12 for when it does not yet.
 - Before your first push, each hand-over and any `LOOP STOPPED`, run this:
 
   ```sh
@@ -73,6 +73,7 @@ You are a new session with an old brief link. Do steps 1 to 3, check out the pul
    ```
 7. Push with plain `git push`, never through `mise exec`. The push runs the whole suite first, so run it in the background too, and wait for it. Never rebase once it is pushed: a rebased commit no longer holds the one that was reviewed.
 8. Open the pull request, in short, plain words, with its block already in the description: the loop guard escalates one that opens without it, for good.
+   - Open it as a draft, `gh api repos/clerk-of-works-org/clerk-of-works/pulls -F draft=true …`, so that GitHub does not ask Ryan before it is his turn. He alone ends the draft, after he approves.
    - Start with the first line the brief gives. If part of the issue is left, never write "closes", "fixes" or "resolves" next to its number.
    - Before you open it, write the evidence: there is no number yet, so leave out `--pr <pr>` this time. Paste what this prints as the template's Evidence section, and nothing typed in its place. It ends with your block.
 
@@ -128,27 +129,23 @@ tokens: <number, or unknown>
     (cd <folder> && python3 -m tools.loop.evidence compare --checkout <path> --pull <pr>)
     ```
 
-    Then set `head:` in the description's block to the full commit. **That is the signal to the reviewer, and it makes the loop guard look again,** so never do it before the checks are green. Change it last, once everything else in the description is true. Then run this once with a past `<until>`. It must exit 0:
+    Then set `head:` in the description's block to the full commit. **That is the signal to the reviewer, and it makes the loop guard look again,** so never do it before the checks are green. `main-check` is not one of them: it may wait for Ryan, and `wait.py ci` then calls it FAILED. Change it last, once everything else in the description is true. Then run this once with a past `<until>`. It must exit 0:
 
     ```sh
     (cd <folder> && python3 -m tools.loop.wait head --issue <n> --since <since> --until <until> --round <round>)
     ```
 
-11. **If a review has already said `ready` and this round only brought main in, look at the label first.** That is so when `cause:` is `main has moved`, or an `another commit` that only merged main (step 14), with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, the loop guard gives `loop:ready` back and nobody reviews again. Read both, once a minute for up to 8 minutes, until the first prints `true`:
+11. **If a review has already said `ready` and this round only brought main in, ask whether it needs a review.** That is so when `cause:` is `main has moved`, or an `another commit` that only merged main (step 14), with or without a `not ready` that links to a review which says `ready`. When only main was added, and cleanly, nobody reviews again. Run the command of step 13 once, with a past `<until>` and this commit. It works that out from the facts, so go by its answer, never by a label, a comment or an assignment:
 
-    ```sh
-    gh api "repos/clerk-of-works-org/clerk-of-works/commits/<full commit>/check-runs?per_page=100" --jq '([.check_runs[] | select(.name != "loop-guard") | .completed_at] | max) as $done | any(.check_runs[]; .name == "loop-guard" and .conclusion == "success" and .started_at > $done)'
-    gh api repos/clerk-of-works-org/clerk-of-works/pulls/<pr> --jq '.head.sha, .labels[].name'
-    ```
-
-    The first is whether the loop guard has run since the checks finished. If it is `true`, and the second shows your commit and `loop:ready`, there is no review: go to step 13 with this commit. In every other case, wait for the review of that commit, for up to 2 hours. In such a round, look at the label again each time that says `not yet`: if it is on by then, go to step 13.
+    - It starts `not yet:`, or `found:` with no `not ready` in it: there is no review. Go to step 13 with this commit, and deal with what it found there.
+    - It says `not ready`, or `could not read:` twice: wait for the review of that commit, for up to 2 hours.
 
     ```sh
     (cd <folder> && python3 -m tools.loop.wait review --issue <n> --since <since> --until <until> --pull <pr> --commit <full commit> --round <round>)
     ```
 
 12. Read the whole review, inline comments included, and its `loop-review` block.
-    - `verdict: ready`: tell Ryan the pull request is ready for him, in this session, and stay: go to step 13. Until a round starts, push nothing, task notes included (unpushed notes are lost, on purpose), and post nothing but the leaving comment.
+    - `verdict: ready`: stay, and go to step 13. The loop guard tells Ryan when it is his turn, so don't assign him or end the draft. If no line says whose turn it is in the guard's own comment (by `github-actions[bot]`, it starts `**Your turn:**`, `**Not your turn:**` or `**Your answer is needed:**`), that is not switched on yet: assign him yourself once `main-check` has answered `passes:` or `waiting for a person:` on this commit, and take him off if a round starts. Until a round starts, push nothing, task notes included (unpushed notes are lost, on purpose), and post nothing but the leaving comment.
     - `verdict: changes`: if an earlier review said `ready`, first run the command of step 13 once with a past `<until>`, and deal with everything it says in this round. Then check each finding by running it before you act on it. Fix the blocking ones, with a test for each that failed before your fix. If you disagree with one, say why with evidence and leave the code. Take small non-blocking ones only if they are in scope. Set `head: pending`, and `round:` one higher, before you push. Do steps 6 and 7 again, then run `text` with that `<round>`, replace the Evidence section and block with it, and fill it in as in step 8, with `model:` as it is now and `cause:` and `answers:` as below. Post **one** pull request comment that answers every finding: fixed in which commit, or not and why. Go back to step 9.
 13. **After `ready`, ask what happened** at least every 8 minutes, for 3 hours from the newest `ready`. If an event wakes you, run this first: only its answer counts, never the event. `<full commit>` is the commit you handed over. Leave out `--answered <answered>` while `answers:` is `none`.
 
@@ -158,7 +155,7 @@ tokens: <number, or unknown>
 
     - **`not yet`:** run it again. After the 3 hours, post one comment on the pull request: that the engineer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
     - **`merged` or `closed`:** end.
-    - **Only `not ready`, and its link does not show a readable review that says `changes`:** if you skipped the review at step 11, look at the label again as there, and if it is on, run the command again. If not, the reviewer posts a new review of the same commit and round. Sleep 5 minutes and run the command again, for up to 2 hours, then leave as above.
+    - **Only `not ready`, and its link does not show a readable review that says `changes`:** the reviewer posts a new review of the same commit and round. Sleep 5 minutes and run the command again, for up to 2 hours, then leave as above.
     - **Anything else after `found:`** starts one new round, which deals with all of it: step 14.
 14. **A round after `ready`.** Keep the text after `found: ` for `cause:`. Set `head: pending`, and `round:` one higher, before you push. Then, for each thing it says:
     - `asks for changes`: open each link. Do every point of every request, with a test first where it is a fault, or say with evidence why not. Ryan may widen the brief this way, but not loosen the "Never" list.

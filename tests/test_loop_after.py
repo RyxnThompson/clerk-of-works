@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from tools.loop import wait
+from tools.loop_guard import guard
 from tools.loop_guard.history import Unreadable
 
 from tests import test_card_332 as card
@@ -340,6 +341,15 @@ class CaughtUpTests(unittest.TestCase):
         for case, reader in cases.items():
             with self.subTest(case):
                 self.assertEqual(reader.says(), self.not_ready)
+
+    def test_the_check_that_waits_for_the_owner_is_left_out_only_from_its_own_app(self):
+        decider = guard.decider()
+        waits = {"name": decider.name, "status": "completed", "conclusion": "action_required"}
+        for app, line in ((decider.app, self.nothing), (15368, self.not_ready)):
+            with self.subTest(app):
+                reader = CaughtUp()
+                reader.checks = [*REQUIRED, waits | {"app": {"id": app}}]
+                self.assertEqual(reader.says(), line)
 
     def test_when_the_check_cannot_be_read_it_is(self):
         for part in ("check-runs", "git/trees", "issues/500/comments", f"...{main.WORK}"):
