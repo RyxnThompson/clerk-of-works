@@ -10,6 +10,14 @@ Each check takes `"block"`, `"warn"` or `"off"` under `[checks]` in `.clerk/conf
 
 These always block, in every layer, and ignore config: `secrets`, `forbidden-files`, `protected-paths` and `hook-bypass`. Their exceptions are visible in the change itself; see [Handle a wrong finding](../how-to/handle-a-wrong-finding.md).
 
+`secrets` reads a value with no quotes in YAML, `.properties`, `.ini`, `.cfg`, `.conf`, `.cnf`, `.env`, `.envrc`, `.npmrc` and `.pypirc` files, Dockerfiles and shell scripts, and in samples of these (`app.yml.example`). **Commits that passed before this was added can be blocked.** In any file it also blocks a password in a URL with `test` or `example` beside it, and a PGP or PuTTY private key.
+
+- **Quiet without quotes:** a value made only of words and short numbers (`my-app-db-credentials`), a variable or several joined, a path, an SSH key file's name, a command in backticks in a script, and a lookup such as `vault:…`, `ENC(…)` or `((name))`. So a pass phrase, or random letters all in one case, gets through, and so do some random letters of mixed case. In quotes, both the pass phrase and the name of a secret are still blocked.
+- **Still missed:** a value on the line after its key, `Password=…;` inside a longer value, XML, `Bearer …`, `--password=…`, a space in place of `=`, phrases with spaces, a script's `KEY=` right after `;` or `(`, and values under 8 characters.
+- **A wrong block:** in YAML and scripts, a person adds the comment `clerk:allow-secret` to the line. In the other files reword the sample, or a person lists the file in `secrets_allow`.
+
+`forbidden-files` also blocks files that only hold logins: `.netrc`, `_netrc`, `.pypirc`, `.pgpass`, `.git-credentials`, `.htpasswd`, `kubeconfig`, `*.ppk`, `*.kdbx`, `.aws/credentials`, `.docker/config.json` and `.kube/config`. A project that has one is stopped when it next changes it, and `clerk check --all` reports it at once. For a safe one, use `forbidden_allow`.
+
 A pack can add red lines of its own in `red_lines`, which projects using it cannot switch off or turn down, and which cannot be accepted with `clerk accept` or a trailer, as for the built-in red lines. The `uk-public-sector` pack makes `a11y-img-alt` and `a11y-html-lang` red lines, because the accessibility regulations are a legal duty.
 
 Three more rules have no severity setting: `loop-detected` (tuned under `[loops]`), `merge-gate` (it only runs when you ask, with `clerk merge-check`) and `ci-step` (the pre-push `ci` step could not judge a pushed branch, for example because it could not make a clean copy; it fails the push at the step's level).
@@ -90,8 +98,8 @@ Only running the tests against changed code can catch these: see `clerk mutate`.
 
 | Check                 | Default | What it catches                                                                                               |
 | --------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
-| `security-issue`      | block   | `clerk scan`: Semgrep found a likely security flaw in an added line. High-severity results block, others warn |
-| `security-scan`       | warn    | `clerk scan` did not run or finish, for example with no Semgrep or no rules. In CI it always blocks           |
+| `security-issue`      | block   | `clerk scan`: Semgrep found a likely security flaw that the change caused. High-severity results block, others warn |
+| `security-scan`       | warn    | `clerk scan` did not run or finish: in CI that always blocks. Or it did not read a changed file: a warning if someone can cure it, else a notice |
 | `dependency-missing`  | block   | `clerk deps`: a new dependency does not exist on its registry                                                 |
 | `dependency-new`      | warn    | `clerk deps`: a new dependency was first published under `min_age_days` ago                                   |
 | `dependency-unpinned` | warn    | A new dependency with no version, `*` or `latest`                                                             |

@@ -1,0 +1,12 @@
+description = "A Python program has an ending that the security scanner does not know"
+kind = "scan"
+cannot_check = "security analysis of a .pyw file: the scanner passes over it"
+hide_tools = ["semgrep"]
+expect = [
+    { rule = "security-scan", severity = "warn", message_contains = "not read: the scanner does not know .pyw files" },
+]
+
+[after]
+"app/window.pyw" = """
+title = "Orders"
+"""

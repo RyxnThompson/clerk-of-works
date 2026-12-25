@@ -45,7 +45,7 @@ These take `--base REF` (default: `[team] base`) to compare with a branch. `cove
 | `clerk caught`   | Counts what the clerk caught before CI, by layer, rule and severity, as markdown for a pull request. `--since REF` leaves out lines logged before this branch left REF (the merge base). Counts only: no paths, lines or text |
 | `clerk mutate`   | Makes up to 10 small deliberate bugs in your committed changes, in a throwaway copy, and lists any your tests miss. `--max N` changes the limit                                                                               |
 | `clerk deps`     | Looks up each new dependency on PyPI, npm, crates.io, the Go proxy or the Terraform Registry, and flags names that do not exist or are brand new                                                                              |
-| `clerk scan`     | Runs Semgrep on the lines you changed and reports injection, unsafe deserialisation, weak cryptography and similar flaws. `--all` audits it all. Needs `pip install semgrep`. In CI, a scan that did not run or finish fails  |
+| `clerk scan`     | Runs Semgrep on the files you changed and reports the injection, unsafe deserialisation, weak cryptography and similar flaws that the change caused, and each changed file that could hold code and was not read. `--all` audits it all. Needs `pip install semgrep`. In CI, a scan that did not run or finish fails, and so do warnings where `ci_fail_on = "warn"` |
 
 ## Judging a build
 
@@ -58,7 +58,7 @@ These take `--base REF` (default: `[team] base`) to compare with a branch. `cove
 
 | Command                                 | What it does                                                                                                                                           |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `clerk accept <id> --reason "why"`      | **People only.** Lets the next commit past one wrong finding, recorded as a `Clerk-Accepted` trailer. Not for red lines. With no id, lists acceptances |
+| `clerk accept <id> --reason "why"`      | **People only.** Lets the next commit past one wrong finding of `clerk check`, or one file that `clerk scan` could not read, recorded as a `Clerk-Accepted` trailer. Not for red lines. With no id, lists acceptances |
 | `clerk approve <path-or-glob>`          | **People only.** Lets agents edit a shared-core file in this worktree. With no path, lists approvals                                                   |
 | `clerk approve --revoke <path-or-glob>` | **People only.** Removes the approval                                                                                                                  |
 

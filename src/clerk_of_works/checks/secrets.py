@@ -10,18 +10,18 @@ import math
 import re
 import urllib.parse
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 from clerk_of_works import git
 from clerk_of_works.config import Config
-from clerk_of_works.findings import AllowMarker, Finding
+from clerk_of_works.findings import URL_RUN, URL_START, AllowMarker, Finding, OncePerStretch
 from clerk_of_works.git import FileChange
 from clerk_of_works.paths import matches_any
 
 RULE = "secrets"
 ALLOW_MARKER = "clerk:allow-secret"
 
-PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+PATTERNS: list[tuple[str, re.Pattern[str] | OncePerStretch]] = [
     ("private key", re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")),
     ("AWS access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     (
@@ -43,13 +43,19 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Azure storage key", re.compile(r"AccountKey=[A-Za-z0-9+/]{40,}={0,2}")),
     (
         "JSON web token",
-        re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
+        OncePerStretch(
+            r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
+            run=r"[A-Za-z0-9_-]",
+            start=r"\beyJ",
+        ),
     ),
     (
         "credentials in URL",
-        re.compile(
+        OncePerStretch(
             r"\b[a-z][a-z0-9+.-]*://(?P<user>[^/\s:@'\"]+):(?P<password>[^@\s/'\"$<{]{3,})"
             r"@(?P<host>[^\s'\"/:?#]+)[^\s'\"]*",
+            URL_RUN,
+            URL_START,
             re.I,
         ),
     ),
@@ -64,8 +70,10 @@ _PASSWORD_HASH = re.compile(r"^\$(argon2(id|i|d)?|2[abxy]|scrypt|pbkdf2[\w-]*|[1
 
 # A quoted value assigned to a key. The key is judged by its name below, so
 # `tokenUrl` and `clientSecretEnv` are not secrets but `DB_PASSWORD` is.
-_ASSIGNMENT = re.compile(
-    r"(?P<key>[A-Za-z_][\w.-]*)[\"']?\s*[:=]\s*[\"'](?P<value>[^\"'\s]{8,})[\"']"
+_ASSIGNMENT = OncePerStretch(
+    r"(?P<key>[A-Za-z_][\w.-]*)[\"']?\s*[:=]\s*[\"'](?P<value>[^\"'\s]{8,})[\"']",
+    run=r"[\w.-]",
+    start=r"[A-Za-z_]",
 )
 # Normalised key names (lower case, letters and digits only) that hold secrets
 # when they end the key, optionally followed by a word that still means the value.
@@ -82,6 +90,59 @@ _PLACEHOLDER = re.compile(
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
 # A plain URL with no query string. Credentials in URLs have their own pattern above.
 _PLAIN_URL = re.compile(r"^[a-z][a-z0-9+.-]*://[^@?\s]+$", re.I)
+
+# --- What needs the file's name (#134). `scan_text` adds these to `scan_line`, line by line. ---
+
+# Each pattern below takes time in step with the line's length: a run it repeats is capped, or
+# can't be read twice.
+_URL_LOGIN = re.compile(
+    r"\b[a-z][a-z0-9+.-]{0,30}://(?P<user>[^/\s:@'\"]+):(?P<password>[^@\s/'\"$<{]{3,})"
+    r"@(?P<host>[^\s'\"/:?#]+)",
+    re.I,
+)
+_KEY_FILES = re.compile(r"-----BEGIN PGP PRIVATE KEY BLOCK-{5}|^PuTTY-User-Key-File-\d+:")
+# Hosts that nobody can own (RFC 2606), so a password for one opens nothing.
+_SAMPLE_HOST = re.compile(r"(?:^|\.)example\.(?:com|net|org)$|\.(?:example|invalid)$")
+
+_SAMPLE_ENDINGS = re.compile(r"(?:\.(?:example|sample|template|dist|local|j2|tpl|tmpl|erb))+$")
+_YAML = re.compile(r"\.ya?ml$")
+_SCRIPT = re.compile(r"\.(?:sh|bash|zsh|envrc|dockerfile)$|^(?:dockerfile|containerfile)(?:\..*)?$")
+_SETTINGS = re.compile(r"\.(?:properties|ini|cfg|conf|cnf|env|npmrc|pypirc)$|^\.env\..")
+_NAME = r"(?P<key>[A-Za-z_][A-Za-z0-9_.-]{0,99})"
+_SETS = r"[\"']?\s{0,40}[:=]\s{0,40}"
+_FIRST_KEY = re.compile(
+    rf"\s*(?:[#;]+\s*)?(?:-\s+)*(?:export\s+)?(?://[^\s=]*/:)?[\"']?{_NAME}{_SETS}"
+)
+_KEY_IN_BRACES = re.compile(rf"[{{,]\s{{0,40}}[\"']?{_NAME}{_SETS}")
+_KEY_AFTER_SPACE = re.compile(rf"(?<=\s){_NAME}=")
+# Where a value ends, if not with the line. One search each, so no value is read twice.
+_LINE_END = re.compile(r"(?<=\s)#")
+_WORD_END = re.compile(r"[\s;&|]|(?<=\s)#")
+_BRACE_END = re.compile(r"[,{}\[\]]|(?<=\s)#")
+# `pass` counts as a word of its own: DB_PASS and dbPass, never bypass.
+_PASS_KEY = re.compile(r"(?:(?:^|[^A-Za-z])(?i:pass)|[A-Za-z0-9](?<!(?i:by))Pass)$")
+
+_LOOKUP = re.compile(
+    r"@?[^\W\d][\w.-]*(?:\(.*\)|\[.*\])"  # ENC(...), getSecret()
+    r"|[\[{]|%\(|#\{|(?:arn|vault|ssm|secretsmanager|env|file):|projects/"
+    r"|%.*%$|@.*@$|\^.*\$$|\$[A-Z_][A-Z0-9_]*$"
+    r"|Ag[A-D].{297}"  # a sealed secret
+    r"|\(\([\w./:-]+\)\)$|%\{.*\}"  # ((db_password)), %{hiera('db_password')}
+)
+_KEY_FILE = re.compile(
+    r"(?:^|/)(?:id|ssh_host)_(?:rsa|dsa|ecdsa|ed25519)(?:[_.-][A-Za-z]{1,40}){0,4}$"
+)
+# Names in one case: `$ecr3t` can be the start of a password.
+_VARIABLE = r"\$\$?(?:[A-Z_][A-Z0-9_]*|[a-z][a-z_]*)"
+_VARIABLES = re.compile(rf"(?<![^-./:])(?:{_VARIABLE})+(?!\w)")
+# In a script, a command's output, or variables that end at a sign no variable's name holds.
+_SCRIPT_PLACE = re.compile(rf"`|(?:\\\")?(?:{_VARIABLE}[-./:]?)+(?=[\\)\"'`>,\[])")
+_FILE = re.compile(r"~/|\.\.?/|/(?:run|etc|home|root|var|opt|mnt|usr|tmp|secrets)/")
+_FILE_ENDING = re.compile(r"\.[a-z][a-z0-9]{1,4}$")
+_ESCAPED = re.compile(r"\\u([0-9a-fA-F]{4})")
+_WORD = re.compile(r"([^\W\d_]+)([0-9]{0,2})")
+_PIECE = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")  # HTTP, Server; get, Secret
+_ODD_PART = re.compile(r"[^\W_]{1,3}")
 
 
 def _entropy(value: str) -> float:
@@ -167,11 +228,143 @@ def scan_line(text: str, docs: bool = False) -> str | None:
     return None
 
 
+def _login_url(match: re.Match[str]) -> bool:
+    """Whether a URL's password is real, judged by itself and not by what is beside it."""
+    password = match.group("password")
+    if _PLACEHOLDER.search(password) or re.fullmatch(r"[A-Z_]+", password) or _example_url(match):
+        return False
+    # Text can run on from the host with no space: a closing bracket, `\n` in a string.
+    host = re.split(r"[\\`<>()|&;*]", match.group("host").lower().rsplit("@", 1)[-1])[0]
+    hosts = [h.rstrip(".]") for h in host.split(",") if h]
+    if hosts and all(_SAMPLE_HOST.search(h) for h in hosts):
+        return False
+    same = urllib.parse.unquote(password).lower() == match.group("user").lower()
+    return not (same and "." not in host)
+
+
+def _added_kinds(text: str) -> list[str]:
+    """The formats that count in every file once its name is known, documents too."""
+    kinds = ["private key"] if _KEY_FILES.search(text) else []
+    if any(_login_url(match) for match in _URL_LOGIN.finditer(text)):
+        kinds.append("credentials in URL")
+    return kinds
+
+
+def _settings_kind(path: str) -> str:
+    """Which kind of settings file a name says it is, where values need no quotes, or ""."""
+    name = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    name = _SAMPLE_ENDINGS.sub("", name)
+    if _YAML.search(name):
+        return "yaml"
+    if _SCRIPT.search(name):
+        return "script"
+    if name.endswith(".npmrc"):
+        return "npmrc"
+    return "settings" if _SETTINGS.search(name) else ""
+
+
+def _settings_key(key: str, kind: str) -> str:
+    """As ``_secret_key``, with the names that count only where values have no quotes."""
+    if kind == "npmrc" and key.lower() == "_auth":
+        return "token"
+    if _PASS_KEY.search(key) or key.lower().endswith("passphrase"):
+        return "password"
+    return _secret_key(key)
+
+
+def _unquoted_values(text: str, kind: str) -> Iterator[tuple[str, str]]:
+    """Each key in a line of a settings file, with its value if that has no quotes."""
+    first = _FIRST_KEY.match(text)
+    found = [(first, _WORD_END if kind == "script" else _LINE_END)] if first else []
+    if kind == "yaml" and "{" in text:
+        found += [(match, _BRACE_END) for match in _KEY_IN_BRACES.finditer(text)]
+    if kind == "script":
+        found += [(match, _WORD_END) for match in _KEY_AFTER_SPACE.finditer(text)]
+    for match, ending in found:
+        end = ending.search(text, match.end())
+        value = text[match.end() : end.start() if end else len(text)].strip()
+        if value and value[0] not in "\"'":
+            yield match.group("key"), value.rstrip(",;\"'")
+
+
+def _is_word(part: str, only: bool) -> bool:
+    """Letters, with up to two digits after them unless it is the only part."""
+    match = _WORD.fullmatch(part)
+    if not match or (only and match.group(2)):
+        return False
+    letters = match.group(1)
+    if len(letters) < 4 or not letters.isascii():
+        return True
+    return len(letters) >= 3 * len(_PIECE.findall(letters))  # random letters change case often
+
+
+def _only_words(value: str) -> bool:
+    """Words and short numbers, as in my-app-db-credentials: the name of a secret, not one."""
+    value = re.sub(r"^(?:[$*&!@]|~(?=/))", "", value).replace("()", "")
+    parts = [p for p in re.split(r"[-_./:|#]" if "/" in value else r"[-_./:|]", value) if p]
+    long_numbers = len(parts) >= 3 or "/" in value or ":" in value
+    words = odd = 0
+    for part in parts:
+        if _is_word(part, only=len(parts) == 1):
+            words += 1
+        elif re.fullmatch(r"[0-9]+", part):
+            if len(part) > 3 and not long_numbers:
+                return False
+        elif _ODD_PART.fullmatch(part):
+            odd += 1
+        else:
+            return False
+    return odd == 0 or odd < words
+
+
+def _is_label(value: str) -> bool:
+    """Text for people, in a language with letters beyond a to z."""
+    value = _ESCAPED.sub(lambda match: chr(int(match.group(1), 16)), value)
+    beyond = sum(c.isalpha() and not c.isascii() for c in value)
+    return beyond > 0 and (beyond * 2 > len(value) or not any(c.isdigit() for c in value))
+
+
+def _names_a_secret(value: str) -> bool:
+    """Whether a value with no quotes is a secret's name, or the place it is kept."""
+    if _LOOKUP.match(value) or _FILE.match(value):
+        return True
+    if _KEY_FILE.search(value) or ("/" in value and _FILE_ENDING.search(value)):
+        return True
+    return _only_words(_VARIABLES.sub("variable", value)) or _is_label(value)
+
+
+def _unquoted_secret(text: str, kind: str) -> str | None:
+    """The kind of the first secret with no quotes in a line of a settings file."""
+    for key, value in _unquoted_values(text, kind):
+        word = _settings_key(key, kind)
+        if not word or len(value) < 8 or re.search(r"\s", value):
+            continue
+        if _PASSWORD_HASH.match(value) or not _looks_secret(value):
+            continue
+        if kind == "script" and _SCRIPT_PLACE.match(value):
+            continue
+        if not _names_a_secret(value):
+            return f"hard-coded {word}"
+    return None
+
+
+def _scan_named(text: str, docs: bool, settings: str) -> str | None:
+    """``scan_line`` first, unchanged, then what the file's name adds."""
+    kind = scan_line(text, docs)
+    if kind or ALLOW_MARKER in text:
+        return kind
+    text = text.lstrip("\ufeff\ufffd")  # a byte-order mark, as text or as unread bytes
+    added = _added_kinds(text)
+    if added:
+        return added[0]
+    return _unquoted_secret(text, settings) if settings else None
+
+
 def scan_text(path: str, lines: list[tuple[int, str]]) -> list[Finding]:
     findings = []
-    docs = bool(_DOCS.search(path))
+    docs, settings = bool(_DOCS.search(path)), _settings_kind(path)
     for line_no, text in lines:
-        kind = scan_line(text, docs)
+        kind = _scan_named(text, docs, settings)
         if kind:
             findings.append(
                 Finding(
@@ -239,6 +432,11 @@ def _partly_scanned(path: str) -> Finding:
     )
 
 
+def _all_kinds(text: str, docs: bool) -> tuple[str, ...]:
+    """Each format in the line once: those of every scan, then those that need a file's name."""
+    return tuple(dict.fromkeys(_strong_kinds(text, docs) + _added_kinds(text)))
+
+
 def _marked(path: str, lines: list[tuple[int, str]], docs: bool) -> list[tuple[AllowMarker, str]]:
     """Each line that carries the marker, with its text for telling a move from an addition.
 
@@ -246,7 +444,7 @@ def _marked(path: str, lines: list[tuple[int, str]], docs: bool) -> list[tuple[A
     excuses. Only the names leave this function with the marker: never the line's value.
     """
     return [
-        (AllowMarker(path, line_no, tuple(_strong_kinds(text, docs))), text.strip())
+        (AllowMarker(path, line_no, _all_kinds(text, docs)), text.strip())
         for line_no, text in lines
         if ALLOW_MARKER in text
     ]

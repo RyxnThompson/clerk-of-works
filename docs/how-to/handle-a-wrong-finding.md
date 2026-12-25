@@ -10,7 +10,15 @@ Never use `git commit --no-verify` to get past one finding. It skips every check
 
 ## A value that looks like a secret but is not
 
-Add the comment `clerk:allow-secret` to that line. The marker applies only to that line.
+The way out depends on the file:
+
+| File                                                                         | What to do                                                                     | What it lets through                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------- |
+| YAML, shell scripts and code                                                 | Add the comment `clerk:allow-secret` to the line                               | That line only                                      |
+| `.env`, `.properties`, `.ini` and other settings files, Dockerfiles and JSON | Reword a sample first (`change-me`), or move the value out of the file         | Nothing                                             |
+| The same, when neither is possible                                           | A person adds the file to [`secrets_allow`](#a-file-that-cannot-hold-comments) | Every secret in that file, real cloud keys included |
+
+In `.env`, `.properties`, `.ini` and Dockerfiles a comment at the end of a line can become part of the value, and JSON has no comments.
 
 Only a person adds the marker. An agent that writes it through a file tool is refused and told to ask you. That refusal is an early guard, not the control: an agent can still get the text into a file another way, so every marker a change adds is listed at the end of `clerk check`, at commit and in CI:
 
@@ -24,9 +32,9 @@ Use placeholder values that do not look like real vendor keys (for example `EXAM
 
 ## A file that cannot hold comments
 
-For a file such as a JSON export with placeholder values, add its path to `secrets_allow` under `[paths]` in `.clerk/config.toml`.
+For a file such as a JSON export with placeholder values, add its path to `secrets_allow` under `[paths]` in `.clerk/config.toml`. This turns the whole secret check off for that file, real key formats too, so reword the value or move it out if you can.
 
-For a file type the red line forbids, such as a `.env` example that is safe, add its path to `forbidden_allow` under `[paths]`.
+For a file the red line forbids by name, such as a `.netrc` with no real login in it, add its path to `forbidden_allow` under `[paths]`. Its lines are still read for secrets.
 
 Agents cannot edit `.clerk/config.toml`, so a person makes these changes.
 
@@ -41,6 +49,16 @@ clerk accept 3f9a2c1b7e --reason "generated lookup table"
 Your next commit skips that one finding, and records it as a `Clerk-Accepted` trailer so CI passes it too. The finding stays in every report, marked `[accepted]` with the commit and your reason, so reviewers can see it. If the commit is abandoned, run the command again.
 
 This works for every rule except the red lines (secrets, forbidden files, protected paths and hook bypasses, and any rule a pack you use makes a red line) and the three below. It is for people: `clerk` refuses it in an agent's shell, so run it from your own terminal. An agent can still get the trailer into a commit through a file, so check the accepted findings listed in the pull request before you approve it. [Why exceptions work this way](../explanation/exceptions.md) explains the limits.
+
+## A file the security scan cannot read
+
+`clerk scan` warns of a changed file that Semgrep could not read. Where warnings fail, the line ends in an `id`. Follow its fix first: rename the file, save it as UTF-8 or rewrite the lines. If that is not possible, for example with Python newer than Semgrep can parse, read the file for flaws yourself, then accept that version of it with Semgrep installed:
+
+```sh
+clerk accept 3f9a2c1b7e --reason "valid Python 3.13, read by hand"
+```
+
+The next commit records it, and `clerk scan --base` then shows the finding as `[accepted]`. It ends when the file is edited. A finding that names no file ends with the next change to any file. This never works for a flaw (`security-issue`) or for a scan that did not run. For a false alarm, use Semgrep's `# nosemgrep` comment with a reason.
 
 ## A change to the config, CI or agent rules
 

@@ -109,6 +109,7 @@ Never put real-looking secrets or markers in a case, or this repository's own ch
 | ---------------------------------------------------------- | ------------------------------- |
 | `{FAKE_GITHUB_TOKEN}`, `{FAKE_AWS_KEY}`, `{FAKE_PASSWORD}` | A fake credential of that shape |
 | `{PRIVATE_KEY_HEADER}`                                     | A private key header line       |
+| `{PGP_PRIVATE_KEY_HEADER}`                                 | A PGP private key header line   |
 | `{TODO}`                                                   | The word TODO                   |
 | `{ALLOW_MARKER}`                                           | The secret-allow marker comment |
 | `{LINES:n}`                                                | `n` lines of filler code        |

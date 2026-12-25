@@ -1,0 +1,11 @@
+description = "A .netrc and the AWS credentials file, which only hold logins"
+expect = ["forbidden-files"]
+
+[after]
+".netrc" = """
+machine git.internal
+"""
+
+"deploy/.aws/credentials" = """
+[default]
+"""
