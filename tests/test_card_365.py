@@ -50,8 +50,9 @@ class TrialTests(unittest.TestCase):
         wanted = {"merge_method": "SQUASH", "grouping_strategy": "ALLGREEN"}
         wanted |= {"min_entries_to_merge": 1, "max_entries_to_merge": 1}
         self.assertEqual(wanted, {name: queue[name] for name in wanted}, "N1: the queue's settings")
-        # The workflow waits 4 minutes in the queue. One that takes longer than this has failed.
-        self.assertGreater(queue["check_response_timeout_minutes"], 15, "N1: time to answer")
+        self.assertGreaterEqual(queue["max_entries_to_build"], 2, "N1: 0 stops the queue")
+        # The workflow waits up to 15 minutes in the queue. One that takes longer has failed.
+        self.assertGreater(queue["check_response_timeout_minutes"], 25, "N1: time to answer")
 
     def test_n1_the_trial_asks_for_an_approval_as_main_does(self):
         asked = self.rule("pull_request")
@@ -83,6 +84,23 @@ class TrialTests(unittest.TestCase):
     def test_n3_nothing_of_a_pull_request_is_pasted_into_a_command(self):
         for command in re.findall(r"(?ms)run: \|\n(.*?)(?=^      - |\Z)", block("yaml")):
             self.assertNotIn("${{", command, "N3: values reach the shell as variables")
+
+    def test_n1_the_trials_check_fails_on_the_clash_and_only_there(self):
+        """Or a change that must be thrown out lands, and Ryan is told the wrong thing."""
+        text = block("yaml")
+        for word in ("if:", "continue-on-error"):
+            self.assertIsNone(re.search(rf"(?m)^ *-? *{word}", text), f"N1: {word} hides a failure")
+        last = text.rpartition("run: |\n")[2]
+        lines = [line.strip() for line in last.strip().splitlines()]
+        wanted = ["wait=240", "if [ -e trial/six ]; then wait=900; fi"]
+        wanted += ['if [ "$GITHUB_EVENT_NAME" = merge_group ]; then sleep "$wait"; fi']
+        wanted += ["if [ -e trial/one ] && [ -e trial/two ]; then exit 1; fi"]
+        self.assertEqual(wanted, lines, "N1: the last step")
+
+    def test_n1_an_agent_may_queue_on_the_trial_branch_only(self):
+        text = (ROOT / "work" / "365" / "card.md").read_text(encoding="utf-8")
+        leave = f"**Merging this card is Ryan's leave for T5 and T6, on `{TRIAL}` only.**"
+        self.assertEqual(1, text.count(leave), "N1: what an agent may do")
 
 
 class QueueCommitTests(base.CardTests):
