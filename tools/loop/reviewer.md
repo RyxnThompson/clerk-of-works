@@ -92,8 +92,8 @@ You are a new session with an old brief link. Do steps 1 to 3, then read the pul
      ```
 
      A result that differs is a finding, blocking if the claim is untrue. `catches` is never compared.
-   - Reproduce what the pull request says it fixes, then try to break it. Look hard at the cases the brief names. Plant faults for 30 minutes at most, running only the tests that touch the line. Then post the review, and list in it what you did not try.
-   - Compare every edit to an earlier card's test with the list on the card being built, one by one. Any edit that is not listed there is blocking.
+   - Reproduce what the pull request says it fixes, then try to break it. Look hard at the cases the brief names. Plant faults for 30 minutes at most, running only the tests that touch the line. Then go on with the points below, and list in the review what you did not try.
+   - Compare every edit to an earlier card's test with the list on the card being built (the brief, if there is no card), one by one. Any edit that is not listed there is blocking.
    - Name the three functions that are hardest to follow, and say whether someone new could change them safely.
    - Check that docs and changelog match the code, that no rule, default or protected file changes without the pull request saying so, and that the Evidence section is complete with `guard:` saying "installed from main".
    - From round 1 on, check why the round started, against GitHub's records and not by running `after` again. After the first `ready`, `cause:` must be true: the review or request it links exists, and main's history or the branch's shows the move. If `answers:` gives a number, that review is by `RyxnThompson`, is a Request changes, and is older than the hand-over; every request up to it must be answered. Check his points before anything else. A round with no true cause is a blocking finding.
