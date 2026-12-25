@@ -595,7 +595,7 @@ class CommandTests(unittest.TestCase):
     def test_standing_files_show_exactly_these_evidence_calls(self):
         parsed = self.standing(r"tools\.loop\.evidence", evidence._parser().parse_args)
         steps = ["lint", "check-branch", "evals", "coverage", "base"]
-        engineer = [*steps, "mutation", "size", "catches", "text", "compare"]
+        engineer = [*steps, "mutation", "size", "catches", "text", "compare", "carry"]
         wanted = {"engineer.md": engineer, "reviewer.md": [*steps, "compare"]}
         self.assertEqual({name: [o.call for o in found] for name, found in parsed.items()}, wanted)
         for found in parsed.values():

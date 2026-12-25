@@ -123,7 +123,7 @@ tokens: in the tokens comment
    ```
 
    If a check fails because of your change, fix it, do step 6 again, push, and replace the Evidence section and block with what `text` now prints. That is not a round. If one fails for another reason, or never starts, read the list of checks yourself, and stop if you cannot explain it.
-10. When CI is green, run `git fetch origin main && git merge-base --is-ancestor origin/main HEAD`. If it fails, main has moved: go back to step 6, in the same round. Then check the block against what you measured. It must exit 0; if the repository name is refused, add `--repo RyxnThompson/clerk-of-works`.
+10. When CI is green, run `git fetch origin main && git merge-base --is-ancestor origin/main HEAD`. If it fails, main has moved: go back to step 6, in the same round, with `carry` from step 14 before its steps. Then check the block against what you measured. It must exit 0; if the repository name is refused, add `--repo RyxnThompson/clerk-of-works`.
 
     ```sh
     (cd <folder> && python3 -m tools.loop.evidence compare --checkout <path> --pull <pr>)
@@ -163,7 +163,15 @@ tokens: in the tokens comment
     - `another commit`: fetch it and bring your branch up to it with `git merge --ff-only`. If its parents are the commit you handed over and a commit of main, and `git merge-tree --write-tree <first parent> <second parent>` prints its tree, treat it as main having moved. If it is anything else, read it, and say in the hand-over what changed.
     - `main has moved`: `git fetch origin main && git merge --no-edit origin/main`. Never rebase for this. If it clashes, settle it as in step 6, and say in the hand-over which files and how: it is reviewed as new code.
 
-    Then do steps 6 and 7 again, all of them, whatever main changed. Finish the round as step 12 does: `text` with the new `<round>`, the new Evidence section and block, and one comment that answers every point. If nothing had to be committed, hand the same commit over again with the higher round. Go back to step 9.
+    **When all you did was bring main in,** run this on the last commit, task notes included, before the steps of step 6. Here `<full commit>` is the newest commit on which every step ran, which need not be the one you handed over last. Never use it in a fix round.
+
+    ```sh
+    (cd <folder> && python3 -m tools.loop.evidence carry --checkout <path> --from <full commit>)
+    ```
+
+    It leaves `coverage` to CI and keeps the result of `mutation`, so both then return at once, and `text` writes `ci` and a `carried:` field: leave them as they are. Or it refuses, exit 2, and everything runs.
+
+    Then do steps 6 and 7 again, all of them, whatever main changed and whatever `carry` said. Finish the round as step 12 does: `text` with the new `<round>`, the new Evidence section and block, and one comment that answers every point. If nothing had to be committed, hand the same commit over again with the higher round. Go back to step 9.
 15. Stop, whatever is left, when:
     - a third review still says `changes` (you get two fix rounds)
     - `blocking` did not fall from one `changes` review to the next

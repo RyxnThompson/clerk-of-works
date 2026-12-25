@@ -128,7 +128,6 @@ class CarryTests(base.CompareCase):
 
     # --- the card ---
 
-    @until_built
     def test_e1_a_round_that_only_brought_main_in_runs_neither_long_step_again(self):
         source = self.handed_over()
         self.main_moves()
@@ -149,7 +148,6 @@ class CarryTests(base.CompareCase):
         self.assertEqual(f"mutation from {source}", fields["carried"], "E1: the field")
         self.assertEqual(0, self.call(*TEXT)[0], "E1: the text is whole")
 
-    @until_built
     def test_n1_a_round_that_did_anything_else_runs_everything(self):
         source = self.handed_over()
         start = self.head(MAIN)
@@ -183,7 +181,6 @@ class CarryTests(base.CompareCase):
                 case()
                 self.assert_refused(f"N1 {case.__name__}", source)
 
-    @until_built
     def test_n2_a_step_that_did_not_pass_before_is_not_carried(self):
         measured = {
             "nothing": (),
@@ -205,14 +202,12 @@ class CarryTests(base.CompareCase):
                 self.bring_in()
                 self.assert_refused(f"N2 {case}", source, source)
 
-    @until_built
     def test_n2_a_commit_that_cannot_be_read_is_no_reason_to_carry(self):
         self.handed_over()
         self.main_moves()
         self.bring_in()
         self.assert_refused("N2", base.OTHER)
 
-    @until_built
     def test_n3_a_branch_that_changes_its_own_ci_runs_everything(self):
         def moved_away(path):
             self.main_moves(path, "# main's\n")
@@ -234,7 +229,6 @@ class CarryTests(base.CompareCase):
                 said = self.claimed(source)[1]["carried"]
                 self.assertFalse(said.startswith("matches"), f"N3: a reviewer sees it too: {said}")
 
-    @until_built
     def test_n4_what_is_left_to_ci_counts_only_once_ci_passed_it_on_this_commit(self):
         source = self.handed_over()
         self.main_moves()
@@ -273,7 +267,6 @@ class CarryTests(base.CompareCase):
         self.checks = wait.ReadError("no answer")
         self.assertEqual(2, self.call("compare", "--pull", "6")[0], "N4: checks not readable")
 
-    @until_built
     def test_n5_a_carried_result_is_always_from_where_it_was_measured(self):
         source = self.handed_over()
         self.main_moves()
@@ -284,7 +277,6 @@ class CarryTests(base.CompareCase):
         self.bring_in()
         self.assert_refused("N5", between, source)
 
-    @until_built
     def test_e2_a_second_catch_up_carries_from_the_same_commit(self):
         source = self.handed_over()
         for name in ("one", "two"):
@@ -293,7 +285,6 @@ class CarryTests(base.CompareCase):
             self.assertEqual(0, self.carry("E2", source)[0], f"E2: catch-up {name}")
             self.assertEqual(f"mutation from {source}", self.block()["carried"], "E2: from where")
 
-    @until_built
     def test_n6_the_code_names_no_platform_and_the_engineer_is_told_of_the_command(self):
         settings = self.settings("N6")
         self.assertEqual(SETTINGS, settings, "N6: every name, as the card lists them")
@@ -308,7 +299,6 @@ class CarryTests(base.CompareCase):
             "tools.loop.evidence carry --checkout <path> --from <full commit>)", told, "N6: step 14"
         )
 
-    @until_built
     def test_s1_a_reviewer_who_carried_nothing_can_check_the_claim(self):
         start = self.head()
         self.commit()
