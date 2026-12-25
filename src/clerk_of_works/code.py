@@ -144,8 +144,8 @@ def mask(path: str, text: str) -> list[str]:
 
 class _Places:
     """What was found out about places in one text. Where a hole in a string or a regex ends
-    depends only on the place where it starts, not on how the reader came there, so each place
-    is looked at once and the time grows in step with the text."""
+    depends only on the place where it starts, not on how the reader came there, so no place is
+    looked at again for the same question and the time grows in step with the text."""
 
     def __init__(self, text: str, rust: bool) -> None:
         self.text = text
