@@ -119,7 +119,16 @@ _LOOKUP = re.compile(
     r"|[\[{]|%\(|#\{|(?:arn|vault|ssm|secretsmanager|env|file):|projects/"
     r"|%.*%$|@.*@$|\^.*\$$|\$[A-Z_][A-Z0-9_]*$"
     r"|Ag[A-D].{297}"  # a sealed secret
+    r"|\(\([\w./:-]+\)\)$|%\{.*\}"  # ((db_password)), %{hiera('db_password')}
 )
+_KEY_FILE = re.compile(
+    r"(?:^|/)(?:id|ssh_host)_(?:rsa|dsa|ecdsa|ed25519)(?:[_.-][A-Za-z]{1,40}){0,4}$"
+)
+# Names in one case: `$ecr3t` can be the start of a password.
+_VARIABLE = r"\$\$?(?:[A-Z_][A-Z0-9_]*|[a-z][a-z_]*)"
+_VARIABLES = re.compile(rf"(?<![^-./:])(?:{_VARIABLE})+(?!\w)")
+# In a script, a command's output, or variables that end at a sign no variable's name holds.
+_SCRIPT_PLACE = re.compile(rf"`|(?:\\\")?(?:{_VARIABLE}[-./:]?)+(?=[\\)\"'`>,\[])")
 _FILE = re.compile(r"~/|\.\.?/|/(?:run|etc|home|root|var|opt|mnt|usr|tmp|secrets)/")
 _FILE_ENDING = re.compile(r"\.[a-z][a-z0-9]{1,4}$")
 _ESCAPED = re.compile(r"\\u([0-9a-fA-F]{4})")
@@ -311,9 +320,9 @@ def _names_a_secret(value: str) -> bool:
     """Whether a value with no quotes is a secret's name, or the place it is kept."""
     if _LOOKUP.match(value) or _FILE.match(value):
         return True
-    if "/" in value and _FILE_ENDING.search(value):
+    if _KEY_FILE.search(value) or ("/" in value and _FILE_ENDING.search(value)):
         return True
-    return _only_words(value) or _is_label(value)
+    return _only_words(_VARIABLES.sub("variable", value)) or _is_label(value)
 
 
 def _unquoted_secret(text: str, kind: str) -> str | None:
@@ -323,6 +332,8 @@ def _unquoted_secret(text: str, kind: str) -> str | None:
         if not word or len(value) < 8 or re.search(r"\s", value):
             continue
         if _PASSWORD_HASH.match(value) or not _looks_secret(value):
+            continue
+        if kind == "script" and _SCRIPT_PLACE.match(value):
             continue
         if not _names_a_secret(value):
             return f"hard-coded {word}"

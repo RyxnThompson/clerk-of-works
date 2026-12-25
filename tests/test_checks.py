@@ -149,6 +149,57 @@ class SecretTests(unittest.TestCase):
         self.assertEqual([v for v in quiet if self._caught("a.yml", v)], [])
         self.assertEqual([v for v in caught if not self._caught("a.yml", v)], [])
 
+    def test_a_key_file_in_any_folder_is_a_place(self):
+        """This and the next five: the groups Ryan added on #415."""
+        quiet = (
+            "$HOME/.ssh/id_ed25519", "keys/id_ed25519", ".ssh/id_ed25519", "id_ed25519",
+            "/Users/sam/.ssh/id_ed25519_work", "keys/ssh_host_ed25519_key",
+        )  # fmt: skip
+        caught = ("keys/id_9xR4tY7w", "keys/id_ed25519x9Wp4Kq", "Zq8vid_ed25519")
+        self.assertEqual([v for v in quiet if self._caught("a.yml", v)], [])
+        self.assertEqual([v for v in caught if not self._caught("a.yml", v)], [])
+
+    def test_variables_joined_or_with_two_dollar_signs_are_a_place(self):
+        quiet = (
+            "$CI_PROJECT_NAME-$CI_ENVIRONMENT_SLUG", "$$MYSQL_ROOT_PASSWORD",
+            "$CI_USER:$CI_JOB_TOKEN",
+            "$NAMESPACE$RELEASE_2", "$namespace-$release", "$ROOT/tokens/$ENVIRONMENT",
+        )  # fmt: skip
+        caught = ("$ecr3t-$Pa55wdX", "Kd$Wq$Zx$Rt$Lm", "Pa$$word$Xyz", "$NAMESPACE-9xR4tY7w")
+        self.assertEqual([v for v in quiet if self._caught("a.yml", v)], [])
+        self.assertEqual([v for v in caught if not self._caught("a.yml", v)], [])
+
+    def test_a_script_s_variable_before_a_bracket_or_a_quote_is_a_place(self):
+        value = "Zq8vL2mN" + "9xR4tY7w"
+        quiet = (
+            "(export TOKEN=$DEPLOY_TOKEN)",
+            'echo "a password=$DB_PASSWORD"x',
+            "x=$(env TOKEN=$NAMESPACE-$RELEASE)",
+            'echo "a password=\\"$DB_PASSWORD\\""',
+        )
+        caught = (f"(export TOKEN={value})", f'echo "a password={value}"x', "TOKEN=$ecr3tPa55wd)")
+        self.assertEqual([t for t in quiet if secrets.scan_text("a.sh", [(1, t)])], [])
+        self.assertEqual([t for t in caught if not secrets.scan_text("a.sh", [(1, t)])], [])
+        self.assertTrue(self._caught("a.yml", "$DEPLOY_TOKEN)x9"))
+
+    def test_a_script_s_command_in_backticks_is_a_place(self):
+        self.assertFalse(self._caught("a.sh", "`generate_password x`"))
+        self.assertTrue(self._caught("a.yml", "`generate_password`"))
+
+    def test_a_script_s_variable_before_another_sign_is_a_place(self):
+        value = "Zq8vL2mN" + "9xR4tY7w"
+        quiet = ("helm x --set password=$DB_PASSWORD,user=$DB_USER", "TOKEN=$DEPLOY_TOKEN>out.txt",
+                 "TOKEN=$DEPLOY_TOKENS[1]")  # fmt: skip
+        self.assertEqual([t for t in quiet if secrets.scan_text("a.sh", [(1, t)])], [])
+        self.assertTrue(secrets.scan_text("a.sh", [(1, f"x --set password={value},user=$DB_USER")]))
+        self.assertTrue(self._caught("a.yml", "$DEPLOY_TOKENS[1]x9"))
+
+    def test_a_double_bracket_or_a_hiera_lookup_is_a_place(self):
+        quiet = ("((db_password))", "((vault/team9x8:db.password))", "%{hiera('db_password')}")
+        caught = ("((db_password9x8y7z", "(db_password9x8y7z)", "%{db_password9x8y7z")
+        self.assertEqual([v for v in quiet if self._caught("a.yml", v)], [])
+        self.assertEqual([v for v in caught if not self._caught("a.yml", v)], [])
+
     def test_where_an_unquoted_value_starts_and_ends(self):
         value = "Zq8vL2mN" + "9xR4tY7w"
         found = {
