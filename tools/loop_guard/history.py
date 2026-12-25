@@ -125,8 +125,7 @@ class History:
             commit = answer[key]["sha"]
             if _FULL.fullmatch(commit):
                 return commit
-        except (KeyError, TypeError) as error:
-            self.failed = True
-            raise Unreadable("an answer has an unexpected shape") from error
+        except (KeyError, TypeError):
+            pass
         self.failed = True
         raise Unreadable("an answer names no full commit id")

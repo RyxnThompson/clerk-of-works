@@ -13,7 +13,6 @@ import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,7 +31,7 @@ PAUSE = 3  # seconds between tries
 TOOLS = Path(__file__).parents[1]
 ON, STUCK = "on", "stuck"  # show whose turn it is, and also tell the owner of a quiet loop
 TELLING, TOLD = "telling", "told"
-_MARK = re.compile(r"<!-- loop-turn (telling|told) ([0-9a-f]{40}) -->")
+_MARK = re.compile(rf"{rules.MARKER}\s+<!-- loop-turn (telling|told) ([0-9a-f]{{40}}) -->")
 
 
 class GitHub:
@@ -113,24 +112,14 @@ class GitHub:
             return None
 
 
-@dataclass(frozen=True)
-class Decider:
-    """The check that decides whether an approval counts. Only its own app can report it."""
-
-    name: str
-    app: int
-
-    def made(self, check: dict) -> bool:
-        return check["name"] == self.name and (check.get("app") or {}).get("id") == self.app
-
-    def left_out(self, checks: Iterable[dict]) -> list[dict]:
-        """The others. It may wait for the owner, so what they wait for cannot wait for it."""
-        return [check for check in checks if not self.made(check)]
+def decider() -> settings.Settings:
+    """The check that decides whether an approval counts, and the only app that can report it."""
+    return settings.load(TOOLS / "main_check/config.toml")
 
 
-def decider() -> Decider:
-    found = settings.load(TOOLS / "main_check/config.toml")
-    return Decider(found.check, found.app)
+def is_decider(check: dict) -> bool:
+    found = decider()
+    return (check["name"], (check.get("app") or {}).get("id")) == (found.check, found.app)
 
 
 def ci_green(checks: list[dict], own_check: str, required: list[str]) -> bool:
@@ -151,7 +140,7 @@ def run(github: GitHub, number: int, config: rules.Config, dry_run: bool, shown:
     reviews = github.get_all(f"pulls/{number}/reviews")
     comments = github.get_all(f"issues/{number}/comments")
     checks = github.get_all(f"commits/{data['head']['sha']}/check-runs", "check_runs")
-    counted = decider().left_out(checks) if shown else checks
+    counted = [one for one in checks if not (shown and is_decider(one))]
     green = ci_green(counted, config.own_check, config.required_checks)
     pull = rules.pull_from_api(data, reviews, comments, green)
     history = History(github.get, data["base"]["ref"], lambda: github.clashes(number))
@@ -245,20 +234,22 @@ class Look:
         # Judged by the main that it holds, so that a review is not called missing because main
         # moved: that is told apart below.
         before = History(self.github.get, newest=held)
-        reviewed = rules.is_ready(replace(self.pull, ci_green=True), self.config, before)
+        reviewed = any(
+            rules.is_ready(replace(self.pull, ci_green=True, reviews=some), self.config, before)
+            for some in (self.pull.reviews, self._without_closed_requests())
+        )
         if self.history.failed or before.failed:
             raise Unreadable("a read failed")
         answers = self._answers()
         title = (answers[-1]["output"]["title"] or "") if answers else ""
         said = next((kind for kind in turn.KINDS if title.startswith(kind)), "")
-        others = decider().left_out(self.checks)
         return turn.Facts(
             version=head,
-            decider=decider().name,
+            decider=decider().check,
             said=said,
             reviewed=reviewed,
             holds_main=held == newest,
-            checks_passed=ci_green(others, self.config.own_check, self.config.required_checks),
+            checks_passed=self.pull.ci_green,
             approved=self._approved(answers, said),
             draft=self.data["draft"],
             question=self._question_waits(),
@@ -267,13 +258,21 @@ class Look:
             main_moved=self._main_moved(newest) if quiet and held != newest else None,
         )
 
+    def _without_closed_requests(self) -> tuple[rules.Entry, ...]:
+        """The reviews but for the owner's own from before they approved: that closes a request."""
+        own = [one for one in self.pull.reviews if one.author.lower() == self.owner.lower()]
+        approved = max((one.at for one in own if one.state == "APPROVED"), default=None)
+        return tuple(
+            one for one in self.pull.reviews if one not in own or not approved or one.at > approved
+        )
+
     def _answers(self) -> list[dict]:
         """The deciding check's on this commit, oldest first. Of each check GitHub gives only the
         latest unless asked for all, and an approval counts from the first one that asked."""
-        name = urllib.parse.quote(decider().name)
+        name = urllib.parse.quote(decider().check)
         path = f"commits/{self.pull.head}/check-runs?check_name={name}&filter=all"
         found = self.github.get_all(path, "check_runs")
-        done = [one for one in found if decider().made(one) and one["status"] == "completed"]
+        done = [one for one in found if is_decider(one) and one["status"] == "completed"]
         return sorted(done, key=lambda one: (_moment(one["completed_at"]), one["id"]))
 
     def _approved(self, answers: list[dict], said: str) -> bool:
@@ -298,11 +297,10 @@ class Look:
         # It imports this file, by way of wait.py.
         from tools.loop import ask
 
-        by_loop = [_login(one["user"]) in self.config.agent_authors for one in self.comments]
-        loops = {
-            one["id"] for one, is_loops in zip(self.comments, by_loop, strict=True) if is_loops
-        }
-        desk = SimpleNamespace(is_owner=self.is_owner, by_loop=lambda one: one["id"] in loops)
+        agents = self.config.agent_authors
+        desk = SimpleNamespace(
+            is_owner=self.is_owner, by_loop=lambda one: _login(one["user"]) in agents
+        )
         return ask.waiting(desk, sorted(self.comments, key=ask.when)) is not None
 
     def _news(self) -> datetime:
@@ -333,18 +331,15 @@ class Signs:
         self.look, self.turn = look, now
         self._path = f"issues/{look.pull.number}"
         self._notes = notes.removeprefix(rules.MARKER).strip() or rules.FOOTER
-        by_us = [
-            one
-            for one in look.comments
-            if _login(one["user"]) == look.config.comment_author and one["body"]
-        ]
-        self._ours = [one["body"] for one in by_us]
-        mine = next((one for one in by_us if one["body"].startswith(rules.MARKER)), None)
-        self._id = mine["id"] if mine else 0
-        self._body = mine["body"] if mine else ""
-        lines = self._body.splitlines()
-        found = _MARK.fullmatch(lines[1]) if len(lines) > 1 else None
-        self._mark = (found[1], found[2]) if found else None
+        author = look.config.comment_author
+        self._ours = [one for one in look.comments if _login(one["user"]) == author]
+        mine = self._starting(rules.MARKER) or {"id": 0, "body": ""}
+        self._id, self._body = mine["id"], mine["body"]
+        found = _MARK.match(self._body)
+        self._mark = found.groups() if found else None
+
+    def _starting(self, mark: str) -> dict | None:
+        return next((one for one in self._ours if (one["body"] or "").startswith(mark)), None)
 
     def show(self) -> None:
         head = self.look.pull.head
@@ -389,7 +384,7 @@ class Signs:
     def _say_stuck(self) -> None:
         """One new comment, as an edit sends no notice, for each commit and thing awaited."""
         mark = f"<!-- loop-stuck {self.look.pull.head} {self.turn.awaited} -->"
-        if any(body.startswith(mark) for body in self._ours):
+        if self._starting(mark):
             return
         words = f"Stuck: nothing to approve or merge yet. @{self.look.owner} {self.turn.line}"
         self.look.github.call("POST", f"{self._path}/comments", {"body": f"{mark}\n{words}"})

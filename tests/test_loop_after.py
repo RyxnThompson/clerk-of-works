@@ -344,7 +344,7 @@ class CaughtUpTests(unittest.TestCase):
 
     def test_the_check_that_waits_for_the_owner_is_left_out_only_from_its_own_app(self):
         decider = guard.decider()
-        waits = {"name": decider.name, "status": "completed", "conclusion": "action_required"}
+        waits = {"name": decider.check, "status": "completed", "conclusion": "action_required"}
         for app, line in ((decider.app, self.nothing), (15368, self.not_ready)):
             with self.subTest(app):
                 reader = CaughtUp()

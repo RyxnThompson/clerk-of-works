@@ -52,7 +52,7 @@ def work_out(facts: Facts, now: datetime) -> Turn:
     elif awaited == QUESTION:
         line = f"{NEEDED} {QUESTION} on this page waits for you"
     elif awaited == DECISION:
-        line = f"{NEEDED} {DECISION}, on what is listed below"
+        line = f"{NEEDED} {DECISION}, on what the guard's comment lists"
     else:
         line = f"{NOT_HIS} waiting for {_waiting_for(awaited, facts)}"
     # A question is never quiet: the owner was told of it when it was asked.

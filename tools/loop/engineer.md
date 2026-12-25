@@ -22,7 +22,7 @@ Its id starts `brief-<n>-engineer-start-` and it holds a `loop-start` block: cod
 
 - The record and its card are the whole brief, so nothing is missing. The card replaces the issue's text, and comments are information. Take the models, size limits, first line and files from the block only.
 - Your session began on the card's branch. After set-up, make a new branch from `origin/main`. Change only the files that `files:` names, and your task notes.
-- Nobody is watching. Where this file says to tell Ryan and stop, or set-up fails, post `LOOP STOPPED: <reason>` on the issue. The guard assigns him when it is his turn; see step 12 for when it does not yet.
+- Nobody is watching. Where this file says to tell Ryan and stop, or set-up fails, post `LOOP STOPPED: <reason>` on the issue. The guard assigns him when it is his turn; see step 13 for when it does not yet.
 - Before your first push, each hand-over and any `LOOP STOPPED`, run this:
 
   ```sh
@@ -145,7 +145,7 @@ tokens: <number, or unknown>
     ```
 
 12. Read the whole review, inline comments included, and its `loop-review` block.
-    - `verdict: ready`: stay, and go to step 13. The loop guard tells Ryan when it is his turn, so don't assign him or end the draft. If no line says whose turn it is in the guard's own comment (by `github-actions[bot]`, it starts `**Your turn:**`, `**Not your turn:**` or `**Your answer is needed:**`), that is not switched on yet: assign him yourself once `main-check` has answered `passes:` or `waiting for a person:` on this commit, and take him off if a round starts. Until a round starts, push nothing, task notes included (unpushed notes are lost, on purpose), and post nothing but the leaving comment.
+    - `verdict: ready`: stay, and go to step 13. The loop guard tells Ryan when it is his turn, so don't assign him or end the draft. Until a round starts, push nothing, task notes included (unpushed notes are lost, on purpose), and post nothing but the leaving comment.
     - `verdict: changes`: if an earlier review said `ready`, first run the command of step 13 once with a past `<until>`, and deal with everything it says in this round. Then check each finding by running it before you act on it. Fix the blocking ones, with a test for each that failed before your fix. If you disagree with one, say why with evidence and leave the code. Take small non-blocking ones only if they are in scope. Set `head: pending`, and `round:` one higher, before you push. Do steps 6 and 7 again, then run `text` with that `<round>`, replace the Evidence section and block with it, and fill it in as in step 8, with `model:` as it is now and `cause:` and `answers:` as below. Post **one** pull request comment that answers every finding: fixed in which commit, or not and why. Go back to step 9.
 13. **After `ready`, ask what happened** at least every 8 minutes, for 3 hours from the newest `ready`. If an event wakes you, run this first: only its answer counts, never the event. `<full commit>` is the commit you handed over. Leave out `--answered <answered>` while `answers:` is `none`.
 
@@ -153,7 +153,7 @@ tokens: <number, or unknown>
     (cd <folder> && python3 -m tools.loop.wait after --issue <n> --since <since> --until <until> --pull <pr> --commit <full commit> --answered <answered>)
     ```
 
-    - **`not yet`:** run it again. After the 3 hours, post one comment on the pull request: that the engineer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
+    - **`not yet`:** run it again. If no line says whose turn it is in the guard's own comment (by `github-actions[bot]`, it starts `**Your turn:**`, `**Not your turn:**` or `**Your answer is needed:**`), that is not switched on yet: assign him yourself once `main-check` has answered `passes:` or `waiting for a person:` on this commit, and take him off if a round starts. After the 3 hours, post one comment on the pull request: that the engineer has left, the time, and your `Brief:` link. Then end. It is not a stop: a new session with that link carries on.
     - **`merged` or `closed`:** end.
     - **Only `not ready`, and its link does not show a readable review that says `changes`:** the reviewer posts a new review of the same commit and round. Sleep 5 minutes and run the command again, for up to 2 hours, then leave as above.
     - **Anything else after `found:`** starts one new round, which deals with all of it: step 14.

@@ -47,7 +47,7 @@ A pull request with no loop block is left alone, unless an account in `agent_aut
 - **The label goes, and one comment says that main has moved** and whether bringing it in clashes (`yes`, `no` or `unknown`). Only a pull request whose newest review is a `ready` that still counts hears this. It uses no fix round.
 - **The label comes back without a new review** when the head holds main's newest commit and the reviewed one, no file changed on both sides, every file is as a clean merge leaves it, and every required check passed. Task notes (`.clerk/state/`) are left out. If any of that is not shown, or cannot be read, it needs a new review.
 - An owner's request made on a commit that already held the reviewed one means the review came too late, so it does not count.
-- When main, or how the commits compare, cannot be read after three tries, the label goes until the next run. When the pull request, its reviews, comments or checks cannot be read, the run fails and changes nothing.
+- When main, or how the commits compare, cannot be read after three tries, the label goes until the next run (with `LOOP_TURN` set, that run fails and changes nothing). When the pull request, its reviews, comments or checks cannot be read, the run fails and changes nothing.
 - A comment that is already there says what the label waits for: the checks, or a review. None is posted for that alone.
 
 ## Whose turn it is
@@ -103,6 +103,6 @@ An owner is an account in `trusted_authors` that is not in `agent_authors`. This
 - Whether main clashes is GitHub's word, asked up to five times while it is still working it out. The next run corrects it.
 - It judges one pull request at a time. A replacement pull request starts again at round one.
 - Without `loop-turn.yml`, a finished CI run does not start it. If CI finishes after a `ready` review, `loop:ready` waits for the next review, edit or push, for main to move, or until someone re-runs the check.
-- `loop:ready` speaks only for the review and CI. A pull request can carry it and `loop:escalated` together.
+- `loop:ready` speaks only for the review and CI. A pull request can carry it and `loop:escalated` together. With `LOOP_TURN` set, a problem that the comment still lists takes it off.
 - A `loop-report` in a comment is newer than the one in the description, even if the description was edited later. Correct the comment.
 - GitHub takes the workflow file itself from the pull request, so a branch in this repository can change it for its own run. The code owner's review of `.github/` protects what merges.
