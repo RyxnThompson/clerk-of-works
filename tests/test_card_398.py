@@ -298,6 +298,17 @@ class CardTests(unittest.TestCase):
             "with tildes": inner.replace("`", "~") + "\n",
         }
         unusable["a second one, in a quote"] = good + unusable["in a quote"]
+        shown = f"The build keeps to this list:\n\n```text\ny\n   ```\n{plan('src/b.py')}"
+        early = f"```text\nx\n   ```\n<!--\n```\n{inner}\n-->\n\n{shown}"
+        unusable |= {
+            "a fence that ends early for a reader": early,
+            "the same, by spaces after it": early.replace("   ```", "```  "),
+            "a fence line with a later backtick": f"```a`b`\n{inner}\n",
+            "spaces after a fence's end": f"```text\nx\n```  \n{inner}\n",
+            "a lone return": f"```text\nx\r```\r<!--\n```\n{inner}\n-->\n",
+            "a byte order mark": f"\ufeff<!--\n{inner}\n-->\n",
+            "a comment inside a fence": f"```text\n<!--\n```\n{inner}\n",
+        }
         unseen = {
             "in another fence": good.replace(f"```{BLOCK}", f"````text\n```{BLOCK}") + "````\n",
         }
