@@ -629,6 +629,15 @@ class TokensTest(unittest.TestCase):
         self.call()
         self.assertIn("complete: yes\nclaude-opus-5-6: input=2 ", self.hub.on(5)[0])
 
+    def test_sub_agents_count_at_any_depth_and_no_other_session_does(self):
+        self.session(self.answer())
+        inside = f"-one/{self.SESSION}/subagents"
+        self.session(self.answer("m2"), folder=inside, name="agent-a")
+        self.session(self.answer("m3"), folder=f"{inside}/deeper", name="agent-b")
+        self.session(self.answer("m4"), name=self.SESSION.replace("1", "2"))
+        self.call()
+        self.assertIn("complete: yes\nclaude-opus-5-6: input=3 ", self.hub.on(5)[0])
+
     def test_a_review_phase_begins_with_the_loops_first_review(self):
         self.session(self.answer(at="2026-12-24T13:00:00Z"))
         self.call("build-review")

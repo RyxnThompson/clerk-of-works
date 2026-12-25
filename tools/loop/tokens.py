@@ -45,7 +45,7 @@ class Failed(Exception):
     """Why there is no count. The words are ours, never an error's own."""
 
 
-@dataclass(frozen=True)
+@dataclass
 class Record:
     """One session's count for one phase of one pull request."""
 
