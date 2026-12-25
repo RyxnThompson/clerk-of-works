@@ -130,6 +130,8 @@
 !/tools/loop/reviewer.md
 !/tools/loop/gates.toml
 !/tools/loop/launchers.md
+!/tools/loop/planner.md
+!/tools/loop/challenger.md
 !/tools/loop/loop-watch.yml
 !/tools/loop/start.toml
 !/tools/loop/tokens.toml
