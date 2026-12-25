@@ -661,10 +661,12 @@ class MainCheckTests(unittest.TestCase):
             commit, hub = self.with_cards({"src/b.py": "b"})
             with mock.patch.object(rule, "LONGEST", 20):
                 code, title = self.again(hub, commit, **self.TICK)
-            why = "what is to be said of the card is longer than a check can hold"
+            why = "there are more files for a person to decide on than a check can name"
             self.assertEqual((6, f"could not judge: {why}"), (code, title))
             passed = f"jobs passed at {self.repo.main}"
-            self.assertEqual(passed, hub.checks[0]["external_id"])
+            self.assertEqual(f"{passed}, ticked by {PERSON}", hub.checks[0]["external_id"])
+            self.assertEqual(4, self.again(hub, commit, "--earlier")[0], "it was for no card")
+            del hub.checks[1:]
             self.assertEqual(4, self.again(hub, commit, **self.TICK)[0])
             self.assertEqual(0, self.again(hub, commit, **self.TICK)[0])
             ticked = f"{passed}, compared with #90, ticked by {PERSON}"

@@ -63,10 +63,7 @@ class Rule:
         self.due = not earlier
         self._cards: frozenset[str] = frozenset()  # those compared now
         self._ticked = "" if earlier else self._tick()
-        self.record = ""
-        if not earlier and not self._jobs():
-            # With cards, a tick is recorded only once it is known which card it was for.
-            self.record = self._passed if settings.cards else self._recorded()
+        self.record = "" if earlier or self._jobs() else self._recorded()
 
     def answer(self) -> Answer:
         pulls = self._github.pulls(self._change.commit, self._settings.branch)
@@ -83,7 +80,8 @@ class Rule:
             words = "the change does not hold the commit of main this run started from"
             return Answer(COULD_NOT, words, ("Bring main into the branch, and push.",))
         answer = self._decide(self._change.to_decide(self._settings), pulls)
-        # Only now: a check that could not judge has shown no card, so it records none.
+        # Only now: a check that could not judge showed no card. It names none, so no tick in it
+        # counts for one.
         self.record = self._recorded()
         return answer
 
@@ -173,10 +171,8 @@ class Rule:
             f"Not shown: that the tests are honest. The change's own code runs in them: {fakes}."
         ]
         listed = [line for kind, items in changes.items() for line in _listed(kind, items)]
-        if _length(listed) > LONGEST:
+        if sum(len(line) + 1 for line in (*card.lines, *listed)) > LONGEST:
             raise Trouble("there are more files for a person to decide on than a check can name")
-        if _length([*card.lines, *listed]) > LONGEST:
-            raise Trouble("what is to be said of the card is longer than a check can hold")
         first = f"{card.words}; " if card.words else ""
         if not changes and not card.waits:
             words = f"{first}the jobs passed, and nothing here needs a person"
@@ -248,10 +244,6 @@ class Rule:
 
 def _and(cards: frozenset[str]) -> str:
     return " and ".join(sorted(cards))
-
-
-def _length(lines: list[str]) -> int:
-    return sum(len(line) + 1 for line in lines)
 
 
 def _listed(kind: str, items: list[str]) -> list[str]:

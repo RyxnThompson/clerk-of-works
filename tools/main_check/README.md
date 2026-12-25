@@ -51,7 +51,7 @@ Only for a project with cards, and off until `config.toml` has a table `[cards]`
 | `no card to compare with (…)` | It names none or two, or that card has no list that can be used | Yes |
 | `only the card of #398` | A planning pull request. `whose list grew`: the summary has each new entry. `whose list cannot be used`: a build from it will wait | No |
 
-**Is that number the one you expect?** The build names its card, in the first line of its description. The summary gives the card's heading.
+**Is that number the one you expect?** The build names its card, in the first line of its description. The summary gives the card's heading. A pull request you opened is not compared, even if an agent pushes to it.
 
 The settings: `card` is where a card is, with `{issue}` for the number; `own` is all that a planning pull request may hold; `block` is the name of the fenced block whose `files:` line is the list. An entry is an exact path, or a folder that ends in `/`.
 
@@ -61,7 +61,6 @@ The settings: `card` is where a card is, with `{issue}` for the number; `own` is
 - **Notice an edited description at once.** It looks again at each review, so also when you approve. Let it finish before you merge.
 - **Judge what is inside a file.**
 - **Look behind a folder.** `docs/how-to/` allows all in it, and the summary says how many. A whole top folder, such as `tools/`, or a pattern makes the list unusable.
-- **Judge a pull request you opened,** even if an agent pushes to it. The summary says that it was not compared.
 - **See a tag in the middle of a card's line,** such as `text <details>`, which may fold the list away from a reader.
 
 A first tick counts before any file or card was named. A later one counts only for the card that the check before it showed.
