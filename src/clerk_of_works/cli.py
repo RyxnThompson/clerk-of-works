@@ -40,6 +40,7 @@ from clerk_of_works.findings import (
     NOT_CHECKED,
     NOTICE,
     AllowMarker,
+    Finding,
     fails,
     has_blocking,
     render_codequality,
@@ -744,9 +745,17 @@ def _scan(args: argparse.Namespace, root: Path) -> int:
     config = _branch_policy(root, args.base)
     changes = [] if args.all else _branch_changes(root, config, args.base, args.worktree)
     findings = security.scan(config, changes, audit=args.all, required=_in_ci())
-    fail_on = config.section("checks")["fail_on"]
-    code = _report(findings, "no security issues found in the changed code")
-    return 1 if has_blocking(findings, fail_on) else code
+    mode = "base" if not (args.all or args.worktree) else _mode(args)
+    if mode == "base":
+        # Only a file that could not be read has an id, so an acceptance clears nothing else.
+        base = team.resolve_base(root, args.base, config)
+        by = accept.accepted_by(config, mode, base, ci=_in_ci())
+        accepted = {ident: rule for ident, (rule, _) in by.items()}
+        findings, _ = accept.apply(findings, accepted, config, by)
+    fail_on = _fail_on(config, False, mode)
+    lines = [f.render(show_id=f.severity == fail_on == "warn") for f in findings]
+    print("\n".join(lines) or "clerk: no security issues found in the changed code")
+    return 1 if has_blocking(findings, fail_on) else 0
 
 
 def _judge(args: argparse.Namespace, root: Path) -> int:
@@ -868,6 +877,18 @@ _CLAIM_HELP = (
 )
 
 
+def _with_id(ident: str, config: Config, mode: str, base: str | None) -> list[Finding]:
+    """The current findings with this id: of `clerk check`, or else, for a branch, of
+    `clerk scan`, which takes longer."""
+    changes = git.collect(config.root, mode, base)
+    findings, _ = checks.run_all(changes, config, branch=mode == "base")
+    match = [f for f in findings if f.fingerprint == ident]
+    if match or mode != "base":
+        return match
+    found = security.scan(config, [c for c in changes if not c.unchecked])
+    return [f for f in found if f.fingerprint == ident]
+
+
 def _accept(args: argparse.Namespace, root: Path) -> int:
     if not args.id:
         entries = accept.pending(root)
@@ -887,9 +908,7 @@ def _accept(args: argparse.Namespace, root: Path) -> int:
         except git.GitError:
             break
         config = _policy(root, base)
-        changes = git.collect(config.root, mode, base)
-        findings, _ = checks.run_all(changes, config, branch=mode == "base")
-        match = [f for f in findings if f.fingerprint == args.id]
+        match = _with_id(args.id, config, mode, base)
         if match and accept.claimable(match[0].rule, config):
             print(_CLAIM_HELP.format(rule=match[0].rule))
             return 2
@@ -905,7 +924,8 @@ def _accept(args: argparse.Namespace, root: Path) -> int:
                 f"The commit will say so in a {accept.TRAILER} trailer."
             )
             return 0
-    print(f"clerk: no current finding has id {args.id}. Run `clerk check` to see the ids.")
+    see = "Run `clerk check` or `clerk scan` to see the ids."
+    print(f"clerk: no current finding has id {args.id}. {see}")
     return 2
 
 

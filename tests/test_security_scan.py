@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from clerk_of_works import caught, security
+from clerk_of_works import caught, git, security
 from clerk_of_works.config import CONFIG_PATH, load
 from clerk_of_works.git import FileChange
 from tests.helpers import TempRepo
@@ -283,6 +283,245 @@ class RealSemgrepTests(unittest.TestCase):
             self.assertEqual((finding.rule, finding.severity), ("security-scan", "warn"))
             self.assertIn("(Semgrep exit code 7): ", finding.message)
             self.assertIn("missing.yml", finding.message)
+
+
+OWN_RULES = """rules:
+  - {id: own-eval, languages: [python], severity: ERROR, message: e, pattern: eval(...)}
+  - {id: own-src, languages: [python], severity: ERROR, message: s, pattern: run(...),
+     paths: {include: ["/src/*.py"]}}
+  - id: own-open
+    languages: [python]
+    severity: ERROR
+    message: open $S
+    patterns: [{pattern: open($X)}, {pattern-inside: "$S = ...\\n..."},
+      {pattern-not-inside: "check($X)\\n..."}]
+  - {id: own-text, languages: [regex], severity: ERROR, message: "t $1", pattern-regex: "zq (.*)"}
+"""
+
+
+@unittest.skipIf(shutil.which("semgrep") is None, "Semgrep is not installed")
+class OldVersionTests(unittest.TestCase):
+    """The scan of the old files judges as the scan of the new ones does."""
+
+    def _repo(self, files: dict[str, str], runs: str = "") -> TempRepo:
+        repo = self.enterContext(TempRepo())
+        repo.stage("rules/own.yml", OWN_RULES)
+        repo.stage(str(CONFIG_PATH), '[security]\nsemgrep_configs = ["rules/own.yml"]\n')
+        for name, text in files.items():
+            repo.stage(name, text)
+        if runs:
+            (repo.root / runs).chmod(0o755)
+            repo.git("add", "-A")
+        repo.git("commit", "-q", "-m", "before")
+        return repo
+
+    def _scan(self, repo: TempRepo) -> list[str]:
+        """The findings of the last commit."""
+        changes = git.collect(repo.root, "base", "HEAD~1")
+        return [f"{f.path}:{f.line}" for f in security.scan(load(repo.root), changes)]
+
+    def _lines(self, before: dict[str, str], after: dict[str, str]) -> list[str]:
+        repo = self._repo(before)
+        for name, text in after.items():
+            repo.stage(name, text)
+        repo.git("commit", "-q", "-m", "after")
+        return self._scan(repo)
+
+    def test_a_comment_that_hid_a_flaw_is_taken_out(self):
+        flaw = "x = eval(a)\n"
+        for comment in ("# nosemgrep", "# nosemgrep: rules.own-eval", "# nosemgrep: own-eval"):
+            with self.subTest(comment):
+                self.assertEqual(
+                    self._lines({"a.py": f"{comment}\n{flaw}"}, {"a.py": flaw}), ["a.py:1"]
+                )
+
+    def test_the_same_words_at_another_column_or_with_another_message(self):
+        old = "s = 1\ncheck(a)\nopen(b); open(a)\n"
+        self.assertEqual(
+            self._lines({"a.py": old}, {"a.py": old.replace("k(a)", "k(b)")}), ["a.py:3"]
+        )
+        old = "s = 1\nz = 1\nopen(b)\n"
+        self.assertEqual(
+            self._lines({"a.py": old}, {"a.py": old.replace("s =", "t =")}), ["a.py:3"]
+        )
+
+    def test_a_line_taken_out_beside_an_old_flaw(self):
+        old = "a = 1\nb = 1\nx = eval(b)\nc = 1\nd = 1\n"
+        for gone in ("b = 1\n", "c = 1\n"):
+            with self.subTest(gone):
+                self.assertEqual(self._lines({"a.py": old}, {"a.py": old.replace(gone, "")}), [])
+
+    def test_a_link_that_becomes_a_file(self):
+        repo = self._repo({})
+        (repo.root / "a.py").symlink_to("eval(real)")
+        repo.git("add", "-A")
+        repo.git("commit", "-q", "-m", "link")
+        (repo.root / "a.py").unlink()
+        (repo.root / "a.py").write_text("eval(real)", encoding="utf-8")
+        repo.git("add", "-A")
+        repo.git("commit", "-q", "-m", "file")
+        self.assertEqual(self._scan(repo), ["a.py:1"])
+
+    def test_an_old_flaw_in_an_executable_script(self):
+        repo = self._repo({"tool": "#!/usr/bin/env python3\nx = eval(a)\n"}, runs="tool")
+        (repo.root / "tool").write_text("#!/usr/bin/env python3\nx = eval(a)\nb = 1\n")
+        repo.git("commit", "-q", "-a", "-m", "after")
+        self.assertEqual(self._scan(repo), [])
+
+    def test_an_old_flaw_in_a_working_folder_with_windows_line_ends(self):
+        old = "# zq a\nb = 1\n"
+        repo = self._repo({".gitattributes": "*.py text eol=crlf\n", "a.py": old})
+        repo.stage("a.py", old + "c = 1\n")
+        repo.git("commit", "-q", "-m", "after")
+        (repo.root / "a.py").unlink()
+        repo.git("checkout", "--", "a.py")
+        self.assertIn(b"\r\n", (repo.root / "a.py").read_bytes())
+        self.assertEqual(self._scan(repo), [])
+
+    def test_no_script_the_scanner_passes_over_looks_clean(self):
+        flaw = "x = eval(a)\n"
+        starts = [
+            "env python3",
+            "python3\t-u",
+            "env -S A=1 python3",
+            "env -Spython3 -u",
+            "python3.11",
+        ]
+        starts += ["env -i python3", "a/" * 200 + "python3"]
+        files = {f"tool{n}": f"#!/usr/bin/{s}\n{flaw}" for n, s in enumerate(starts)}
+        files["latin"] = "#!/usr/bin/python3\n# coding: latin-1\n# caf\xe9\n" + flaw
+        repo = self._repo({})
+        for name, text in files.items():
+            (repo.root / name).write_bytes(text.encode("latin-1"))
+            (repo.root / name).chmod(0o755)
+        repo.git("add", "-A")
+        repo.git("commit", "-q", "-m", "after")
+        found = security.scan(load(repo.root), git.collect(repo.root, "base", "HEAD~1"))
+        read = {f.path for f in found if f.rule == "security-issue"}
+        named = {f.path: f.severity for f in found if f.rule == "security-scan"}
+        self.assertEqual(sorted([*read, *named]), sorted(files))  # each is one or the other
+        self.assertEqual(
+            named, {"tool1": "notice", "tool4": "notice", "tool6": "notice", "latin": "warn"}
+        )
+
+    def test_a_rule_for_some_folders_only(self):
+        old = "a = 1\nrun(a)\n"
+        files = {"src/a.py": old, "b.py": old}
+        self.assertEqual(self._lines(files, {name: "a = 2\nrun(a)\n" for name in files}), [])
+
+
+class TwoScansTests(unittest.TestCase):
+    """What the clerk asks of the scanner and makes of its reports, with a stand-in."""
+
+    def _scan(self, before: dict[str, bytes], after: dict[str, bytes | None], *reports):
+        """The findings, and the files each scan was given. A report of None is a failed scan."""
+        repo = self.enterContext(TempRepo())
+        for files in (before, after):
+            for name, data in files.items():
+                if data is None:
+                    (repo.root / name).unlink()
+                else:
+                    (repo.root / name).write_bytes(data)
+            repo.git("add", "-A")
+            repo.git("commit", "-q", "--allow-empty", "-m", "change")
+        left, given = list(reports), []
+
+        def run(cmd, **_):
+            given.append(cmd[cmd.index("--") + 1 :])
+            report = left.pop(0)
+            text = "" if report is None else json.dumps(report)
+            return subprocess.CompletedProcess(cmd, 2 if report is None else 0, text, "")
+
+        changes = git.collect(repo.root, "base", "HEAD~1")
+        return security.scan(load(repo.root), changes, run=run), given
+
+    def test_only_files_with_a_flaw_to_settle_are_scanned_again(self):
+        before = {"a.py": b"a\nb\n", "b.py": b"a\nb\n", "c.py": b"a\nb\n"}
+        after = dict.fromkeys(before, b"c\nb\n")
+        report = {"results": [_result("a.py", 1), _result("b.py", 2)]}
+        for old, last in (
+            ({"results": [_result("b.py", 2)]}, []),
+            ({"results": []}, [("b.py", 2, "security-issue")]),
+            (None, [("", 0, "security-scan")]),
+        ):
+            with self.subTest(old=old):
+                found, given = self._scan(before, after, report, old)
+                self.assertEqual(given, [["a.py", "b.py", "c.py"], ["b.py"]])
+                places = [(f.path, f.line, f.rule) for f in found]
+                self.assertEqual(places, [("a.py", 1, "security-issue"), *last])
+        self.assertIn(
+            "whether these flaws are new: b.py:2",
+            self._scan(before, after, report, None)[0][1].message,
+        )
+
+    def test_only_the_second_scan_names_a_rule_file_in_full(self):
+        repo = self.enterContext(TempRepo())
+        repo.write("own.yml", "rules: []\n")
+        repo.write(str(CONFIG_PATH), '[security]\nsemgrep_configs = ["own.yml", "p/x"]\n')
+        config = load(repo.root)
+        own = str((repo.root / "own.yml").resolve())
+        for args, rules in (((), "own.yml"), ((False,), "own.yml"), ((True,), own)):
+            with self.subTest(args):
+                cmd = security.command(config, ["a.py"], *args)
+                self.assertEqual(cmd[-6:], ["--config", rules, "--config", "p/x", "--", "a.py"])
+
+    def test_each_old_flaw_answers_for_one(self):
+        files = {"a.py": b"a\nb\n"}, {"a.py": b"c\nb\n"}
+        one = _result("a.py", 2)
+        self.assertEqual(
+            self._scan(*files, {"results": [one, one]}, {"results": [one, one]})[0], []
+        )
+        [_] = self._scan(*files, {"results": [one, one]}, {"results": [one]})[0]
+        [_] = self._scan(*files, {"results": [one]}, {"results": [one | {"check_id": "other"}]})[0]
+
+    def test_which_files_are_given(self):
+        png = b"\x89PNG\r\n\x1a\n\0" * 9
+        before = {
+            ".gitattributes": b"*.md binary\n", "old.png": png, "old.md": b"a\n" * 9,
+            "cut.py": b"a\nb\n", "cut.yml": b"a\nb\n", "text.md": b"a\n", "gone.py": b"g\n",
+        }  # fmt: skip
+        after = {
+            "old.png": None, "new.png": png, "old.md": None, "new.rst": b"a\n" * 9,
+            "cut.py": b"a\n", "cut.yml": b"a\n", "text.md": b"a\nb\n", "gone.py": None,
+        }  # fmt: skip
+        found, [given] = self._scan(before, after, {"results": []})
+        self.assertEqual((found, given), ([], ["cut.py", "cut.yml", "text.md"]))
+
+    def test_the_lines_that_were_not_read(self):
+        old = b"a\n" * 9
+
+        def error(*lines: int, key: str = "spans") -> dict:
+            spans = [{"start": {"line": n}, "end": {"line": n + 1}} for n in lines]
+            more = {"spans": spans} if key == "spans" else {"type": ["PartialParsing", spans]}
+            return {"message": "m", "path": "./a.py", **more}
+
+        rewrite = "rewrite those lines in a way the scanner can parse"
+        for name, new, errors, expected in (
+            ("the line after is taken out", old[:-2], [error(7)], ("warn", 7, rewrite)),
+            ("far from the edit", old[:-2], [error(2)], ("notice", 2, "")),
+            ("the second is edited", old[:-2] + b"b\n", [error(2), error(8)], ("warn", 8, rewrite)),
+            ("listed in its type", old[:-2] + b"b\n", [error(8, key="")], ("warn", 8, rewrite)),
+            (
+                "one has no lines",
+                old + b"b\n",
+                [error(2), error()],
+                ("warn", 0, "run the scan again"),
+            ),
+        ):
+            with self.subTest(name):
+                report = {"results": [], "errors": errors}
+                [f] = self._scan({"a.py": old}, {"a.py": new}, report)[0]
+                self.assertEqual((f.severity, f.line), expected[:2])
+                self.assertEqual(f.fix[: len(expected[2])], expected[2])
+
+    def test_an_odd_report_is_no_crash_and_hides_nothing(self):
+        files = {}, {"a.py": b"a\n"}
+        [f] = self._scan(*files, {"results": [1]})[0]
+        self.assertIn("its output was not a report", f.message)
+        [f] = self._scan(*files, {"results": [_result("a.py", 1) | {"extra": None}]})[0]
+        self.assertEqual((f.path, f.message), ("a.py", "sql-injection: "))
+        [f] = self._scan(*files, {"results": [_result("/elsewhere/b.py", 1)]})[0]
+        self.assertEqual(f.path, "/elsewhere/b.py")
 
 
 if __name__ == "__main__":
