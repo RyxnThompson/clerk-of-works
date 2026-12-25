@@ -100,10 +100,18 @@ Setting a project up is quiet too: `.venv/bin/clerk`, installed where there was 
 
 - The file is, letter for letter, what uv or pip writes there, and it can run.
 - It starts the Python beside it, in `.venv/bin`.
-- That Python leads to a compiled program outside the project whose name starts with `python`.
+- That Python, by the name `python` or `python3`, leads to a compiled program outside the project whose own name starts with `python`.
 - Neither the file, `.venv/bin` nor `.venv` is a link.
 
-This is asked again at each look, so a later change to the file, or to which Python it starts, is reported. Anything else at that place is reported as before, and so is any change to a file that was there when the session began, a reinstall included. Some ordinary set-ups are still reported: every one on Windows, where a good `clerk.exe` cannot be told from a bad one; one by an installer whose text the clerk does not know, such as a new version of uv or pip; and one with a copied Python (`venv --copies`).
+This is asked again at each look, so a later change that breaks one of these is reported. A change that breaks none of them is not, such as deleting the file again or pointing `python` at another compiled `python`. Any other file at that place is reported as before, and so is any change to a file that was there when the session began, a reinstall included.
+
+Some ordinary set-ups are still reported:
+
+- Every one on Windows, where a good `clerk.exe` cannot be told from a bad one.
+- One by an installer whose text the clerk does not know, such as a new version of uv or pip.
+- One whose file names its Python another way, such as `python3.11`. pip does this in a `.venv` made by `python3.11 -m venv`.
+- One in a project whose path has a space, unless uv made it, or one with other letters than plain English ones, if the installer puts that path in the first line.
+- One with a copied Python (`venv --copies`), or with PyPy.
 
 It does not see:
 

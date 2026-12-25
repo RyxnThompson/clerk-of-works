@@ -13,6 +13,7 @@ import json
 import os
 import re
 import stat
+import sys
 import tempfile
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
@@ -79,8 +80,9 @@ _PIP_LONG = "#!/bin/sh\n'''exec' {python} \"$0\" \"$@\"\n' '''\n"
 _FIRST_LINE = 127  # bytes, with "#!" and the line end: some systems cut a longer one
 _PLAIN = re.compile(r"[A-Za-z0-9_@%+=:,./-]+")
 _QUOTABLE = re.compile(r"[^'\\\r\n]+")
-# How a compiled program begins: on Linux, and two kinds on macOS.
-_COMPILED = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+# How a compiled program begins here. A shell may run a file that begins in another way as a script.
+_ON_MACOS = (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+_COMPILED = _ON_MACOS if sys.platform == "darwin" else (b"\x7fELF",)
 
 
 @dataclass
@@ -363,13 +365,20 @@ def _real_python(path: Path, root: Path) -> bool:
     """Whether ``path`` leads to what looks like an installed Python: a compiled program of that
     name, outside the project. What it then loads is not looked at."""
     try:
-        program = path.resolve(strict=True)
-        # A pipe is never opened: it would keep the hook waiting for ever.
-        if not stat.S_ISREG(program.stat().st_mode) or not os.access(program, os.X_OK):
+        # ``path`` itself is asked, since the system follows fewer links than ``resolve`` does. A
+        # pipe is never opened: it would keep the hook waiting for ever.
+        if not stat.S_ISREG(path.stat().st_mode) or not os.access(path, os.X_OK):
             return False
+        hop = str(path)
+        while os.path.islink(hop):
+            hop = os.path.join(os.path.dirname(hop), os.readlink(hop))
+            # /proc/self/exe is this Python here, and another program for whoever starts the file.
+            if f"{os.path.realpath(os.path.dirname(hop))}/".startswith(("/proc/", "/dev/")):
+                return False
+        program = path.resolve(strict=True)
         if not program.name.startswith("python") or _within(program, root):
             return False
-        with program.open("rb") as file:
+        with path.open("rb") as file:
             return file.read(4) in _COMPILED
     except (OSError, RuntimeError):  # RuntimeError: a link to itself, before Python 3.13
         return False
