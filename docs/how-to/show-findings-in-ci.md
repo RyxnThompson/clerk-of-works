@@ -51,7 +51,7 @@ clerk check --base origin/main --format junit > clerk.xml
 
 ## Make warnings fail pull requests
 
-New projects get `ci_fail_on = "warn"` under `[checks]`: in CI, warnings fail a pull request too, but only for lines the change adds, so existing code never blocks anyone, while local commits stay gentle. Set it to `"block"` if only blocking findings should fail, or set `fail_on = "warn"` to apply it everywhere, including commits and the agent's stop guard. See [What fails a check](../reference/configuration.md#what-fails-a-check) for how the clerk detects CI.
+New projects get `ci_fail_on = "warn"` under `[checks]`: in CI, warnings fail a pull request too, but only for lines the change adds, so existing code never blocks anyone, while local commits stay gentle. The warnings of `clerk scan` count too. Set it to `"block"` if only blocking findings should fail, or set `fail_on = "warn"` to apply it everywhere, including commits and the agent's stop guard. See [What fails a check](../reference/configuration.md#what-fails-a-check) for how the clerk detects CI.
 
 ## Run your own linters
 
