@@ -1,0 +1,18 @@
+# What a round that only brought main in need not run again. Every name of a check or of a file is
+# here, so another platform changes this file. The rule is in evidence_carry.py.
+
+# Steps whose result is kept from the commit it was measured on.
+carried = ["mutation"]
+
+# Path patterns: what defines the checks. A branch that changes one of these runs every step.
+defining = [
+    ".github/**", ".mise/**", "mise/**", ".config/mise/**", ".config/mise.toml",
+    "mise.toml", ".mise.toml", "mise.*.toml", ".mise.*.toml",
+    ".tool-versions", ".python-version", "pyproject.toml", "uv.lock", "uv.toml",
+    ".coveragerc", "setup.cfg", "tox.ini", "tools/run_tests.py",
+]
+
+# Gates that are left to CI, each with the checks that show it. Main requires all of them.
+[ci]
+test = ["test (3.11)", "test (3.12)", "test (3.13)", "windows"]
+coverage = ["clerk"]

@@ -3,6 +3,7 @@
 Each step is one call and keeps its result inside the repository's git folder. The text is put
 together from what was kept. It posts nothing. The steps themselves are in evidence_steps.py,
 and `compare`, which reads a pull request, is in evidence_compare.py.
+What `carry` may keep from an earlier commit is decided in evidence_carry.py.
 Run it with: python3 -m tools.loop.evidence --help
 """
 
@@ -21,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from tools.loop import cli, wait
+from tools.loop import evidence_carry as carrying
 from tools.loop import evidence_compare as comparison
 from tools.loop import evidence_steps as steps
 
@@ -40,6 +42,7 @@ FIELDS = (
 GIVEN = ("issue", "pr", "round", "brief")
 REFUSED, INTERRUPTED = 2, 130
 PASSED = ("pass", "ran")  # "ran": the step has no verdict of its own, so it says what it found
+NOT_RUN = (carrying.CI, carrying.CARRIED)  # `carry` kept it: the step did not run on this commit
 NOT_PROOF = "This was measured on the author's machine and is not proof."
 LONG = " and ".join(f"{s} for {name}" for name, s in steps.LIMITS.items() if s > steps.SHORT)
 HELP = f"""\
@@ -48,7 +51,9 @@ when its time is up: {steps.SHORT} seconds, but {LONG}.
 Those take longer than the 10 minutes a call in the foreground may last: run them in the background.
 A step that passed is not run again for the same commit and merge base, except catches.
 A step exits 0 only if it passed, and `text` only if every step did.
-`compare` runs no step: it says whether a pull request's block matches what was kept."""
+`compare` runs no step: it says whether a pull request's block matches what was kept.
+`carry` runs no step: after a round that only brought main in, it leaves coverage to CI and keeps
+the result of mutation from the commit it was measured on."""
 
 
 class Refused(Exception):
@@ -105,7 +110,7 @@ def _well_formed(record: object) -> bool:
         return False
     if any(type(record.get(key)) is not type(value) for key, value in shape.items()):
         return False
-    return record["passed"] == (record["result"] in PASSED) and all(
+    return record["passed"] == (record["result"] in (*PASSED, *NOT_RUN)) and all(
         isinstance(value, str) for value in record["facts"].values()
     )
 
@@ -147,6 +152,48 @@ def _measure(branch: steps.Branch, name: str) -> steps.Outcome:
     if (now.commit, now.base) != (branch.commit, branch.base):
         return steps.Outcome(False, name, "", "the commit or its merge base changed meanwhile")
     return outcome
+
+
+# endregion
+# region Carry
+
+
+def carry(branch: steps.Branch, source: str) -> str:
+    """Keep for this commit what was measured on `source`: everything it may, or nothing."""
+    _drop_carried(branch)
+    names = carrying.settings()
+    if why := carrying.objection(names, branch.root, source, branch.commit, branch.base):
+        raise Refused(why)
+    there = git.merge_base(branch.root, "origin/main", source)
+    earlier = replace(branch, commit=source, base=there)
+    kept = {name: _kept(earlier, name) for name in ("coverage", *names.carried)}
+    for name, record in kept.items():
+        if not record["passed"]:
+            raise Refused(f"{name} did not pass on {source}: {_cell(_said(record))}")
+        if record["result"] in NOT_RUN:
+            raise Refused(
+                f"{name} did not run on {source}: carry from {record['facts'].get('source')}"
+            )
+    for name in names.carried:
+        facts = {"source": source, "carried": names.field(source)}
+        why = f"from {source}: {_said(kept[name])}"
+        kept[name] |= {"result": carrying.CARRIED, "why": why, "facts": kept[name]["facts"] | facts}
+    why = f"left to CI, as only main was added since {source}"
+    left = steps.Outcome(True, "", "", why, {"source": source, "test": carrying.CI})
+    kept["coverage"] = _record(carrying.CI, outcome=left)
+    try:
+        for name, record in kept.items():
+            _keep(branch, name, record)
+    except BaseException:
+        _drop_carried(branch)
+        raise
+    return f"ci: {', '.join(sorted(names.ci))}\ncarried: {names.field(source)}\n"
+
+
+def _drop_carried(branch: steps.Branch) -> None:
+    for name in steps.STEPS:
+        if _kept(branch, name)["result"] in NOT_RUN:
+            _file(branch, name).unlink()
 
 
 # endregion
@@ -205,7 +252,9 @@ def _measured(records: dict[str, dict]) -> tuple[dict[str, str], dict[str, str]]
         facts |= {k: v for k, v in record["facts"].items() if k != "fails-on-main" or trusted}
     gates = {"test": facts.get("test", FILL)}
     for name in ("lint", "check-branch", "evals", "coverage"):
-        gates[name] = {"pass": "pass", "FAIL": "fail"}.get(records[name]["result"], FILL)
+        gates[name] = {"pass": "pass", "FAIL": "fail", "ci": "ci"}.get(
+            records[name]["result"], FILL
+        )
     return gates, facts
 
 
@@ -216,7 +265,9 @@ def _block(branch: steps.Branch, records: dict[str, dict], given: dict[str, str]
     fields["measured"] = branch.commit
     fields["tokens"] = "in the tokens comment"  # tokens.py counts them
     fields["gates"] = " ".join(f"{name}={result}" for name, result in gates.items())
-    fields |= {name: facts[name] for name in ("fails-on-main", "catches") if name in facts}
+    fields |= {
+        name: facts[name] for name in ("fails-on-main", "catches", "carried") if name in facts
+    }
     lines = [f"{name}: {value}" for name, value in fields.items()]
     return "\n".join(["```loop-report", *lines, "```"])
 
@@ -230,10 +281,12 @@ def compare(branch: steps.Branch, repository: str, pull: str) -> tuple[str, bool
     records = {name: _kept(branch, name) for name in steps.STEPS}
     gates, facts = _measured(records)
     here = comparison.Measured(
+        root=branch.root,
         commit=branch.commit,
         base=branch.base,
         gates=gates,
         fails_on_main=facts.get("fails-on-main", ""),
+        carried=facts.get("carried", ""),
         said={name: _said(record) for name, record in records.items()},
     )
     clock = lambda: datetime.now(UTC)  # noqa: E731
@@ -271,6 +324,9 @@ def _parser() -> argparse.ArgumentParser:
         step = calls.add_parser(name, parents=[shared], help=f"run and keep the {name} step")
         limit = steps.LIMITS[name]
         step.add_argument("--limit", type=float, default=limit, help="seconds, default %(default)s")
+    kept = calls.add_parser("carry", parents=[shared], help="keep what only main's move left true")
+    said = "the full id of the newest commit on which every step ran"
+    kept.add_argument("--from", dest="source", required=True, help=said)
     text = calls.add_parser("text", parents=[shared], help="write the text from what was kept")
     for name in ("issue", "round"):
         text.add_argument(f"--{name}", type=_whole, required=True)
@@ -310,6 +366,8 @@ def main(arguments: list[str] | None = None) -> int:
             if options.call == "text":
                 given = {name: getattr(options, name) or FILL for name in GIVEN}
                 text, passed = write_text(branch, given)
+            elif options.call == "carry":
+                text, passed = carry(branch, options.source), True
             elif options.call == "compare":
                 text, passed = compare(branch, options.repo, options.pull)
             else:
@@ -318,8 +376,9 @@ def main(arguments: list[str] | None = None) -> int:
                     f"{record['output']}\n{options.call}: {_said(record)}\n",
                     record["passed"],
                 )
-    except (Refused, comparison.Refused, git.GitError, OSError) as error:
-        sys.stderr.write(f"evidence: refused: {error}\n")
+    except (Refused, comparison.Refused, carrying.CannotCarry, git.GitError, OSError) as error:
+        nothing = carrying.NOTHING if options.call == "carry" else ""
+        sys.stderr.write(f"evidence: refused: {nothing}{error}\n")
         return REFUSED
     except KeyboardInterrupt as error:
         said = f"{options.call} was interrupted, so it has no result{steps.noted(error)}"
