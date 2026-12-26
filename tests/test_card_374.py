@@ -216,6 +216,9 @@ class CardTests(unittest.TestCase):
             with self.subTest(other):
                 world = World(chosen=settings(ONE, other))
                 self.assert_refused("N1", (TWICE,), self.start(world))
+                for role, own in (("planner", ONE), ("reviewer", other)):
+                    said = self.asked("N1", NO, world, role, world.brief(role, 9), own)
+                    self.assertEqual(TWICE, said, "N1: a pasted brief's session is refused too")
                 world = World(chosen=settings(ONE, other, "none"))
                 said = self.assert_starts("N1, allowed", self.start(world))
                 self.assertIn(ONE_MODEL, said["body"], "N1: the record says it")
@@ -223,6 +226,9 @@ class CardTests(unittest.TestCase):
                     "N1, a brief", YES, world, "challenger", world.brief("challenger", 9), other
                 )
                 self.assertIn(ONE_MODEL, own, "N1: a pasted brief's session is told")
+                record = str(self.record(world, line="N1")["id"])
+                own = self.asked("N1, a start record", YES, world, "engineer", record, ONE)
+                self.assertIn(ONE_MODEL, own, "N1: a build's session is told")
         with self.subTest("the same maker"):
             world = World(chosen=settings(ONE, "openai/gpt-7", "maker"))
             self.assert_refused("N1", (MAKER,), self.start(world))
@@ -333,7 +339,9 @@ class CardTests(unittest.TestCase):
             "empty": good.replace(ONE, ""),
             "no text": good.replace(f'"{ONE}"', "6"),
             "a list": good.replace(f'"{ONE}"', f'["{ONE}"]'),
-            "a name that moves": good.replace(ONE, "openai/gpt-latest"),
+            "a name that moves": good.replace(ONE, "openai/gpt-6-latest"),
+            "no number": good.replace(ONE, "maker/big-model"),
+            "a number first": good.replace(ONE, "maker/6-big"),
             "another word": good.replace('apart = "model"', 'apart = "off"'),
             "no word": good.replace('apart = "model"\n', ""),
             "one more key": "level = 1\n" + good,
@@ -341,6 +349,10 @@ class CardTests(unittest.TestCase):
             with self.subTest(name):
                 world = World(chosen=chosen)
                 self.assert_refused("N2", (UNUSABLE,), self.start(world))
+                if chosen:  # with no file at all, a card from before it names its own
+                    world = World(cards.CARD_TEXT, chosen)
+                    said = self.start(world, model=cards.OPUS)
+                    self.assert_refused("N2, a card with its own names", (UNUSABLE,), said)
                 said = self.asked("N2", NO, world, "engineer", world.brief("engineer", 9), ONE)
                 self.assertTrue(said.startswith(UNUSABLE), f"N2: {said}")
         with self.subTest("he is told"):
@@ -355,7 +367,7 @@ class CardTests(unittest.TestCase):
     @until_built
     @posix_only
     def test_n3_no_name_on_a_card_or_from_a_session_gets_past_the_settings(self):
-        for name in ("openai/gpt-7", "openai/gpt-6", "host/codex-6", "openai/gpt-6-codex-mini"):
+        for name in ("openai/gpt-7", "openai/gpt-6", "host/my-gpt-6-codex", "x/gpt-6-codex-mini"):
             with self.subTest(card=name):
                 card = ASKS.replace("engineer: settings", f"engineer: {name}")
                 said = self.start(World(card), model=name)
@@ -364,7 +376,7 @@ class CardTests(unittest.TestCase):
         for name in (
             "codex",
             "the best one there is",
-            "host/gpt-latest",
+            "host/gpt-6-latest",
             "x/auto",
             "x/" + "a1" * 50,
         ):
@@ -389,6 +401,12 @@ class CardTests(unittest.TestCase):
         self.assertEqual([ONE, TWO], self.chosen(said), "N4: as at the merge, for both roles")
         self.assert_says("N4", cards.GO_ON, self.run_it(world, "still", str(record["id"])))
         self.assert_refused("N4", (cards.OTHER_MODEL,), self.start(world, "reviewer", ONE))
+        with self.subTest("a later change with an older date, as a merge commit can bring"):
+            older = World()
+            older.later(swapped)
+            older.data["dates"][cards.LATER] = older.at(-60)
+            said = self.assert_starts("N4", self.start(older))
+            self.assertEqual([ONE, TWO], self.chosen(said), "N4: the merge's own file")
         old, new = world.brief("planner", 30), world.brief("planner", 90)
         self.asked("N4, a brief from before", YES, world, "planner", old, ONE)
         self.asked("N4, a brief from before", NO, world, "planner", old, TWO)
