@@ -29,6 +29,8 @@ def check(desk: Desk, options: argparse.Namespace) -> tuple[str, str]:
     own = rules.model_of(options.model)
     if own is None or own != rules.model_of(pair[role]):
         found.insert(0, f"not the model chosen for the {role} ({pair[role]})")
+    if None in map(rules.model_of, pair.values()):
+        found.append("the start record does not name both models")
     if found:
         return "no:", "; ".join(found)
     said = ", ".join(f"{one} {name}" for one, name in pair.items())

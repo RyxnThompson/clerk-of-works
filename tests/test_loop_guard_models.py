@@ -3,8 +3,12 @@
 import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest import mock
 
-from tools.loop_guard import roles, rules
+from tools.loop import roles as session
+from tools.loop import start, tokens
+from tools.loop_guard import guard, roles, rules
 
 from tests.test_loop_guard_rules import CONFIG, decide, report_body, review_body, series, without
 
@@ -103,7 +107,7 @@ class ModelNoteTests(unittest.TestCase):
             "gpt-6-",
             "6-codex",
             "g\u212apt-6",
-            "x/" + "a1" * 50,
+            "x/" + "a1" * 49 + "a",
         ):
             with self.subTest(value):
                 self.assertIsNone(rules.model_of(value))
@@ -254,6 +258,7 @@ class SettingsTests(unittest.TestCase):
             ("model", FABLE_ID, []),
             ("maker", OPUS_ID, [roles.SAME_MODEL, roles.SAME_MAKER]),
             ("maker", "host/eu.Anthropic.other-1", [roles.SAME_MAKER]),
+            ("maker", "host/us-gov.anthropic.other-1-v1:0", [roles.SAME_MAKER]),
             ("maker", "openai/gpt-6", []),
             ("none", OPUS_ID, []),
         ):
@@ -290,6 +295,68 @@ class SettingsTests(unittest.TestCase):
             for kind, role in (("loop-report", "engineer"), ("loop-review", "reviewer"))
         ]
         self.assertEqual(wanted, roles.notes(blocks, roles.Unusable("x"), lambda block: ""))
+
+    def test_a_stranger_s_record_chooses_nothing(self):
+        text = "**brief-264-engineer-start-abc**\n\n```loop-start\nengineer: x/other-9\n```\n"
+        link = "https://github.com/a/b/issues/264#issuecomment-7"
+        blocks = {"loop-report": {"model": "other-9", "brief": link}}
+        for author, count in ((CONFIG.agent_authors[0], 0), ("stranger", 1)):
+            with self.subTest(author):
+                brief = rules.Entry(author, OPENED, text)
+                notes = guard.model_notes(blocks, CONFIG, {7: brief}.get)
+                self.assertEqual(count, len(notes))
+
+    def test_an_older_pull_request_has_no_models_to_judge(self):
+        for opened, kinds in ((OPENED, 2), (OPENED.replace(day=22), 0)):
+            with self.subTest(opened):
+                pull = series(review(), body=report(), created_at=opened)
+                self.assertEqual(kinds, len(decide(pull).blocks))
+
+    def test_a_card_s_own_name_for_either_role_must_be_the_settings_one(self):
+        chosen = roles.load(settings())
+        plain = {"engineer": "settings", "reviewer": "settings"}
+        for named, reasons in (
+            ({}, []),
+            ({"engineer": OPUS, "reviewer": FABLE}, []),
+            ({"engineer": "openai/gpt-7"}, ["not the settings' model"]),
+            ({"reviewer": "openai/gpt-7"}, ["not the settings' model"]),
+        ):
+            with self.subTest(named):
+                desk = SimpleNamespace(roles_in={"m": chosen}.get)
+                card = SimpleNamespace(block=plain | named, desk=desk, merge="m")
+                found = start.Card.models.func(card)
+                self.assertEqual((chosen.pair("engineer"), reasons), found)
+
+    def test_a_session_hears_every_reason(self):
+        def ask(own, text="**brief-264-engineer-r0**", **chosen):
+            comment = {"user": {"login": CONFIG.agent_authors[0]}, "body": text}
+            comment["created_at"] = "2026-12-26T00:00:00Z"
+            desk = SimpleNamespace(
+                records=SimpleNamespace(one=lambda what, path: comment),
+                config=CONFIG,
+                roles_as_of=lambda moment: roles.load(settings(**chosen)),
+            )
+            return session.check(desk, SimpleNamespace(role="engineer", brief=7, model=own))
+
+        self.assertEqual(("yes:", f"engineer {OPUS_ID}, reviewer {FABLE_ID}"), ask(OPUS))
+        both = f"not the model chosen for the engineer ({OPUS_ID}); {roles.SAME_MODEL}"
+        self.assertEqual(("no:", both), ask(FABLE, reviewer=OPUS_ID))
+        half = f"**brief-264-engineer-start-a**\n\n```loop-start\nengineer: {OPUS_ID}\n```\n"
+        self.assertEqual(("no:", "the start record does not name both models"), ask(OPUS, half))
+
+    def test_the_count_knows_every_form_of_a_chosen_name(self):
+        for name, shown in {
+            "acme/zeta-7[1m]": "zeta-7-1m",
+            "acme/eu.acme.zeta-7-v1:0": "eu-acme-zeta-7-v1-0",
+            "host/acme.zeta-7": "acme-zeta-7",
+        }.items():
+            chosen = roles.load(settings(engineer=name))
+            with (
+                self.subTest(name),
+                mock.patch.object(guard, "chosen_models", return_value=chosen),
+            ):
+                self.assertEqual(shown, tokens._chosen()["zeta-7"])
+                self.assertIsNotNone(rules.model_of(shown))
 
 
 if __name__ == "__main__":

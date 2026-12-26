@@ -108,7 +108,7 @@ _FROM_MAIN = re.compile(r"installed from main [0-9a-f]{7,40}")
 # maker in front, and a date, a host's own version or `[1m]` at the end, are no part of which it is.
 _MODEL = re.compile(
     r"(?:(?P<before>(?:[a-z0-9][a-z0-9 ._:-]*/)*[a-z0-9][a-z0-9 ._:-]*)/)?"
-    r"(?P<dotted>(?:[a-z]+\.){1,2}(?=[a-z]))?"
+    r"(?P<dotted>(?:[a-z][a-z-]*\.){1,2}(?=[a-z]))?"
     r"(?P<name>[a-z][a-z0-9 ._:-]*?)"
     r"(?:[-_. ]20[0-9]{2}-?[0-9]{2}-?[0-9]{2})?(?:-v[0-9]+:[0-9]+)?(?:\[1m\])?"
 )

@@ -72,8 +72,8 @@ def count(settings: dict, options: argparse.Namespace, now: datetime) -> tuple[R
     empty = replace(empty, session=hashlib.sha256(session.encode()).hexdigest()[:12])
     if not answers:
         return empty, "no numbers"
-    names = [*_chosen(), *settings["models"]]  # the list's own spelling wins
-    listed = {key: name for name in names if (key := rules.model_of(name))}
+    listed = {key: name for name in settings["models"] if (key := rules.model_of(name))}
+    listed = _chosen() | listed  # the list's own spelling wins
     models: Models = {}
     for model, _, numbers in answers:
         # A name is text from the session's files: only the list's own spelling is used.
@@ -84,12 +84,15 @@ def count(settings: dict, options: argparse.Namespace, now: datetime) -> tuple[R
     return replace(empty, start=start, complete="yes" if whole else "part", models=models), ""
 
 
-def _chosen() -> list[str]:
-    """The settings' models, as a record's key can hold them. Settings that cannot be used stop no
-    count."""
+def _chosen() -> dict[str, str]:
+    """The settings' models: which each is, and its name as a record's key can hold it. Settings
+    that cannot be used stop no count."""
     settings = guard.chosen_models()
     names = settings.models.values() if isinstance(settings, roles.Settings) else ()
-    return [re.sub("[^a-z0-9]", "-", name.lower().rpartition("/")[2]) for name in names]
+    return {
+        rules.model_of(name): re.sub("[^a-z0-9]", "-", name.lower().rpartition("/")[2]).strip("-")
+        for name in names
+    }
 
 
 def _join(into: Models, more: Models, how: Callable[[int, int], int]) -> None:
