@@ -995,6 +995,20 @@ class DraftTests(unittest.TestCase):
         )
         self.assertEqual(("main-check", "main"), (own.check, own.branch))
 
+    def test_what_the_readme_says_to_add_reads_the_cards_of_this_repository(self):
+        text = (FOLDER / "README.md").read_text(encoding="utf-8")
+        found = re.findall(r"(?ms)^   ```toml\n(.*?)^   ```$", text)
+        self.assertEqual(1, len(found), "the README has one block of settings to add")
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "config.toml"
+            file.write_text(card.SETTINGS + re.sub(r"(?m)^   ", "", found[0]), encoding="utf-8")
+            own = settings.load(file).cards
+        path = own.card.replace("{issue}", "398")
+        self.assertEqual("work/398/card.md", path)
+        self.assertTrue(settings.matches("tests/test_card_398.py", [own.own[1].format(issue=398)]))
+        entries = cards.listed((card.ROOT / path).read_text(encoding="utf-8"), own.block)
+        self.assertIn("tools/main_check/cards.py", entries)
+
     def test_mains_clerk_judges_in_the_changes_folder_and_nothing_else_runs_there(self):
         clerk = '"$GITHUB_WORKSPACE/.venv/bin/clerk"'
         path = 'PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH"'
