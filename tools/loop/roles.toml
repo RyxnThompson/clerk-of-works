@@ -1,0 +1,20 @@
+# Which model does which part of the loop's work.
+#
+# Only a person changes this file, and only the copy on main counts. A loop keeps the models that
+# stood when it began: a build those at its card's merge, any other loop those at its brief's time.
+# Whatever starts a role's sessions, such as a saved task, has a model of its own. Make the same
+# change there, or nothing starts.
+
+# How far apart the two models of a pair must be: planner and challenger, engineer and reviewer.
+#   "model"  two different models
+#   "maker"  two different models, from two different makers
+#   "none"   one model may do both. The issue and the pull request then say so
+apart = "model"
+
+# Each is maker/model, by its exact id. More may stand before the maker, such as a host. A name
+# needs a number, as one without can become another model unseen.
+[roles]
+planner = "anthropic/claude-opus-5-6"
+challenger = "anthropic/claude-fable-5-2"
+engineer = "anthropic/claude-opus-5-6"
+reviewer = "anthropic/claude-fable-5-2"

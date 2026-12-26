@@ -13,12 +13,14 @@ import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
 
-from tools.loop_guard import rules, turn
+from tools.loop_guard import roles, rules, turn
 from tools.loop_guard.history import Absent, History, Unreadable
 from tools.main_check import settings
 
@@ -112,6 +114,30 @@ class GitHub:
             return None
 
 
+def chosen_models() -> roles.Settings | roles.Unusable:
+    """The settings beside this file: main's, as the guard runs from main."""
+    try:
+        return roles.load((TOOLS.parent / roles.FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return roles.Unusable("it cannot be read")
+    except roles.Unusable as why:
+        return why
+
+
+def model_notes(
+    blocks: dict[str, rules.Fields],
+    config: rules.Config,
+    find_comment: Callable[[int], rules.Entry | None],
+) -> list[str]:
+    def brief(block: rules.Fields) -> str:
+        """The text of the block's brief, or nothing when it is no trusted account's."""
+        link = rules.LINK.fullmatch(block.get("brief", ""))
+        found = find_comment(int(link[3])) if link else None
+        return found.body if found and found.author in config.trusted_authors else ""
+
+    return roles.notes(blocks, chosen_models(), brief)
+
+
 def decider() -> settings.Settings:
     """The check that decides whether an approval counts, and the only app that can report it."""
     return settings.load(TOOLS / "main_check/config.toml")
@@ -144,7 +170,10 @@ def run(github: GitHub, number: int, config: rules.Config, dry_run: bool, shown:
     green = ci_green(counted, config.own_check, config.required_checks)
     pull = rules.pull_from_api(data, reviews, comments, green)
     history = History(github.get, data["base"]["ref"], lambda: github.clashes(number))
-    decision = rules.decide(pull, config, github.repository, github.find_comment, history)
+    find = cache(github.find_comment)
+    decision = rules.decide(pull, config, github.repository, find, history)
+    more = model_notes(decision.blocks, config, find)
+    decision = replace(decision, notes=(*decision.notes, *more))
     signs = None
     if shown:
         look = Look(github, config, data, reviews, comments, checks, pull, history)

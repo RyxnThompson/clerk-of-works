@@ -4,7 +4,7 @@
 
 | In `engineer.md` | In a plan |
 | --- | --- |
-| What the brief must supply | stays: all but its list of parts, which "The short brief" below gives. The models that plan and challenge must differ, as in a build. Tell Ryan and stop, as "How to stop" there says, only if the id, the `PLANNER:` line or the models are missing. Any other missing part you find yourself in step B, and say so in the pull request, but never make up a limit, a decision of Ryan's or a go-ahead. Without a go-ahead, ask Ryan for one before anything else |
+| What the brief must supply | stays: all but its list of parts, which "The short brief" below gives. In the command of step 2 your role is `planner`: [roles.toml](roles.toml) chooses the models that plan and challenge, as in a build. Tell Ryan and stop, as "How to stop" there says, only if the id or the `PLANNER:` line is missing. Any other missing part you find yourself in step B, and say so in the pull request, but never make up a limit, a decision of Ryan's or a go-ahead. Without a go-ahead, ask Ryan for one before anything else |
 | Step 1 | all of it: name the session `<n> PLAN planner`. If you have no tool for that, say so and carry on |
 | Step 4 | stays: all but `clerk task start`. The branch is the session's own. Then do steps A to C |
 | Step 5 | stays: all but two things. "At least one new test must fail on main" goes: your new tests carry `unittest.expectedFailure` as their mark, so give their number under `decisions:`, and `fails-on-main:` as the command prints it. A marked test counts as none there, so 0 is right, or 1 for a control that reads the card itself. "Never edit" goes for this card's own tests, as you write them. The work is steps D to G, and its planted faults are those of step F |
@@ -47,7 +47,7 @@ You add only `work/<n>/card.md` and the card's tests, `tests/test_card_<n>.py`. 
 - **At most three decisions,** each with its options, what each means for him, and your advice. Say that merging takes the advice. If more than three things get worse, group them or propose a split, and name each on the card: none is dropped in silence.
 - **Two lines there stand alone and exact,** because code reads them: `Start: when merged` and `Merge: Ryan`.
 - **The pull request's first line is exactly** `Refs #<n> (the card; nothing is built)`: from any other, the merge starts no build.
-- **Below `## For the engineer`, for the builder:** warn yourself at 40 lines, and never over 50. It starts with one `loop-build` block with five fields: `engineer:` and `reviewer:` (as maker/model, from the brief), `size:` (as `warn N, block N`), `first-line:` and `files:`, which names every file, the tests and `.clerk/state/<n>/` too. Then what must be true, the fixed words that the tests read, and the reason for each rule. Main will move, so name no line numbers.
+- **Below `## For the engineer`, for the builder:** warn yourself at 40 lines, and never over 50. It starts with one `loop-build` block with five fields: `engineer: settings` and `reviewer: settings` (the build then takes both models from `tools/loop/roles.toml`, as it stands at the card's merge), `size:` (as `warn N, block N`), `first-line:` and `files:`, which names every file, the tests and `.clerk/state/<n>/` too. Then what must be true, the fixed words that the tests read, and the reason for each rule. Main will move, so name no line numbers.
 - **If the work is more than one build can hold,** propose a split, as a decision for Ryan: the card holds the first part and names the rest as left out. The `first-line:` of a build that leaves part of the issue open starts `Refs`.
 - **If the build changes what an earlier card promised,** name each test of that card that it changes, say why, and give its new expected answer. The builder may edit no other.
 
@@ -65,7 +65,7 @@ Aim for 500 words. Leave no part out: write "none" under it. The rules above are
 
 PLANNER: issue #<n>, the card
 Instructions: tools/loop/planner.md on main
-Models: <maker/model> plans, <maker/model> challenges; <maker/model> builds, <maker/model> reviews
+Models: as tools/loop/roles.toml on main gives them
 
 ## Goal
 <what is wrong today, for whom, and what is true afterwards>

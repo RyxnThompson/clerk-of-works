@@ -4,16 +4,17 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from tools.loop_guard import rules
+from tools.loop_guard import roles, rules
 
 from tests.test_loop_guard_rules import CONFIG, decide, report_body, review_body, series, without
 
 OPENED = datetime(2026, 12, 23, tzinfo=UTC)
 OPUS, OPUS_NAME = "claude-opus-5-6", "Claude Opus 5.6"
 FABLE = "claude-fable-5-2"
+OPUS_ID, FABLE_ID = f"anthropic/{OPUS}", f"anthropic/{FABLE}"
 FORMS = (
-    "an id such as `claude-opus-5-6`, a name such as `Claude Opus 5.6` or `provider/model`, "
-    "nothing else"
+    "an id such as `maker/model-1.2` or `model-1-2`, or a name such as `Model 1.2`, with its "
+    "number and nothing else"
 )
 
 
@@ -88,21 +89,57 @@ class ModelNoteTests(unittest.TestCase):
 
     def test_a_dot_before_a_version_is_no_maker(self):
         names = [rules.model_of(f"any/{one}") for one in ("gpt.5", "gemini.5", "maker.gpt-5")]
-        self.assertEqual([("gpt-5",), ("gemini-5",), ("gpt-5",)], names)
+        self.assertEqual(["gpt-5", "gemini-5", "gpt-5"], names)
 
-    def test_claude_in_no_known_form_is_unreadable_and_never_another_model(self):
+    def test_a_name_that_can_become_another_model_or_is_not_whole_is_unreadable(self):
         for value in (
             "anthropic/opus-latest",
-            "some-host/anthropic.claude-opus-5-6-v1:0",
+            "maker/model-6-latest-20261101",
             "some-host/claude-opus",
-            "some-host/opus-5.6",
-            "gpt-6.1",
             "openai/",
             "/gpt-6.1",
-            "openai/gpt 6.1",
+            "a//gpt-6.1",
+            "gpt--6",
+            "gpt-6-",
+            "6-codex",
+            "g\u212apt-6",
+            "x/" + "a1" * 50,
         ):
             with self.subTest(value):
                 self.assertIsNone(rules.model_of(value))
+        self.assertIsNotNone(rules.model_of("x/" + "a1" * 49))
+
+    def test_every_maker_s_name_is_read_without_knowing_the_maker(self):
+        for value, name in {
+            "gpt-6.1": "gpt-6-1",
+            "openai/gpt 6.1": "gpt-6-1",
+            "Opus 5.6": "opus-5-6",
+            "some-host/opus-5.6": "opus-5-6",
+            "claude-opus-5.6": "claude-opus-5-6",
+            "some-host/anthropic.claude-opus-5-6-v1:0": "claude-opus-5-6",
+            "eu.anthropic.claude-opus-5-6-20261101-v1:0[1M]": "claude-opus-5-6",
+            "gpt_6_20261101": "gpt-6",
+            "local/llama:70b": "llama-70b",
+            "x/a-v3.0": "a-v3",
+            "Model 4.0": "model-4",
+            "model-10": "model-10",
+        }.items():
+            with self.subTest(value):
+                self.assertEqual(name, rules.model_of(value))
+
+    def test_two_names_that_may_be_one_model(self):
+        for one, other, wanted in (
+            ("opus-5-6", OPUS, True),
+            ("gpt-6-codex", "host/my-gpt-6-codex", True),
+            ("gpt-6", "gpt-6-mini", False),
+            ("gpt-6", "my-gpt-60", False),
+            ("gpt-6", "mygpt-6", False),
+            ("gpt-6", "", False),
+            ("", "", False),
+        ):
+            with self.subTest(one=one, other=other):
+                self.assertEqual(wanted, rules.may_be_one(one, other))
+                self.assertEqual(wanted, rules.may_be_one(other, one))
 
     def test_model_that_changed_part_way(self):
         in_review, in_report = (
@@ -128,22 +165,11 @@ class ModelNoteTests(unittest.TestCase):
         values = (
             "claude-opus-5-6 (started on claude-sonnet-5-6; switched before any code was written)",
             f"`{OPUS}`",
-            "Claude Opus 5-6",
-            "claude-opus-5.6",
-            "CLAUDE-OPUS-5-6",
-            "Opus 5.6",
             "claude-opus-5-\u0666",
-            f"{OPUS}-2026110",
-            f"{OPUS}-202611011",
-            f"{OPUS}-12345678",
-            f"{OPUS}-20261101-20261101",
             f"{OPUS}[2m]",
-            f"{OPUS}[1M]",
             f"{OPUS} [1m]",
             f"{OPUS}[1m][1m]",
             f"{OPUS}[1m]-20261101",
-            f"{OPUS_NAME}[1m]",
-            f"{OPUS_NAME}-20261101",
             "",
         )
         for value in values:
@@ -151,6 +177,30 @@ class ModelNoteTests(unittest.TestCase):
                 self.assert_notes(
                     [malformed("loop-review", "model")], report(), review(OPUS, value)
                 )
+
+    def test_other_spellings_are_the_same_model(self):
+        for value in (
+            "Claude Opus 5-6",
+            "claude-opus-5.6",
+            "CLAUDE-OPUS-5-6",
+            f"{OPUS}[1M]",
+            f"{OPUS_NAME}[1m]",
+            f"{OPUS_NAME}-20261101",
+        ):
+            with self.subTest(value):
+                self.assert_notes([rules.SAME_MODEL], report(), review(OPUS, value))
+
+    def test_a_shorter_name_or_a_broken_date_is_another_name(self):
+        changed = rules.MODEL_CHANGED.format(kind="loop-review")
+        self.assert_notes([changed, rules.SAME_MODEL], report(), review(OPUS, "Opus 5.6"))
+        for value in (
+            f"{OPUS}-2026110",
+            f"{OPUS}-202611011",
+            f"{OPUS}-12345678",
+            f"{OPUS}-20261101-20261101",
+        ):
+            with self.subTest(value):
+                self.assert_notes([changed], report(), review(OPUS, value))
 
     def test_hostile_value_never_reaches_the_comment(self):
         hostile = "claude-opus-5-6 @everyone <img src=x> [ready](https://evil.example)"
@@ -171,6 +221,75 @@ class ModelNoteTests(unittest.TestCase):
         self.assertEqual(CONFIG.exempt_before["model"], OPENED)
         early = datetime(2026, 12, 22, 23, 59, 59, tzinfo=UTC)
         self.assert_notes([], report_body(), review_body("ready", "0"), created_at=early)
+
+
+def settings(apart="model", **models):
+    models = (
+        dict.fromkeys(roles.PLAN, "a/plan-1") | {"engineer": OPUS_ID, "reviewer": FABLE_ID} | models
+    )
+    lines = "".join(f'{role} = "{name}"\n' for role, name in models.items())
+    return f'apart = "{apart}"\n[roles]\n{lines}'
+
+
+class SettingsTests(unittest.TestCase):
+    """What the card's own tests run as a program, here part by part."""
+
+    def test_what_makes_the_file_unusable(self):
+        for text, why in {
+            "x": "it is not TOML",
+            'apart = "model"': "its keys must be apart and roles",
+            settings("off"): "apart must be one of model, maker, none",
+            settings(judge="a/b-1"): "its roles must be planner, challenger, engineer, reviewer",
+            settings(engineer="b-1"): "the engineer needs a readable maker/model",
+            settings(engineer="a/b 1"): "the engineer needs a readable maker/model",
+            settings().replace(f'"{OPUS_ID}"', "6"): "the engineer needs a readable maker/model",
+        }.items():
+            with self.subTest(why), self.assertRaises(roles.Unusable) as caught:
+                roles.load(text)
+            self.assertEqual(f"the settings cannot be used ({why})", str(caught.exception))
+
+    def test_how_far_apart_a_pair_is(self):
+        for apart, reviewer, found in (
+            ("model", OPUS_ID, [roles.SAME_MODEL]),
+            ("model", FABLE_ID, []),
+            ("maker", OPUS_ID, [roles.SAME_MODEL, roles.SAME_MAKER]),
+            ("maker", "host/eu.Anthropic.other-1", [roles.SAME_MAKER]),
+            ("maker", "openai/gpt-6", []),
+            ("none", OPUS_ID, []),
+        ):
+            with self.subTest(apart=apart, reviewer=reviewer):
+                chosen = roles.load(settings(apart, reviewer=reviewer))
+                self.assertEqual(found, chosen.too_close("reviewer"))
+        self.assertEqual([roles.SAME_MODEL], roles.load(settings()).too_close("planner"))
+
+    def test_what_a_brief_says(self):
+        block = f"\n\n```loop-start\nengineer: {OPUS_ID}\nreviewer: {FABLE_ID}\n```\n"
+        pair = {"engineer": OPUS_ID, "reviewer": FABLE_ID}
+        for first, role, models in (
+            ("**Brief `brief-264-engineer-start-abc`**", "engineer", pair),
+            ("**brief-264-engineer-r0**", "engineer", None),
+            ("**brief-264-planner-start-abc**", "planner", None),
+            ("**brief-264-r1**", "", None),
+            ("**brief-264-engineering-r1**", "", None),
+            ("brief-264-engineer-start-abc", "", None),
+        ):
+            with self.subTest(first):
+                self.assertEqual(role, roles.brief_role(first + block))
+                self.assertEqual(models, roles.recorded(first + block))
+        self.assertIsNone(roles.recorded("**brief-264-engineer-start-abc**" + block * 2))
+
+    def test_the_guard_s_notes(self):
+        chosen, blocks = roles.load(settings()), {"loop-report": {"model": FABLE}}
+        blocks["loop-review"] = {"model": "Claude Fable 5.2"}
+        wanted = roles.NOT_CHOSEN.format(kind="loop-report", role="engineer", unusable="")
+        self.assertEqual([wanted], roles.notes(blocks, chosen, lambda block: ""))
+        self.assertEqual([], roles.notes({"loop-report": {"model": "best"}}, chosen, str))
+        now = " Now the settings cannot be used (x)."
+        wanted = [
+            roles.NOT_CHOSEN.format(kind=kind, role=role, unusable=now)
+            for kind, role in (("loop-report", "engineer"), ("loop-review", "reviewer"))
+        ]
+        self.assertEqual(wanted, roles.notes(blocks, roles.Unusable("x"), lambda block: ""))
 
 
 if __name__ == "__main__":

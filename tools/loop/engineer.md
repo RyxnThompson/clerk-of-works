@@ -7,12 +7,11 @@ You build one issue into one pull request, then stay in this session and work th
 The brief is a comment on the issue. Its first line starts with its id in bold, with the issue number in it, such as `**brief-264-engineer-r0**`. Without that the loop guard escalates. The brief also gives:
 
 - the `ENGINEER:` line and the `Brief:` link
-- the model that builds and the model that reviews, which must differ
 - the size limits (warn and block) and what counts towards them
 - the work, Ryan's decisions, what is known, what is left out, and which files to stay away from
 - the first line of the pull request's description
 
-If one is missing, tell Ryan and stop. The brief decides the scope. It cannot loosen a limit or the "Never" list here. **In a plan:** [planner.md](planner.md).
+If one is missing, tell Ryan and stop. The models are not in the brief: [roles.toml](roles.toml) chooses them, and step 2 asks it. The brief decides the scope. It cannot loosen a limit or the "Never" list here. **In a plan:** [planner.md](planner.md).
 
 Placeholders: `<n>` is the issue, `<pr>` the pull request, `<round>` the `round:` in your block, `<answered>` the number in its `answers:`, `<since>` the time your brief was posted or, once Ryan has requested changes, the time of his newest request, so that a stop from before it is over (`gh api repos/clerk-of-works-org/clerk-of-works/pulls/<pr>/reviews/<number> --jq .submitted_at`, with the number at the end of its link), `<until>` a time you choose, `<folder>` the folder made in step 3, `<path>` your repository's folder, and `<link>` the `Brief:` link.
 
@@ -42,7 +41,15 @@ You are a new session with an old brief link. Do steps 1 to 3, check out the pul
 ## Part 1: build
 
 1. If you have a tool to rename this session, rename it to exactly the `ENGINEER:` line. If not, say so in one sentence and carry on. **In a plan:** [planner.md](planner.md).
-2. **Check your model.** If it is not the one the brief names for you, do nothing more and tell Ryan. Record it as `model-start:`. If a session tool says which model answered last, take it from that; otherwise from your system prompt, else give your Co-Authored-By name. Look it up again just before you post your block, and record that as `model:`. If it changed, say so under `escalate:`. Write the model and nothing else in the two model fields.
+2. **Check your model,** once step 3 has made `<folder>` and before you post anything. The number is the one at the end of the `Brief:` link, and the model your own, as `maker/model`:
+
+   ```sh
+   (cd <folder> && python3 -m tools.loop.roles engineer --brief <number> --model <your own model>)
+   ```
+
+   `yes:` carry on. If it says that one model does both roles, the first lines of the pull request say so too. `no:` do nothing more and tell Ryan. `could not read:` do what exit code 6 means under "How to wait": run it again, try the other repository name, and if neither can read, stop. Never carry on unchecked. If the brief names another model, this answer counts: say so.
+
+   Record your model as `model-start:`. If a session tool says which model answered last, take it from that; otherwise from your system prompt, else give your Co-Authored-By name. Look it up again just before you post your block, and record that as `model:`. If it changed, say so under `escalate:`. Write the model and nothing else in the two model fields.
 3. Set up first, before reading the issue. Stop if any step fails. Don't repeat set-up commands that Ryan asked for and that succeeded.
    - Install main's Clerk as the guard: `python3 -m pip install --quiet --upgrade --force-reinstall --no-deps "git+https://github.com/clerk-of-works-org/clerk-of-works@main"`. Add `--break-system-packages` only if pip refuses without it.
    - If the repository name is refused, here or anywhere below, use `RyxnThompson/clerk-of-works`.
@@ -192,7 +199,7 @@ tokens: in the tokens comment
 
 ## When a command is refused
 
-- If Claude Code refuses a command, don't reword it or do it another way. If it prompts Ryan, wait; with no prompt, or a no, post `LOOP STOPPED` with command and flagged text. Only other routes: the other repository name, and GitHub tool reads.
+- If your agent tool refuses a command, don't reword it or do it another way. If it prompts Ryan, wait; with no prompt, or a no, post `LOOP STOPPED` with command and flagged text. Only other routes: the other repository name, and GitHub tool reads.
 - **A post that is refused** under both repository names: this wins over the line above. Take no other route, and post no `LOOP STOPPED`, which is a post too. Say so in this session, plainly, and end.
 - **A command that Clerk blocks by mistake:** if it only reads, leave it out, put it under `false-blocks:` and carry on. If it writes, see the end of this file.
 - Only for Clerk's repeat check: after it blocks a command, the same command is allowed next time. Run it unchanged.
