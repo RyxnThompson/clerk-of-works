@@ -1,7 +1,7 @@
 """Count what this session used in tokens, and show it on the pull request, phase by phase.
 
 A session can only count itself. It keeps its count in one comment on the issue, and the table on
-the pull request is put together from the counts of every session. Only numbers, times, listed
+the pull request is put together from the counts of every session. Only numbers, times, readable
 model names and a scrambled session id are ever shown. It always exits 0, so that a failed count
 never stops a loop. The card says what each part means: work/372/card.md.
 Run it with: python3 -m tools.loop.tokens --help
@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from tools.loop import cli, wait
-from tools.loop_guard import rules
+from tools.loop_guard import guard, roles, rules
 
 RECORD, TABLE = "<!-- loop-tokens -->", "<!-- loop-tokens-table -->"
 PHASES = ("plan", "plan-review", "build", "build-review")
@@ -73,6 +73,7 @@ def count(settings: dict, options: argparse.Namespace, now: datetime) -> tuple[R
     if not answers:
         return empty, "no numbers"
     listed = {key: name for name in settings["models"] if (key := rules.model_of(name))}
+    listed = _chosen() | listed  # the list's own spelling wins
     models: Models = {}
     for model, _, numbers in answers:
         # A name is text from the session's files: only the list's own spelling is used.
@@ -81,6 +82,17 @@ def count(settings: dict, options: argparse.Namespace, now: datetime) -> tuple[R
         _join(models, {name: numbers}, int.__add__)
     start = min(at for _, at, _ in answers)
     return replace(empty, start=start, complete="yes" if whole else "part", models=models), ""
+
+
+def _chosen() -> dict[str, str]:
+    """The settings' models: which each is, and its name as a record's key can hold it. Settings
+    that cannot be used stop no count."""
+    settings = guard.chosen_models()
+    names = settings.models.values() if isinstance(settings, roles.Settings) else ()
+    return {
+        rules.model_of(name): re.sub("[^a-z0-9]", "-", name.lower().rpartition("/")[2]).strip("-")
+        for name in names
+    }
 
 
 def _join(into: Models, more: Models, how: Callable[[int, int], int]) -> None:
@@ -155,7 +167,9 @@ def parse(body: str, issue: int, listed: list[str]) -> Record | None:
         same = f"\n{block(record)}\n" in "\n".join(["", *body.splitlines(), ""])
     except (KeyError, ValueError):
         return None
-    known = record.phase in PHASES and set(record.models) <= {*listed, UNKNOWN}
+    # The settings may no longer hold a model that they held when this was written.
+    named = all(name in (*listed, UNKNOWN) or rules.model_of(name) for name in record.models)
+    known = record.phase in PHASES and named
     known = known and re.fullmatch(r"none|[0-9a-f]{12}", record.session)
     whole = record.complete in (("yes", "part") if record.models else ("none",))
     whole = whole and bool(record.start) == bool(record.models)

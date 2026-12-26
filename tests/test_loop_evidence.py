@@ -548,7 +548,9 @@ class TokensTest(unittest.TestCase):
         self.assertEqual(tokens.parse(good, 5, listed).models, {listed[0]: (1, 20, 300, 4)})
         self.assertIsNotNone(tokens.parse(good.replace("\n", "\r\n"), 5, listed))
         self.assertIsNone(tokens.parse(good, 7, listed), "another issue's")
-        self.assertIsNone(tokens.parse(good, 5, []), "a model that is not listed")
+        self.assertIsNotNone(tokens.parse(good, 5, []), "a model that is not listed any more")
+        unreadable = good.replace("claude-opus-5-6", "claude-opus-latest")
+        self.assertIsNone(tokens.parse(unreadable, 5, []), "a model that cannot be read")
         for old, new in (
             ("input=1 ", "input=01 "),
             ("input=1 ", ""),

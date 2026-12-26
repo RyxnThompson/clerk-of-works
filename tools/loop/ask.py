@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from tools.loop import story, wait
-from tools.loop_guard import rules
+from tools.loop_guard import roles, rules
 
 SETTINGS = "tools/loop/start.toml"
 LETTERS = "abcd"
@@ -86,6 +86,25 @@ class Desk:
         if file["encoding"] != "base64":
             raise self.records.fail(path, "GitHub gave no text")
         return file["sha"], base64.b64decode(file["content"]).decode()
+
+    def roles_in(self, merge: str) -> roles.Settings | None:
+        """The models chosen in the tree of this commit of main, or None from before the file."""
+        return roles.load(self.text(roles.FILE, merge)[1]) if self._had_roles(merge) else None
+
+    def roles_as_of(self, moment: str) -> roles.Settings:
+        """Main's as it was then, or as it is now if the file came later."""
+        commit = self._had_roles("main", moment) or self._had_roles("main")
+        if not commit:
+            raise roles.Unusable("there is no file")
+        return roles.load(self.text(roles.FILE, commit)[1])
+
+    def _had_roles(self, ref: str, until: str = "") -> str:
+        """The newest commit up to there that changed the file, or nothing if none ever did. A
+        failed read raises, so it never looks like a file that is not there."""
+        path = f"commits?sha={ref}&path={quote(roles.FILE)}"
+        path += f"&until={quote(until)}" if until else ""
+        found = self.records.page(roles.FILE, f"{path}&per_page=1")
+        return found[0]["sha"] if found else ""
 
     def settings(self) -> tuple[int, int]:
         """The switch issue's number, and the minutes until the owner is told."""

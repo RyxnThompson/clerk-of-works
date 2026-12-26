@@ -152,11 +152,12 @@ def _why(card: Card, missing: str) -> str:
     try:
         reasons = card.reasons()
         reasons += card.reasons_to_wait() if reasons != ["not only a card"] else []
-        models = " and ".join(f"{role} {card.block[role]}" for role in ROLES if card.block)
+        models = card.models[0] if card.pull["merged"] and card.block else {}
     except NOT_READ:
-        reasons, models = ["GitHub's records of it could not all be read"], ""
+        reasons, models = ["GitHub's records of it could not all be read"], {}
     why = "; ".join(reasons) or "no rule stands in the way, so no session came"
-    names = f" The card names {models}." if models else ""
+    names = " and ".join(f"{role} {name}" for role, name in models.items())
+    names = f" The models are {names}. Is each one's saved task set to the same?" if names else ""
     if "another build is open" in why:
         names += " Close that build's pull request first."
     return (

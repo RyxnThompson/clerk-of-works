@@ -94,7 +94,7 @@ _FENCE = re.compile(r" {0,3}(?:(`{3,})([^`]*)|(~{3,})(.*))")
 _HTML_COMMENT = re.compile(r" {0,3}<!--")
 _KEY = re.compile(r"[a-z][a-z0-9-]*")
 _WHOLE = re.compile(r"0|[1-9][0-9]{0,5}")
-_LINK = re.compile(
+LINK = re.compile(
     r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(?:issues|pull)/([0-9]{1,9})"
     r"#issuecomment-([0-9]{1,18})"
 )
@@ -104,20 +104,19 @@ _BRIEF_ID = re.compile(
     r"\*\*(?:Brief )?(`?)brief-([0-9]{1,9})(?:[a-z][a-z0-9]*)?(?:-[a-z0-9]+)+\1\*\*"
 )
 _FROM_MAIN = re.compile(r"installed from main [0-9a-f]{7,40}")
-# One model, written as an id (`claude-opus-5-6`) or as a name (`Claude Opus 5.6`). An id may
-# end in a date and may have `[1m]` after it; neither is part of which model it is.
+# Any maker's model, as an id or a name, with what may stand before it. A maker or a region and a
+# maker in front, and a date, a host's own version or `[1m]` at the end, are no part of which it is.
 _MODEL = re.compile(
-    r"claude-([a-z]+)-([0-9]{1,2})(?:-([0-9]{1,2}))?(?:-20[0-9]{6})?(?:\[1m\])?"
-    r"|Claude ([A-Z][a-z]+) ([0-9]{1,2})(?:\.([0-9]{1,2}))?"
+    r"(?:(?P<before>(?:[a-z0-9][a-z0-9 ._:-]*/)*[a-z0-9][a-z0-9 ._:-]*)/)?"
+    r"(?P<dotted>(?:[a-z][a-z-]*\.){1,2}(?=[a-z]))?"
+    r"(?P<name>[a-z][a-z0-9 ._:-]*?)"
+    r"(?:[-_. ]20[0-9]{2}-?[0-9]{2}-?[0-9]{2})?(?:-v[0-9]+:[0-9]+)?(?:\[1m\])?"
 )
-# Any maker's model, as `provider/model`. A date and `[1m]` are no part of which one it is.
-_PROVIDED = re.compile(
-    r"(?:[a-z0-9][a-z0-9._-]*/)+([a-z0-9][a-z0-9._-]*?)(?:-20[0-9]{2}-?[0-9]{2}-?[0-9]{2})?(?:\[1m\])?"
-)
-_CLAUDES = re.compile(r"claude|anthropic|opus|sonnet|haiku|fable")
+_MODEL_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+_LONGEST_MODEL = 100
 _MODEL_FORMS = (
-    "an id such as `claude-opus-5-6`, a name such as `Claude Opus 5.6` or `provider/model`, "
-    "nothing else"
+    "an id such as `maker/model-1.2` or `model-1-2`, or a name such as `Model 1.2`, with its "
+    "number and nothing else"
 )
 _NUMBER = (_WHOLE, "a whole number")
 _FINDINGS = re.compile(r"high=[0-9]+ medium=[0-9]+ low=[0-9]+ nit=[0-9]+")
@@ -180,12 +179,14 @@ class Pull:
 @dataclass(frozen=True)
 class Decision:
     """`problems` need a person. `notes` are for information. `waits_for` is what keeps the ready
-    label off, if a person is not needed for that. It is never a reason to post a comment."""
+    label off, if a person is not needed for that. It is never a reason to post a comment. `blocks`
+    are the newest ones, by kind, when their models are to be judged."""
 
     labels: frozenset[str]
     problems: tuple[str, ...]
     notes: tuple[str, ...]
     waits_for: str = field(default="", compare=False)
+    blocks: dict[str, Fields] = field(default_factory=dict, compare=False)
 
     @property
     def comment(self) -> str:
@@ -327,7 +328,9 @@ def decide(
         notes += _malformed(kind, block)
     if pull.created_at >= config.exempt_before["model"]:
         notes += _model_notes(blocks)
-    return Decision(frozenset(labels), tuple(problems), tuple(notes), found.waits_for)
+    else:
+        blocks = {}
+    return Decision(frozenset(labels), tuple(problems), tuple(notes), found.waits_for, blocks)
 
 
 def is_ready(pull: Pull, config: Config, history: History) -> bool:
@@ -467,6 +470,12 @@ def is_brief(entry: Entry) -> bool:
     return entry.body.lower().startswith(("**brief", "**`brief"))
 
 
+def brief_id(text: str) -> str:
+    """The bold id that a brief starts with, or nothing."""
+    found = _BRIEF_ID.match(text)
+    return found[0] if found else ""
+
+
 def same_commit(one: str, other: str) -> bool:
     """Compare commit ids when either may be shortened."""
     if not (_COMMIT.fullmatch(one) and _COMMIT.fullmatch(other)):
@@ -491,7 +500,7 @@ def _brief_problem(
     repository: str,
     find_comment: Callable[[int], Entry | None],
 ) -> str:
-    link = _LINK.fullmatch(block.get("brief", ""))
+    link = LINK.fullmatch(block.get("brief", ""))
     if not link:
         return NO_LINK
     places = {pull.number}
@@ -531,23 +540,41 @@ def _model_notes(blocks: dict[str, Fields]) -> list[str]:
                 notes.append(MALFORMED.format(kind=kind, key=key, want=_MODEL_FORMS))
         if start and model and start != model:
             notes.append(MODEL_CHANGED.format(kind=kind))
-        models.append(model)
-    if len(models) == 2 and models[0] and models[0] == models[1]:
+        models.append(block.get("model", ""))
+    if len(models) == 2 and may_be_one(*models):
         notes.append(SAME_MODEL)
     return notes
 
 
-def model_of(text: str) -> tuple[str, ...] | None:
-    """Which model it is, the same for every spelling of it, or None if unreadable. The provider
-    never tells two apart. One that names Claude in no known form is unreadable, not another."""
-    if provided := _PROVIDED.fullmatch(text.lower()):
-        name = re.sub(r"[._]", "-", re.sub(r"^[a-z]+\.(?=[a-z])", "", provided[1]))  # `maker.model`
-        if not _CLAUDES.search(text.lower()):
-            return (name,)
-        text = name
-    match = _MODEL.fullmatch(text)
-    # The last part is a minor version, and there is none in `4.0`.
-    return tuple(part.lower() for part in match.groups() if part and part != "0") if match else None
+def maker_and_model(text: str) -> tuple[str, str] | None:
+    """The maker, if it is given, and which model it is, the same for every spelling of it. None
+    if unreadable: so is a name with no number, or the latest, which can become another model."""
+    if not text.isascii() or len(text) > _LONGEST_MODEL:
+        return None
+    found = _MODEL.fullmatch(text.lower())
+    if not found:
+        return None
+    name = re.sub(r"(?:-0)+$", "", re.sub(r"[ ._:]", "-", found["name"]))
+    if not _MODEL_NAME.fullmatch(name) or not re.search("[0-9]", name) or name.endswith("latest"):
+        return None
+    dotted = (found["dotted"] or "").rstrip(".").rpartition(".")[2]
+    return dotted or (found["before"] or "").rpartition("/")[2], name
+
+
+def model_of(text: str) -> str | None:
+    """Which model it is, without its maker: "is it the chosen one?" is yes only for equal ones."""
+    found = maker_and_model(text)
+    return found and found[1]
+
+
+def may_be_one(one: str, other: str) -> bool:
+    """Whether two names may be one model: also when one stands whole inside the other, but not at
+    its start, where more words make a version or a size of it."""
+    names = [model_of(one), model_of(other)]
+    if None in names:
+        return False
+    short, long = sorted(names, key=len)
+    return short == long or f"-{short}-" in f"{long}-"
 
 
 def _only_block(body: str, kind: str) -> Fields | None:

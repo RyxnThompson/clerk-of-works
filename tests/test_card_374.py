@@ -45,7 +45,6 @@ ONE, TWO = "openai/gpt-6-codex", "google/gemini-3.1-pro"  # two makers, and neit
 ASKS = cards.CARD_TEXT.replace(cards.OPUS, "settings").replace(cards.FABLE, "settings")
 # Every maker and model that these files name today, and some that they might tomorrow.
 NAMES = r"(?i)claude|anthropic|opus|sonnet|haiku|fable|openai|gpt|gemini|codex|llama|mistral"
-until_built = unittest.expectedFailure
 posix_only = unittest.skipIf(os.name == "nt", "the stand-in for gh is a script; loops run on Linux")
 
 
@@ -203,7 +202,6 @@ class CardTests(unittest.TestCase):
 
     # --- must never happen ---------------------------------------------------------------------
 
-    @until_built
     @posix_only
     def test_n1_one_model_in_both_roles_only_when_he_allows_it_and_the_record_says_so(self):
         said = self.assert_starts("N1, two models", self.start(World()))
@@ -244,7 +242,6 @@ class CardTests(unittest.TestCase):
             world = World(chosen=settings("x/a-v3.0", "x/a-v2.0"))
             self.assert_starts("N1", self.start(world, model="x/a-v3.0"))
 
-    @until_built
     def test_n1_n2_the_guard_says_it_on_the_pull_request(self):
         """Also the issue's first "Done when": two makers' models, and no note on them."""
         copy = self.copy(settings())
@@ -285,7 +282,6 @@ class CardTests(unittest.TestCase):
             body = self.notes("N2", Story(copy, "unknown", "the best one"))
             self.assertIn(MALFORMED, body, "N3: a name that cannot be read has its note")
 
-    @until_built
     @posix_only
     def test_n2_a_session_is_told_whether_it_is_the_chosen_one(self):
         world = World(chosen=settings(challenger="google/gemini-4"))
@@ -326,7 +322,6 @@ class CardTests(unittest.TestCase):
             self.asked("N2", COULD_NOT, world, "engineer", briefs["engineer"], ONE)
             self.assert_says("N2", cards.COULD_NOT, self.start(world))
 
-    @until_built
     @posix_only
     def test_n2_settings_that_name_no_model_start_nothing_and_he_is_told(self):
         good = settings()
@@ -364,7 +359,6 @@ class CardTests(unittest.TestCase):
                 self.assertIn(words, said.comments[0]["body"], "N2: the note says why")
             self.assertIn(TASK, said.comments[0]["body"], "N2: the note says where else to look")
 
-    @until_built
     @posix_only
     def test_n3_no_name_on_a_card_or_from_a_session_gets_past_the_settings(self):
         for name in ("openai/gpt-7", "openai/gpt-6", "host/my-gpt-6-codex", "x/gpt-6-codex-mini"):
@@ -390,7 +384,6 @@ class CardTests(unittest.TestCase):
             card = ASKS.replace("engineer: settings", "engineer: gpt-6-codex")
             self.assert_starts("N3", self.start(World(card)))
 
-    @until_built
     @posix_only
     def test_n4_a_loop_keeps_the_models_that_stood_when_it_began(self):
         swapped = settings(TWO, ONE)
@@ -424,7 +417,6 @@ class CardTests(unittest.TestCase):
 
     # --- done when -----------------------------------------------------------------------------
 
-    @until_built
     @posix_only
     def test_done_one_line_changes_a_model_everywhere(self):
         """The same card, and the same tools: only the line for the engineer differs."""
@@ -457,7 +449,6 @@ class CardTests(unittest.TestCase):
                 said = count.run_it(session=counts.TWO)
                 self.assertTrue(said.startswith("recorded:"), f"done: the count goes on: {said}")
 
-    @until_built
     def test_done_no_file_but_the_settings_names_a_maker_or_a_model(self):
         found = []
         for folder in ("tools/loop", "tools/loop_guard"):
@@ -468,7 +459,6 @@ class CardTests(unittest.TestCase):
                         found += [f"{path.name}:{number}"] if re.search(NAMES, line) else []
         self.assertEqual([], found, "done: a maker or a model is named")
 
-    @until_built
     @posix_only
     def test_files_the_settings_are_there_and_the_role_files_ask_them(self):
         ignored = ["git", "check-ignore", "-q", "--no-index", SETTINGS]

@@ -24,5 +24,5 @@ Its launcher must supply:
 - the number of the merged pull request, and nothing else from the event
 - a checkout of this repository, with `git` and `python3` (3.11 or newer)
 - `gh`, signed in as the loop's account, never as Ryan's
-- the session's own model, as `maker/model`. The two roles need different ones
+- a session on the model that [roles.toml](roles.toml) gives its role, and that model's name, as `maker/model`
 - a session that can last the whole build, and the 6 hours after `ready`

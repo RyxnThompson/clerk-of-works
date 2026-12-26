@@ -14,14 +14,17 @@ from functools import cached_property
 
 from tools.loop import ask, story, wait
 from tools.loop.ask import Desk
-from tools.loop_guard import rules
+from tools.loop_guard import roles, rules
 from tools.loop_guard.history import History, Unreadable
 
-EXITS = dict.fromkeys(("start:", "go on:", "told:", "nothing to tell:", "asked:", "answer:"), 0)
+EXITS = dict.fromkeys(
+    ("start:", "go on:", "told:", "nothing to tell:", "asked:", "answer:", "yes:"), 0
+)
 EXITS |= dict.fromkeys(("would start:", "would tell:", "would ask:", "no answer yet:"), 3)
-EXITS |= dict.fromkeys(("no start:", "stop:", "already asking:", "no longer asked:"), 4)
+EXITS |= dict.fromkeys(("no start:", "stop:", "already asking:", "no longer asked:", "no:"), 4)
 EXITS |= {"could not read:": wait.COULD_NOT_READ}
-ROLES = ("engineer", "reviewer")
+ROLES = roles.BUILD
+BY_SETTINGS = "settings"  # what a card says in place of a model
 FIELDS = ("engineer", "reviewer", "size", "first-line", "files")
 ALREADY = "already started"
 # A line that says how the build starts, in a list, a quote or bold too, and what it says.
@@ -54,7 +57,8 @@ def build_block(text: str, issue: int) -> rules.Fields:
     if not whole or not re.fullmatch(r"warn [0-9]+, block [0-9]+", block["size"]):
         return {}
     named = re.search(rf"(?<![\w/])#{issue}(?![0-9])", block["first-line"])
-    return block if named and all(rules.model_of(block[role]) for role in ROLES) else {}
+    models = all(block[role] == BY_SETTINGS or rules.model_of(block[role]) for role in ROLES)
+    return block if named and models else {}
 
 
 class Card:
@@ -111,6 +115,25 @@ class Card:
     def block(self) -> rules.Fields:
         return build_block(self.text, self.issue)
 
+    @cached_property
+    def models(self) -> tuple[roles.Pair, list[str]]:
+        """The two that build and review it, and why they may not. The settings are those of the
+        merge itself, so that both roles, and `still`, read the same."""
+        named = {role: self.block[role] for role in ROLES}
+        try:
+            settings = self.desk.roles_in(self.merge)
+            if settings is None and BY_SETTINGS in named.values():
+                raise roles.Unusable("there is no file")
+        except roles.Unusable as why:
+            return {}, [str(why)]
+        if settings is None:  # a card from before the settings
+            return named, [roles.SAME_MODEL] if roles.is_one_model(named) else []
+        pair = settings.pair("engineer")
+        others = [role for role, name in named.items() if name != BY_SETTINGS
+                  and rules.model_of(name) != rules.model_of(pair[role])]  # fmt: skip
+        reasons = ["not the settings' model"] if others else []
+        return pair, reasons + settings.too_close("engineer")
+
     # --- the reasons not to build it ---
 
     def reasons(self, running: bool = False) -> list[str]:
@@ -132,9 +155,8 @@ class Card:
                 "changed since the approval": self.changed(running),
                 "the card does not say start": not start_and_merge(self.text)[0],
                 "the card is incomplete": not block,
-                "the same model twice": block
-                and len({*map(rules.model_of, map(block.get, ROLES))}) == 1,
             }
+            found |= dict.fromkeys(self.models[1] if block else (), True)
         return [reason for reason, holds in found.items() if holds]
 
     def _reviews(self) -> list[dict]:
@@ -214,11 +236,14 @@ class Card:
     def fields(self, role: str) -> rules.Fields:
         card = {"role": role, "issue": str(self.issue), "card": str(self.pull["number"])}
         card |= {"approved": self.head, "merge": self.merge, "fingerprint": self.fingerprint}
-        return card | {key: self.block[key] for key in FIELDS} | {"merged-by": "Ryan"}
+        card |= {key: self.block[key] for key in FIELDS} | self.models[0]
+        return card | {"merged-by": "Ryan"}
 
     def record(self, role: str) -> str:
         """The brief for one role. Nothing in it comes from a title, a body or a comment."""
         note = "" if start_and_merge(self.text)[1] else " Its `Merge:` line is treated as `Ryan`."
+        if roles.is_one_model(self.models[0]):
+            note += f" Here {roles.ONE_MODEL}, as the settings allow."
         lines = [f"{key}: {value}" for key, value in self.fields(role).items()]
         return "\n".join((
             f"**Brief `brief-{self.issue}-{role}-start-{self.merge[:12]}`**", "",
@@ -246,7 +271,8 @@ def start(desk: Desk, options: argparse.Namespace) -> tuple[str, str]:
             found.append("not the loop's account")
         found += card.reasons_to_wait()
         if card.pull["merged"]:  # if not, there is no version to have started
-            if card.block and rules.model_of(options.model) != rules.model_of(card.block[role]):
+            models = card.models[0] if card.block else {}
+            if models and rules.model_of(options.model) != rules.model_of(models[role]):
                 found.append("not the card's model")
             if earlier := card.started(role, desk.comments(card.issue)):
                 found.append(f"{ALREADY} ({earlier[0]['html_url']})")
@@ -273,7 +299,7 @@ def still(desk: Desk, options: argparse.Namespace) -> tuple[str, str]:
         return "stop:", "it is not a start record of the loop's"
     card, role = Card(desk, int(block["card"])), block["role"]
     found = card.reasons(running=True)
-    if found != ["not only a card"] and card.pull["merged"] and card.block:
+    if found != ["not only a card"] and card.pull["merged"] and card.block and card.models[0]:
         if block != card.fields(role) or rules.comment_from_api(one).issue != card.issue:
             found.append("the record is not what the card says")
         thread = desk.comments(card.issue)
@@ -292,7 +318,7 @@ def still(desk: Desk, options: argparse.Namespace) -> tuple[str, str]:
     return ("stop:", "; ".join(found)) if found else ("go on:", one["html_url"])
 
 
-def _number(text: str) -> int:
+def github_number(text: str) -> int:
     if not re.fullmatch(r"[1-9][0-9]{0,17}", text):
         raise ValueError("not a number of GitHub's")
     return int(text)
@@ -318,7 +344,7 @@ def _parser() -> argparse.ArgumentParser:
         made[name] = forms.add_parser(name, help=about, description=about)
         made[name].set_defaults(run=run)
         if number:
-            made[name].add_argument(number, type=_number)
+            made[name].add_argument(number, type=github_number)
         if name != "still":
             made[name].add_argument("--post", action="store_true", help="write to GitHub")
     made["card"].add_argument("--role", choices=ROLES, required=True)
@@ -334,6 +360,11 @@ def main(arguments: list[str] | None = None) -> int:
     options = parser.parse_args(arguments)
     if not 2 <= len(getattr(options, "option", "ab")) <= 4:
         parser.error("give two to four options")
+    return carry_out(options)
+
+
+def carry_out(options: argparse.Namespace) -> int:
+    """Run the form that was asked for, say its answer, and return the exit code."""
     desk = Desk(options.repo)
     try:
         word, text = options.run(desk, options)

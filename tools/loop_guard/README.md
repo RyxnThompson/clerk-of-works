@@ -8,6 +8,7 @@ Counts the review rounds on a pull request and flags a fix loop that is not conv
 | --- | --- |
 | `config.toml` | Round limit, label names, trusted accounts and exemption times. Only a person changes it. |
 | `rules.py` | The rule: recorded blocks in, labels and one comment out. No network. |
+| `roles.py` | Which model was chosen for each role, from [roles.toml](../loop/roles.toml) or a start record. No network. |
 | `history.py` | How main, a pull request and their files relate. `tools/loop/wait.py` asks it too. No network. |
 | `turn.py` | Whose turn it is, from facts. It names no source control. No network. |
 | `guard.py`, `cli.py` | Read GitHub, ask the rules, write labels, comments and the assignment. |
@@ -36,9 +37,10 @@ A malformed field that is not `verdict`, `blocking`, `round` or `brief`, or a `g
 
 Pull requests opened from 23 December 2026 (UTC) also get notes on models. These never set a label or block anything, because a different model is required only for risky changes and the guard cannot tell which those are. There is a note when:
 
-- the newest `loop-report` and `loop-review` name the same model
+- the newest `loop-report` and `loop-review` name the same model, or may: one name stands whole inside the other, but not at its start
 - `model-start` and `model` in one block differ, so the model changed part-way
-- either field is missing or unreadable. It must be an id such as `claude-opus-5-6`, a name such as `Claude Opus 5.6`, or `provider/model` from any maker, and nothing else. Every spelling of one model counts as the same, whoever provides it. An id may end in a date (`-20250805`) and may have `[1m]` after it; both are ignored when models are compared.
+- either field is missing or unreadable. It must be an id or a name from any maker, such as `maker/model-1.2`, `model-1-2` or `Model 1.2`, and nothing else. It needs a number, and may not end in `latest`. Every spelling of one model counts as the same, whoever provides it. A date (`-20250805`), a host's `-v1:0` and `[1m]` at its end are ignored
+- `model` is not the one chosen for that role. A build's start record says which was chosen; for any other brief, `tools/loop/roles.toml` on main does. That file may have changed since the loop began
 
 A pull request with no loop block is left alone, unless an account in `agent_authors` opened it. A brief is a comment whose first line starts with its id in bold: `` **Brief `brief-264-engineer-r0`** `` or `**brief-264-r1**`. The number must be the block's `issue:`.
 

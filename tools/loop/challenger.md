@@ -4,7 +4,7 @@
 
 | In `reviewer.md` | In a plan |
 | --- | --- |
-| What the brief must supply | stays: all but its list of parts, which "The short brief" below gives. The models that plan and challenge must differ, as in a build. Tell Ryan and stop, as "How to stop" there says, only if the id, the `CHALLENGER:` line or the models are missing. Make up for any other missing part in step B, and say so in your review, but never make up a limit, a decision of Ryan's or a go-ahead. Without a go-ahead, ask Ryan for one before anything else |
+| What the brief must supply | stays: all but its list of parts, which "The short brief" below gives. In the command of step 2 your role is `challenger`: [roles.toml](roles.toml) chooses the models that plan and challenge, as in a build. Tell Ryan and stop, as "How to stop" there says, only if the id or the `CHALLENGER:` line is missing. Make up for any other missing part in step B, and say so in your review, but never make up a limit, a decision of Ryan's or a go-ahead. Without a go-ahead, ask Ryan for one before anything else |
 | Step 1 | all of it: name the session `<n> PLAN challenger`. If you have no tool for that, say so and carry on |
 | Step 3 | stays: all but reading the issue and the other role's brief, in its last point. Do steps A and B instead, before any wait. Still read `AGENTS.md` |
 | Step 4 | stays: all. Before you leave, also look for an open question: see "Counting and waiting" |
@@ -65,7 +65,7 @@ Aim for 300 words. Leave no part out: write "none" under it. The rules above are
 
 CHALLENGER: issue #<n>, the card
 Instructions: tools/loop/challenger.md on main
-Models: <maker/model> plans, <maker/model> challenges; <maker/model> builds, <maker/model> reviews
+Models: as tools/loop/roles.toml on main gives them
 
 ## Goal, and the worst result
 <what the card is for, and the result that would be worst>
