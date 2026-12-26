@@ -174,17 +174,13 @@ def carry(branch: steps.Branch, source: str) -> str:
             raise Refused(
                 f"{name} did not run on {source}: carry from {record['facts'].get('source')}"
             )
-        now, why = carrying.CARRIED, f"from {source}: {_said(record)}"
-        facts = {"carried": names.field(source)}
-        if name == "coverage":
-            now, why = carrying.CI, f"left to CI, as only main was added since {source}"
-            record |= {"command": "", "output": ""}
-            facts = {"test": carrying.CI}
-        kept[name] = record | {
-            "result": now,
-            "why": why,
-            "facts": record["facts"] | facts | {"source": source},
-        }
+    for name in names.carried:
+        facts = {"source": source, "carried": names.field(source)}
+        why = f"from {source}: {_said(kept[name])}"
+        kept[name] |= {"result": carrying.CARRIED, "why": why, "facts": kept[name]["facts"] | facts}
+    why = f"left to CI, as only main was added since {source}"
+    left = steps.Outcome(True, "", "", why, {"source": source, "test": carrying.CI})
+    kept["coverage"] = _record(carrying.CI, outcome=left)
     try:
         for name, record in kept.items():
             _keep(branch, name, record)
@@ -329,8 +325,8 @@ def _parser() -> argparse.ArgumentParser:
         limit = steps.LIMITS[name]
         step.add_argument("--limit", type=float, default=limit, help="seconds, default %(default)s")
     kept = calls.add_parser("carry", parents=[shared], help="keep what only main's move left true")
-    kept.add_argument("--from", dest="source", required=True, metavar="commit",
-                      help="the newest commit on which every step ran, as a full id")  # fmt: skip
+    said = "the full id of the newest commit on which every step ran"
+    kept.add_argument("--from", dest="source", required=True, help=said)
     text = calls.add_parser("text", parents=[shared], help="write the text from what was kept")
     for name in ("issue", "round"):
         text.add_argument(f"--{name}", type=_whole, required=True)

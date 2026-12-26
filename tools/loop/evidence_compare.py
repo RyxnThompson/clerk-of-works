@@ -83,7 +83,8 @@ def _read(reader: wait.Reader, pull: str) -> tuple[str, str]:
 
 
 def _verdicts(block: rules.Fields, here: Measured, reader: wait.Reader) -> dict[str, Verdict]:
-    said, head = block.get("head", ""), here.commit
+    head = here.commit
+    said = block.get("head", "")
     current = rules.same_commit(said, head)
     return {
         "head": ("not set yet (pending)", True) if said == "pending" else _commit(said, head),

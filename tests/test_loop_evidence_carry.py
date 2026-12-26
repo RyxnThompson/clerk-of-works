@@ -115,6 +115,10 @@ class RefusalTests(CarryCase):
         self.refused(source[:12], "a full commit id")
         self.nothing_kept()
 
+    def test_the_commit_has_to_be_given(self):
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+            self.call("carry")
+
     def test_a_refused_checkout_says_that_nothing_is_carried(self):
         source = self.measured()
         self.repo.write("src/app.py", "x = 2\n")

@@ -67,8 +67,9 @@ def objection(names: Settings, root: Path, source: str, commit: str, base: str) 
     except (Unreadable, git.GitError) as error:
         return f"git could not show what was added since {source}: {error}"
     # With the slash, a link that stands where such a folder would be counts too.
-    own = [path for path in changed if matches(path, names.defining)
-           or matches(f"{path}/", names.defining)]  # fmt: skip
+    own = [
+        path for path in changed if any(matches(it, names.defining) for it in (path, f"{path}/"))
+    ]
     if own:
         return f"the branch changes what defines the checks: {', '.join(map(repr, own))}"
     return ""
